@@ -23,3 +23,11 @@
 .c-c em{letter-spacing:-.6px}.ph .c-c em{left:3px}.ph .c-c>b{right:1px}@media(max-width:380px){.dt0,.dt1{letter-spacing:-.9px}.ph .c-c em{left:1px}.ph .c-c>b{min-width:21px;padding:0 2px}}
 .c-ar{display:flex;margin-left:2px}.c-ar .ib{width:42px;height:44px;color:var(--mut)}.c-ar svg{width:18px;height:18px}.ph .c-h{padding-right:10px}.ph .c-h .sg button{min-width:0;padding:0 11px}.ph .c-t small{display:none}
 .c-3 .c-h{right:0;margin-right:0}.c-3 .c-v{right:0;bottom:40%}.c-3 .c-pn{left:0;top:60%;width:auto;border-left:0;border-top:1px solid var(--ln)}
+/* 끌어서 옮기기, 길이 조절 */
+.hv1,.c-q,.c-w{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}.dgo{opacity:.3!important}
+.dgg{position:absolute;z-index:6;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;background:var(--b2);color:var(--c);border-radius:9px;outline:2px solid var(--c);box-shadow:0 8px 24px #0004;padding:4px 7px;font-size:14px;line-height:1.3;word-break:keep-all}.dgg b{display:block;overflow:hidden;max-height:36px}.dgg small{display:block;font-size:12px;font-weight:700;white-space:nowrap}.c-wb .dgg{min-width:0;padding:3px 4px;font-size:12px}
+.dgg i{position:absolute;width:44px;height:34px;touch-action:none;cursor:ns-resize}.dgg i:after{content:'';position:absolute;left:15px;top:10px;width:14px;height:14px;border-radius:50%;background:var(--c);border:2px solid var(--sf);box-sizing:border-box}.dgg .t{right:-6px;top:-18px}.dgg .b{left:-6px;bottom:-18px}.c-wb .dgg small{background:var(--c);color:var(--bg);border-radius:6px;padding:1px 6px;position:absolute;left:0;bottom:calc(100% + 6px)}
+.dgg.mon{left:0;top:0;width:100px;pointer-events:none;z-index:30;text-align:center;font-size:13px;padding:6px}.dgz{background:var(--calb);box-shadow:inset 0 0 0 2px var(--cal)}
+/* 볼 것을 거르는 중, D-day */
+.c-fl{position:absolute;left:14px;bottom:20px;z-index:4;display:flex;align-items:center;gap:8px;min-height:48px;padding:0 14px 0 16px;border-radius:99px;background:var(--sf);color:var(--cal);font-size:14px;font-weight:700;box-shadow:0 3px 14px #0003}.c-fl svg{width:16px;height:16px}.c-3 .c-fl{bottom:calc(40% + 16px)}
+.ddl{display:flex;flex-wrap:wrap;gap:0 18px;margin:-10px 14px 8px 18px}.ddl button{min-height:44px;font-size:14px;display:flex;align-items:center;gap:6px}.ddl b,.ddt{color:var(--home)}.ddt{margin-right:8px}[data-t="1"] .ddt{color:var(--cal)}

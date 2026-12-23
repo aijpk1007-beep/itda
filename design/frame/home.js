@@ -5,7 +5,7 @@ const home=()=>S.tab===0&&S.q==null&&!S.lb?1:0;
 /* 이전 타임라인과 같은 모양: 시간마다 얇은 줄, 근무는 굵은 세로줄, 일정은 한 줄 */
 let NOW=580;const HH=64,HE=80,ew=()=>vw<500?132:Math.min(320,vw*.34),hx=()=>HE+ew()+28;
 const HW={d:['베어링 소리 다시 확인','11월 24일'],e:['국밥'],f:['안건 세 가지 뽑아 가기'],g:['85쪽 병렬부터'],c:['83쪽까지 읽음!'],h:['토출 압력 0.6','11월 24일']};
-const EV0=JSON.stringify(EV),evLoad=()=>{if(L.evs&&!L.ev2){const H=new Set(L.evs.map(e=>e.id));L.evs.push(...JSON.parse(EV0).filter(e=>/^z/.test(e.id)&&!H.has(e.id)))}L.ev2=1;EV.splice(0,EV.length,...(L.evs||JSON.parse(EV0)));const x=EV.find(e=>e.n==='크리스마스'&&!e.ad);if(x)Object.assign(x,{ad:1,hol:1,s:0,e:1440});EV.sort((a,b)=>a.d-b.d||a.s-b.s)},evKeep=()=>{EV.sort((a,b)=>a.d-b.d||a.s-b.s);L.evs=EV;keepL()};evLoad();
+const EV0=JSON.stringify(EV),evLoad=()=>{if(L.evs&&!L.ev2){const H=new Set(L.evs.map(e=>e.id));L.evs.push(...JSON.parse(EV0).filter(e=>/^z/.test(e.id)&&!H.has(e.id)))}L.ev2=1;if(L.evs&&!L.ev3){const z=JSON.parse(EV0),t=L.evs.find(e=>e.id==='zt');if(t)t.dd=1;if(!L.evs.some(e=>e.id==='zx'))L.evs.push(z.find(e=>e.id==='zx'))}L.ev3=1;EV.splice(0,EV.length,...(L.evs||JSON.parse(EV0)));const x=EV.find(e=>e.n==='크리스마스'&&!e.ad);if(x)Object.assign(x,{ad:1,hol:1,s:0,e:1440});EV.sort((a,b)=>a.d-b.d||a.s-b.s)},evKeep=()=>{EV.sort((a,b)=>a.d-b.d||a.s-b.s);L.evs=EV;keepL()};evLoad();
 const memo=e=>L.mm?.[e.id]!=null?(L.mm[e.id]?[L.mm[e.id]]:null):HW[e.id];
 const tv=n=>on(n).filter(e=>!e.ad),ads=n=>on(n).filter(e=>e.ad),red=n=>nW(n)===0||on(n).some(e=>e.hol);
 const nx=n=>n===22?tv(22).find(e=>e.e>NOW):null,past=e=>(e.to||e.d)<22||e.d===22&&!e.ad&&e.e<=NOW;
@@ -83,7 +83,7 @@ T.forEach(t=>{const q=t.getBoundingClientRect(),m=y0((q.top+q.bottom)/2);t.style
 r.insertAdjacentHTML('beforeend',`<b class="nwt" style="top:${y}px">${tm(NOW)}</b><u class="nwd" style="top:${y}px"></u>`);const z=y+r.offsetTop,o=nwY;nwY={z,t:NOW};if(o&&o.t!==NOW&&!calm())r.querySelectorAll('.nwt,.nwd').forEach(x=>x.animate([{transform:`translateY(${o.z-z}px)`},{transform:'none'}],{duration:700,easing:EZ}))};
 /* 지금 가장 알아야 할 한 문장 */
 const jos=(w,a,b)=>w+((w.charCodeAt(w.length-1)-44032)%28?a:b),sayT=()=>{const x=nx(22),q=shf(22)===0&&NOW<1020?NOW<480?' 근무는 <em>08:00</em>에 시작해요.':` 근무는 <em>${durT(1020-NOW)}</em> 남았어요.`:'';if(!x){const y=tv(23)[0];return`오늘 일정은 끝났어요. 내일은 <em>${SH[shf(23)]}${shf(23)<2?'근무':''}</em>${y?`, 첫 일정은 <em>${tm(y.s)} ${esc(y.n)}</em>`:''}.`}return(x.s>NOW?`<em>${durT(x.s-NOW)} 뒤</em> ${jos(esc(x.n),'이','가')} 있어요.`:`지금은 <em>${esc(x.n)}</em>, ${durT(x.e-NOW)} 남았어요.`)+q};
-const today=()=>{const n=S.hd,D=dayL(n);return`<div class="day tc ${D[0]}">${head(n)}${n===22?`<p class="sayt">${sayT()}</p>`:''}${D[1]}${D[2]}</div>`};
+const today=()=>{const n=S.hd,D=dayL(n);return`<div class="day tc ${D[0]}">${head(n)}${n===22?`<p class="sayt">${sayT()}</p>${ddL()}`:''}${D[1]}${D[2]}</div>`};
 /* 홈은 두 쪽: 오늘(시간표와 일정에 딸린 것)과 노트(공책과 교재). 가로 태블릿은 나란히 편다 */
 const NT=()=>L.nt||=[{id:'a',t:'드라이버 챙기기',d:22},{id:'b',t:'펌프 소음 물어보기',d:22},{id:'c',t:'우유, 건전지',d:21}];
 S.hp=L.hp||0;S.hf='';
