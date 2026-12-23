@@ -72,7 +72,7 @@ const tn=N.map((n,i)=>{const s=document.createElement('span');s.className='tn';s
 %ART%
 /* 예시 자료 */
 const W='일월화수목금토',SH=['주간','야간','비번'],SC=['#7296C4','#C98991','#80AC95'],tm=m=>String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
-const X=(id,d,s,e,n,k,x)=>({id,d,s:s*60,e:e*60,n,k,...x}),EV=[X('a',14,19,20,'전기 공부','view',{b:'book',p:84}),X('b',18,14,16,'안전 교육','home'),X('c',21,19,20,'전기 공부','view',{b:'book',p:84}),X('d',22,10,12,'전기설비 점검','cal',{b:'pump',p:24,l:'다음에는 베어링 소리 다시 확인할 것',ld:'11월 24일'}),X('e',22,12,13,'점심 식사','note'),X('f',22,14,15,'업무 회의','home'),X('g',22,19,20,'전기 공부','view',{b:'book',p:84,l:'83쪽까지 읽음',ld:'12월 21일'}),X('h',23,17.5,18.5,'펌프실 순회','cal',{b:'pump',p:24}),X('i',25,0,24,'크리스마스','note',{ad:1,hol:1})];
+const X=(id,d,s,e,n,k,x)=>({id,d,s:s*60,e:e*60,n,k,...x}),EV=[X('a',14,19,20,'전기 공부','view',{b:'book',p:84}),X('b',18,14,16,'안전 교육','home'),X('c',21,19,20,'전기 공부','view',{b:'book',p:84}),X('d',22,10,12,'전기설비 점검','cal',{b:'pump',p:24,l:'다음에는 베어링 소리 다시 확인할 것',ld:'11월 24일'}),X('e',22,12,13,'점심 식사','note'),X('f',22,14,15,'업무 회의','home'),X('g',22,19,20,'전기 공부','view',{b:'book',p:84,l:'83쪽까지 읽음',ld:'12월 21일'}),X('h',23,17.5,18.5,'펌프실 순회','cal',{b:'pump',p:24}),X('j',28,9,11,'정기 교육','home'),X('i',25,0,24,'크리스마스','note',{ad:1,hol:1})];
 const DOC={book:['소방설비기사 교재','교재'],pump:['펌프 매뉴얼','펌프 매뉴얼']},shf=n=>((n-22)%3+3)%3,on=n=>EV.filter(e=>e.d===n),span=e=>e.ad?'하루 종일':`${tm(e.s)} – ${tm(e.e)}`;
 /* 상태 */
 const DEV={phone:[390,800],y700:[1200,750],s10:[1480,924]},S={dev:'auto',land:true,tab:0,sel:22,ev:null,md:{ev:'both',2:'note',3:'book'},ph:{ev:'book',2:'note',3:'book'},nb:'n1',bk:'book',q:null,pg:{book:84,pump:24},r:.5};let K='ph',land=false,big=false,open=false,scale=1,timer=0;
@@ -104,10 +104,10 @@ const renote=()=>{const p=app.querySelector('.np');if(p){p.innerHTML=note();ink(
 %LIB%
 %HOME%
 /* 화면 그리기 */
-function draw(dir){if(S.tab){S.q=null;S.lb=0}const keep=dir?[]:[...app.querySelectorAll('.sc')].map(x=>x.scrollTop);const c=ctx(),m=mode(),e=EV.find(x=>x.id===S.ev),hz=land;app.className=(K==='ph'?'ph':'wide'+(big||!land&&app.offsetWidth>900?' bigw':''))+(S.dev==='auto'?'':' fr')+(land?' ls':'')+(home()?' h'+home():'');
+function draw(dir){if(S.fh!==S.tab)S.fh=0;if(S.tab){S.q=null;S.lb=0}const keep=dir?[]:[...app.querySelectorAll('.sc')].map(x=>x.scrollTop);const c=ctx(),m=mode(),e=EV.find(x=>x.id===S.ev),hz=land;app.className=(K==='ph'?'ph':'wide'+(big||!land&&app.offsetWidth>900?' bigw':''))+(S.dev==='auto'?'':' fr')+(land?' ls':'')+(home()?' h'+home():'');
 const nm=(a,b)=>`<div class="nm" ${K==='ph'&&c!=='ev'?'data-o="1" role="button" tabindex="0" aria-label="메인탭 펼치기"':''}><b>${a}${K==='ph'&&c!=='ev'?svg('down'):''}</b><span>${b}</span></div>`,bk=`<button class="ib" id="bk" aria-label="뒤로">${svg('left')}</button>`,sub2=S.nb==='n1'?'12월 22일, 3/12쪽':'저장됨';
 const hd=`<div class="heading" role="button" tabindex="0">${N[S.tab]}${K==='ph'?svg('down'):''}</div>`;
-$('lead').innerHTML=c==='ev'?bk+nm(e.n,`12월 ${e.d}일 ${span(e)}`):c===2?nm(esc(nb().t),sub2):c===3?nm(DOC[S.bk][0],S.pg[S.bk]+'쪽'):S.tab===0&&S.q!=null?`<input class="fd" id="fq" type="search" value="${esc(S.q)}" placeholder="찾을 말" aria-label="서재 검색">`:hd;
+$('lead').innerHTML=c==='ev'?bk+nm(e.n,`12월 ${e.d}일 ${span(e)}`):c===2?(S.fh?bk:'')+nm(esc(nb().t),sub2):c===3?(S.fh?bk:'')+nm(DOC[S.bk][0],S.pg[S.bk]+'쪽'):S.tab===0&&S.q!=null?`<input class="fd" id="fq" type="search" value="${esc(S.q)}" placeholder="찾을 말" aria-label="서재 검색">`:hd;
 const has=c!=='ev'||e.b,sg=K==='ph'?[['book','교재'],['note','공책']]:[['book','교재'],['both','나란히'],['note','공책']],seg=c&&has?`<div class="sg">${sg.map(x=>`<button data-md="${x[0]}" aria-pressed="${m===x[0]}">${x[1]}</button>`).join('')}</div>`:'';
 const ed=c&&(m!=='book')?`<button class="ib" id="un" aria-label="되돌리기">${svg('undo')}</button><button class="ib" id="re" aria-label="다시 하기">${svg('redo')}</button>`:'';
 $('right').innerHTML=c?(K==='ph'?'':seg)+ed+`<button class="ib" data-t="메뉴는 공통 기준 시안과 같습니다" aria-label="메뉴">${svg('more')}</button>`:S.tab===1?'<button class="txt" id="td">오늘</button>':S.q!=null?'<button class="txt" style="color:var(--home)" data-a="nofind">닫기</button>':`<button class="ib" data-a="find" aria-label="검색">${svg('find')}</button><button class="ib addb" data-a="add" aria-label="만들기">${svg('add')}</button>${home()?'':`<button class="ib" data-a="hm" aria-label="서재 메뉴">${svg('more')}</button>`}`;$('sub').innerHTML=K==='ph'?seg:'';
@@ -122,7 +122,7 @@ function size(){app.querySelectorAll('.sh').forEach(x=>x.remove());const w=$('wr
 /* 누르기 */
 const openEv=(id,m)=>{const e=EV.find(x=>x.id===id);S.fr=home();if(S.fr){memoEnd();S.x=S.sl=null}S.tab=1;S.ev=id;S.sel=e.d;S.nb=noteFor(e.n);if(e.b)S.bk=e.b;S.ph.ev=m||(e.b?'book':'note');if(e.b&&S.md.ev==='note')S.md.ev='both';panel=false;draw(1)};
 app.addEventListener('click',e=>{const b=e.target.closest('button,.heading,[data-o]');if(!b||b.classList.contains('tile'))return;const d=b.dataset;
-if(d.o){open=true;tabs()}else if(b.classList.contains('heading')){if(K==='ph'){open=true;tabs()}}else if(d.ev)openEv(d.ev,d.m);else if(d.d){S.sel=+d.d;draw()}else if(b.id==='td'){S.sel=22;draw()}else if(b.id==='bk'){S.ev=null;if(S.fr){S.tab=0;S.fr=0;play(0)}draw(-1)}else if(d.md){(K==='ph'?S.ph:S.md)[ctx()]=d.md;draw(d.md==='book'?-1:1)}
+if(d.o){open=true;tabs()}else if(b.classList.contains('heading')){if(K==='ph'){open=true;tabs()}}else if(d.ev)openEv(d.ev,d.m);else if(d.d){S.sel=+d.d;draw()}else if(b.id==='td'){S.sel=22;draw()}else if(b.id==='bk'){S.ev=null;if(S.fr||S.fh){S.tab=0;S.fr=S.fh=0;play(0)}draw(-1)}else if(d.md){(K==='ph'?S.ph:S.md)[ctx()]=d.md;draw(d.md==='book'?-1:1)}
 else if(d.pg){const n=S.pg[S.bk]+ +d.pg;if(ART[S.bk+n]){S.pg[S.bk]=n;draw()}else toast('이 시안에는 교재 84, 85쪽과 매뉴얼 24쪽만 있습니다')}
 else if(d.k){if(['pen','hl','er'].includes(d.k)){panel=d.k===tool?d.k!=='er'&&!panel:false;tool=d.k;renote()}else toast(b.getAttribute('aria-label')+'는 노트앱의 기능을 그대로 씁니다')}
 else if(d.p){pk=+d.p;renote()}else if(d.c){col=+d.c;renote()}else if(d.w){wd=+d.w;renote()}

@@ -39,10 +39,10 @@ const undo=(m,f)=>{toast(m);const t=app.querySelector('.to'),b=document.createEl
 let cur1=null,nw=null;const covers=(a,v)=>`<div class="cvs">${Object.entries(COV).map(([k,c])=>`<button data-a="${a}" data-i="${k}" aria-pressed="${k===v}"><span class="bk" style="background:${c[2]},${c[1]}"></span>${c[0]}</button>`).join('')}</div>`;
 const ask=(t,v,a,b)=>{sheet(t,`<input class="fd" id="in" maxlength="40" value="${esc(v)}" aria-label="${esc(t)}"><button class="go2" data-a="${a}">${b}</button>`);$('in').focus()};
 const make=o=>{const b={id:'n'+Date.now(),k:'note',cv:'plain',f:F.f,g:[],at:Date.now(),md:Date.now(),w:'오늘',x:[],...o};L.books.push(b);keepL();return b};
-const goNote=id=>{S.tab=2;S.nb=id;S.md[2]=S.ph[2]='note';S.q=null;shut();play(2);draw(1)};
+const goNote=id=>{if(!S.tab)S.fh=2;S.tab=2;S.nb=id;S.md[2]=S.ph[2]='note';S.q=null;shut();play(2);draw(1)};
 function newSheet(){sheet('새 공책',`<input class="fd" id="in" maxlength="40" value="${esc(nw.t)}" placeholder="공책 이름" aria-label="공책 이름">${covers('ncv',nw.cv)}${nw.more?`<h3>종이</h3>${opt('npp',Object.entries(PAPR),nw.pp)}<h3>크기와 방향</h3>${opt('nsz',['이 기기에 맞춤','A4','B5','레터'].map(x=>[x,x]),nw.sz)}${opt('ndr',[['세로','세로'],['가로','가로']],nw.dr)}<h3>종이 색</h3>${opt('ntn',[['#fff','흰색'],['#fff9ea','미색'],['#f0f7ec','연초록'],['#f1f2f5','연회색']].map(x=>[...x,`<i class="sw" style="background:${x[0]}"></i>`]),nw.tn)}`:`<button class="lnk" data-a="nmore"><span>종이<br><small>${PAPR[nw.pp]}, ${nw.sz}, ${nw.dr}</small></span>바꾸기</button>`}<button class="go2" data-a="nmake">만들기</button>`)}
 const ACT={
-open(i){const b=bk(i);if(!b)return;b.at=Date.now();if(b.k==='book'){S.tab=3;S.bk=b.doc;S.md[3]=S.ph[3]='book';S.q=null;keepL();play(3);draw(1)}else{keepL();goNote(i)}},
+open(i){const b=bk(i);if(!b)return;b.at=Date.now();if(b.k==='book'){if(!S.tab)S.fh=3;S.tab=3;S.bk=b.doc;S.md[3]=S.ph[3]='book';S.q=null;keepL();play(3);draw(1)}else{keepL();goNote(i)}},
 pair(i,x){S.bk=bk(i).doc;if(x)S.nb=x;S.tab=3;S.md[3]=x?'both':'book';S.ph[3]='book';play(3);draw(1)},
 fk(i){F.k=i;relib()},ff(i){F.f=F.f===i?'':i;relib()},fg(i){F.g=F.g===i?'':i;relib()},fs(){F.s=!F.s;relib()},
 find(){S.q='';draw();$('fq').focus()},nofind(){S.q=null;draw()},
