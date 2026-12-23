@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -47,7 +48,7 @@ import kr.ocrnote.ui.note.PagePicture
 class Books(val model: NotesModel, val all: Map<String, Note>?, val texts: Set<String>, val open: (Tie) -> Unit, val write: (Event) -> Unit) {
     /** 이을 수 있는 공책과 교재. 최근 것이 앞이다 */
     val live = all.orEmpty().values.filter { !it.trashed }.sortedByDescending { it.updatedAt }
-    fun lost(x: Tie) = all != null && all[x.noteId].let { it == null || it.trashed }
+    fun lost(x: Tie) = !x.photo && all != null && all[x.noteId].let { it == null || it.trashed }
     /** 이름을 바꿨으면 지금 이름으로 보인다 */
     fun title(x: Tie) = (all?.get(x.noteId)?.let { x.copy(name = it.displayTitle) } ?: x).title
 }
@@ -62,6 +63,7 @@ fun TieCard(x: Tied, modifier: Modifier) {
     val p = LocalPalette.current
     if (x is Memo) return SlipCard(x, modifier)
     x as Tie
+    if (x.photo) return PhotoCard(x, modifier)
     val books = LocalBooks.current; val shape = RoundedCornerShape(8.dp)
     val trashed = books?.all?.get(x.noteId)?.trashed == true
     Box(modifier.clip(shape).background(p.sf).border(1.dp, p.ln, shape)) {
@@ -73,8 +75,37 @@ fun TieCard(x: Tied, modifier: Modifier) {
     }
 }
 
+/** 이은 사진을 두는 곳 */
+private const val PHOTOS = "photos"
+
+/** 이은 사진. [whole]이면 잘라 내지 않고 사진의 비율대로 보인다 */
+@Composable
+fun PhotoCard(x: Tie, modifier: Modifier, whole: Boolean = false, large: Boolean = false) {
+    val p = LocalPalette.current; val context = LocalContext.current; val shape = RoundedCornerShape(8.dp)
+    val image by produceState<Pair<Boolean, ImageBitmap?>>(false to null, x.noteId, large) { value = true to withContext(Dispatchers.IO) { runCatching { small(x.picture(context), if (large) 2400 else 700)?.asImageBitmap() }.getOrNull() } }
+    val i = image.second
+    val box = if (whole) modifier.aspectRatio(i?.let { (it.width.toFloat() / it.height).coerceIn(.6f, 2.4f) } ?: 1.45f) else modifier
+    Box(box.clip(shape).background(p.sf).border(1.dp, p.ln, shape)) {
+        if (i != null) Image(i, null, Modifier.fillMaxSize(), contentScale = if (whole || large) ContentScale.Fit else ContentScale.Crop) else if (image.first) Lost("사진 없음")
+    }
+}
+private fun small(f: File, limit: Int): android.graphics.Bitmap? {
+    if (!f.exists()) return null
+    val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o)
+    var k = 1; while (maxOf(o.outWidth, o.outHeight) / (k * 2) >= limit) k *= 2
+    return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = k })
+}
+
+/** 어디에도 이어져 있지 않은 사진을 치운다. 되돌릴 수 없게 된 뒤(앱을 새로 열 때)에만 부른다. [used]는 이어진 noteId다 */
+fun sweepPhotos(context: Context, used: Set<String>, now: Long = System.currentTimeMillis()) {
+    File(context.filesDir, PHOTOS).listFiles()?.forEach { f -> if (Tie.PHOTO + f.name.substringBefore('.') !in used && now - f.lastModified() > 86_400_000) f.delete() }
+}
+
+/** 사진을 잇는 창을 연다. 뒤의 값이 참이면 카메라로 찍는다 */
+val LocalPhotos = compositionLocalOf<((Target, Boolean) -> Unit)?> { null }
+
 /** 부분을 이을 때 함께 저장하는 그림. 같은 부분을 여러 곳에 이어도 하나다 */
-fun Tie.picture(context: Context) = File(context.filesDir, "ties/" + MessageDigest.getInstance("SHA-256").digest("$noteId|$pageId|$area".toByteArray()).joinToString("") { "%02x".format(it) } + ".webp")
+fun Tie.picture(context: Context) = if (photo) File(context.filesDir, "$PHOTOS/${noteId.removePrefix(Tie.PHOTO)}.jpg") else File(context.filesDir, "ties/" + MessageDigest.getInstance("SHA-256").digest("$noteId|$pageId|$area".toByteArray()).joinToString("") { "%02x".format(it) } + ".webp")
 
 @Composable
 private fun Kept(x: Tie, why: String) {

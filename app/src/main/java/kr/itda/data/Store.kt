@@ -117,6 +117,9 @@ interface EventDao {
     @Query("DELETE FROM tie WHERE id IN (:ids)")
     suspend fun removeTies(ids: List<String>)
 
+    @Query("SELECT DISTINCT noteId FROM tie")
+    fun tiedNotes(): List<String>
+
     @Query("SELECT * FROM board")
     fun boards(): Flow<List<BoardRow>>
 

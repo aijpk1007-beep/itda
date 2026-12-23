@@ -97,7 +97,10 @@ import kr.itda.ui.cal.BookFinder
 import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.picture
+import kr.ocrnote.ui.note.rememberPhotoPick
 import kr.ocrnote.ui.note.savePart
+import kr.ocrnote.ui.note.savePhoto
+import androidx.compose.runtime.rememberCoroutineScope
 import kr.itda.ui.cal.tie
 import kr.ocrnote.ui.note.LocalOutside
 import kr.ocrnote.ui.note.Outside
@@ -139,6 +142,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.ties().collect { rows -> if (writing == 0) state.links = rows.map { it.tie() } } }
         viewModelScope.launch { withContext(Dispatchers.IO) { dao.sweepBoards() }; dao.boards().collect { rows -> if (writing == 0) state.boards = rows.map { it.board() } } }
         viewModelScope.launch(Dispatchers.IO) { Reminders.schedule(app) }
+        viewModelScope.launch(Dispatchers.IO) { kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet()) }
     }
 }
 
@@ -199,6 +203,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     val books = remember(shelf, texts, s) {
         val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
         Books(notes, all, pdfs, { x ->
+            if (x.photo) { s.sheet = Sheet.Photo(x); return@Books }
             val gone = all?.get(x.noteId).let { it == null || it.trashed }
             if (gone && x.area != null && x.picture(context).exists()) s.sheet = Sheet.Kept(x)
             else if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "서재 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
@@ -230,6 +235,23 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             parts = { n, page -> s.parts(n, page).map { x -> kr.ocrnote.ui.note.TiedPart(x.area!!, s.placeName(x)) { s.goTo(x) } } },
             forms = kr.ocrnote.ui.note.Forms(s::nextUse, s::useOfCopy, s::uses, { u, form, copy -> s.tieCopy(u, form, copy.tie()) }, { copy, form -> s.untieCopy(copy, form.tie()) }))
     }
+    // 사진을 고르는 동안 앱이 새로 떠도 어디에 이을지 남아 있게 한다
+    var photoFor by rememberSaveable { mutableStateOf<String?>(null) }
+    val saving = rememberCoroutineScope()
+    val pick = rememberPhotoPick({ s.notice = kr.itda.ui.cal.Notice(it) }) { l ->
+        val to = photoFor ?: return@rememberPhotoPick; photoFor = null
+        val t = if (to.startsWith("d")) kr.itda.ui.cal.Target(day = LocalDate.ofEpochDay(to.drop(1).toLong())) else kr.itda.ui.cal.Target(to.drop(1))
+        saving.launch {
+            val now = System.currentTimeMillis()
+            val made = l.mapIndexedNotNull { i, uri ->
+                val x = kr.itda.core.Tie(java.util.UUID.randomUUID().toString(), kr.itda.core.Tie.PHOTO + java.util.UUID.randomUUID(), null, 0, "${s.today.monthValue}월 ${s.today.dayOfMonth}일에 넣은 사진", false, now + i)
+                x.takeIf { savePhoto(context, uri, x.picture(context)) }
+            }
+            s.tiePhotos(made, t)
+            if (made.size < l.size) s.notice = kr.itda.ui.cal.Notice(if (made.isEmpty()) "사진을 넣지 못했어요" else "${l.size}장 가운데 ${made.size}장만 넣었어요")
+        }
+    }
+    val photos: (kr.itda.ui.cal.Target, Boolean) -> Unit = { t, scan -> photoFor = t.eventId?.let { "e$it" } ?: "d${t.day!!.toEpochDay()}"; if (scan) pick.scan() else pick.gallery() }
     // 부분을 이으면 그 그림도 저장한다. 원본이 없어져도 이음에 남는다. 공책은 고친 뒤 닫으면 새로 뜬다
     LaunchedEffect(s.links, shelf, editing || viewing) {
         val all = shelf?.associateBy { it.id } ?: return@LaunchedEffect
@@ -250,7 +272,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
-        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside) {
+        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.cal.LocalPhotos provides photos) {
         Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }

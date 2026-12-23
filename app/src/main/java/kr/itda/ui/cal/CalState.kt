@@ -74,6 +74,8 @@ sealed interface Sheet {
     data class BoardAdd(val eventId: String) : Sheet
     /** 원본이 없어진 이음. 함께 저장해 둔 그림을 보인다 */
     data class Kept(val tie: Tie) : Sheet
+    /** 이은 사진을 크게 본다 */
+    data class Photo(val tie: Tie) : Sheet
 }
 
 /** 앱 전체가 함께 쓰는 상태. 저장은 [change]로 넘긴다 */
@@ -260,6 +262,13 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         }
         event(t.eventId)?.let(::open)
     }
+    /** 고른 사진을 한꺼번에 잇는다 */
+    fun tiePhotos(l: List<Tie>, t: Target) {
+        val e = event(t.eventId); if (l.isEmpty() || e == null && t.day == null) return
+        sheet = null
+        doing("${e?.let { "${nearDay(it.day, today)} ${it.name}" } ?: nearDay(t.day!!, today)}에 사진 ${l.size}장을 이었어요", Change(ties = l.map { it.copy(eventId = t.eventId, day = t.day) }))
+        if (e != null && board == null) open(e)
+    }
     fun tied(x: Tie, t: Target) = links.any { it.at(t) && it.same(x) }
     /** 자료 고르는 창에서 누를 때마다 잇고 푼다 */
     fun toggleTie(x: Tie, t: Target) {
@@ -268,7 +277,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     }
     fun untie(x: Tied) = when (x) {
         is Memo -> doing("이음을 풀었어요. 메모는 그대로예요", Change(memos = listOf(x.copy(eventId = null, day = null))))
-        is Tie -> doing("이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = listOf(x.id)))
+        is Tie -> doing(if (x.photo) "사진을 뺐어요" else "이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = listOf(x.id)))
     }
     /** 일정에서 연 공책에 쓰면 한 번만 저절로 잇는다. 되돌리면 그 공책에는 다시 묻지 않는다 */
     fun written(x: Tie) {

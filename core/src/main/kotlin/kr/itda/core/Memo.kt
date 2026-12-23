@@ -3,7 +3,7 @@ package kr.itda.core
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** 일정이나 날짜에 걸리는 것. 메모이거나 공책, 교재 쪽이다 */
+/** 일정이나 날짜에 걸리는 것. 메모이거나 공책, 교재 쪽, 사진이다 */
 sealed interface Tied {
     val id: String; val order: Long; val eventId: String?; val day: LocalDate?
     val title: String
@@ -15,8 +15,15 @@ sealed interface Tied {
  */
 data class Tie(override val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, override val order: Long, override val eventId: String? = null, override val day: LocalDate? = null,
     /** 쪽의 한 부분만 이었으면 그 자리 */ val area: String? = null) : Tied {
+    /** 공책이 아니라 사진 한 장을 이었는지 */
+    val photo: Boolean get() = noteId.startsWith(PHOTO)
     override val title: String get() = if (pageId == null) name else "$name ${page + 1}쪽" + if (area != null) " 일부" else ""
     fun same(o: Tie) = noteId == o.noteId && pageId == o.pageId && area == o.area
+
+    companion object {
+        /** 사진은 [noteId]를 이것으로 시작하고 뒤에 사진 번호를 붙인다 */
+        const val PHOTO = "photo:"
+    }
 }
 
 /** 메모. 쓴 날은 저절로 남고, 이은 일정([eventId])이나 둔 날([day])은 따로 둔다 */

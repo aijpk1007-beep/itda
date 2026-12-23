@@ -129,7 +129,11 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Lines -> s.page?.let { kr.itda.ui.cal.LinesSheet(s, it) }
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
-        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("공책이나 교재 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) } }
+        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("공책이나 교재 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) }; Photos(Target(x.eventId)) }
+        is Sheet.Photo -> {
+            Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)
+            Next("사진 빼기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) }
+        }
         is Sheet.Kept -> { Title(tiedTitle(x.tie)); TieCard(x.tie, Modifier.fillMaxWidth().height(260.dp)); Help("원본은 없지만 이은 부분의 그림은 남아 있어요."); Next("이음 풀기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) } }
     }
 }
@@ -371,9 +375,17 @@ private fun MonthPick(s: CalState, m: YearMonth, onMonth: (YearMonth) -> Unit, o
 private fun name(s: CalState, t: Target) = s.event(t.eventId)?.name ?: t.day?.let { nearDay(it, s.today) }.orEmpty()
 
 @OptIn(ExperimentalLayoutApi::class)
+/** 사진과 스캔으로 잇기 */
+@Composable
+private fun Photos(t: Target) {
+    val pick = kr.itda.ui.cal.LocalPhotos.current ?: return
+    Next("사진 고르기", Glyph.PICTURE) { pick(t, false) }; Next("카메라로 찍기(스캔)", Glyph.CAMERA) { pick(t, true) }
+}
+
 @Composable
 private fun Attach(s: CalState, t: Target) {
     Title("${name(s, t)}에 자료 잇기")
+    Photos(t)
     val free = s.memos.filter { s.free(it) && (t.day == null || it.day != t.day) }.sortedByDescending { it.order }
     if (free.isNotEmpty()) { Sub("메모"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { free.take(30).forEach { m -> Choice(m.title.take(24), Glyph.ADD) { s.tie(m, t) } } } }
     val books = LocalBooks.current?.takeIf { it.live.isNotEmpty() }

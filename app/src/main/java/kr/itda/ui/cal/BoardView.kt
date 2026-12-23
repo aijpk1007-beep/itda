@@ -62,6 +62,7 @@ import kr.itda.core.Memo
 import kr.itda.core.MemoText
 import kr.itda.core.Spot
 import kr.itda.core.StepKind
+import kr.itda.core.Tie
 import kr.itda.core.Tied
 import kr.itda.core.nearDay
 import kr.itda.ui.Glyph
@@ -152,7 +153,7 @@ private fun CardBody(s: CalState, e: Event, c: Card, modifier: Modifier, /** 선
                 Box(Modifier.height(8.dp))
             }
             is Memo -> HandText(MemoText.preview(t.text), 22.sp, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), lines = 8)
-            else -> { TieCard(t, Modifier.fillMaxWidth().aspectRatio(1.45f)); T(tiedTitle(t), 14.sp, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), lines = 2) }
+            else -> { if (t is Tie && t.photo) PhotoCard(t, Modifier.fillMaxWidth(), whole = true) else TieCard(t, Modifier.fillMaxWidth().aspectRatio(1.45f)); T(tiedTitle(t), 14.sp, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), lines = 2) }
         }
     }
 }
