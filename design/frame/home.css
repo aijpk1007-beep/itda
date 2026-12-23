@@ -72,3 +72,4 @@
 .iud{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:8px}.iud small{text-align:center;font-size:12px;color:var(--mut)}.iud .cp{justify-content:center;padding:0;min-height:44px}
 .whb{position:relative;color:var(--cal);font-weight:700;font-size:12px}.nm .whb:after{content:'';position:absolute;inset:-8px -10px -14px}
 .ads .dayt .iua{justify-content:center}.ph .dtie{left:0;top:8px;z-index:1}.ph .dtie svg.i{width:11px;height:11px}
+.hv1 .tcn{position:absolute;right:calc(6*var(--u));bottom:calc(3*var(--u));display:flex;align-items:center;gap:2px;font-size:calc(13*var(--u));line-height:1.2;font-weight:700}.hv1 .tcn svg.i{position:static;flex:none;width:calc(13*var(--u));height:calc(13*var(--u));stroke-width:2.200}.hv1.min .tcn{bottom:auto;top:50%;transform:translateY(-50%)}
