@@ -41,6 +41,8 @@ internal fun Context.coverBitmap(key: String): Bitmap = withImportFile { file ->
     result
 }
 
+const val MEMO_BOOK = "메모"
+
 class NotesModel private constructor(app: Application, private val state: SavedStateHandle,
     internal val db: NoteDatabase, private val parent: NotesModel?) : AndroidViewModel(app) {
     constructor(app: Application, state: SavedStateHandle) : this(
@@ -145,6 +147,46 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 마지막에 보던 쪽. 없으면 첫 쪽 */
     internal suspend fun lastSheet(id: String) = readFromScreen {
         views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.let(store::readSheet) ?: store.firstSheet(id)
+    }
+
+    internal suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }
+    internal suspend fun sheetOf(id: String, page: String) = readFromScreen { db.notes().page(page)?.takeIf { it.noteId == id }?.let(store::readSheet) }
+
+    /** 일정에서 새로 연 공책. 아무것도 쓰지 않고 닫으면 남기지 않는다 */
+    private var untouched: String? = null
+    private var fresh: Document? = null
+    fun keepNew() { untouched = null }
+    /** 일정 이름으로 새 공책을 열고 그 번호를 돌려준다 */
+    fun startBook(title: String): String {
+        val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED)
+        if (document == null) { open(newBook = Document(note)); untouched = note.id }
+        else perform("공책을 만들 수 없습니다.") {
+            withContext(Dispatchers.IO) { withCover(note) { store.save(Document(it)) } }
+            switchLater(note.id)
+        }
+        return note.id
+    }
+    private fun switchLater(id: String) { viewModelScope.launch { while (busy) kotlinx.coroutines.delay(16); switchTo(id) } }
+
+    /** 메모를 "메모" 공책 끝에 옮겨 적는다. 공책이 없으면 만든다. [done]에 되돌리기를 넘긴다 */
+    fun keepMemo(text: String, done: (() -> Unit) -> Unit) = perform("메모를 옮길 수 없습니다.") {
+        val items = listOf(kr.ocrnote.core.note.Content(text))
+        val now = document?.takeIf { it.note.title == MEMO_BOOK }
+        val old = now ?: withContext(Dispatchers.IO) { db.notes().titled(MEMO_BOOK)?.let(store::load) }
+        val base = old ?: Document(Note(title = MEMO_BOOK, paper = kr.ocrnote.data.Paper.LINED))
+        val next = base.insert(base.sheets.lastIndex, items).first
+        val note = base.note.id
+        if (now != null) change(next) else withContext(Dispatchers.IO) { if (old == null) withCover(next.note) { store.save(next.copy(note = it)) } else store.save(next.copy(note = next.note.copy(updatedAt = System.currentTimeMillis()))) }
+        val had = base.sheets.flatMapTo(HashSet()) { s -> s.elements.map { it.id } + s.page.id }
+        val made = next.sheets.flatMapTo(HashSet()) { s -> s.elements.map { it.id } + s.page.id } - had
+        fun Document.without() = copy(sheets = sheets.filterNot { it.page.id in made }.map { s -> s.copy(elements = s.elements.filterNot { it.id in made }) })
+        done {
+            perform("되돌릴 수 없습니다.") {
+                val open = document
+                if (open?.note?.id == note) change(open.without())
+                else withContext(Dispatchers.IO) { if (old == null) store.delete(note) else store.load(note)?.let { store.save(it.without()) } }
+            }
+        }
     }
 
     /** 새 공책 창 */
@@ -681,6 +723,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         restoreView(loaded, page)
         saved = loaded
         document = saved
+        fresh = loaded
         if (page != null) scrollTo = current
         flash = spot
     }
@@ -1168,6 +1211,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         links.reset()
         timer?.cancel()
         persist(discardEmpty = true)
+        document?.takeIf { it.note.id == untouched && it === fresh }?.let { withContext(Dispatchers.IO) { store.delete(it.note.id) } }
+        untouched = null; fresh = null
         state.remove<String>("noteId")
         ink.exitSpecial()
         full = false

@@ -101,21 +101,21 @@ import kr.ocrnote.ui.note.Need
 import kr.ocrnote.ui.note.NotesModel
 
 /** 노트 쪽에서 갈 수 있는 곳 */
-class NoteDoors(val open: (String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val library: () -> Unit)
+class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val library: () -> Unit)
 
 /** Home은 오늘과 노트 두 쪽이다. 가로 태블릿은 나란히 편다 */
 @Composable
 fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val p = LocalPalette.current; val list = rememberLazyListState()
-    val needs = remember(s.events, s.memos, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start)) } }
+    val needs = remember(s.events, s.links, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start), s.links.filter { t -> t.eventId == it.id }.mapTo(HashSet()) { t -> t.noteId }) } }
     if (maxWidth >= 840.dp && maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true) }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
-        Box(Modifier.weight(.663f).fillMaxHeight()) { HomeNotes(notes, needs, s.today, list, doors.open, doors.quick, doors.create, doors.library) }
+        Box(Modifier.weight(.663f).fillMaxHeight()) { HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) }
     } else Column(Modifier.fillMaxSize()) {
         Pill(listOf(false to "오늘", true to "노트"), s.prefs.homeNotes, p.home, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), fill = true) { s.set(s.prefs.copy(homeNotes = it)) }
         Spacer(Modifier.height(8.dp))
-        if (s.prefs.homeNotes) HomeNotes(notes, needs, s.today, list, doors.open, doors.quick, doors.create, doors.library) else TodaySide(s, false)
+        if (s.prefs.homeNotes) HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) else TodaySide(s, false)
     }
 }
 

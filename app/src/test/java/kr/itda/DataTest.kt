@@ -74,6 +74,27 @@ class DataTest {
         }
     }
 
+    @Test fun `둘째 판에서 넘어와도 메모가 남고 이음이 저장된다`() {
+        val name = "two.db"; app.deleteDatabase(name)
+        val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/2.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n ->
+                val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } }
+            } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO memo VALUES('m','펌프 소리',20000,1,NULL,20001)"); db.version = 2
+        }
+        val x = kr.itda.core.Tie("t", "book", "p3", 2, "전기 기초", true, 5, null, LocalDate.of(2026, 12, 25))
+        repeat(2) { round ->
+            Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
+                assertEquals("펌프 소리", runBlocking { events().memos().first() }.single().text)
+                if (round == 0) runBlocking { events().change(emptyList(), emptyList(), ties = listOf(x.row(), x.copy(id = "u").row()), tiesGone = emptyList()); events().change(emptyList(), emptyList(), tiesGone = listOf("u")) }
+                assertEquals(listOf(x), runBlocking { events().ties().first() }.map { it.tie() }); close()
+            }
+        }
+    }
+
     @Test fun `보기 설정을 기억한다`() {
         val v = ViewPrefs(Show.DUTY, 1, true, mondayFirst = true, dutyAnchor = LocalDate.of(2026, 12, 22), threeDays = false)
         v.save(app); assertEquals(v, ViewPrefs.load(app))

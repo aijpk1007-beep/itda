@@ -188,6 +188,7 @@ interface NoteDao {
     @Query("SELECT DISTINCT pdfId FROM Page WHERE noteId=:id AND pdfId IS NOT NULL") fun sources(id: String): List<String>
     @Query("SELECT EXISTS(SELECT 1 FROM Page WHERE pdfId=:id)") fun referencesPdf(id: String): Boolean
     @Query("SELECT * FROM Folder ORDER BY position, createdAt") fun folders(): Flow<List<Folder>>
+    @Query("SELECT id FROM Note WHERE title = :title AND NOT trashed AND id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC LIMIT 1") fun titled(title: String): String?
     @Query("SELECT DISTINCT noteId FROM Page WHERE pdfId IS NOT NULL") fun textbooks(): Flow<List<String>>
     @Query("SELECT * FROM Note WHERE id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC") fun books(): Flow<List<Note>>
     @Insert fun insert(folder: Folder)

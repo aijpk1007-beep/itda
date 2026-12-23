@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.sp
 import kr.itda.core.Event
 import kr.itda.core.Flow
 import kr.itda.core.Memo
+import kr.itda.core.Tie
+import kr.itda.core.Tied
 import kr.itda.core.MemoText
 import kr.itda.core.StepKind
 import kr.itda.ui.Glyph
@@ -59,6 +61,7 @@ fun EventBody(s: CalState, e: Event) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
             if (e.steps.isNotEmpty()) Small("flow 고치기") { s.sheet = Sheet.FlowEdit(e.id) }
             Small("일정 수정") { s.sheet = null; s.edit(e) }
+            LocalBooks.current?.let { b -> Small("공책에 쓰기") { b.write(e) } }
             if (ties.isEmpty()) Small("자료 잇기") { s.sheet = Sheet.Attach(Target(e.id)) }
         }
         if (ties.isNotEmpty()) {
@@ -127,19 +130,27 @@ private fun StepMark(all: List<kr.itda.core.Step>, i: Int, on: Boolean, size: Dp
     }
 }
 
-/** 이음. 지금은 메모만 있다 */
+/** 이음: 메모, 공책, 교재 쪽 */
 @Composable
-fun TieStrip(s: CalState, t: Target, ties: List<Memo>) {
+fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
     val p = LocalPalette.current; val small = t.day != null; val h = if (small) 48.dp else 60.dp
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = if (small) 8.dp else 0.dp, bottom = 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
+        val open = tieOpener(s)
         ties.forEach { m ->
-            Column(Modifier.width(if (small) 80.dp else 88.dp).tap { s.sheet = Sheet.MemoEdit(m.id) }) {
-                SlipCard(m, Modifier.fillMaxWidth().height(h))
-                T((if (m.written == s.today) "오늘" else "${m.written.dayOfMonth}일") + " 메모", 12.sp, Modifier.padding(top = 4.dp).fillMaxWidth(), p.mut, lines = 1, align = TextAlign.Center)
+            Column(Modifier.width(if (small) 80.dp else 88.dp).tap { open(m) }) {
+                TieCard(m, Modifier.fillMaxWidth().height(h))
+                T(if (m is Memo) (if (m.written == s.today) "오늘" else "${m.written.dayOfMonth}일") + " 메모" else tiedTitle(m).let { if (it == s.event(t.eventId)?.name) "공책" else it }, 12.sp, Modifier.padding(top = 4.dp).fillMaxWidth(), p.mut, lines = 1, align = TextAlign.Center)
             }
         }
         Box(Modifier.size(if (small) 44.dp else 52.dp, h).clip(RoundedCornerShape(8.dp)).border(1.5.dp, p.ln, RoundedCornerShape(8.dp)).tap { s.sheet = Sheet.Attach(t) }.semantics { contentDescription = "자료 잇기" }, Alignment.Center) { Icon(Glyph.ADD, 19.dp, p.mut) }
     }
+}
+
+/** 이음을 누르면 메모는 고치는 창, 공책과 교재는 그 자리가 열린다 */
+@Composable
+fun tieOpener(s: CalState): (Tied) -> Unit {
+    val books = LocalBooks.current
+    return { x -> if (x is Tie) books?.open?.invoke(x) else s.sheet = Sheet.MemoEdit(x.id) }
 }
 
 @Composable

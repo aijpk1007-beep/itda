@@ -102,7 +102,9 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
             if (ink.panel || ink.shapePanel || ink.popup != null) {
                 val anchor = ink.anchor.translate(-drag.origin)
                 Box(Modifier.layout { measurable, limits ->
-                    val panel = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
+                    // 도구 줄을 덮지 않게 남은 높이 안에서 넘겨 본다. 남은 자리가 너무 좁으면 화면을 다 쓴다
+                    val room = maxOf(limits.maxHeight - anchor.bottom.roundToInt(), anchor.top.roundToInt()).takeIf { it >= 420.dp.roundToPx() } ?: limits.maxHeight
+                    val panel = measurable.measure(limits.copy(minWidth = 0, minHeight = 0, maxHeight = minOf(room, limits.maxHeight)))
                     val (x, y) = panelPosition(anchor.center.x.roundToInt(), anchor.top.roundToInt(),
                         anchor.bottom.roundToInt(), limits.maxWidth, limits.maxHeight, panel.width, panel.height)
                     layout(limits.maxWidth, limits.maxHeight) { panel.place(x, y) }

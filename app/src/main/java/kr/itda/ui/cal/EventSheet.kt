@@ -123,6 +123,7 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
             Line(Glyph.FLOW, "flow", { focus.clearFocus(); s.sheet = Sheet.FlowEdit(null) }) { T(if (e.steps.isEmpty()) "없음" else "${e.steps.size}줄", 14.sp, color = if (e.steps.isEmpty()) p.mut else p.cal) }
             if (!d.isNew) Line(Glyph.TIE, "이음", { focus.clearFocus(); s.sheet = Sheet.Ties(Target(e.id)) }) { val n = s.ties(Target(e.id)).size; T(if (n == 0) "없음" else "${n}개", 14.sp, color = if (n == 0) p.mut else p.cal) }
             else if (d.tie) Line(Glyph.TIE, "이음") { T(s.memo(d.memoId)?.title.orEmpty(), 14.sp, Modifier.widthIn(max = 200.dp), p.cal, lines = 1) }
+            d.material?.let { x -> Line(Glyph.TIE, "이음") { T(x.title, 14.sp, Modifier.widthIn(max = 200.dp), p.cal, lines = 1) } }
             if (!d.isNew) {
                 val later = s.events.find { it.id == e.id }?.let(s::laterInSeries).orEmpty()
                 // 지운 뒤 창이 내려가는 동안에는 남은 일정이 없다

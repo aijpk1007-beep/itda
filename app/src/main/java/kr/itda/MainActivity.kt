@@ -91,6 +91,15 @@ import kr.itda.ui.home.HomeScreen
 import kr.itda.ui.home.NoteDoors
 import kr.itda.ui.LocalBarOpen
 import kr.itda.ui.LocalBarRoom
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kr.itda.ui.cal.Books
+import kr.itda.ui.cal.LocalBooks
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.cal.tie
+import kr.ocrnote.ui.note.LocalOutside
+import kr.ocrnote.ui.note.Outside
+import kr.ocrnote.ui.note.Tied
+import kr.ocrnote.ui.note.written
 import kr.ocrnote.data.REVIEW_ACTION
 import kr.ocrnote.ui.note.HoverButton
 import kr.ocrnote.ui.note.LocalHover
@@ -113,7 +122,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     val state: CalState = CalState(ViewPrefs.load(app), LocalDateTime.now(), { it.save(app) }) { c ->
         writing++
         viewModelScope.launch {
-            order.withLock { withContext(Dispatchers.IO) { dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone); Reminders.schedule(app) } }
+            order.withLock { withContext(Dispatchers.IO) { dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone); Reminders.schedule(app) } }
             writing--
         }
     }
@@ -124,6 +133,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
             dao.all().collect { rows -> if (writing == 0) state.events = rows.map { it.event() } }
         }
         viewModelScope.launch { dao.memos().collect { rows -> if (writing == 0) state.memos = rows.map { it.memo() } } }
+        viewModelScope.launch { dao.ties().collect { rows -> if (writing == 0) state.links = rows.map { it.tie() } } }
         viewModelScope.launch(Dispatchers.IO) { Reminders.schedule(app) }
     }
 }
@@ -161,11 +171,37 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     var open by remember { mutableStateOf(false) }
     // Home에서 연 공책은 닫으면 Home으로 돌아온다
     var from by rememberSaveable { mutableIntStateOf(-1) }
-    fun toNotes(go: () -> Unit) { from = s.tab; s.tab = 2; go() }
+    fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { if (s.tab != 2) from = s.tab; s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
     val editing = tab == 2 && notes.editingBook
     var wasEditing by remember { mutableStateOf(false) }
-    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook && from >= 0) { s.tab = from; from = -1 }; wasEditing = notes.editingBook }
-    val doors = remember(s, notes) { NoteDoors({ toNotes { notes.openBook(it) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
+    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; if (from >= 0) { s.tab = from; from = -1 } }; wasEditing = notes.editingBook }
+    val doors = remember(s, notes) { NoteDoors({ toNotes { notes.openBook(it) } }, { e, n -> toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
+    // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
+    val shelf by notes.books.collectAsStateWithLifecycle(null)
+    val texts by notes.textbooks.collectAsStateWithLifecycle(emptyList())
+    val books = remember(shelf, texts, s) {
+        val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
+        Books(notes, all, pdfs, { x ->
+            val gone = all?.get(x.noteId).let { it == null || it.trashed }
+            if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "서재 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
+            else toNotes(x.eventId, x.noteId) { notes.openBook(x.noteId, x.pageId) }
+        }) { e ->
+            // 이어 둔 공책, 같은 이름의 공책, 새 공책 차례로 찾는다
+            val tied = s.links.filter { it.eventId == e.id && !it.textbook }.mapNotNull { x -> all?.get(x.noteId)?.takeIf { !it.trashed } }.maxByOrNull { it.updatedAt }
+            val same = all?.values?.filter { !it.trashed && it.title == e.name && it.id !in pdfs }?.maxByOrNull { it.updatedAt }
+            val book = tied ?: same
+            if (book != null) toNotes(e.id, book.id) { notes.openBook(book.id) }
+            else if (all != null) toNotes(null, null) { s.watching = e.id to notes.startBook(e.name) }
+        }
+    }
+    val outside = remember(s, notes) {
+        Outside({ l -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }) }, { note, page ->
+            val at = s.places(note, page)
+            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0])) { if (at.size > 1) s.sheet = Sheet.Where(at) else s.goTo(at[0]) }
+        }) { note -> s.places(note).map(s::placeName).distinct() }
+    }
+    val wrote = notes.written()
+    LaunchedEffect(wrote?.noteId) { wrote?.let { s.written(it.tie()) } }
     val context = androidx.compose.ui.platform.LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) s.notice = kr.itda.ui.cal.Notice("휴대폰 설정에서 it:da 알림을 켜야 알림이 와요") }
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
@@ -175,12 +211,13 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
+        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside) {
         Box(Modifier.padding(top = if (editing) 0.dp else 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
             when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> Later() }
-            AnimatedVisibility(s.timeline, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
+            AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
         }
         if (!(editing && notes.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; from = -1; s.tab = it }, !editing) {
             if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
@@ -206,6 +243,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         s.sheet?.let { sheet = it }
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
         NoticeBar(s)
+        }
     }
 }
 

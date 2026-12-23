@@ -51,7 +51,7 @@ internal fun dayName(day: LocalDate, today: LocalDate) = when (day) {
 
 /** Home의 노트 쪽: 이어 보기, 오늘 일정에 쓸 것, 책장 */
 @Composable
-fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: LazyListState, open: (String) -> Unit, quick: () -> Unit, create: () -> Unit, library: () -> Unit) {
+fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: LazyListState, open: (String) -> Unit, openFor: (Need, String) -> Unit, quick: () -> Unit, create: () -> Unit, library: () -> Unit) {
     val p = LocalPalette.current
     val all by model.books.collectAsStateWithLifecycle(null)
     val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
@@ -87,7 +87,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                     val across = (room / 220.dp).toInt().coerceIn(1, 3)
                     used.chunked(across).forEach { row ->
                         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
-                            row.forEach { (need, use) -> Used(need, use, texts, Modifier.weight(1f)) { open((use.firstOrNull { it.id !in texts } ?: use.first()).id) } }
+                            row.forEach { (need, use) -> Used(need, use, texts, Modifier.weight(1f)) { openFor(need, (use.firstOrNull { it.id !in texts } ?: use.first()).id) } }
                             repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }

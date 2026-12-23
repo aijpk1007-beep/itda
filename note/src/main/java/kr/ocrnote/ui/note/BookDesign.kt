@@ -52,7 +52,7 @@ import kr.ocrnote.core.note.SetKind
 import kr.ocrnote.core.note.SetOptions
 import kr.ocrnote.ui.*
 
-internal val Note.displayTitle get() = title.ifBlank { "제목 없음" }
+val Note.displayTitle get() = title.ifBlank { "제목 없음" }
 
 internal enum class Cover(val key: String, val label: String, val color: Color) {
     SEA("plain", "바다", Color(0xFF8FB0D6)),

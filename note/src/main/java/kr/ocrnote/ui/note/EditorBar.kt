@@ -149,6 +149,14 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         BarTap(Glyph.REDO, "다시 실행", enabled = enabled && model.history.canRedo) { model.replay(false) }
     }
 
+    val outside = LocalOutside.current
+    @Composable
+    fun tieChip() {
+        if (outside != null) Row(Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(p.calB).tap { if (enabled) { ink.closePanel(); outside.tie(root.materials()) } }.semantics(mergeDescendants = true) { contentDescription = "일정에 잇기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Icon(Glyph.TIE, 19.dp, p.cal); T("잇기", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1)
+        }
+    }
+
     val header: @Composable () -> Unit = {
         val room = LocalBarRoom.current
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = room, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,13 +166,17 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = 6.dp)) {
                 T(doc.note.displayTitle, 16.sp, weight = FontWeight.Bold, lines = 1)
                 val day = dayName(dayOf(doc.note.updatedAt), LocalDate.now())
-                T((if (model.isSaved) day else "저장 중") + ", ${model.current + 1}/${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T((if (model.isSaved) day else "저장 중") + ", ${model.current + 1}/${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
+                    // 이 공책이 이어진 곳. 누르면 그 일정이나 날로 간다
+                    outside?.tied?.invoke(doc.note.id, sheet.page.id)?.let { T("${it.text}에 이음", 12.sp, Modifier.weight(1f, false).tap(onClick = it.go).padding(start = 8.dp), p.cal, FontWeight.Bold, 1) }
+                }
             }
             RecordingBadge()
-            if (phone) history() else sides(Modifier.padding(horizontal = 6.dp))
+            if (phone) history() else { sides(Modifier.padding(horizontal = 6.dp)); tieChip() }
             BarTap(Glyph.MORE, "더보기") { ink.closePanel(); more = true }
         }
-        if (phone && (isBook || bookOf != null || root.paired)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp)) { sides(Modifier.fillMaxWidth()) }
+        if (phone) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); tieChip() }
         if (!phone && root.opened.size > 1) BookTabs(root)
     }
 

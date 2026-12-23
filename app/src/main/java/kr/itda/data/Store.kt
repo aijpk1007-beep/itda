@@ -23,6 +23,7 @@ import kr.itda.core.Past
 import kr.itda.core.Reminder
 import kr.itda.core.ShiftCycle
 import kr.itda.core.Show
+import kr.itda.core.Tie
 
 /** 날짜는 1970-01-01부터 센 날 수, 시각은 그날 0시부터 센 분으로 저장한다 */
 @Entity(tableName = "event", indices = [Index("day"), Index("series")])
@@ -55,6 +56,13 @@ data class MemoRow(@PrimaryKey val id: String, val text: String, val written: Lo
 }
 fun Memo.row() = MemoRow(id, text, written.toEpochDay(), order, eventId, day?.toEpochDay())
 
+/** 공책, 교재 이음 */
+@Entity(tableName = "tie", indices = [Index("eventId"), Index("day"), Index("noteId")])
+data class TieRow(@PrimaryKey val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, val order: Long, val eventId: String?, val day: Long?) {
+    fun tie() = Tie(id, noteId, pageId, page, name, textbook, order, eventId, day?.let(LocalDate::ofEpochDay))
+}
+fun Tie.row() = TieRow(id, noteId, pageId, page, name, textbook, order, eventId, day?.toEpochDay())
+
 fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
 @Dao
@@ -73,11 +81,13 @@ interface EventDao {
 
     /** 넣기와 지우기를 한 번에 한다. 한꺼번에 많이 지워도 되도록 나눠서 지운다 */
     @Transaction
-    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList()) {
+    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList(), ties: List<TieRow> = emptyList(), tiesGone: List<String> = emptyList()) {
         remove.chunked(500).forEach { remove(it) }
         put(put)
         memosGone.chunked(500).forEach { removeMemos(it) }
         putMemos(memos)
+        tiesGone.chunked(500).forEach { removeTies(it) }
+        putTies(ties)
     }
 
     @Query("SELECT * FROM memo")
@@ -88,10 +98,19 @@ interface EventDao {
 
     @Query("DELETE FROM memo WHERE id IN (:ids)")
     suspend fun removeMemos(ids: List<String>)
+
+    @Query("SELECT * FROM tie")
+    fun ties(): Flow<List<TieRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putTies(rows: List<TieRow>)
+
+    @Query("DELETE FROM tie WHERE id IN (:ids)")
+    suspend fun removeTies(ids: List<String>)
 }
 
-/** 2: 일정 옆 메모와 flow, 메모 */
-@Database(entities = [EventRow::class, MemoRow::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class], version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 

@@ -52,6 +52,7 @@ private enum class Action(val label: String) {
 @Composable
 private fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, cancel: () -> Unit) {
     var action by rememberSaveable { mutableStateOf(Action.MENU) }
+    val uses = LocalOutside.current?.uses?.invoke(note.id).orEmpty()
     fun update(next: Note) {
         model.update(next)
         cancel()
@@ -59,7 +60,8 @@ private fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, ca
     when (action) {
         Action.NAME -> NameDialog(action.label, note.title, cancel) { update(note.copy(title = it)) }
         Action.TAG -> BookTags(model, note.tagNames, cancel) { update(note.copy(tagNames = it)) }
-        Action.DELETE -> ConfirmDelete(if (note.trashed) "공책과 사진을 영구 삭제할까요?" else "휴지통으로 옮길까요?", cancel) {
+        Action.DELETE -> ConfirmDelete((if (note.trashed) "공책과 사진을 영구 삭제할까요?" else "휴지통으로 옮길까요?") +
+            uses.takeIf { it.isNotEmpty() }?.let { l -> "\n${l.take(3).joinToString(", ")}${if (l.size > 3) " 등 ${l.size}곳" else ""}에 이어져 있어요." }.orEmpty(), cancel) {
             if (note.trashed) model.delete(note.id) else model.update(note.copy(trashed = true))
             cancel()
         }

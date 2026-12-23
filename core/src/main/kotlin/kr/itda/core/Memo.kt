@@ -3,9 +3,24 @@ package kr.itda.core
 import java.time.DayOfWeek
 import java.time.LocalDate
 
+/** 일정이나 날짜에 걸리는 것. 메모이거나 공책, 교재 쪽이다 */
+sealed interface Tied {
+    val id: String; val order: Long; val eventId: String?; val day: LocalDate?
+    val title: String
+}
+
+/**
+ * 공책이나 교재를 가리키는 이음. 자료를 복사하지 않고 고유 번호로만 가리켜서 이름이나 폴더가 바뀌어도 그대로다.
+ * [pageId]가 없으면 공책 한 권, 있으면 그 쪽이다. [name]은 원본이 없어졌을 때 보일 이름이다.
+ */
+data class Tie(override val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, override val order: Long, override val eventId: String? = null, override val day: LocalDate? = null) : Tied {
+    override val title: String get() = if (pageId == null) name else "$name ${page + 1}쪽"
+    fun same(o: Tie) = noteId == o.noteId && pageId == o.pageId
+}
+
 /** 메모. 쓴 날은 저절로 남고, 이은 일정([eventId])이나 둔 날([day])은 따로 둔다 */
-data class Memo(val id: String, val text: String, val written: LocalDate, val order: Long, val eventId: String? = null, val day: LocalDate? = null) {
-    val title: String get() = MemoText.lines(text).firstOrNull { it.text.isNotBlank() }?.text?.trim().orEmpty()
+data class Memo(override val id: String, val text: String, val written: LocalDate, override val order: Long, override val eventId: String? = null, override val day: LocalDate? = null) : Tied {
+    override val title: String get() = MemoText.lines(text).firstOrNull { it.text.isNotBlank() }?.text?.trim().orEmpty()
 }
 
 enum class LineKind { PLAIN, NUMBER, DOT, CHECK, DONE, TITLE }

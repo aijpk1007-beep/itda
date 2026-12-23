@@ -13,6 +13,11 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import kr.itda.ui.ItdaTheme
 import kr.itda.ui.cal.CalState
 import kr.ocrnote.ui.note.NotesModel
+import kr.itda.core.Tie
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.cal.Target
+import androidx.compose.ui.test.*
+import org.junit.Assert.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -71,5 +76,73 @@ class NoteScreenTest {
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 도구 창들`() {
         edit(); tap("내 펜 1 볼펜"); shot("nt-pen"); tap("필통"); shot("nt-case")
         c.onNodeWithText("왼쪽").performClick(); shot("nt-left"); tap("쪽만 크게 보기"); shot("nt-full")
+    }
+
+    private fun text(t: String, last: Boolean = true) { c.onAllNodesWithText(t).let { if (last) it.onLast() else it.onFirst() }.performClick(); settle() }
+    private fun waitFor(ok: () -> Boolean) = c.waitUntil(10000) { c.waitForIdle(); ok() }
+    private val today get() = Target("d")
+
+    @Test fun `일정에 공책을 잇고 그림으로 보고 연다`() {
+        val s = open(); s.set(s.prefs.copy(homeNotes = false)); s.sheet = Sheet.Attach(today); settle(); shot("t-attach")
+        c.onAllNodesWithText("전기 공부").onLast().performScrollTo().performClick(); settle()
+        val x = s.links.single(); assertEquals("study", x.noteId); assertEquals("d", x.eventId); assertNull(x.pageId); shot("t-attach-on")
+        c.onNodeWithText("완료").performScrollTo().performClick(); settle(); s.sheet = Sheet.Card("d"); shot("t-card")
+        s.sheet = null; s.openTimeline(s.today); shot("t-time"); s.timeline = false
+        s.sheet = Sheet.Ties(today); shot("t-ties"); s.sheet = Sheet.Card("d"); settle()
+        c.onAllNodesWithText("전기 공부").onLast().performScrollTo().performClick(); ready(); settle()
+        assertEquals("d" to "study", s.watching); assertNull(s.sheet); c.onNodeWithText("전기설비 점검에 이음", substring = true).assertExists(); shot("t-edit")
+        tap("일정에 잇기"); shot("t-place"); text("공책 전체"); c.onAllNodesWithText("내일").onLast().performScrollTo().performClick(); settle()
+        assertEquals(2, s.links.size); c.onNodeWithText("2곳에 이음").performClick(); settle(); shot("t-where"); text("내일")
+        assertEquals(0, s.tab); assertEquals(s.today.plusDays(1), s.home); shot("t-day")
+    }
+
+    @Test fun `이 쪽만 이으면 그 쪽으로 간다`() {
+        val s = open(); edit2(); notes.current = 2; settle()
+        tap("일정에 잇기"); text("이 쪽, 3쪽"); c.onAllNodesWithText("오늘").onLast().performScrollTo().performClick(); settle()
+        val x = s.links.single(); assertEquals(2, x.page); assertEquals("전기 공부 3쪽", x.title); assertEquals(s.today, x.day)
+        c.onNodeWithContentDescription("뒤로").performClick(); waitFor { !notes.editingBook }
+        c.runOnIdle { s.set(s.prefs.copy(homeNotes = false)); s.home = s.today }; settle()
+        c.onAllNodesWithText("전기 공부 3쪽").onFirst().performScrollTo().performClick(); ready(); settle(); assertEquals(2, notes.current)
+    }
+    private fun edit2() { c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); settle() }
+
+    @Test fun `일정에서 연 공책에 쓰면 저절로 이어지고 되돌리면 다시 묻지 않는다`() {
+        val s = open(); s.sheet = Sheet.Card("d"); settle()
+        c.onNodeWithText("공책에 쓰기").performScrollTo().performClick(); ready(); settle()
+        // 같은 이름의 공책이 있으면 그것을 연다
+        assertEquals("b3", s.watching!!.second); assertTrue(s.links.isEmpty())
+        c.runOnIdle { notes.title("전기설비 점검") }; waitFor { s.links.isNotEmpty() }
+        assertEquals("d", s.links.single().eventId); shot("t-auto"); text("되돌리기"); assertTrue(s.links.isEmpty())
+        c.runOnIdle { notes.title("전기설비 점검 2") }; settle(); assertTrue(s.links.isEmpty())
+    }
+
+    @Test fun `이름이 같은 공책이 없으면 새로 만들고 쓰지 않으면 남기지 않는다`() {
+        val s = open(); s.sheet = Sheet.Card("h"); settle()
+        c.onNodeWithText("공책에 쓰기").performScrollTo().performClick(); waitFor { s.watching != null }; ready(); settle()
+        c.onAllNodesWithText("펌프실 순회").onFirst().assertExists(); shot("t-new")
+        c.onNodeWithContentDescription("뒤로").performClick(); waitFor { !notes.editingBook }; settle(); assertNull(s.watching)
+        c.onNodeWithText("서재 6권").assertExists()
+    }
+
+    @Test fun `원본이 없어지면 알려 주고 되돌리면 돌아온다`() {
+        val s = open(); s.set(s.prefs.copy(homeNotes = false))
+        s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "none", null, 0, "버린 공책", false, 2, "d"))
+        notes.update(NoteSample.study.copy(trashed = true)); settle()
+        s.sheet = Sheet.Card("d"); settle(); c.onAllNodesWithText("휴지통에 있음").onLast().assertExists(); c.onAllNodesWithText("원본 없음").onLast().assertExists(); shot("t-lost")
+        notes.update(NoteSample.study); settle(); c.onAllNodesWithText("휴지통에 있음").assertCountEquals(0)
+        s.sheet = null; s.delete(listOf(s.event("d")!!)); assertTrue(s.links.isEmpty()); s.notice!!.undo!!(); assertEquals(2, s.links.size)
+    }
+
+    @Test fun `메모를 메모 공책으로 옮기고 되돌린다`() {
+        val s = open(); val n = s.memos.size; s.sheet = Sheet.MemoEdit("n1"); settle()
+        c.onNodeWithText("메모 공책에 옮기기").performScrollTo().performClick(); waitFor { s.memos.size == n - 1 }; settle()
+        val before = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { notes.store.load("b0")!!.sheets.sumOf { it.elements.size } }
+        assertEquals(2, before); text("되돌리기"); assertEquals(n, s.memos.size)
+        waitFor { kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { notes.store.load("b0")!!.sheets.sumOf { it.elements.size } } == 1 }
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 이음`() {
+        val s = open(); s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "b1", null, 0, "업무 회의", false, 2, null, s.today)); settle(); shot("tt-home")
+        s.openTimeline(s.today); shot("tt-time"); s.timeline = false; edit2(); shot("tt-edit"); tap("일정에 잇기"); shot("tt-place")
     }
 }
