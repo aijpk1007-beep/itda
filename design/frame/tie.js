@@ -1,12 +1,12 @@
 /* ---------- 이음: 일정에 걸린 자료 ----------
    자료를 복사하지 않고 위치(교재 쪽, 공책, 둘러싼 부분)만 가리킨다. 메모는 쓴 날(d)을 자동으로 남기고 일정(to)이나 날(day)은 따로 둔다 */
-const TIE0={D25:[{id:'t5',k:'note',ref:'n7'}],d:[{id:'t1',k:'book',ref:'pump',pg:24},{id:'t2',k:'note',ref:'n2'},{id:'t3',k:'book',ref:'pump',pg:24,r:[34,196,240,150]}],g:[{id:'t4',k:'book',ref:'book',pg:84,r:[60,112,240,78]}]};
+const TIE0={k:[{id:'t6',k:'note',ref:'n2'},{id:'t7',k:'book',ref:'pump',pg:24}],D25:[{id:'t5',k:'note',ref:'n7'}],d:[{id:'t1',k:'book',ref:'pump',pg:24},{id:'t2',k:'note',ref:'n2'},{id:'t3',k:'book',ref:'pump',pg:24,r:[34,196,240,150]}],g:[{id:'t4',k:'book',ref:'book',pg:84,r:[60,112,240,78]}]};
 /* 날짜 자체에 이은 것은 'D25'처럼 그날을 일정 하나로 보고 담는다 */
 const dayE=n=>({id:'D'+n,d:n,n:dn1(n),day:1}),evo=i=>/^D\d/.test(i)?dayE(+i.slice(1)):EV.find(e=>e.id===i),raw=e=>L.tie?.[e.id]??TIE0[e.id]??[],tput=(e,a)=>{(L.tie||={})[e.id]=a;keepL()};
 const ties=e=>[...raw(e).filter(t=>t.k==='book'||live().some(b=>b.id===t.ref)),...NT().filter(x=>e.day?free(x)&&x.day===e.d:x.to===e.id).map(x=>({id:x.id,k:'memo',t:x.t,d:x.d}))];
 const tl=t=>t.k==='memo'?t.t:(t.k==='book'?`${DOC[t.ref][1]} ${t.pg}쪽`:bk(t.ref)?.t||'공책')+(t.r?' 일부':'');
 const same=(a,b)=>a.k===b.k&&a.ref===b.ref&&a.pg===b.pg&&String(a.r||'')===String(b.r||'');
-const pic1=t=>{if(t.k==='memo')return`<span class="iup iumm">${esc(t.t)}</span>`;const b=t.k==='note'&&bk(t.ref),v=t.r||(b?[0,24,390,266]:[8,26,352,240]);return`<span class="iup"><svg viewBox="${v.join(' ')}" preserveAspectRatio="${t.r?'xMidYMid meet':'xMidYMin slice'}">${b?bgs(b.pp||'line',1600,1700)+paper(b,1)+(INK[b.id]||[]).map(pth).join(''):ART[t.ref+t.pg]()}</svg></span>`};
+const pic1=t=>{if(t.k==='memo')return`<span class="iup iumm">${esc(t.t)}</span>`;const b=t.k==='note'&&bk(t.ref),v=t.r||(b?[0,24,390,266]:[8,26,352,240]);return`<span class="iup"><svg viewBox="${v.join(' ')}" preserveAspectRatio="${t.r?'xMidYMid meet':'xMinYMin slice'}">${b?bgs(b.pp||'line',1600,1700)+paper(b,1)+(INK[b.id]||[]).map(pth).join(''):ART[t.ref+t.pg]()}</svg></span>`};
 const iu=e=>{const T=ties(e);return T.length?`<div class="iuh"><b>이음 ${T.length}</b><button data-a="tm" data-i="${e.id}">고치기</button></div>${iust(e)}`:''};
 const iust=e=>{const T=ties(e);return`<div class="iuw">${T.map(t=>`<button data-a="topn" data-i="${t.id}" data-x="${e.id}">${pic1(t)}<small>${t.k==='memo'?(t.d===22?'오늘':t.d+'일')+' 메모':esc(t.r?`${t.k==='book'?t.pg+'쪽':'공책'} 일부`:t.k==='note'&&tl(t)===e.n?'공책':tl(t))}</small></button>`).join('')}<button class="iua" data-a="tp" data-i="${e.id}" aria-label="자료 잇기">${svg('add')}</button></div>`};
 const dayR=n=>{const e=dayE(n);return ties(e).length?`<div class="dayt">${iust(e)}<button data-a="tm" data-i="${e.id}">고치기</button></div>`:''};
