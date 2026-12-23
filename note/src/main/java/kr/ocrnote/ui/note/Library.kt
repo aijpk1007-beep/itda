@@ -1,36 +1,47 @@
 package kr.ocrnote.ui.note
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import kotlinx.coroutines.launch
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.automirrored.filled.LibraryBooks
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.time.LocalDate
+import kr.itda.ui.Glyph
+import kr.itda.ui.Icon
+import kr.itda.ui.IconTap
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.Segments
+import kr.itda.ui.T
+import kr.itda.ui.tap
 import kr.ocrnote.data.*
 import kr.ocrnote.ui.*
-import kr.ocrnote.ui.theme.createCard
-import java.text.DateFormat
-import java.util.Date
 
 @Composable
 internal fun NameDialog(label: String, initial: String, cancel: () -> Unit, save: (String) -> Unit) {
@@ -45,14 +56,61 @@ internal fun NameDialog(label: String, initial: String, cancel: () -> Unit, save
         }, dismissButton = { SmallAction("취소", action = cancel) })
 }
 
-internal enum class Action(val label: String) {
-    MENU("공책"), NAME("이름 바꾸기"), COVER("표지 바꾸기"), MOVE("폴더로 옮기기"), COPY("복제"), TAG("태그"), STAR("즐겨찾기"), DELETE("삭제"), PDF(EXPORT), PRINTER(PRINT), SHARE(".ocrnote로 공유")
+private enum class Action { MENU, NAME, COVER, MOVE, TAG, DELETE }
+
+/** 서재의 아래 창 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ShelfSheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
+        Column(popupGuard(close, sheet = true).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 20.dp)) {
+            T(title, 20.sp, Modifier.padding(start = 4.dp, bottom = 4.dp), weight = FontWeight.Bold, lines = 1)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Group(title: String, vararg items: Triple<Glyph, String, () -> Unit>) {
+    val p = LocalPalette.current
+    T(title, 13.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp), p.mut, FontWeight.Medium)
+    for (row in items.toList().chunked(4)) Row {
+        for ((g, t, go) in row) Tile(g, t, Modifier.weight(1f), action = go)
+        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun Wide(t: String, g: Glyph, go: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(54.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).tap(onClick = go).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        T(t, 16.sp, Modifier.weight(1f), lines = 1); Icon(g, 20.dp)
+    }
+}
+
+/** 고르면 색이 차는 작은 칸 */
+@Composable
+private fun Chip(t: String, on: Boolean, g: Glyph? = null, go: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.noteB else p.sf).tap(onClick = go).semantics { selected = on }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        if (g != null) Icon(g, 16.dp, if (on) p.note else p.mut)
+        T(t, 14.sp, color = if (on) p.note else p.ink, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Chips(title: String, content: @Composable () -> Unit) {
+    if (title.isNotEmpty()) T(title, 13.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp), LocalPalette.current.mut, FontWeight.Medium)
+    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Arrangement.spacedBy(6.dp)) { content() }
 }
 
 @Composable
 internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, cancel: () -> Unit) {
     var action by rememberSaveable { mutableStateOf(Action.MENU) }
-    val uses = LocalOutside.current?.uses?.invoke(note.id).orEmpty()
+    val outside = LocalOutside.current
+    val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
     val clips by remember(note.id) { model.clips(note.id) }.collectAsState(emptyList())
     val books = clips.map { it.noteId }.distinct().size
     fun update(next: Note) {
@@ -60,49 +118,48 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, c
         cancel()
     }
     when (action) {
-        Action.NAME -> NameDialog(action.label, note.title, cancel) { update(note.copy(title = it)) }
+        Action.NAME -> NameDialog("이름 바꾸기", note.title, cancel) { update(note.copy(title = it)) }
         Action.TAG -> BookTags(model, note.tagNames, cancel) { update(note.copy(tagNames = it)) }
-        Action.DELETE -> ConfirmDelete((if (note.trashed) "공책과 사진을 영구 삭제할까요?" else "휴지통으로 옮길까요?") +
-            uses.takeIf { it.isNotEmpty() }?.let { l -> "\n${l.take(3).joinToString(", ")}${if (l.size > 3) " 등 ${l.size}곳" else ""}에 이어져 있어요." }.orEmpty() +
+        Action.DELETE -> ConfirmDelete((if (note.trashed) "공책과 사진을 영구 삭제할까요?" else "휴지통으로 옮길까요?") + places(outside, listOf(note)) +
             (if (books > 0) "\n공책 ${books}권에 발췌한 조각이 있어요. 붙인 그림은 남아요." else ""), cancel) {
             if (note.trashed) model.delete(note.id) else model.update(note.copy(trashed = true))
             cancel()
         }
-        else -> GuardedAlert(onDismissRequest = cancel,
-            title = { SectionTitle(if (action == Action.MENU) note.displayTitle else action.label, 1) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    when (action) {
-                        Action.MENU -> if (note.trashed) {
-                            SmallAction("복원") { update(note.copy(trashed = false)) }
-                            SmallAction("영구 삭제") { action = Action.DELETE }
-                        } else Action.entries.drop(1).forEach { option ->
-                            SmallAction(if (option == Action.STAR && note.favorite) "즐겨찾기 해제" else option.label) {
-                                if (option == Action.STAR) update(note.copy(favorite = !note.favorite))
-                                else if (option == Action.COPY) {
-                                    model.copyBook(note.id)
-                                    cancel()
-                                } else if (option == Action.SHARE) {
-                                    cancel()
-                                    model.shareBook = note.id
-                                } else if (option == Action.PDF || option == Action.PRINTER) {
-                                    cancel()
-                                    model.export.open(note.id, option == Action.PRINTER)
-                                } else action = option
-                            }
-                        }
-                        Action.COVER -> Covers(note.title, note.cover) { update(note.copy(cover = it)) }
-                        Action.MOVE -> {
-                            SmallAction("폴더 없음") { update(note.copy(folderId = null)) }
-                            folders.forEach { folder ->
-                                SmallAction(folder.name) { update(note.copy(folderId = folder.id)) }
-                            }
-                        }
-                        else -> Unit
-                    }
-                }
-            }, confirmButton = { SmallAction("취소", action = cancel) })
+        Action.COVER -> ShelfSheet("표지 바꾸기", cancel) { Covers(note.title, note.cover) { update(note.copy(cover = it)) } }
+        Action.MOVE -> ShelfSheet("폴더로 옮기기", cancel) { FolderChips(folders, model, note.folderId, true) { update(note.copy(folderId = it)) } }
+        Action.MENU -> ShelfSheet(note.displayTitle, cancel) {
+            if (note.trashed) {
+                Wide("복원", Glyph.UNDO) { update(note.copy(trashed = false)) }
+                Wide("영구 삭제", Glyph.TRASH) { action = Action.DELETE }
+            } else {
+                if (outside != null) Wide("잇기", Glyph.TIE) { cancel(); outside.tie(listOf(Material(note.id, null, 0, note.displayTitle, note.id in pdfs))) }
+                Group("바꾸기", Triple(Glyph.PEN, "이름") { action = Action.NAME }, Triple(Glyph.PICTURE, "표지") { action = Action.COVER },
+                    Triple(Glyph.TAG, "태그") { action = Action.TAG }, Triple(Glyph.FOLDER, "폴더") { action = Action.MOVE })
+                Group("정리", Triple(Glyph.STAR, if (note.favorite) "즐겨찾기 해제" else "즐겨찾기") { update(note.copy(favorite = !note.favorite)) },
+                    Triple(Glyph.COPY, "복제") { model.copyBook(note.id); cancel() }, Triple(Glyph.TRASH, "휴지통") { action = Action.DELETE })
+                Group("내보내기", Triple(Glyph.PDF, "PDF") { cancel(); model.export.open(note.id, false) }, Triple(Glyph.PRINT, "인쇄") { cancel(); model.export.open(note.id, true) },
+                    Triple(Glyph.SHARE, "공유(.ocrnote)") { cancel(); model.shareBook = note.id })
+            }
+        }
     }
+}
+
+/** 지우기 전에, 이어진 일정과 날을 알려 준다 */
+private fun places(outside: Outside?, notes: List<Note>): String {
+    val l = notes.flatMap { outside?.uses?.invoke(it.id).orEmpty() }.distinct()
+    return if (l.isEmpty()) "" else "\n${l.take(3).joinToString(", ")}${if (l.size > 3) " 등 ${l.size}곳" else ""}에 이어져 있어요."
+}
+
+/** 옮길 폴더 고르기. 새 폴더를 만들어 바로 옮길 수도 있다 */
+@Composable
+private fun FolderChips(folders: List<Folder>, model: NotesModel, now: String?, marks: Boolean, pick: (String?) -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    Chips("") {
+        Chip("폴더 없음", marks && now == null, Glyph.FOLDER) { pick(null) }
+        for (f in folders) Chip(f.name, marks && now == f.id, Glyph.FOLDER) { pick(f.id) }
+    }
+    Wide("새 폴더", Glyph.ADD) { adding = true }
+    if (adding) NameDialog("폴더 추가", "", { adding = false }) { model.addFolder(Folder(name = it, position = folders.size)) }
 }
 
 @Composable
@@ -118,63 +175,73 @@ private fun FirstPageTile(note: Note, model: NotesModel) {
     }
 }
 
+/** 표지 한 권. 고르는 중이면 왼쪽 위에 동그라미가 나온다 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookTile(note: Note, model: NotesModel, shelf: StudyShelf, preview: Boolean, modifier: Modifier, open: () -> Unit, menu: () -> Unit) {
-    val date = remember(note.updatedAt) { DateFormat.getDateInstance(DateFormat.SHORT).format(Date(note.updatedAt)) }
-    Column(modifier.combinedClickable(onLongClick = menu, onClick = open)) {
-        if (preview || note.cover == "none") {
-            FirstPageTile(note, model)
-        } else if (note.id in shelf.pages) BundleCover(note,model,shelf)
-        else BookCover(note.cover, note.title, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                SectionTitle(note.displayTitle, 1)
-                Muted(date, lines = 1)
-            }
-            IconAction(Icons.Default.ExpandMore, "공책 메뉴", action = menu)
+private fun BookTile(note: Note, model: NotesModel, shelf: StudyShelf, preview: Boolean, list: Boolean, textbook: Boolean, picked: Boolean?, today: LocalDate, open: () -> Unit, menu: () -> Unit) {
+    val p = LocalPalette.current
+    val tags = note.tagNames.lines().filter(String::isNotBlank)
+    val sub = (listOf(dayName(dayOf(note.updatedAt), today)) + if (list) tags.map { "#$it" } else emptyList()).joinToString(", ")
+    @Composable
+    fun face(modifier: Modifier, small: Boolean) = Box(modifier) {
+        if (preview || note.cover == "none") Box(Modifier.shadow(2.dp, RoundedCornerShape(6.dp)).clip(RoundedCornerShape(6.dp))) { FirstPageTile(note, model) }
+        else if (!small && note.id in shelf.pages) Column { BundleCover(note, model, shelf) }
+        else BookCover(note.cover, null, Modifier.fillMaxWidth())
+        if (picked != null) Box(Modifier.padding(if (small) 3.dp else 9.dp).size(if (small) 22.dp else 28.dp).clip(CircleShape).background(if (picked) p.note else p.sf.copy(alpha = .85f)).border(1.dp, if (picked) p.note else p.mut, CircleShape), Alignment.Center) {
+            if (picked) Icon(Glyph.OK, 15.dp, p.onAccent, 2.4f)
+        }
+        if (!small && note.favorite) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(p.sf).semantics { contentDescription = "즐겨찾기" }, Alignment.Center) { Icon(Glyph.STAR, 15.dp, p.note, 2.4f) }
+        if (!small && textbook && note.id !in shelf.pages) T("교재", 11.sp, Modifier.align(Alignment.BottomEnd).padding(8.dp).clip(RoundedCornerShape(6.dp)).background(p.sf).padding(horizontal = 7.dp, vertical = 2.dp), p.view, FontWeight.Medium, 1)
+    }
+    val press = Modifier.combinedClickable(onLongClick = menu, onClick = open).semantics { if (picked != null) selected = picked }
+    if (list) Row(Modifier.fillMaxWidth().drawBehind { drawLine(p.ln, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }.then(press).padding(vertical = 10.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        face(Modifier.width(46.dp), true)
+        Column(Modifier.weight(1f)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { T(note.displayTitle, 16.sp, Modifier.weight(1f, false), weight = FontWeight.Medium, lines = 1); if (note.favorite) Icon(Glyph.STAR, 14.dp, p.note, 2.4f) }
+            T(if (textbook) "교재, $sub" else sub, 13.sp, Modifier.padding(top = 2.dp), p.mut, lines = 1)
+        }
+        if (picked == null) IconTap(Glyph.MORE, "${note.displayTitle} 메뉴", onClick = menu)
+    } else Column(press) {
+        face(Modifier.fillMaxWidth(), false)
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f).padding(start = 2.dp)) { T(note.displayTitle, 15.sp, weight = FontWeight.Bold, lines = 1); T(sub, 12.sp, Modifier.padding(top = 1.dp), p.mut, lines = 1) }
+            if (picked == null) IconTap(Glyph.MORE, "${note.displayTitle} 메뉴", size = 18.dp, box = 44.dp, color = p.mut, onClick = menu)
         }
     }
 }
 
-private enum class ViewMode(val label: String) {
-    COVER("표지 크게"), SMALL("표지 작게"), PAGE("첫 쪽으로 보기"), LIST("목록")
-}
-
+private enum class ViewMode(val label: String) { COVER("표지"), PAGE("첫 쪽"), LIST("목록") }
 private enum class Order(val label: String) { MODIFIED("최근"), CREATED("만든 날"), TITLE("이름") }
+private enum class Shown(val label: String) { ALL("전체"), NOTE("공책"), BOOK("교재"), PAIR("묶음") }
+private enum class Up { MAKE, VIEW, MORE, FOLDERS, MOVE }
 
 @Composable
 internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit) {
+    val p = LocalPalette.current
     val book = bookPicker(model)
     val pages by model.studyPages.collectAsStateWithLifecycle(emptyList())
     val tabs by model.tabs.collectAsStateWithLifecycle(emptyList())
     val linked by model.linkedPages.collectAsStateWithLifecycle(emptyList())
-    val all by model.books.collectAsStateWithLifecycle(initialValue = emptyList())
+    val loaded by model.books.collectAsStateWithLifecycle(null)
+    val all = loaded.orEmpty()
+    // 일정용 사본은 양식의 "쓴 것"에서 본다
     val books = remember(all) { all.filterNot { it.trashed || it.formId != null } }
     val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
     val tags by model.tags.collectAsStateWithLifecycle(emptyList())
-    val shelf = remember(books,pages,tabs,linked) {
-        StudyShelf(books.associateBy { it.id }, pages.groupBy { it.noteId },tabs.groupBy { it.member.bookId },linked.toSet())
+    val shelf = remember(books, pages, tabs, linked) {
+        StudyShelf(books.associateBy { it.id }, pages.groupBy { it.noteId }, tabs.groupBy { it.member.bookId }, linked.toSet())
     }
     val folders by model.folders.collectAsStateWithLifecycle(initialValue = emptyList())
     val outside = LocalOutside.current
     var creating by model::creating
-    var addFolder by rememberSaveable { mutableStateOf(false) }
-    var menu by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
-    var shelf2 by rememberSaveable { mutableStateOf(false) }
+    var cut by rememberSaveable { mutableStateOf(false) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }
     val prefs = LocalContext.current.getSharedPreferences("library", 0)
-    var mode by rememberSaveable {
-        mutableStateOf(ViewMode.entries.find { it.name == prefs.getString("view", null) } ?: ViewMode.COVER)
-    }
-    val list = mode == ViewMode.LIST
-    var views by remember { mutableStateOf(false) }
-    var sorting by remember { mutableStateOf(false) }
-    var order by rememberSaveable { mutableStateOf(Order.MODIFIED) }
-    val folderId = model.folder
-    val folder = folders.find { it.id == folderId }
+    var mode by rememberSaveable { mutableStateOf(prefs.getString("view", null).let { v -> ViewMode.entries.find { it.name == v } } ?: ViewMode.COVER) }
+    // 예전의 "표지 작게"는 표지와 작게로 나눴다
+    var small by rememberSaveable { mutableStateOf(prefs.getBoolean("small", prefs.getString("view", null) == "SMALL")) }
+    var order by rememberSaveable { mutableStateOf(Order.entries.find { it.name == prefs.getString("order", null) } ?: Order.MODIFIED) }
     var reviewing by model::reviewing
     LaunchedEffect(Unit) { if (startReview) reviewing = true }
     val due = dueReviews(model)
@@ -187,252 +254,154 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
         return
     }
     // 찾은 자리로 가면 공책이 열리므로 이 화면은 곧 사라진다.
-    BackHandler(searching || shelf2) { searching = false; shelf2 = false }
+    BackHandler(searching || cut) { searching = false; cut = false }
     if (searching) {
         SearchScreen(model) { searching = false }
         return
     }
-    if (shelf2) {
-        ExcerptShelf(model) { shelf2 = false }
+    if (cut) {
+        ExcerptShelf(model) { cut = false }
         return
     }
     val settings = BackupMenu(model, books)
+    val folderId = model.folder
     val image = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) model.open(newBook = Document(Note(folderId = folderId)), image = uri)
     }
-    var tab by rememberSaveable { mutableStateOf("전체") }
-    var section by rememberSaveable { mutableStateOf("내 공책") }
+    var kind by rememberSaveable { mutableStateOf(Shown.ALL) }
+    var trash by rememberSaveable { mutableStateOf(false) }
+    var star by rememberSaveable { mutableStateOf(false) }
     var tag by rememberSaveable { mutableStateOf<String?>(null) }
-    var selecting by rememberSaveable { mutableStateOf(false) }
-    var selected by remember { mutableStateOf(emptySet<String>()) }
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    // 고르는 중이 아니면 null
+    var picked by remember { mutableStateOf<Set<String>?>(null) }
+    var up by rememberSaveable { mutableStateOf<Up?>(null) }
     var addingTag by rememberSaveable { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
-    val drawer = rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    val trash = section == "휴지통"
-    val rows = remember(all, folderId, section, tag, tab, pdfs, shelf, order) {
+    var addingFolder by rememberSaveable { mutableStateOf(false) }
+    var throwing by remember { mutableStateOf(false) }
+    val rows = remember(all, folderId, star, tag, trash, kind, pdfs, shelf, order) {
         val ids = pdfs.toSet()
-        val filtered = all.filter { note ->
-            note.trashed == trash && (folderId == null || note.folderId == folderId) &&
-                (section != "즐겨찾기" || note.favorite) && (tag == null || tag in note.tagNames.lines()) &&
-                when (tab) {
-                    "공책" -> note.id !in ids && note.id !in shelf.pages
-                    "교재(PDF)" -> note.id in ids
-                    "묶음" -> note.id in shelf.pages
-                    else -> true
-                }
-        }.let { if (section == "최근") it.take(10) else it }
-        when (order) {
-            Order.MODIFIED -> filtered
-            Order.CREATED -> filtered.sortedByDescending { it.createdAt }
-            Order.TITLE -> filtered.sortedBy { it.displayTitle }
-        }
+        all.filter { n ->
+            if (trash) n.trashed else !n.trashed && n.formId == null && (folderId == null || n.folderId == folderId) && (!star || n.favorite) && (tag == null || tag in n.tagNames.lines()) &&
+                when (kind) { Shown.ALL -> true; Shown.NOTE -> n.id !in ids; Shown.BOOK -> n.id in ids; Shown.PAIR -> n.id in shelf.pages }
+        }.let { l -> when (order) { Order.MODIFIED -> l; Order.CREATED -> l.sortedByDescending { it.createdAt }; Order.TITLE -> l.sortedBy { it.displayTitle } } }
     }
-    fun closeDrawer() { scope.launch { drawer.close() } }
-    fun navigate(name: String = "내 공책", location: String? = null, label: String? = null) {
-        section = name
-        tag = label
-        model.enter(location)
-        tab = "전체"
-        selecting = false
-        selected = emptySet()
-        closeDrawer()
-    }
-    BackHandler(drawer.isOpen || selecting || folderId != null || tag != null || section != "내 공책" || tab != "전체") {
-        when {
-            drawer.isOpen -> closeDrawer()
-            selecting -> { selecting = false; selected = emptySet() }
-            else -> navigate()
-        }
+    val narrowed = folderId != null || tag != null || star || kind != Shown.ALL
+    BackHandler(picked != null || trash || narrowed) {
+        when { picked != null -> picked = null; trash -> trash = false; else -> { model.enter(null); tag = null; star = false; kind = Shown.ALL } }
     }
     val accent = MaterialTheme.colorScheme.primary
-    if (addingTag) NameDialog("새 태그", "", { addingTag = false }) {
-        model.addTag(it.replace('\n', ' ').take(20), accent.toArgb(), tags.size)
+    if (addingTag) NameDialog("새 태그", "", { addingTag = false }) { model.addTag(it.replace('\n', ' ').take(20), accent.toArgb(), tags.size) }
+    if (addingFolder) NameDialog("폴더 추가", "", { addingFolder = false }) { model.addFolder(Folder(name = it, position = folders.size)) }
+    fun chosen() = all.filter { it.id in picked.orEmpty() }
+    fun many(done: String, change: (Note) -> Note) {
+        val old = chosen(); picked = null
+        model.updateAll(old.map(change)); outside?.say?.invoke(done, null) { model.updateAll(old) }
     }
-    val home = section == "내 공책" && folderId == null && tag == null
-    val navigation: @Composable () -> Unit = {
-        Column(Modifier.width(248.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer)
-            .verticalScroll(rememberScrollState()).padding(12.dp)) {
-            FolderButton(Icons.Default.Search, "검색") { closeDrawer(); searching = true }
-            FolderButton(Icons.AutoMirrored.Filled.LibraryBooks, "모든 공책 (${books.size})", home && tab != "묶음") { navigate() }
-            FolderButton(Icons.Default.CollectionsBookmark, "교재 묶음", home && tab == "묶음") { navigate(); tab = "묶음" }
-            FolderButton(Icons.Default.Schedule, "최근", section == "최근") { navigate("최근") }
-            FolderButton(Icons.Default.Star, "즐겨찾기", section == "즐겨찾기") { navigate("즐겨찾기") }
-            FolderButton(Icons.Default.Bookmarks, "발췌 모음") { closeDrawer(); shelf2 = true }
-            FolderButton(Icons.Default.Repeat, "복습할 것 (${due.size})") { closeDrawer(); reviewing = true }
-            FolderButton(Icons.Default.Delete, "휴지통", trash) { navigate("휴지통") }
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SmallAction(if (expanded) "폴더 ∧" else "폴더 ∨") { expanded = !expanded }
-                Spacer(Modifier.weight(1f))
-                IconAction(Icons.Default.Add, "폴더 추가") { addFolder = true; expanded = true }
-            }
-            if (expanded) folders.forEach { item ->
-                FolderButton(Icons.Default.Folder, item.name, folderId == item.id) { navigate(location = item.id) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle("태그")
-                Spacer(Modifier.weight(1f))
-                IconAction(Icons.Default.Add, "태그 추가") { addingTag = true }
-            }
-            (tags.map { it.name } + books.flatMap { it.tagNames.lines() }).filter(String::isNotBlank).distinct().forEach {
-                FolderButton(Icons.Default.Tag, it, tag == it) { navigate(label = it) }
-            }
-        }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp && maxWidth > maxHeight
-        var pinned by rememberSaveable { mutableStateOf(true) }
-        val body: @Composable () -> Unit = {
-            Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ToolIcon(Icons.Default.Menu, "서재 메뉴") {
-                        if (wide) pinned = !pinned else scope.launch { drawer.open() }
-                    }
-                    Box(Modifier.weight(1f)) { SectionTitle(folder?.name ?: tag ?: section, 1) }
-                    Box {
-                        ToolIcon(Icons.AutoMirrored.Filled.Sort, "정렬") { sorting = true }
-                        GuardedMenu(sorting, { sorting = false }) {
-                            Order.entries.forEach { option ->
-                                DropdownMenuItem({ Text(option.label) }, { order = option; sorting = false },
-                                    trailingIcon = { if (order == option) Icon(Icons.Default.Check, null) })
-                            }
-                        }
-                    }
-                    Box {
-                        ToolIcon(when (mode) {
-                            ViewMode.COVER, ViewMode.SMALL -> Icons.Default.GridView
-                            ViewMode.PAGE -> Icons.Default.Description
-                            ViewMode.LIST -> Icons.AutoMirrored.Filled.ViewList
-                        }, "보기 방식") { views = true }
-                        GuardedMenu(views, { views = false }) {
-                            ViewMode.entries.forEach { option ->
-                                DropdownMenuItem({ Text(option.label) }, {
-                                    mode = option
-                                    prefs.edit().putString("view", option.name).apply()
-                                    views = false
-                                }, trailingIcon = { if (option == mode) Icon(Icons.Default.Check, null) })
-                            }
-                        }
-                    }
-                    ToolIcon(Icons.Default.Checklist, "선택", !trash) { selecting = !selecting; selected = emptySet() }
-                    Box {
-                        ToolIcon(Icons.Default.MoreHoriz, "서재 더보기") { more = true }
-                        GuardedMenu(more, { more = false }) {
-                            DropdownMenuItem({ Text("백업") }, { more = false; model.backups.page = BackupPage.MENU })
-                            DropdownMenuItem({ Text("설정") }, { more = false; settings() })
-                        }
-                    }
+    val allTags = (tags.map { it.name } + books.flatMap { it.tagNames.lines() }).filter(String::isNotBlank).distinct()
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+        val wide = maxWidth >= 700.dp
+        val kinds: @Composable (Modifier) -> Unit = { m -> Segments(Shown.entries.map { it to it.label }, kind, m, fill = !wide) { kind = it; picked = picked?.let { emptySet() } } }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (trash) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (trash) IconTap(Glyph.LEFT, "서재로") { trash = false }
+                T(if (trash) "휴지통" else "공책과 교재", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+                if (!trash) {
+                    if (wide) { kinds(Modifier); Spacer(Modifier.width(8.dp)) }
+                    IconTap(Glyph.SORT, "보기와 정렬", box = 46.dp) { up = Up.VIEW }
+                    IconTap(Glyph.FIND, "검색", box = 46.dp) { searching = true }
+                    Box(Modifier.padding(horizontal = 3.dp).size(46.dp).clip(RoundedCornerShape(15.dp)).background(p.noteB).tap { up = Up.MAKE }.semantics { contentDescription = "추가" }, Alignment.Center) { Icon(Glyph.ADD, 23.dp, p.note) }
+                    IconTap(Glyph.MORE, "서재 더보기", box = 46.dp) { up = Up.MORE }
                 }
-                Box(Modifier.padding(horizontal = 16.dp)) {
-                    ChoiceRow(listOf("전체", "공책", "교재(PDF)", "묶음"), tab, true, { it }, true) {
-                        tab = it
-                        selected = emptySet()
-                    }
+            }
+            if (!trash) {
+                if (!wide) kinds(Modifier.fillMaxWidth().padding(horizontal = 14.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
+                    Chip("즐겨찾기", star, Glyph.STAR) { star = !star }
+                    for (f in folders) Chip(f.name, folderId == f.id, Glyph.FOLDER) { model.enter(if (folderId == f.id) null else f.id) }
+                    for (t in allTags) Chip("#$t", tag == t) { tag = if (tag == t) null else t }
+                    Chip("폴더, 태그", false, Glyph.ADD) { up = Up.FOLDERS }
                 }
-                if (selecting) Row(verticalAlignment = Alignment.CenterVertically) {
-                    SmallAction("전체 선택") { selected = rows.map { it.id }.toSet() }
-                    SmallAction("즐겨찾기 ${selected.size}개", selected.isNotEmpty()) {
-                        model.setFavorite(rows.filter { it.id in selected }, true)
-                        selected = emptySet()
-                        selecting = false
+            }
+            val list = mode == ViewMode.LIST
+            key(trash, star, tag, folderId, kind) {
+                LazyVerticalGrid(if (list) GridCells.Fixed(1) else GridCells.Adaptive(if (small) 104.dp else 148.dp), Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, if (picked != null) 100.dp else 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 14.dp)) {
+                    if (due.isNotEmpty() && !trash && !narrowed) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).tap { reviewing = true }.padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                            Icon(Glyph.LOOP, 20.dp, p.note); T("오늘 복습 ${due.size}", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold); Icon(Glyph.RIGHT, 18.dp, p.mut)
+                        }
                     }
-                    SmallAction("취소") { selecting = false; selected = emptySet() }
-                }
-                val cells = if (list) GridCells.Fixed(1) else GridCells.Adaptive(if (mode == ViewMode.SMALL) 104.dp else 148.dp)
-                key(section, tag, folderId, tab) {
-                    LazyVerticalGrid(cells, contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (due.isNotEmpty() && !trash && folderId == null) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Panel(Modifier.fillMaxWidth().clickable { reviewing = true }) {
-                                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Icon(Icons.Default.Repeat, null, tint = accent)
-                                    SectionTitle("오늘 복습 ${due.size}")
-                                    Spacer(Modifier.weight(1f))
-                                    Icon(Icons.Default.ChevronRight, null)
+                    if (rows.isEmpty() && loaded != null) item(span = { GridItemSpan(maxLineSpan) }) {
+                        Column(Modifier.fillMaxWidth().padding(top = 36.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+                            T(if (trash) "휴지통이 비었습니다." else if (books.isEmpty()) "아직 공책이 없습니다." else "이 조건에 맞는 공책이 없습니다.", 15.sp, color = p.mut)
+                            if (!trash && books.isEmpty()) Column(Modifier.size(160.dp, 208.dp).drawBehind { drawRoundRect(p.note, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))) }
+                                .tap { up = Up.MAKE }, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(Glyph.ADD, 30.dp, p.note); T("만들기", 16.sp, weight = FontWeight.Bold) }
+                        }
+                    }
+                    items(rows, key = { it.id }) { note ->
+                        BookTile(note, model, shelf, mode == ViewMode.PAGE, list, note.id in pdfs, picked?.let { note.id in it }, LocalDate.now(), open = {
+                            val now = picked
+                            when {
+                                now != null -> picked = if (note.id in now) now - note.id else now + note.id
+                                trash -> target = note.id
+                                else -> {
+                                    // 묶음의 공책을 열면 교재와 나란히 연다.
+                                    val home = shelf.tabs.entries.find { (id, l) -> id != note.id && l.any { it.member.noteId == note.id } }?.key
+                                    if (home != null && note.id !in shelf.tabs) {
+                                        model.views.edit().putString("$home.member", note.id).putBoolean("$home.paired", true).apply()
+                                        model.open(home)
+                                    } else if (note.id in pdfs && outside?.read != null) outside.read.invoke(note.id, null, null)
+                                    else model.open(note.id)
                                 }
                             }
-                        }
-                        if (rows.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) {
-                                Muted(if (trash) "휴지통이 비었습니다." else if (books.isEmpty()) "아직 공책이 없습니다." else "표시할 공책이 없습니다.")
-                            }
-                        }
-                        if (!trash && !selecting) item(span = { GridItemSpan(if (rows.isEmpty()) maxLineSpan else 1) }) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                val size = when {
-                                    rows.isEmpty() -> Modifier.width(180.dp).height(224.dp)
-                                    list -> Modifier.fillMaxWidth().height(80.dp)
-                                    else -> Modifier.fillMaxWidth().aspectRatio(.71f)
-                                }
-                                Box(size.background(MaterialTheme.colorScheme.createCard, MaterialTheme.shapes.medium).drawBehind {
-                                    drawRoundRect(accent, cornerRadius = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx()),
-                                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(),
-                                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(12f, 8f))))
-                                }.clickable { menu = true }, contentAlignment = Alignment.Center) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(Icons.Default.Add, "추가", Modifier.size(32.dp), tint = accent)
-                                        SectionTitle("만들기")
-                                    }
-                                    GuardedMenu(menu, { menu = false }) {
-                                        DropdownMenuItem({ Text("새 공책") }, { menu = false; creating = true })
-                                        DropdownMenuItem({ Text("PDF 교재 가져오기") }, { menu = false; book() }, enabled = !model.busy)
-                                        DropdownMenuItem({ Text("그림 가져오기") }, {
-                                            menu = false
-                                            image.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
-                                        })
-                                        DropdownMenuItem({ Text("카메라로 찍기(스캔)") }, { menu = false; scan() })
-                                        DropdownMenuItem({ Text("빠른 메모") }, { menu = false; model.open(newBook = Document(Note(folderId = folderId))) })
-                                    }
-                                }
-                            }
-                        }
-                        items(rows, key = { it.id }) { note ->
-                            val options = { target = note.id }
-                            val open: () -> Unit = {
-                                when {
-                                    selecting -> selected = if (note.id in selected) selected - note.id else selected + note.id
-                                    trash -> options()
-                                    else -> {
-                                        // 묶음의 공책을 열면 교재와 나란히 연다.
-                                        val book = shelf.tabs.entries.find { (id, tabs) ->
-                                            id != note.id && tabs.any { it.member.noteId == note.id }
-                                        }?.key
-                                        if (book != null && note.id !in shelf.tabs) {
-                                            model.views.edit().putString("$book.member", note.id)
-                                                .putBoolean("$book.paired", true).apply()
-                                            model.open(book)
-                                        } else if (note.id in pdfs && outside?.read != null) outside.read.invoke(note.id, null, null)
-                                        else model.open(note.id)
-                                    }
-                                }
-                            }
-                            Box {
-                                if (list) EntryRow(note.displayTitle, DateFormat.getDateInstance().format(Date(note.updatedAt)),
-                                    open, options) {
-                                    if (note.cover == "none") Box(Modifier.width(56.dp)) { FirstPageTile(note, model) }
-                                    else BookCover(note.cover, note.title, Modifier.width(56.dp))
-                                    IconAction(Icons.Default.ExpandMore, "공책 메뉴", action = options)
-                                } else BookTile(note, model, shelf, mode == ViewMode.PAGE, Modifier.fillMaxWidth(), open, options)
-                                if (note.id in selected || note.favorite && !selecting)
-                                    Icon(if (selecting) Icons.Default.Check else Icons.Default.Star,
-                                        if (selecting) "선택됨" else "즐겨찾기", Modifier.background(MaterialTheme.colorScheme.surface), tint = accent)
-                            }
-                        }
+                        }) { if (picked == null) target = note.id }
                     }
                 }
             }
         }
-        if (wide) Row {
-            if (pinned) navigation()
-            Box(Modifier.weight(1f)) { body() }
-        } else ModalNavigationDrawer(drawerContent = {
-            ModalDrawerSheet(Modifier.width(248.dp)) { navigation() }
-        }, drawerState = drawer) { body() }
+        picked?.let { now ->
+            Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).widthIn(max = 460.dp).fillMaxWidth().height(58.dp).shadow(8.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(p.sf).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                T("${now.size}권", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+                @Composable
+                fun act(t: String, on: Boolean = now.isNotEmpty(), color: Color = p.ink, go: () -> Unit) = Box(Modifier.height(48.dp).then(if (on) Modifier.tap(onClick = go) else Modifier).padding(horizontal = 9.dp), Alignment.Center) { T(t, 14.sp, color = if (on) color else p.mut.copy(alpha = .5f), weight = if (color != p.ink) FontWeight.Bold else FontWeight.Normal, lines = 1) }
+                act("전체", rows.isNotEmpty()) { picked = if (now.size == rows.size) emptySet() else rows.mapTo(HashSet()) { it.id } }
+                act("폴더") { up = Up.MOVE }
+                act("즐겨찾기") { many("${now.size}권을 즐겨찾기에 넣었어요") { it.copy(favorite = true) } }
+                act("휴지통") { throwing = true }
+                act("완료", true, p.note) { picked = null }
+            }
+        }
     }
-    if (addFolder) NameDialog("폴더 추가", "", { addFolder = false }) {
-        model.addFolder(Folder(name = it, position = folders.size))
+    if (throwing) ConfirmDelete("${picked.orEmpty().size}권을 휴지통으로 옮길까요?" + places(outside, chosen()), { throwing = false }) { throwing = false; many("${picked.orEmpty().size}권을 휴지통으로 옮겼어요") { it.copy(trashed = true) } }
+    val shut = { up = null }
+    when (up) {
+        null -> {}
+        Up.MAKE -> ShelfSheet("만들기", shut) {
+            Group("쓰기", Triple(Glyph.NOTE, "새 공책") { shut(); creating = true }, Triple(Glyph.PEN, "빠른 메모") { shut(); model.open(newBook = Document(Note(folderId = folderId))) })
+            Group("가져오기", Triple(Glyph.PDF, "PDF 교재") { if (!model.busy) { shut(); book() } }, Triple(Glyph.PICTURE, "그림") { shut(); image.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                Triple(Glyph.CAMERA, "카메라 스캔") { shut(); scan() })
+        }
+        Up.VIEW -> ShelfSheet("보기와 정렬", shut) {
+            Chips("모양") { for (m in ViewMode.entries) Chip(m.label, mode == m) { mode = m; prefs.edit().putString("view", m.name).putBoolean("small", small).apply() } }
+            if (mode != ViewMode.LIST) Chips("크기") { for ((v, t) in listOf(false to "크게", true to "작게")) Chip(t, small == v) { small = v; prefs.edit().putString("view", mode.name).putBoolean("small", v).apply() } }
+            Chips("정렬") { for (o in Order.entries) Chip(o.label, order == o) { order = o; prefs.edit().putString("order", o.name).apply() } }
+            Wide("여러 권 고르기", Glyph.RIGHT) { shut(); picked = emptySet() }
+        }
+        Up.MORE -> ShelfSheet("서재", shut) {
+            val gone = all.count { it.trashed }
+            Group("다시 보기", Triple(Glyph.LOOP, if (due.isEmpty()) "복습" else "복습 ${due.size}") { shut(); reviewing = true }, Triple(Glyph.CUT, "발췌 모음") { shut(); cut = true },
+                Triple(Glyph.TRASH, if (gone == 0) "휴지통" else "휴지통 $gone") { shut(); picked = null; trash = true })
+            Group("관리", Triple(Glyph.SAVE, "백업과 복원") { shut(); model.backups.page = BackupPage.MENU }, Triple(Glyph.GEAR, "설정") { shut(); settings() })
+        }
+        Up.FOLDERS -> ShelfSheet("폴더와 태그", shut) {
+            if (folders.isNotEmpty()) {
+                Chips("폴더") { for (f in folders) Chip("${f.name} 빼기", false, Glyph.CLOSE) { val old = all.filter { it.folderId == f.id }; if (folderId == f.id) model.enter(null); shut(); model.dropFolder(f); outside?.say?.invoke("폴더만 지웠어요. 공책은 그대로예요", null) { model.restoreFolder(f, old.map { it.id }) } } }
+            }
+            Wide("새 폴더", Glyph.ADD) { shut(); addingFolder = true }
+            Wide("새 태그", Glyph.ADD) { shut(); addingTag = true }
+        }
+        Up.MOVE -> ShelfSheet("폴더로 옮기기", shut) { FolderChips(folders, model, null, false) { id -> shut(); val n = picked.orEmpty().size; many(folders.find { it.id == id }?.let { "${n}권을 '${it.name}' 폴더로 옮겼어요" } ?: "${n}권을 폴더에서 뺐어요") { it.copy(folderId = id) } } }
     }
     all.find { it.id == target }?.let { BookActions(it, folders, model) { target = null } }
 }

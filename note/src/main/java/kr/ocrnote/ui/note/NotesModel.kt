@@ -787,8 +787,12 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         withContext(Dispatchers.IO) { store.copyBook(id) }
     }
 
-    fun setFavorite(notes: List<Note>, on: Boolean) = perform("즐겨찾기를 변경할 수 없습니다.") {
-        withContext(Dispatchers.IO) { notes.forEach { store.update(it.copy(favorite = on)) } }
+    /** 여러 권을 한꺼번에 바꾼다. 차례(고친 때)는 그대로 둔다 */
+    internal fun updateAll(notes: List<Note>) = perform("공책을 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.runInTransaction { notes.forEach(store::update) } } }
+    /** 폴더만 지운다. 안의 공책은 폴더 없이 남는다 */
+    internal fun dropFolder(value: Folder) = perform("폴더를 지우지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().dropFolder(value.id) } }
+    internal fun restoreFolder(value: Folder, notes: List<String>) = perform("폴더를 되돌리지 못했습니다.") {
+        withContext(Dispatchers.IO) { db.runInTransaction { db.notes().insert(value); notes.forEach { id -> db.notes().note(id)?.let { store.update(it.copy(folderId = value.id)) } } } }
     }
 
     internal fun open(id: String? = null, newBook: Document? = null, page: String? = null, spot: Flash? = null, image: Uri? = null) = perform("노트를 열 수 없습니다.") {
