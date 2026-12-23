@@ -33,11 +33,9 @@
 .sh .cp[aria-pressed=true]{background:var(--acb,var(--homeb));color:var(--ac,var(--home))}
 /* 공책과 교재의 탭 줄, 책상은 크림에 맞춘 회색 */
 .vb-tb,.np .vb-tb,.bkp{background:light-dark(#efece5,#2b2f37)}
-/* 토글 비교: 화면을 바꾸는 토글만. p 알약, g 사진 그대로(무지개 테두리). 글/펜은 도구라서 모양만 둥글게 */
+/* 화면을 바꾸는 토글은 알약에 지금 탭의 색. 글/펜은 도구라서 모양만 둥글게. 설정과 거르기는 회색 칸 */
 #app{--tc:var(--home)}#app[data-t="1"]{--tc:var(--cal)}#app[data-t="2"]{--tc:var(--note)}#app[data-t="3"]{--tc:var(--view)}
-:root[data-tg] .gp1,:root[data-tg] .gp1 button{border-radius:99px}
-:root[data-tg] :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg){border-radius:99px;padding:3px;background:var(--sf);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tc) 38%,var(--bg))}
-:root[data-tg] :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg) button{border-radius:99px;color:var(--mut)}
-:root[data-tg] :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg) button[aria-pressed=true]{background:var(--tc);color:light-dark(#fff,#20232a);font-weight:700}
-:root[data-tg=g] :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg){border:2px solid transparent;padding:2px;box-shadow:none;background:linear-gradient(var(--sf),var(--sf)) padding-box,linear-gradient(100deg,#d65db1,#8b5cf6 30%,#ef476f 65%,#ff9f43) border-box}
-:root[data-tg=g] :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg) button[aria-pressed=true]{background:light-dark(#223c5e,#dfe8f5)}
+:root:root .gp1,:root:root .gp1 button{border-radius:99px}
+:root:root :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg){border-radius:99px;padding:3px;background:var(--sf);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--tc) 38%,var(--bg))}
+:root:root :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg) button{border-radius:99px;color:var(--mut)}
+:root:root :is(.hsw .sg,.fts,#right .sg,#sub .sg,.c-h .sg) button[aria-pressed=true]{background:var(--tc);color:light-dark(#fff,#20232a);font-weight:700}
