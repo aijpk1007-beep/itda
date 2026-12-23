@@ -102,6 +102,13 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 .fld,textarea{width:100%;border:1px solid #dfe4e9;border-radius:8px;padding:9px 11px;background:#fff;font-size:16px}textarea{line-height:1.7;resize:vertical;display:block}
 .er{display:flex;gap:6px;align-items:center;margin-bottom:8px}.er .fld{font-size:14px;height:42px}.er .pg{flex:0 0 58px;text-align:center;padding:0 4px}.er>button,.er>span{flex:none;width:24px;text-align:center;color:var(--mut);min-height:42px;line-height:42px}
 .et{display:flex;gap:4px;margin:-2px 0 10px 30px;flex-wrap:wrap}.et button{background:#eef1f4;border-radius:7px;min-height:34px;padding:0 9px;font-size:12px}
+/* Home: 지금 할 것 + 노트 홈 */
+.nowt{display:block;width:100%;min-height:52px;margin-top:4px}.nowt b{display:block;font-size:21px;line-height:1.35}.last{display:block;width:100%;margin-top:10px;padding:9px 12px;border-radius:10px;background:#fbf4ec;font-size:15px}.last span{display:block;font-size:12.5px;color:#95592a}
+.nowb{gap:8px;margin-top:10px}.nowb button{flex:1;min-height:46px;border-radius:11px;text-align:center;font-weight:600}.nowf{margin-top:8px;font-size:14px}
+.nhh{margin:18px 2px 10px}.nhh b{font-size:18px}.nhh .muted{font-weight:400;font-size:14px}.solid.nn{width:auto;margin:0;padding:0 16px;min-height:42px;background:#95592a}.nq{border:0;border-radius:11px;min-height:44px}.nl{display:block;margin:16px 2px 8px}
+.shs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px 12px}.sht{display:block;min-width:0}.shp{display:block;height:136px;overflow:hidden;background:#fff;border:1px solid var(--ln);border-radius:10px;padding:11px;font-size:12.5px;line-height:1.55;white-space:pre-line;margin-bottom:6px}.shp svg{display:block;max-width:100%;margin:2px 0 4px}.sht .ell{display:block}.sn{font-weight:600;font-size:14.5px}.sd{font-size:12.5px}
+.bks{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;padding-bottom:20px}.bk{min-width:0;min-height:66px;padding:10px 12px 10px 16px;background:#fff;border-radius:6px 11px 11px 6px;box-shadow:inset 5px 0 #e3c7a9}.bk b{display:block}.bk span{font-size:13px}.bk.add{background:none;box-shadow:none;border:1.5px dashed #cdd4db;border-radius:11px;color:var(--mut);text-align:center;padding:0}
+.ntt{border:0;padding:0;width:100%;font-weight:700;background:none}.ntt:focus-visible{outline:none}
 /* 일정·노트·문서 연동 */
 .kn{background:#f8e9d9;color:#95592a}.kv{background:#eee6f8;color:#7954a5}.rel{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rel i{font-style:normal;font-size:12.5px;border-radius:7px;padding:2px 8px}
 .ehd{padding:2px 2px 10px}.ehd b{font-size:17px}.esg{display:flex;gap:6px;margin-top:9px}.esg button{flex:1 1 auto;min-height:44px;padding:0 8px;border-radius:11px;text-align:center;font-size:14px;white-space:nowrap;transition:background .3s}.esg button:not(.on){background:#e6eaef;color:var(--mut)}.esg .on{font-weight:600}
@@ -133,11 +140,11 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 <div id="toast" role="status"></div><div id="sheet"><div id="shade"></div><div id="box" role="dialog" aria-modal="true"></div></div>
 </div></div></div>
 <dialog id="info"><div class="row"><b class="grow" style="font-size:18px">구현 현황</b><button class="tool" id="infox">닫기</button></div>
-<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본과 모션, 월간 ↔ 주간, 필터, 퀵패널, Timeline 등록</li><li>일정을 누르면 문서와 노트가 함께 열림, 일정별 노트 자동 생성</li><li>문서를 네모로 오려 노트에 붙이기, 조각에서 원래 자리로 돌아가기, 되돌리기</li><li>같은 이름 일정의 지난번 노트, 새로 등록할 때 문서와 쪽 이어받기</li><li>태블릿 2·3분할, 너비 조절, 집중 보기, 진입 경로 그대로 복귀</li></ul>
-<h3>화면만 있는 예시</h3><ul><li>PDF 내용(직접 그린 예시 쪽), 교대근무 순환과 시간</li></ul>
+<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본과 모션, 월간 ↔ 주간, 필터, 퀵패널, Timeline 등록</li><li>일정을 누르면 문서와 노트가 함께 열림, 일정별 노트 자동 생성</li><li>문서를 네모로 오려 노트에 붙이기, 조각에서 원래 자리로 돌아가기, 되돌리기</li><li>Home의 지금 할 일정과 노트 홈, 노트 검색, 새 노트와 새 노트북</li><li>같은 이름 일정의 지난번 노트, 새로 등록할 때 문서와 쪽 이어받기</li><li>태블릿 2·3분할, 너비 조절, 집중 보기, 진입 경로 그대로 복귀</li></ul>
+<h3>화면만 있는 예시</h3><ul><li>현재 시각(12월 22일 09:40으로 고정)</li><li>PDF 내용(직접 그린 예시 쪽), 교대근무 순환과 시간</li></ul>
 <h3>Android 개발 때 구현</h3><ul><li>실제 PDF, 손글씨, 사진, 앱 데이터베이스, 일정 끌어서 옮기기</li></ul>
 <h3>보류</h3><ul><li>flow: 코드는 남겨 두고 화면에서 숨김</li></ul>
-<h3>아직 미확정</h3><ul><li>Home 나머지 구성, Note와 Viewer의 상세 디자인</li></ul>
+<h3>아직 미확정</h3><ul><li>Home 구성(지금은 제안), Note와 Viewer의 상세 디자인</li></ul>
 <p><button class="tool" id="reset">시안 데이터 초기화</button></p></dialog>
 <script>{
 %%APPJS%%
