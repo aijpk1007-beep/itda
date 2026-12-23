@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>it:da Note 비교</title>
+<meta name="claude:search" content="it:da 앱의 Note 비교 시안. 삼성노트, 굿노트, 스타노트, 노트인에서 가져온 것과 지금 화면, 바꾼 화면을 나란히 보여준다. 내 펜, 두 가지 지우기, 고르기, 넣기, 쪽 보기.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+%TOKENS%
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 'Noto Sans KR',system-ui,sans-serif;word-break:keep-all}
+.w{max-width:1180px;margin:0 auto;padding:0 20px}header{padding:44px 0 8px}h1{font-size:30px;line-height:1.3;letter-spacing:-.6px;margin:0 0 10px}h2{font-size:22px;letter-spacing:-.3px;margin:0 0 6px;line-height:1.4}p{margin:0}header p,section>p{max-width:760px;color:var(--mut)}section>p b{color:var(--ink);font-weight:500}
+section{padding:40px 0 8px;border-top:1px solid var(--ln);margin-top:36px}
+.g{display:grid;gap:18px;margin-top:20px}.g.t{grid-template-columns:repeat(2,minmax(0,1fr))}.g.p{grid-template-columns:repeat(3,minmax(0,310px))}figure{margin:0}figure img{display:block;width:100%;border-radius:14px;box-shadow:0 0 0 1px var(--ln),0 6px 22px #0000001a}figcaption{font-size:14px;color:var(--mut);margin-top:9px}.n figcaption b{color:var(--note)}figcaption b{color:var(--ink);font-weight:700;margin-right:6px}
+.tb{overflow-x:auto;margin-top:22px}table{border-collapse:collapse;width:100%;min-width:600px}th,td{text-align:left;padding:12px 16px 12px 0;border-top:1px solid var(--ln);vertical-align:top}th{font-weight:500;color:var(--mut);font-size:14px;border:0}td:first-child{font-weight:700;white-space:nowrap}ul{padding-left:20px;max-width:800px;margin:14px 0 0}li{margin-top:6px}footer{height:70px}
+@media(max-width:760px){.g.t{grid-template-columns:1fr}.g.p{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}h1{font-size:25px}}
+</style></head><body><div class="w">
+<header><h1>Note, 지금과 바꾸면</h1><p>삼성노트, 굿노트, 스타노트, 노트인에서 잘하는 것만 골라 우리 디자인으로 맞췄습니다. 그림은 모두 시안을 찍은 것이고, 바꾼 화면은 메인탭 시안에서 직접 눌러 볼 수 있습니다.</p>
+<div class="tb"><table><tr><th>앱</th><th>가져온 것</th><th>우리 방식</th></tr>
+<tr><td>삼성노트</td><td>S펜 단추로 지우기, 즐겨 쓰는 펜</td><td>단추를 누른 채 쓰면 지우개, 콕 누르면 펜 끝에 둥근 메뉴</td></tr>
+<tr><td>굿노트</td><td>문질러 지우기, 동그라미로 고르기</td><td>동그라미를 치고 잠깐 멈출 때만 고른다. 그냥 친 동그라미는 그대로 남는다</td></tr>
+<tr><td>스타노트</td><td>위쪽 문서 탭</td><td>Viewer의 교재 탭과 같은 모양</td></tr>
+<tr><td>노트인</td><td>노트끼리 잇는 링크</td><td>고른 글씨를 일정에 바로 잇기</td></tr></table></div></header>
+<section><h2>태블릿: 색과 굵기 대신 내 펜</h2><p>종류, 색, 굵기를 한 자루에 담아 꺼내 둡니다. 고른 펜이 조금 올라옵니다. 공책 탭과 아래 쪽 번호는 Viewer와 같은 자리입니다.</p><div class="g t">%A%</div></section>
+<section><h2>휴대폰: 한 줄은 그대로, 쪽이 생김</h2><p>도구 줄은 여전히 하나입니다. 쪽 번호를 누르면 모든 쪽이 보이고, 순서를 바꾸거나 속지를 고칩니다.</p><div class="g p">%B%</div></section>
+<section><h2>펜 고치기</h2><p>고른 펜을 한 번 더 누르면 그 펜만 고칩니다. 바꾼 값은 그 펜에 남습니다.</p><div class="g t">%C%</div></section>
+<section><h2>펜을 바꾸지 않고 지우고, 고르기</h2><p>지우기는 두 가지를 모두 넣었습니다. <b>S펜 단추를 누른 채</b> 쓰거나, 글씨 위를 <b>여러 번 문지르면</b> 됩니다. 문질러 지우기는 끌 수 있습니다.</p><div class="g t">%D%</div></section>
+<section><h2>넣기는 한 곳에</h2><p>교재 조각, 사진, 새 쪽, 도형을 ＋ 하나에 모았습니다. 전에는 도형과 사진 단추가 따로 있었고 눌러도 되지 않았습니다.</p><div class="g t">%F%</div></section>
+<section><h2>아직 안 되는 것</h2><ul><li>스캔, 녹음, 글상자, 층, 찾기, PDF, 인쇄, 공유, 백업은 시안에 없습니다. 앱을 만들 때 노트앱 기능을 씁니다.</li><li>직접 쓴 글씨를 글자로 바꾸는 기능은 없습니다. 그래서 flow로 보내기는 예시 글씨에서만 됩니다.</li><li>필압과 실제 S펜 단추는 기기에서 확인해야 합니다.</li></ul></section>
+<footer></footer></div></body></html>
