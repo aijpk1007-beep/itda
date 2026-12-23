@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>it:da Note 비교</title>
-<meta name="claude:search" content="it:da 앱의 Note 비교 시안. 삼성노트, 굿노트, 스타노트, 노트인에서 가져온 것과 지금 화면, 바꾼 화면을 나란히 보여준다. 내 펜, 두 가지 지우기, 고르기, 넣기, 쪽 보기.">
+<meta name="claude:search" content="it:da 앱의 Note 필통 비교 시안. 굿노트, 노트인, 스타노트, 네보 화면 스무 장에서 가져온 것과 뺀 것. 펜 창, 색 모음, 필통, 층, 가리개, 도구 줄 고치기.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <style>
 %TOKENS%
@@ -11,17 +11,19 @@ section{padding:40px 0 8px;border-top:1px solid var(--ln);margin-top:36px}
 .g{display:grid;gap:18px;margin-top:20px}.g.t{grid-template-columns:repeat(2,minmax(0,1fr))}.g.p{grid-template-columns:repeat(3,minmax(0,310px))}figure{margin:0}figure img{display:block;width:100%;border-radius:14px;box-shadow:0 0 0 1px var(--ln),0 6px 22px #0000001a}figcaption{font-size:14px;color:var(--mut);margin-top:9px}.n figcaption b{color:var(--note)}figcaption b{color:var(--ink);font-weight:700;margin-right:6px}
 .tb{overflow-x:auto;margin-top:22px}table{border-collapse:collapse;width:100%;min-width:600px}th,td{text-align:left;padding:12px 16px 12px 0;border-top:1px solid var(--ln);vertical-align:top}th{font-weight:500;color:var(--mut);font-size:14px;border:0}td:first-child{font-weight:700;white-space:nowrap}ul{padding-left:20px;max-width:800px;margin:14px 0 0}li{margin-top:6px}footer{height:70px}
 @media(max-width:760px){.g.t{grid-template-columns:1fr}.g.p{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}h1{font-size:25px}}
-</style></head><body><div class="w">
-<header><h1>Note, 지금과 바꾸면</h1><p>삼성노트, 굿노트, 스타노트, 노트인에서 잘하는 것만 골라 우리 디자인으로 맞췄습니다. 그림은 모두 시안을 찍은 것이고, 바꾼 화면은 메인탭 시안에서 직접 눌러 볼 수 있습니다.</p>
-<div class="tb"><table><tr><th>앱</th><th>가져온 것</th><th>우리 방식</th></tr>
-<tr><td>삼성노트</td><td>S펜 단추로 지우기, 즐겨 쓰는 펜</td><td>단추를 누른 채 쓰면 지우개, 콕 누르면 펜 끝에 둥근 메뉴</td></tr>
-<tr><td>굿노트</td><td>문질러 지우기, 동그라미로 고르기</td><td>동그라미를 치고 잠깐 멈출 때만 고른다. 그냥 친 동그라미는 그대로 남는다</td></tr>
-<tr><td>스타노트</td><td>위쪽 문서 탭</td><td>Viewer의 교재 탭과 같은 모양</td></tr>
-<tr><td>노트인</td><td>노트끼리 잇는 링크</td><td>고른 글씨를 일정에 바로 잇기</td></tr></table></div></header>
-<section><h2>태블릿: 색과 굵기 대신 내 펜</h2><p>종류, 색, 굵기를 한 자루에 담아 꺼내 둡니다. 고른 펜이 조금 올라옵니다. 공책 탭과 아래 쪽 번호는 Viewer와 같은 자리입니다.</p><div class="g t">%A%</div></section>
-<section><h2>휴대폰: 한 줄은 그대로, 쪽이 생김</h2><p>도구 줄은 여전히 하나입니다. 쪽 번호를 누르면 모든 쪽이 보이고, 순서를 바꾸거나 속지를 고칩니다.</p><div class="g p">%B%</div></section>
-<section><h2>펜 고치기</h2><p>고른 펜을 한 번 더 누르면 그 펜만 고칩니다. 바꾼 값은 그 펜에 남습니다.</p><div class="g t">%C%</div></section>
-<section><h2>펜을 바꾸지 않고 지우고, 고르기</h2><p>지우기는 두 가지를 모두 넣었습니다. <b>S펜 단추를 누른 채</b> 쓰거나, 글씨 위를 <b>여러 번 문지르면</b> 됩니다. 문질러 지우기는 끌 수 있습니다.</p><div class="g t">%D%</div></section>
-<section><h2>넣기는 한 곳에</h2><p>교재 조각, 사진, 새 쪽, 도형을 ＋ 하나에 모았습니다. 전에는 도형과 사진 단추가 따로 있었고 눌러도 되지 않았습니다.</p><div class="g t">%F%</div></section>
-<section><h2>아직 안 되는 것</h2><ul><li>스캔, 녹음, 글상자, 층, 찾기, PDF, 인쇄, 공유, 백업은 시안에 없습니다. 앱을 만들 때 노트앱 기능을 씁니다.</li><li>직접 쓴 글씨를 글자로 바꾸는 기능은 없습니다. 그래서 flow로 보내기는 예시 글씨에서만 됩니다.</li><li>필압과 실제 S펜 단추는 기기에서 확인해야 합니다.</li></ul></section>
+.rf{display:flex;gap:10px;margin-top:18px;overflow-x:auto;padding:2px}.rf figure{flex:0 0 auto}.rf img{height:128px;width:auto;border-radius:10px}.rf figcaption{font-size:13px;margin-top:5px}</style></head><body><div class="w">
+<header><h1>Note 필통, 보내주신 스무 장에서</h1><p>굿노트, 노트인, 스타노트, 네보에서 잘하는 것만 골라 우리 모양으로 맞췄습니다. 우리 그림은 모두 시안을 찍은 것이고, 메인탭 시안에서 직접 눌러 볼 수 있습니다.</p></header>
+<section><h2>펜 옆에 색과 굵기</h2><p>스무 장 가운데 도구 줄이 보이는 화면은 거의 모두 색을 밖에 꺼내 두었습니다. 지난 시안은 창을 열어야 색을 바꿀 수 있어서, <b>넓은 화면에서는 색 여섯과 굵기 셋을 꺼냈습니다.</b> 굵기는 mm로 적습니다.</p>%R1%<div class="g t">%A%</div></section>
+<section><h2>써 보면서 맞추는 펜 창</h2><p>창 위쪽에 바로 써 볼 수 있습니다. <b>써 본 글씨가 색과 굵기를 바꿀 때마다 그대로 따라 바뀝니다.</b> 만년필과 붓펜은 긋는 방향에 따라 굵기가 달라지고, 그 정도를 강약으로 고릅니다. 색 모음은 네 벌이고 내 색도 더할 수 있습니다.</p>%R2%<div class="g t">%B%</div></section>
+<section><h2>쓰임새마다 다른 필통, 원하는 자리에</h2><p>공부, 업무, 꾸미기처럼 펜 묶음을 바꿔 씁니다. 손잡이를 끌면 <b>위, 아래, 왼쪽, 오른쪽</b>에 붙습니다. 옆에 두면 태블릿에서는 종이가 비켜나 글씨를 가리지 않습니다.</p>%R3%<div class="g t">%C%</div></section>
+<section><h2>층과 가리개</h2><p>층을 나누면 문제와 풀이를 따로 숨기고 잠글 수 있습니다. 가리개는 외울 곳을 덮는 테이프입니다. <b>콕 누르면 비치고, 다시 누르면 가려집니다.</b></p>%R4%<div class="g p">%D%</div></section>
+<section><h2>도구 줄은 내가 고르기</h2><p>자주 쓰는 도구만 넷까지 꺼내고 순서를 바꿉니다. 지우개, 올가미, 넣기는 늘 있습니다. 올가미로 고른 글씨에는 <b>글자로</b>가 더해졌습니다.</p>%R5%<div class="g p">%E%</div></section>
+<section><h2>넣지 않은 것</h2><div class="tb"><table><tr><th>기능</th><th>까닭</th></tr>
+<tr><td>영어 맞춤법 검사</td><td>손글씨를 글자로 읽는 기능이 먼저 있어야 합니다. 한글도 따로 확인해야 합니다.</td></tr>
+<tr><td>무한 캔버스</td><td>앞서 정한 대로 이음 판이 그 일을 합니다. 노트앱의 나중 단계로 둡니다.</td></tr>
+<tr><td>AI, 번역</td><td>외부 AI 앱에 질문을 보내고 답을 받아오는 지금 방식을 지킵니다.</td></tr>
+<tr><td>레이저 펜</td><td>발표할 때 쓰는 도구라 혼자 쓰는 앱에는 드뭅니다.</td></tr>
+<tr><td>공책 두 권 나란히</td><td>지금은 교재와 공책만 나란히 봅니다. 필요하면 다음에 넣습니다.</td></tr>
+<tr><td>표지 책장, 폴더, 정렬</td><td>Home과 서재에 이미 있어서 그대로 두었습니다.</td></tr></table></div></section>
+<section><h2>시안에서 아직 안 되는 것</h2><ul><li>강약은 긋는 방향으로 흉내 낸 것입니다. 누르는 힘은 앱에서 S펜으로 받습니다.</li><li>글자로 바꾸기와 flow로 보내기는 예시 글씨에서만 됩니다.</li><li>스캔, 녹음, 글상자, 찾기, PDF, 인쇄, 공유는 앱을 만들 때 노트앱 기능을 씁니다.</li></ul></section>
 <footer></footer></div></body></html>
