@@ -72,3 +72,8 @@ fun clock(minute: Int): String = "%02d:%02d".format(minute / 60, minute % 60)
 fun duration(minutes: Int): String = listOfNotNull(
     (minutes / 60).takeIf { it > 0 }?.let { "${it}시간" }, (minutes % 60).takeIf { it > 0 }?.let { "${it}분" },
 ).joinToString(" ").ifEmpty { "0분" }
+
+/** 알릴 시각. 하루 종일 일정은 그날 아침 9시를 기준으로 한다 */
+fun Event.remindAt(): java.time.LocalDateTime? = reminder.minutes?.let {
+    day.atStartOfDay().plusMinutes((if (allDay) 9 * 60 else start).toLong()).minusMinutes(it.toLong())
+}

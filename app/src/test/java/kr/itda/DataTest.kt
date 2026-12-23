@@ -1,0 +1,91 @@
+package kr.itda
+
+import android.app.AlarmManager
+import android.app.Application
+import android.app.NotificationManager
+import android.content.Intent
+import android.os.Looper
+import androidx.room.Room
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kr.itda.core.Event
+import kr.itda.core.Reminder
+import kr.itda.core.Show
+import kr.itda.data.Reminders
+import kr.itda.data.Store
+import kr.itda.data.ViewPrefs
+import kr.itda.data.row
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DataTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    @After fun close() { Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) } }
+
+    @Test fun `저장하고 다시 열어도 그대로다`() {
+        fun open() = Room.databaseBuilder(app, Store::class.java, "check.db").allowMainThreadQueries().build()
+        val all = Sample.events.map { it.copy(reminder = Reminder.HOUR, series = "s") }
+        open().run { runBlocking { events().change(all.map { it.row() }, emptyList()) }; close() }
+        open().run {
+            assertEquals(all.toSet(), runBlocking { events().all().first() }.map { it.event() }.toSet())
+            runBlocking { events().change(emptyList(), all.drop(1).map { it.id }) }
+            assertEquals(listOf(all[0]), runBlocking { events().all().first() }.map { it.event() }); close()
+        }
+    }
+
+    @Test fun `보기 설정을 기억한다`() {
+        val v = ViewPrefs(Show.DUTY, 1, true, mondayFirst = true, dutyAnchor = LocalDate.of(2026, 12, 22), threeDays = false)
+        v.save(app); assertEquals(v, ViewPrefs.load(app))
+        v.copy(dutyAnchor = null).save(app); assertNull(ViewPrefs.load(app).dutyAnchor)
+    }
+
+    /** 자정 근처에 돌려도 같은 날 안에 있는 시각을 고른다 */
+    private fun soon(minutes: Long, id: String): Event {
+        val at = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES).plusMinutes(minutes + 10)
+        val m = at.hour * 60 + at.minute
+        return Event(id, "순회 $id", at.toLocalDate(), m, minOf(m + 10, 1440), reminder = Reminder.TEN)
+    }
+
+    @Test fun `가장 가까운 알림을 예약하고 때가 되면 한 번만 띄운다`() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val dao = Store.get(app).events()
+        runBlocking { dao.change(listOf(soon(-2, "a").row(), soon(30, "b").row(), soon(90, "c").row(), soon(-200, "old").row()), emptyList()) }
+        runBlocking(kotlinx.coroutines.Dispatchers.IO) { Reminders.schedule(app); Reminders.fire(app); Reminders.fire(app) }
+        val alarm = shadowOf(app.getSystemService(AlarmManager::class.java)).peekNextScheduledAlarm()!!
+        assertTrue(alarm.triggerAtTime - System.currentTimeMillis() in 28 * 60_000..30 * 60_000)
+        val shown = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
+        assertEquals(listOf("순회 a"), shown.map { it.extras.getString("android.title") })
+    }
+
+    @Test fun `앱을 열고 저장하고 알림으로 그날을 연다`() {
+        val day = LocalDate.now().plusDays(3)
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).putExtra("day", day.toEpochDay())).use { sc ->
+            sc.onActivity { a ->
+                val model = androidx.lifecycle.ViewModelProvider(a)[CalModel::class.java]; val s = model.state
+                assertEquals(day, s.day); assertTrue(s.dayOpen)
+                s.create(day); s.change { it.copy(name = "저장 확인") }; s.save(); assertNull(s.draft)
+                fun wait(ok: () -> Boolean) { repeat(100) { if (ok()) return; Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle() }; assertTrue(ok()) }
+                wait { runBlocking { Store.get(app).events().all().first() }.any { it.name == "저장 확인" } }
+                val made = s.events.single(); s.delete(listOf(made))
+                wait { runBlocking { Store.get(app).events().all().first() }.isEmpty() }
+                assertNotNull(s.notice?.undo); s.notice!!.undo!!()
+                wait { runBlocking { Store.get(app).events().all().first() }.singleOrNull()?.event() == made }
+            }
+        }
+    }
+}

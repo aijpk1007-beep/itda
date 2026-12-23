@@ -108,4 +108,28 @@ class CalendarTest {
     @Test fun `글자`() {
         assertEquals("1시간 30분", duration(90)); assertEquals("20분", duration(20)); assertEquals("08:05", clock(485))
     }
+
+    @Test fun `하루 목록에 빈 시간, 근무 끝, 지금이 순서대로 들어간다`() {
+        val a = e("a", "2026-12-22", 600, 720); val b = e("b", "2026-12-22", 720, 780); val c = e("c", "2026-12-22", 1140, 1200)
+        val spans = ShiftCycle(d("2026-12-22")).spans(d("2026-12-22"))
+        fun rows(now: Int?) = dayRows(listOf(a, b, c), spans, now).map {
+            when (it) {
+                is DayRow.Item -> it.event.id + if (it.showEnd) "+" else ""
+                is DayRow.Free -> "${it.from}-${it.to}"; is DayRow.DutyEnd -> "끝${it.at}"; is DayRow.Now -> "지금${it.next}"
+            }
+        }
+        assertEquals(listOf("a", "b+", "780-1020", "끝1020", "1020-1140", "c+"), rows(null))
+        assertEquals(listOf("지금600", "a", "b+", "780-1020", "끝1020", "1020-1140", "c+"), rows(580))
+        assertEquals(listOf("a", "b+", "780-1020", "끝1020", "1020-1140", "c+"), rows(650))
+        assertEquals(listOf("a", "b+", "끝1020", "지금1140", "c+"), rows(1050))
+        assertEquals(listOf("a", "b+", "끝1020", "c+", "지금null"), rows(1300))
+        assertEquals(emptyList<String>(), dayRows(emptyList(), spans, 600))
+    }
+
+    @Test fun `알림 시각`() {
+        val x = e("a", "2026-12-22", 5, 60)
+        assertNull(x.remindAt())
+        assertEquals("2026-12-21T23:55", x.copy(reminder = Reminder.TEN).remindAt().toString())
+        assertEquals("2026-12-21T09:00", x.copy(reminder = Reminder.DAY, allDay = true).remindAt().toString())
+    }
 }

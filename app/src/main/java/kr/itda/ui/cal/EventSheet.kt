@@ -1,0 +1,230 @@
+package kr.itda.ui.cal
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.LocalDate
+import java.time.YearMonth
+import kr.itda.core.DAY_MINUTES
+import kr.itda.core.Event
+import kr.itda.core.EventColor
+import kr.itda.core.Reminder
+import kr.itda.core.Repeat
+import kr.itda.core.SNAP
+import kr.itda.core.clock
+import kr.itda.core.duration
+import kr.itda.core.overlapping
+import kr.itda.ui.Glyph
+import kr.itda.ui.Icon
+import kr.itda.ui.IconTap
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.T
+import kr.itda.ui.tap
+
+/** 고르는 판은 밝은 화면에서도 어둡다. 시안과 같은 색 */
+private val Board = Color(0xFF1C1F24)
+private val Key = Color(0xFF2B2F36)
+private val KeyText = Color(0xFFC9CFD7)
+private val Picked = Color(0xFFA6DCC1)
+private val PickedText = Color(0xFF173426)
+
+@Composable
+fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) {
+    val p = LocalPalette.current; val e = d.event; val focus = LocalFocusManager.current
+    var focused by remember { mutableStateOf(false) }
+    val typing = focused && keyboard
+    var deleting by remember(e.id) { mutableStateOf(false) }
+    fun field(f: Field) { focus.clearFocus(); s.draft = s.draft?.copy(field = f) }
+    fun save() { focus.clearFocus(); s.save() }
+    Column(Modifier.fillMaxSize().background(p.bg)) {
+        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTap(Glyph.CLOSE, "닫기") { s.draft = null }
+            T(if (d.isNew) "새 일정" else "일정 고치기", 14.sp, Modifier.weight(1f), p.mut)
+            Box(Modifier.size(50.dp).shadow(4.dp, CircleShape).background(p.cal).tap { save() }.semantics { contentDescription = if (d.isNew) "넣기" else "고치기" }, Alignment.Center) { Icon(Glyph.OK, 24.dp, p.bg, 2.3f) }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+            BasicTextField(
+                e.name, { v -> s.change { it.copy(name = v.replace("\n", "").take(40)) } }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "일정 이름" },
+                textStyle = TextStyle(p.ink, 22.sp, FontWeight.Bold), cursorBrush = SolidColor(p.cal), singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() },
+            ) { inner ->
+                Box(Modifier.heightIn(min = 48.dp).drawBehind { drawLine(if (focused) p.cal else p.ln, Offset(0f, size.height), Offset(size.width, size.height), 1.5.dp.toPx()) }, Alignment.CenterStart) {
+                    if (e.name.isEmpty()) T("무슨 일정인가요?", 22.sp, color = p.mut, weight = FontWeight.Bold)
+                    inner()
+                }
+            }
+            d.problem?.let { T(it, 14.sp, Modifier.padding(top = 6.dp), p.sun, FontWeight.Medium) }
+            Big("${dateText(e.day)} ${nameOf(e.day)}요일", d.field == Field.DAY, Modifier.padding(top = 10.dp)) { field(Field.DAY) }
+            if (e.allDay) Big(if (e.multiDay) "– ${dateText(e.lastDay)}까지" else "하루 종일", d.field == Field.END) { field(Field.END) }
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                Big(clock(e.start), d.field == Field.START) { field(Field.START) }; T(" – ", 28.sp, weight = FontWeight.Bold); Big(clock(e.end), d.field == Field.END) { field(Field.END) }
+            }
+            val clash = overlapping(e, s.events); val shift = s.prefs.cycle?.on(e.day)
+            T(clash?.let { "${clock(it.start)} – ${clock(it.end)} ${it.name}, 시간이 겹쳐요" } ?: shift?.let(::shiftText).orEmpty(), 14.sp, color = if (clash != null) p.sun else p.mut)
+            Spacer(Modifier.height(12.dp)); Rule()
+            Line(Glyph.TAG, "색") {
+                EventColor.entries.forEachIndexed { i, c ->
+                    val tint = listOf(p.cal, p.home, p.view, p.note)[i]; val on = e.color == c
+                    Box(Modifier.size(48.dp).tap { s.change { it.copy(color = c) } }.semantics { contentDescription = listOf("초록", "파랑", "보라", "갈색")[i]; selected = on }, Alignment.Center) {
+                        Box(Modifier.size(32.dp).then(if (on) Modifier.border(2.5.dp, p.mut, CircleShape) else Modifier), Alignment.Center) { Box(Modifier.size(22.dp).clip(CircleShape).background(tint)) }
+                    }
+                }
+            }
+            Line(Glyph.CLOCK, "알림", { val next = Reminder.entries[(e.reminder.ordinal + 1) % Reminder.entries.size]; s.change { it.copy(reminder = next) }; if (next != Reminder.NONE) askNotify() }) { T(e.reminder.label + if (e.allDay && e.reminder != Reminder.NONE) " (아침 9시 기준)" else "", 14.sp, color = p.mut) }
+            Line(Glyph.CALENDAR, "D-day", { s.change { it.copy(dday = !it.dday) } }) { T(if (e.dday) e.ddayLabel(s.today) ?: "지난 날" else "안 함", 14.sp, color = if (e.dday) p.cal else p.mut, weight = if (e.dday) FontWeight.Bold else FontWeight.Normal) }
+            if (!d.isNew) {
+                val later = s.events.find { it.id == e.id }?.let(s::laterInSeries).orEmpty()
+                // 지운 뒤 창이 내려가는 동안에는 남은 일정이 없다
+                if (!deleting || later.isEmpty()) Line(Glyph.TRASH, "일정 지우기", { if (later.size > 1) deleting = true else if (later.isNotEmpty()) s.delete(later) }, p.sun) {}
+                else {
+                    Line(Glyph.TRASH, "${dateText(later.first().day)}만 지우기", { s.delete(later.take(1)) }, p.sun) {}
+                    Line(Glyph.TRASH, "이날부터 ${later.size}번 모두 지우기", { s.delete(later) }, p.sun) {}
+                }
+            }
+        }
+        // 글을 쓰는 동안에는 자판이 이 자리를 쓴다
+        if (!typing) Picker(s, d, ::field)
+    }
+}
+
+@Composable
+private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.ln))
+
+@Composable
+private fun Big(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(modifier.heightIn(min = 48.dp).tap(onClick = onClick).semantics { selected = on }, Alignment.CenterStart) { T(text, 28.sp, color = if (on) p.cal else p.ink, weight = FontWeight.Bold, tight = true) }
+}
+
+@Composable
+private fun Line(g: Glyph, name: String, onClick: (() -> Unit)? = null, color: Color = LocalPalette.current.ink, tail: @Composable RowScope.() -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (onClick != null) Modifier.tap(onClick = onClick) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Icon(g, 20.dp, if (color == p.ink) p.mut else color); T(name, 15.sp, Modifier.padding(start = 12.dp).weight(1f), color); tail()
+    }
+    Rule()
+}
+
+@Composable
+private fun Picker(s: CalState, d: Draft, onField: (Field) -> Unit) {
+    val e = d.event
+    Column(Modifier.fillMaxWidth().background(Board).padding(top = 10.dp, bottom = 18.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field.entries.filter { d.isNew || it != Field.REPEAT }.forEach { f -> Tab(f.label, d.field == f, Color.White) { onField(f) } }
+            Spacer(Modifier.weight(1f))
+            Tab("하루 종일", e.allDay, Picked) {
+                s.change { it.copy(allDay = !it.allDay, lastDay = it.day) }
+                if (!e.allDay && d.field == Field.START) onField(Field.DAY)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        when {
+            d.field == Field.DAY -> DayPick(s, e.day) { v -> s.change { it.movedTo(v) } }
+            d.field == Field.REPEAT -> Column(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+                Repeat.entries.chunked(2).forEach { two ->
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { two.forEach { r -> KeyBox(r.label, r == d.repeat, Modifier.weight(1f).height(54.dp)) { s.draft = s.draft?.copy(repeat = r, problem = null) } } }
+                }
+                if (d.repeat != Repeat.NONE) T("앞으로 1년 동안 넣어요", 13.sp, color = KeyText)
+            }
+            e.allDay && d.field == Field.START -> T("하루 종일이라 시작 시각이 없어요.", 15.sp, Modifier.padding(horizontal = 20.dp, vertical = 14.dp), KeyText)
+            e.allDay -> DayPick(s, e.lastDay) { v -> s.change { it.copy(lastDay = maxOf(it.day, v)) } }
+            else -> {
+                val end = d.field == Field.END; val t = if (end) e.end else e.start
+                fun set(v: Int) = s.change {
+                    if (end) it.copy(end = v.coerceIn(it.start + SNAP, DAY_MINUTES))
+                    else { val st = v.coerceIn(0, DAY_MINUTES - SNAP); it.copy(start = st, end = (st + it.end - it.start).coerceIn(st + SNAP, DAY_MINUTES)) }
+                }
+                val length = e.end - e.start
+                if (end) Roller((listOf(10, 20, 30, 60, 90, 120, 180) + length).distinct().sorted(), length, { duration(it) }) { set(e.start + it) }
+                Roller((0..(if (end) 24 else 23)).toList(), t / 60, { "${it}시" }) { set(it * 60 + t % 60) }
+                Roller(((0..50 step 10) + t % 60).distinct().sorted(), t % 60, { "%02d분".format(it) }) { set(t / 60 * 60 + it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Tab(text: String, on: Boolean, color: Color, onClick: () -> Unit) =
+    Box(Modifier.height(48.dp).tap(onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) { T(text, 15.sp, color = if (on) color else KeyText, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
+
+@Composable
+private fun KeyBox(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
+    Box(modifier.clip(RoundedCornerShape(9.dp)).background(if (on) Picked else Key).tap(onClick = onClick).semantics { selected = on }.padding(horizontal = 11.dp), Alignment.Center) { T(text, 15.5.sp, color = if (on) PickedText else KeyText, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
+
+@Composable
+private fun Roller(items: List<Int>, value: Int, text: (Int) -> String, onPick: (Int) -> Unit) {
+    val state = rememberLazyListState((items.indexOf(value) - 2).coerceAtLeast(0))
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(items) { v -> KeyBox(text(v), v == value, Modifier.widthIn(min = 58.dp).height(48.dp)) { onPick(v) } }
+    }
+}
+
+@Composable
+private fun DayPick(s: CalState, value: LocalDate, onPick: (LocalDate) -> Unit) {
+    val p = LocalPalette.current; val m = YearMonth.from(value); val base = remember { m }
+    val months = remember { (-12L..24L).map { base.plusMonths(it) } }
+    val top = rememberLazyListState(11); val row = rememberLazyListState((value.dayOfMonth - 3).coerceAtLeast(0))
+    LaunchedEffect(m) { row.scrollToItem((value.dayOfMonth - 3).coerceAtLeast(0)) }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), top, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(months) { x -> KeyBox(if (x.year == s.today.year) "${x.monthValue}월" else "${x.year % 100}년 ${x.monthValue}월", x == m, Modifier.widthIn(min = 58.dp).height(48.dp)) { onPick(x.atDay(minOf(value.dayOfMonth, x.lengthOfMonth()))) } }
+    }
+    LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), row, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items((1..m.lengthOfMonth()).map { m.atDay(it) }) { d ->
+            val on = d == value; val c = if (on) PickedText else KeyText
+            Column(Modifier.widthIn(min = 58.dp).height(82.dp).clip(RoundedCornerShape(9.dp)).background(if (on) Picked else Key).tap { onPick(d) }.semantics(mergeDescendants = true) { selected = on }, Arrangement.Center, Alignment.CenterHorizontally) {
+                val name = p.dateColor(d)
+                T(nameOf(d), 12.5.sp, color = if (on || name == p.ink) c else if (name == p.sun) Color(0xFFF1A3AE) else Color(0xFFA3C3EF))
+                T("${d.dayOfMonth}", 23.sp, color = c, weight = if (on) FontWeight.Bold else FontWeight.Normal, align = TextAlign.Center)
+                T(s.prefs.cycle?.on(d)?.takeIf { it.works }?.label ?: " ", 12.5.sp, color = c)
+            }
+        }
+    }
+}

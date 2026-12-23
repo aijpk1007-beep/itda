@@ -1,0 +1,59 @@
+package kr.itda.ui
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.ui.graphics.Color
+import kr.itda.core.Event
+import kr.itda.core.EventColor
+
+/** 확정한 색. 값은 design/standard/src.html의 :root와 같다 */
+@Immutable
+class Palette(
+    val dark: Boolean,
+    val bg: Color, val sf: Color, val s2: Color, val ink: Color, val mut: Color, val ln: Color, val wd: Color,
+    val home: Color, val homeB: Color, val cal: Color, val calB: Color, val note: Color, val noteB: Color, val view: Color, val viewB: Color,
+    val sun: Color, val sunB: Color, val sat: Color, val dayText: Color, val nightText: Color,
+    val dayFill: Color, val nightFill: Color,
+) {
+    val dayBar = Color(0xFF7296C4)
+    val nightBar = Color(0xFFC98991)
+    val onAccent: Color get() = bg
+    val tabs = listOf(home, cal, note, view)
+    val tabsB = listOf(homeB, calB, noteB, viewB)
+    fun of(e: Event): Color = if (e.holiday) sun else when (e.color) {
+        EventColor.CAL -> cal; EventColor.HOME -> home; EventColor.VIEW -> view; EventColor.NOTE -> note
+    }
+    fun soft(e: Event): Color = if (e.holiday) sunB else when (e.color) {
+        EventColor.CAL -> calB; EventColor.HOME -> homeB; EventColor.VIEW -> viewB; EventColor.NOTE -> noteB
+    }
+}
+
+private fun c(v: Long) = Color(0xFF000000 or v)
+val Light = Palette(
+    false, c(0xFFFDF7), c(0xFFFFFF), c(0xE9EDF1), c(0x292E36), c(0x5B6571), c(0xE1E6EB), c(0xF3F3EF),
+    c(0x4964A5), c(0xE3E9FA), c(0x2F6D54), c(0xE0F0E8), c(0x8A5024), c(0xF8E9D9), c(0x7349A0), c(0xEEE6F8),
+    c(0xB14456), c(0xFAE5E8), c(0x3F66AD), c(0x3A659B), c(0xA8505D), c(0xE1EAF6), c(0xF8E6E8),
+)
+val Dark = Palette(
+    true, c(0x20232A), c(0x1F2328), c(0x2B3138), c(0xE8EBF0), c(0xA9B2BD), c(0x343B44), c(0x2A2E36),
+    c(0xAEBFF0), c(0x2A3552), c(0x97D2B7), c(0x213F33), c(0xE8B98F), c(0x452F1D), c(0xCBB3EC), c(0x392D4B),
+    c(0xF1A3AE), c(0x4A2A31), c(0x9CB8EE), c(0xA9C6EA), c(0xE9ADB5), c(0x2A3A50), c(0x4A2E34),
+)
+val LocalPalette = staticCompositionLocalOf { Light }
+/** 확정한 움직임 곡선 */
+val Ease = CubicBezierEasing(.25f, .8f, .25f, 1f)
+
+@Composable
+fun ItdaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val p = if (dark) Dark else Light
+    val scheme = if (dark) darkColorScheme(primary = p.cal, background = p.bg, surface = p.bg, onSurface = p.ink, onBackground = p.ink)
+    else lightColorScheme(primary = p.cal, background = p.bg, surface = p.bg, onSurface = p.ink, onBackground = p.ink)
+    MaterialTheme(scheme) { CompositionLocalProvider(LocalPalette provides p, content = content) }
+}
