@@ -67,7 +67,7 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 .duty{position:absolute;left:40px;width:22px;border-radius:5px;background:#edf2f8;border-left:3px solid #7296c4;color:#4e6e98}.duty.nt{background:#faf0f1;border-color:#c98991;color:#9d5d66}
 .duty span{position:sticky;top:150px;display:block;writing-mode:vertical-rl;text-orientation:upright;font-size:10.5px;letter-spacing:1px;padding:8px 0;line-height:19px}
 .lane{position:absolute;left:70px;right:0;top:0;bottom:0;cursor:cell}
-.ev{position:absolute;border-radius:9px;padding:6px 9px;overflow:hidden;font-size:12.5px;line-height:1.35;right:var(--r);transition:right .32s var(--ez);border:2px solid #fff}.ev b{display:block;font-weight:600}
+.ev{position:absolute;border-radius:9px;padding:6px 9px 6px 12px;box-shadow:inset 4px 0 currentColor;background-clip:padding-box!important;overflow:hidden;font-size:12.5px;line-height:1.35;right:var(--r);transition:right .32s var(--ez);border:2px solid #fff}.ev b{display:block;font-weight:600}
 .aux{position:absolute;right:0;border-left:1px solid #dbe1e6;transition:opacity .32s,transform .32s var(--ez);width:var(--a)}
 .aux>svg{position:absolute;left:-12px;top:0;overflow:visible;pointer-events:none}.aux>svg path{fill:none;stroke:#93bda9;stroke-width:1.3;stroke-dasharray:1;stroke-dashoffset:1;animation:drw .32s var(--ez) forwards;animation-delay:calc(var(--i)*70ms)}
 @keyframes drw{to{stroke-dashoffset:0}}
@@ -76,6 +76,18 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 .chip svg,.fic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.chip.big svg{width:22px;height:22px}
 .noaux .ev{right:0}.noaux .aux{opacity:0;transform:translateX(14px);pointer-events:none;visibility:hidden;transition:opacity .32s,transform .32s,visibility 0s .32s}
 .pick{position:absolute;left:0;right:0;background:#397b6122;border:1.5px solid var(--g);border-radius:8px;font-size:12px;color:var(--g);padding:2px 8px;pointer-events:none}
+/* flow 기록 · 단계선 */
+.colh{display:flex;margin:12px 0 -4px 60px;font:italic 15px 'Avenir Next','Trebuchet MS',sans-serif;color:var(--mut)}.colh span:first-child{flex:1}.colh [hidden]{display:none}
+.duty{cursor:pointer}.duty svg{display:inline-block;vertical-align:middle;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;margin:0 2px 5px}
+.tag{flex:none;color:var(--g);font:italic 16px 'Avenir Next','Trebuchet MS',sans-serif;min-height:40px;padding:0 6px}.item .fl svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cno{flex:none;width:30px;height:30px;border-radius:50%;background:var(--gb);color:var(--g);font-size:13px;display:grid;place-items:center;position:relative}.cno.on{background:var(--g);color:#fff}
+.stp{position:relative;padding-bottom:10px}.stp:not(:last-child):before{content:'';position:absolute;left:14.5px;top:23px;bottom:-23px;border-left:1.3px solid #a8c9b8}
+.ref{margin:-6px 0 0 42px;color:#7954a5;font-size:12px}.ref .link{font-size:13px}.sb{margin:2px 0 6px 42px}
+.rv{flex:0 1 auto;max-width:45%;color:var(--g);font-size:12.5px;font-weight:600}
+.rec{display:grid;gap:7px;margin-top:9px}.rec .fld{min-height:42px;padding:7px 10px;font-size:16px}.rec img,.rl img,.hp{max-width:120px;max-height:120px;border-radius:8px;display:block;margin-top:6px}
+.pic{flex:none;display:grid;place-items:center;min-height:42px;cursor:pointer;position:relative}.pic input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer;font-size:0}.pic:focus-within{outline:2px solid #4964a5}
+.prev{display:flex;align-items:center;gap:8px;min-height:38px;padding:0 10px;border-radius:8px;background:#f6f7f9;font-size:13px;width:100%}.focus .prev,.focus .tool{background:#e9f1ed}
+.rl{display:flex;gap:11px;padding:7px 0}.recnote[hidden]{display:none}
 /* flow */
 .no{flex:none;width:28px;height:28px;border-radius:7px;background:var(--gb);color:var(--g);font-size:11.5px;display:grid;place-items:center}
 .st1{display:flex;align-items:center;gap:11px;min-height:48px;width:100%}.st1 b{font-weight:500}.study .st1 b{font-weight:600}
@@ -111,7 +123,7 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 <div id="sheet"><div id="shade"></div><div id="box" role="dialog" aria-modal="true"></div></div>
 </div></div></div>
 <dialog id="info"><div class="row"><b class="grow" style="font-size:18px">구현 현황</b><button class="tool" id="infox">닫기</button></div>
-<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본 SVG와 모션, 메인탭 펼치기·접기</li><li>월간 ↔ 주간 연속 접힘, 날짜·주 이동, 스와이프, 근무/일정 필터</li><li>월간 하단 표시 항목 선택, 퀵패널 카테고리</li><li>Timeline 근무열, 빈 칸 터치·드래그 등록(터치는 길게 누른 뒤 드래그), 시간 휠, 15/30분 확대, flow 보조열과 둥근 직각 연결선</li><li>flow 절차·집중 보기·체크 선택·편집·템플릿, Markdown/텍스트 구조 분석, Index/Study 계층형 flow</li><li>메모와 노트 같은 원본 공유, 문서 페이지 링크, 진입 경로 그대로 복귀</li><li>태블릿 2·3분할, 너비 조절, 패널 접기, 집중 보기, 기기별 기억</li></ul>
+<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본 SVG와 모션, 메인탭 펼치기·접기</li><li>월간 ↔ 주간 연속 접힘, 날짜·주 이동, 스와이프, 근무/일정 필터</li><li>월간 하단 표시 항목 선택, 퀵패널 카테고리</li><li>Timeline 근무열, 빈 칸 터치·드래그 등록(터치는 길게 누른 뒤 드래그), 시간 휠, 15/30분 확대, flow 보조열과 둥근 직각 연결선</li><li>flow 절차·집중 보기·체크 선택·편집·템플릿, Markdown/텍스트 구조 분석, Index/Study 계층형 flow</li><li>flow 단계별 기록(측정값, 메모, 사진)과 기록 노트, 지난 기록, Home 이어서 하기, 근무에 flow 붙이기</li><li>메모와 노트 같은 원본 공유, 문서 페이지 링크, 진입 경로 그대로 복귀</li><li>태블릿 2·3분할, 너비 조절, 패널 접기, 집중 보기, 기기별 기억</li></ul>
 <h3>화면만 있는 예시</h3><ul><li>PDF 내용(그린 예시 페이지), PDF 내장 목차, 사진·목차 페이지 OCR 결과</li><li>교대근무 순환과 시간(주간 08–17시, 야간 17–08시), 일정·교재 목차</li></ul>
 <h3>Android 개발 때 구현</h3><ul><li>실제 OCR, PDF 렌더링, 손글씨·사진 메모, 앱 데이터베이스</li><li>일정 블록을 끌어서 이동·길이 조절</li></ul>
 <h3>원본이 없어 다시 그린 것</h3><ul><li>flow 버튼의 3C 신호 전달형 아이콘 (캡처를 보고 재현)</li></ul>
