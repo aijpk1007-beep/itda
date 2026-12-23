@@ -13,4 +13,13 @@
 .lzs{pointer-events:none;z-index:3}.lzb{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:4;min-height:44px;padding:0 17px 0 12px;border-radius:22px;background:light-dark(#fff,#2b323b);box-shadow:0 6px 22px #0003,0 0 0 1px var(--ln);display:flex;align-items:center;gap:6px;font-size:14px;font-weight:500}.lzb svg{width:17px;height:17px}
 .pb span{height:46px}.pb .fps{width:30px;height:45px;transform:translateY(10px)}.pb .fps.rl{transform:translateY(12px)}.nrm .fps{width:29px;height:44px;transform:translateY(9px)}.nrm .fps.rl{transform:translateY(12px)}
 .fpc.left .fps,.fpc.right .fps{transform:translateY(6px)}.fpc.left [aria-pressed=true] .fps,.fpc.right [aria-pressed=true] .fps{transform:translateY(-1px)}.fpc.left .fps.rl,.fpc.right .fps.rl{transform:translateY(3px)}.fpc.left [aria-pressed=true] .fps.rl,.fpc.right [aria-pressed=true] .fps.rl{transform:translateY(-3px)}.fpc.left .fpr button,.fpc.right .fpr button{align-items:start}.fpc.left .fpr small,.fpc.right .fpr small{height:17px;padding-top:2px;box-sizing:border-box}
-@media(max-width:600px){.np .pan.npn,.np .npn{max-height:calc(100% - 78px)}}
+
+/* 눈금 있는 막대: 10%씩 */
+.fsl{grid-template-columns:60px 1fr 54px}.fsl span{white-space:nowrap}.fsl.tk input{background:repeating-linear-gradient(90deg,light-dark(#c3cad4,#59636f) 0 1.500px,#0000 1.500px 10%) no-repeat center/calc(100% - 20.500px) 11px}
+/* 폰 펜 창: (낮은 태블릿 화면도) 고르기와 설정이 한 화면에 들어온다 */
+.npn.low{padding:8px!important}.npn.low>.ntr{height:46px;margin-bottom:4px}.npn.low>.ntr svg{width:auto;height:46px;margin:0 0 0 auto;aspect-ratio:344/88}.npn.low>.ntr b{top:6px}.npn.low>.ntr em{bottom:5px}.npn.low>.ntr button{right:auto;left:76px;min-height:46px;top:0}
+.npn.low .fpk{grid-template-columns:repeat(5,1fr);gap:4px;margin-bottom:2px}.npn.low .fpk button{height:50px;min-height:50px;border-radius:11px}.npn.low .fpk .fps{left:0;top:7px;width:22px;height:44px}.npn.low .fpk .fps.rl{left:1px;top:10px;width:21px;height:32px}.npn.low .fpk .sm{right:3px;top:3px;width:44px;height:27px}.npn.low .fpk span{left:18px;right:0;bottom:2px;font-size:11px;line-height:16px;letter-spacing:-.6px}
+.npn.low .fcr button{min-height:40px;height:40px}.npn.low .fsl{min-height:33px}.npn.low .fpx button{min-height:40px}.npn.low:not(.mo)>:is(.qw,.tp2,.nhp,.mr){display:none}.npn.low .fsg{margin:2px 0}.npn.low .lst button{min-height:40px}.npn.low .tps{margin:0}.npn.low .tps button{min-height:52px}
+:root *::-webkit-scrollbar,:root::-webkit-scrollbar{width:0;height:0;display:none}
+.np .pan.npn.low{max-height:calc(100% - 40px)}
+.npn.low .fpk button:nth-child(3) span{left:14px;letter-spacing:-1.5px;font-size:10.500px}.npn.low .fsg .sg button{min-height:38px}.npn.low .fsg{margin:1px 0}
