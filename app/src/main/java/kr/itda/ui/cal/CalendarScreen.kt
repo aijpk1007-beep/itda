@@ -158,8 +158,9 @@ fun BoxScope.NoticeBar(s: CalState) {
     s.notice?.let { last = it }
     AnimatedVisibility(s.notice != null, Modifier.align(Alignment.TopCenter).padding(top = 68.dp, start = 16.dp, end = 16.dp), fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 2 }, fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 2 }) {
         val n = last ?: return@AnimatedVisibility
-        Row(Modifier.shadow(8.dp, RoundedCornerShape(12.dp)).background(Color(0xFF292E36)).padding(start = 16.dp, end = if (n.undo != null) 4.dp else 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.shadow(8.dp, RoundedCornerShape(12.dp)).background(Color(0xFF292E36)).padding(start = 16.dp, end = if (n.undo != null || n.go != null) 4.dp else 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             T(n.text, 14.sp, Modifier.widthIn(max = 260.dp).padding(vertical = 8.dp), Color.White)
+            n.go?.let { (t, f) -> Box(Modifier.height(48.dp).tap { f(); s.notice = null }.padding(horizontal = 10.dp), Alignment.Center) { T(t, 14.sp, color = Color(0xFFD9C2F2), weight = FontWeight.Bold) } }
             n.undo?.let { u -> Box(Modifier.height(48.dp).tap { u(); s.notice = null }.padding(horizontal = 12.dp), Alignment.Center) { T("되돌리기", 14.sp, color = Color(0xFFA6DCC1), weight = FontWeight.Bold) } }
         }
     }

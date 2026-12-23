@@ -30,6 +30,11 @@ internal sealed class Edit(val pageId: String, val layerId: String) {
         }
     }
 
+    /** 교재에 남긴 표시 */
+    class Marks(page: String, layer: String, private val before: List<kr.ocrnote.data.Highlight>, private val after: List<kr.ocrnote.data.Highlight>) : Edit(page, layer) {
+        override fun apply(sheet: Sheet, undo: Boolean) = sheet.copy(marks = if (undo) before else after)
+    }
+
     class Group(page: String, layer: String, before: Picked, after: Picked, val destination: String) :
         Edit(page, layer) {
         var before = before

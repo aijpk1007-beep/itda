@@ -172,7 +172,17 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         }
     }
 
-    val header: @Composable () -> Unit = {
+    val pane = LocalPane.current
+    val header: @Composable () -> Unit = if (pane != null) ({
+        Row(Modifier.fillMaxWidth().height(48.dp).background(if (p.dark) Color(0xff343b46) else Color(0xffe4e8ef)).then(pane.drag).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(48.dp).tap("다른 공책 고르기", onClick = pane.choose), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                T(doc.note.displayTitle, 15.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1); Icon(Glyph.DOWN, 13.dp, p.mut)
+            }
+            history()
+            pane.expand?.let { BarTap(Glyph.FULL, "나란히 보기", action = it) }
+            BarTap(Glyph.CLOSE, "공책 닫기", action = pane.close)
+        }
+    }) else ({
         val room = LocalBarRoom.current
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = room, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // 휴대폰에서 메인탭을 펼치면 그 자리를 비운다
@@ -193,7 +203,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         }
         if (phone) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); if (!isBook) dayChip(); tieChip() }
         if (!phone && root.opened.size > 1) BookTabs(root)
-    }
+    })
 
     // 도구 줄
     var addAt by remember { mutableStateOf(Rect.Zero) }
@@ -242,7 +252,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                         Box(Modifier.padding(start = 4.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (ready) p.calB else Color.Transparent).tap {
                             outside.flow(model.listToSend(), root.materials().last { !it.textbook }) }.padding(horizontal = if (phone) 9.dp else 12.dp), Alignment.Center) { T("flow로", 14.sp, color = if (ready) p.cal else p.mut, weight = FontWeight.Bold, lines = 1) }
                     }
-                    if (!phone) history()
+                    if (!phone && LocalPane.current == null) history()
                     return@Row
                 }
                 if (dock == Dock.TOP) {
@@ -253,7 +263,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 if (!phone) {
                     if (colors && dock == Dock.TOP) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 30.dp).background(p.ln)); QuickColors(ink, enabled) }
                     if (dock == Dock.TOP) Spacer(Modifier.weight(if (colors) 1f else .001f))
-                    history()
+                    if (LocalPane.current == null) history()
                 }
             }
         }
@@ -384,6 +394,7 @@ private fun PagePill(model: NotesModel, doc: Document, browse: () -> Unit, modif
             T("${model.current + 1}/${doc.sheets.size}쪽", 14.sp, weight = FontWeight.Bold); Icon(Glyph.UP, 14.dp, p.mut)
         }
         BarTap(Glyph.RIGHT, "다음 쪽", enabled = model.current < doc.sheets.lastIndex) { model.scrollTo = model.current + 1 }
+        if (LocalPane.current != null) return@Row
         Box(Modifier.size(1.dp, 24.dp).background(p.ln))
         BarTap(Glyph.FULL, if (model.full) "도구 보이기" else "쪽만 크게 보기", on = model.full) { model.ink.closePanel(); model.full = !model.full }
     }
@@ -512,7 +523,7 @@ private fun TextbookPicker(root: NotesModel, close: () -> Unit) {
     val pdfs by root.textbooks.collectAsState(null)
     val now = root.document?.note?.id
     kr.ocrnote.ui.GuardedAlert(close, { T("함께 볼 교재", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp), action = close) }, text = {
-        val list = books.filter { it.id in pdfs.orEmpty() && it.id != now && !it.trashed }
+        val list = books.filter { it.id in pdfs.orEmpty() && it.id != now && !it.trashed && it.formId == null }
         if (list.isEmpty()) T("서재에 PDF 교재가 없어요. 서재의 만들기에서 PDF를 먼저 넣어 주세요.", 14.sp, color = p.mut)
         else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             for (b in list) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { close(); root.joinBook(b.id, notebookColors.values.first()) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

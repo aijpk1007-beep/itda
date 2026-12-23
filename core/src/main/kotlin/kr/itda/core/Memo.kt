@@ -13,9 +13,10 @@ sealed interface Tied {
  * 공책이나 교재를 가리키는 이음. 자료를 복사하지 않고 고유 번호로만 가리켜서 이름이나 폴더가 바뀌어도 그대로다.
  * [pageId]가 없으면 공책 한 권, 있으면 그 쪽이다. [name]은 원본이 없어졌을 때 보일 이름이다.
  */
-data class Tie(override val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, override val order: Long, override val eventId: String? = null, override val day: LocalDate? = null) : Tied {
-    override val title: String get() = if (pageId == null) name else "$name ${page + 1}쪽"
-    fun same(o: Tie) = noteId == o.noteId && pageId == o.pageId
+data class Tie(override val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, override val order: Long, override val eventId: String? = null, override val day: LocalDate? = null,
+    /** 쪽의 한 부분만 이었으면 그 자리 */ val area: String? = null) : Tied {
+    override val title: String get() = if (pageId == null) name else "$name ${page + 1}쪽" + if (area != null) " 일부" else ""
+    fun same(o: Tie) = noteId == o.noteId && pageId == o.pageId && area == o.area
 }
 
 /** 메모. 쓴 날은 저절로 남고, 이은 일정([eventId])이나 둔 날([day])은 따로 둔다 */

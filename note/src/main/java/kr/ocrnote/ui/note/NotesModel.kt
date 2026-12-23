@@ -48,7 +48,7 @@ internal const val PHONE_HEIGHT = 756f
 internal val Page.textMargin get() = if (width < 560) 28f else kr.ocrnote.core.note.MARGIN
 
 class NotesModel private constructor(app: Application, private val state: SavedStateHandle,
-    internal val db: NoteDatabase, private val parent: NotesModel?) : AndroidViewModel(app) {
+    internal val db: NoteDatabase, private val parent: NotesModel?, private val reading: Boolean = false) : AndroidViewModel(app) {
     constructor(app: Application, state: SavedStateHandle) : this(
         app, state, app.notesDatabase()
     )
@@ -114,6 +114,94 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         androidx.lifecycle.ViewModelProvider(children, factory)[NotesModel::class.java]
     }
     internal val partner by partnerModel
+    internal val partnerOpen get() = paired
+    private val readerModel = lazy {
+        val factory = androidx.lifecycle.viewmodel.viewModelFactory {
+            initializer { NotesModel(getApplication(), SavedStateHandle(), db, this@NotesModel, true) }
+        }
+        androidx.lifecycle.ViewModelProvider(children, factory)["reader", NotesModel::class.java]
+    }
+    /** Viewer. 펜과 저장소는 함께 쓰고, 연 교재는 따로다 */
+    val reader: Reader by lazy { Reader(this, readerModel.value) }
+    /** 교재 옆에서 함께 쓰는 공책일 때만 이어 적을 곳을 묻는다 */
+    private val study get() = if (reading) null else parent?.links
+
+    /** 하던 일이 끝나는 대로 연다 */
+    fun openSoon(id: String, page: String? = null) {
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) { while (busy) delay(16); openBook(id, page) }
+    }
+
+    /** 고친 것을 지금 저장하고 기다린다 */
+    internal suspend fun settle() { timer?.cancel(); persist() }
+
+    /** 저장된 것이 바뀌었으면 다시 읽는다. [shared]에 든 책은 다른 화면에서도 열려 있어 꼭 다시 읽는다 */
+    internal suspend fun refresh(shared: Set<String>): Boolean {
+        while (busy) delay(16)
+        val id = document?.note?.id ?: return false
+        settle()
+        val next = withContext(Dispatchers.IO) {
+            val row = db.notes().note(id)
+            if (row != null && id !in shared && !row.trashed && row == saved?.note) return@withContext document
+            if (row == null || row.trashed) null else store.load(id)
+        }
+        if (next === document) return false
+        clearSelection()
+        current = current.coerceIn(0, next?.sheets?.lastIndex ?: 0)
+        saved = next
+        document = next
+        return true
+    }
+
+    internal fun clips(book: String) = db.notes().clips(book).inModel()
+
+    /** [from]이 보는 교재 쪽의 [r]을 그림으로 떠서 공책에 붙인다. 공책이 없으면 [draft]로 만든다 */
+    internal fun excerpt(from: NotesModel, sheet: Sheet, r: Region, label: String, noteId: String?, draft: Note, at: DropTarget?,
+        done: (id: String, title: String, page: String, undo: () -> Unit) -> Unit) = perform("공책에 붙이지 못했습니다.") {
+        val app = getApplication<Application>()
+        val bitmap = from.crop(sheet, r, false)
+        val path = withContext(Dispatchers.IO) {
+            app.withImportFile { file ->
+                file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+                file.inputStream().use(store::copyImage)
+            }
+        }
+        val link = SourceLink(sheet.page.noteId, sheet.page.id, sheet.page.position + 1, r.left, r.top, r.right, r.bottom, label)
+        fun live(id: String?) = listOfNotNull(this, partner.takeIf { paired }).find { id != null && it.document?.note?.id == id }
+        live(noteId)?.takeIf { it !== this }?.let { while (it.busy) delay(16) }
+        val open = live(noteId)
+        val old = open?.document ?: noteId?.let { withContext(Dispatchers.IO) { store.load(it) } }
+        val doc = old ?: Document(draft, listOf(firstPage(draft)))
+        val index = at?.let { t -> doc.sheets.indexOfFirst { it.page.id == t.page }.takeIf { it >= 0 } } ?: open?.current
+            ?: doc.sheets.indexOfFirst { it.page.id == views.getString("${doc.note.id}.page", null) }.takeIf { it >= 0 } ?: 0
+        val room = sheet.page.width - sheet.page.rightMargin
+        val placed = doc.place(index, link, path, bitmap.height.toFloat() / bitmap.width, ((r.right - r.left) * sheet.page.width / room * 342f).coerceIn(150f, 300f) / 350f, at?.at)
+        val stamped = placed.doc.copy(note = doc.note.copy(updatedAt = System.currentTimeMillis()))
+        if (open != null) open.put(placed) else withContext(Dispatchers.IO) { store.save(stamped) }
+        val id = doc.note.id; val page = placed.doc.sheets[placed.index].page.id
+        if (open == null) views.edit().putString("$id.page", page).apply()
+        done(id, doc.note.displayTitle, page) { drop(id, placed.element.id, page.takeIf { placed.added }, old == null) }
+    }
+    private fun put(placed: Placed) {
+        val page = placed.doc.sheets[placed.index].page.id
+        if (!placed.added) history.record(Edit.Group(page, placed.element.layerId, Picked(), Picked(elements = listOf(placed.element)), placed.element.layerId))
+        change(placed.doc)
+        if (current != placed.index) { current = placed.index; scrollTo = placed.index }
+    }
+    /** 붙인 조각을 뗀다. 붙이면서 만든 빈 쪽과 공책도 함께 뺀다 */
+    private fun drop(id: String, element: String, page: String?, book: Boolean) = perform("되돌릴 수 없습니다.") {
+        fun Document.without() = copy(sheets = sheets.map { s -> s.copy(elements = s.elements.filterNot { it.id == element }) }
+            .let { l -> l.filterNot { l.size > 1 && it.page.id == page && it.isBlank() } }.mapIndexed { i, s -> if (s.page.position == i) s else s.copy(page = s.page.copy(position = i)) })
+        val open = listOfNotNull(this, partner.takeIf { paired }).find { it.document?.note?.id == id }
+        if (open != null) { val next = open.document!!.without(); open.current = open.current.coerceAtMost(next.sheets.lastIndex); open.change(next) }
+        else withContext(Dispatchers.IO) { store.load(id)?.without()?.let { if (book && it.sheets.all(Sheet::isBlank)) store.delete(id) else store.save(it) } }
+    }
+
+    /** 양식의 빈 사본을 만든다. 원문 파일은 함께 쓰고 필기와 표시만 따로 저장한다 */
+    internal suspend fun copyForm(form: String, title: String): String = withContext(Dispatchers.IO) { store.copyForm(form, title) }
+    internal suspend fun markForm(id: String, on: Boolean) = withContext(Dispatchers.IO) { db.notes().note(id)?.let { store.update(it.copy(asForm = on)) } }
+    internal fun trash(id: String, on: Boolean) = perform("바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().note(id)?.let { store.update(it.copy(trashed = on)) } } }
+    internal fun unform(id: String) { viewModelScope.launch { markForm(id, false) } }
+    internal suspend fun rowOf(id: String) = readFromScreen { db.notes().note(id) }
 
     internal fun manage(member: Member? = null, remove: Boolean = false, new: Note? = null) =
         perform("묶음을 저장할 수 없습니다.") {
@@ -411,12 +499,14 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         replaceSheet(doc, sheet.copy(page = sheet.page.copy(bookmark = title)))
     }
 
-    internal fun bookPdf(uri: Uri?, draft: Note? = null) {
+    /** [fresh]면 열린 교재에 끼우지 않고 새 교재로 만든다 */
+    internal fun bookPdf(uri: Uri?, draft: Note? = null, fresh: Boolean = false) {
         if (uri == null || busy) return
         val app = getApplication<Application>()
         val after = current
-        val original = document
+        val original = document.takeUnless { fresh }
         runImport("PDF 복사 중") {
+            if (fresh) settle()
             val temp = java.io.File.createTempFile("book", ".pdf", app.cacheDir)
             try {
                 val id = withContext(Dispatchers.IO) { app.stagePdf(uri, temp) }
@@ -459,6 +549,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                         }
                     }
                     state["noteId"] = next.note.id
+                    if (original == null) current = 0
                     saved = imported
                     document = imported
                     clearSelection()
@@ -1021,10 +1112,22 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             val region = stroke.sourceBounds(sheet.page)
             if (parent == null && paired && stroke.tool == InkTool.HIGHLIGHTER)
                 links.marker = Area(sheet.page, region)
-            if (stroke.tool == InkTool.PEN) parent?.links?.offer(sheet.page, null, stroke.id,
+            if (stroke.tool == InkTool.PEN) study?.offer(sheet.page, null, stroke.id,
                 Point(region.left,region.bottom))
         }
         val edit = Edit.Ink(pageId, layerId, removed, added)
+        history.record(edit)
+        replaceSheet(doc, edit.apply(sheet, false))
+    }
+
+    /** 한 쪽의 표시를 바꾼다. 필기와 같은 줄에서 되돌린다 */
+    internal fun mark(pageId: String, transform: (List<Highlight>) -> List<Highlight>) {
+        val doc = document ?: return
+        val sheet = doc.sheets.find { it.page.id == pageId } ?: return
+        if (busy || importing != null) return
+        val next = transform(sheet.marks)
+        if (next == sheet.marks) return
+        val edit = Edit.Marks(pageId, sheet.activeId, sheet.marks, next)
         history.record(edit)
         replaceSheet(doc, edit.apply(sheet, false))
     }
@@ -1071,7 +1174,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             it is Edit.Move && it.before.id == id || it is Edit.Group && (id in it.before.ids || id in it.after.ids)
         }
         if (next != null && next.text != old.text && next.link == null)
-            parent?.links?.offer(sheet.page, next.text, id, Point(next.x/sheet.page.width,next.y/sheet.page.height))
+            study?.offer(sheet.page, next.text, id, Point(next.x/sheet.page.width,next.y/sheet.page.height))
         val front = next?.z == Int.MAX_VALUE
         val back = next?.z == -1
         val elements = sheet.elements.mapNotNull {
@@ -1131,7 +1234,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val copy = Sheet(page, from.layers.map { it.copy(id = layers.getValue(it.id), pageId = page.id) },
             from.elements.map { it.copy(id = fresh(), layerId = layers.getValue(it.layerId)) },
             from.strokes.map { it.copy(id = fresh(), layerId = layers.getValue(it.layerId)) }, layers.getValue(from.activeId),
-            from.shortcuts.map { it.copy(id = fresh(), pageId = page.id) })
+            from.shortcuts.map { it.copy(id = fresh(), pageId = page.id) }, from.marks.map { it.copy(id = fresh(), pageId = page.id) })
         updatePages(doc, doc.sheets.toMutableList().apply { add(index + 1, copy) })
     }
 
@@ -1269,6 +1372,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     internal fun prepareBackup(ready: () -> Unit) = perform("백업 전 저장하지 못했습니다.") {
         if (paired) partner.persist()
+        if (readerModel.isInitialized()) readerModel.value.settle()
         persist()
         ready()
     }
@@ -1319,12 +1423,14 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         player.release()
         children.clear()
         val partnerCleanup = if (partnerModel.isInitialized()) partner.cleanup else null
+        val readerCleanup = if (readerModel.isInitialized()) readerModel.value.cleanup else null
         // ViewModelStore.clear()가 이미 각 viewModelScope를 취소했다.
         // 메인 스레드는 취소된 작업의 복귀에 필요하므로 여기서 차단하지 않는다.
         cleanup = CoroutineScope(Dispatchers.IO).launch {
             modelJob.join()
             backups.close()
             partnerCleanup?.join()
+            readerCleanup?.join()
             try {
                 withContext(renderer.worker) { renderer.release() }
                 pdf?.close()

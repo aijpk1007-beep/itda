@@ -1,0 +1,79 @@
+package kr.ocrnote.core.note
+
+/** 글자의 자리. 몇째 줄 몇째 글자인지 */
+data class Spot(val row: Int, val cell: Int) : Comparable<Spot> {
+    override fun compareTo(other: Spot) = compareValuesBy(this, other, Spot::row, Spot::cell)
+}
+/** 고른 글. 줄마다 네모 하나 */
+data class TextPick(val boxes: List<PaperBox>, val text: String)
+
+/** 교재 한 쪽의 글자. 줄은 위에서 아래로, 글자는 왼쪽부터 */
+class ReadText(rows: List<List<PdfBox>>) {
+    val rows: List<List<PdfBox>> = rows.map { row -> row.sortedBy { it.left } }.filter { row -> row.any { it.text.isNotBlank() } }
+    val empty get() = rows.isEmpty()
+    private val bounds = this.rows.map { row -> val ink = row.filter { it.text.isNotBlank() }; PdfBox("", ink.first().left, ink.minOf { it.top }, ink.last().right, ink.maxOf { it.bottom }) }
+    /** 빈칸 글자가 없는 PDF도 있어 벌어진 틈을 낱말 사이로 본다 */
+    private fun gap(row: List<PdfBox>, i: Int) = i > 0 && row[i].left - row[i - 1].right > (row[i].bottom - row[i].top) * .22f
+    private fun blank(row: List<PdfBox>, i: Int) = row[i].text.isBlank()
+
+    fun on(p: Point, slack: Float = 3f) = bounds.any { p.x in it.left - slack..it.right + slack && p.y in it.top - slack..it.bottom + slack }
+
+    /** 가장 가까운 글자. 줄을 먼저 맞춘다 */
+    fun near(p: Point): Spot? {
+        val row = bounds.indices.minByOrNull { i -> val b = bounds[i]; maxOf(b.top - p.y, 0f, p.y - b.bottom) * 4 + maxOf(b.left - p.x, 0f, p.x - b.right) } ?: return null
+        val cells = rows[row]
+        return Spot(row, cells.indexOfFirst { p.x < it.right }.let { if (it < 0) cells.lastIndex else it })
+    }
+
+    /** 네모 안에 가운데가 든 글자들 */
+    fun inside(b: PaperBox): String = rows.indices.mapNotNull { r ->
+        val on = rows[r].indices.filter { i -> val c = rows[r][i]; (c.left + c.right) / 2 in b.x..b.x + b.w && (c.top + c.bottom) / 2 in b.y..b.y + b.h }
+        if (on.isEmpty()) null else text(r, on.first(), on.last()).ifEmpty { null }
+    }.joinToString(" ")
+
+    private fun line(row: Int, from: Int, to: Int): PaperBox {
+        val part = rows[row].subList(from, to + 1).let { l -> l.filter { it.text.isNotBlank() }.ifEmpty { l } }
+        val b = bounds[row]
+        return PaperBox(part.first().left, b.top, part.last().right - part.first().left, b.bottom - b.top)
+    }
+    private fun text(row: Int, from: Int, to: Int) = buildString {
+        for (i in from..to) { if (i > from && gap(rows[row], i) && !blank(rows[row], i) && !blank(rows[row], i - 1)) append(' '); append(rows[row][i].text) }
+    }.trim()
+
+    /** 두 자리 사이를 낱말 단위로 넓혀 고른다 */
+    fun pick(a: Spot, b: Spot): TextPick {
+        val (start, end) = if (a <= b) a to b else b to a
+        var s = start.cell; var e = end.cell
+        val first = rows[start.row]; val last = rows[end.row]
+        while (s > 0 && !blank(first, s) && !blank(first, s - 1) && !gap(first, s)) s--
+        while (e < last.lastIndex && !blank(last, e) && !blank(last, e + 1) && !gap(last, e + 1)) e++
+        val parts = (start.row..end.row).map { r -> Triple(r, if (r == start.row) s else 0, if (r == end.row) e else rows[r].lastIndex) }
+        return TextPick(parts.map { (r, f, t) -> line(r, f, t) }, parts.map { (r, f, t) -> text(r, f, t) }.filter { it.isNotEmpty() }.joinToString(" "))
+    }
+
+    /** 찾는 말이 있는 줄과 자리. 띄어쓰기와 대소문자는 가리지 않는다 */
+    fun find(query: String): List<TextPick> {
+        val want = query.filterNot { it.isWhitespace() }.lowercase()
+        if (want.isEmpty()) return emptyList()
+        return rows.indices.flatMap { r ->
+            val chars = StringBuilder(); val at = ArrayList<Int>()
+            rows[r].forEachIndexed { i, c -> for (ch in c.text.lowercase()) if (!ch.isWhitespace()) { chars.append(ch); at += i } }
+            val found = ArrayList<TextPick>(); var i = chars.indexOf(want)
+            while (i >= 0) { found += TextPick(listOf(line(r, at[i], at[i + want.length - 1])), text(r, 0, rows[r].lastIndex)); i = chars.indexOf(want, i + want.length) }
+            found
+        }
+    }
+}
+
+/** 여러 네모를 감싸는 네모 */
+fun List<PaperBox>.around(pad: Float = 0f): PaperBox {
+    if (isEmpty()) return PaperBox(0f, 0f, 0f, 0f)
+    val l = minOf { it.x } - pad; val t = minOf { it.y } - pad
+    return PaperBox(l, t, maxOf { it.x + it.w } + pad - l, maxOf { it.y + it.h } + pad - t)
+}
+
+/** 표시의 자리를 글로 저장한다. 네모마다 "x,y,w,h"이고 ;로 잇는다 */
+fun List<PaperBox>.encodeArea() = joinToString(";") { b -> listOf(b.x, b.y, b.w, b.h).joinToString(",") { ((it * 100).toInt() / 100f).toString() } }
+fun decodeArea(value: String): List<PaperBox> = value.split(';').mapNotNull { one ->
+    one.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 4 && it.all(Float::isFinite) }?.let { PaperBox(it[0], it[1], it[2], it[3]) }
+}

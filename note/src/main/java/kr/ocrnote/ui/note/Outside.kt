@@ -3,22 +3,26 @@ package kr.ocrnote.ui.note
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import kr.itda.ui.LocalPalette
 import java.time.LocalDate
+import kr.ocrnote.core.note.around
+import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.data.Document
 import kr.ocrnote.data.Sheet
 import kr.ocrnote.ui.theme.OcrNoteTheme
 
 /** 일정에 이을 수 있는 자료. [pageId]가 없으면 공책 한 권이다 */
-data class Material(val noteId: String, val pageId: String?, val page: Int, val title: String, val textbook: Boolean)
+data class Material(val noteId: String, val pageId: String?, val page: Int, val title: String, val textbook: Boolean, val area: String? = null)
 
 /** 공책을 어디에 이었는지. 누르면 그 일정이나 날로 간다 */
 class Tied(val text: String, val go: () -> Unit)
@@ -42,6 +46,29 @@ class Outside(
     val addLines: (PageText) -> Unit = {},
     /** 태블릿 오른쪽 옆줄 */
     val side: @Composable (PageText) -> Unit = {},
+    /** 교재를 Viewer에서 연다. 자리([area])가 있으면 그곳을 비춘다 */
+    val read: ((note: String, page: String?, area: String?) -> Unit)? = null,
+    /** 공책을 Note에서 연다 */
+    val write: (note: String, page: String?) -> Unit = { _, _ -> },
+    /** 화면 아래에 잠깐 알린다 */
+    val say: (text: String, go: Pair<String, () -> Unit>?, undo: (() -> Unit)?) -> Unit = { _, _, _ -> },
+    /** 이 쪽에서 자리를 정해 이은 것들 */
+    val parts: (note: String, page: String) -> List<TiedPart> = { _, _ -> emptyList() },
+    val forms: Forms? = null,
+)
+/** 쪽의 한 부분이 이어진 곳 */
+class TiedPart(val area: String, val text: String, val go: () -> Unit)
+/** 일정용 사본에 쓰는 일정 쪽 문 */
+class Forms(
+    /** 이 양식을 지금 쓴다면 어느 일정인지. 함께 연 일정, 이어 둔 일정 가운데 가장 가까운 것 */
+    val next: (form: String, copies: List<String>) -> UseFor?,
+    /** 이 사본이 이어진 일정 */
+    val of: (copy: String) -> UseFor?,
+    val choices: () -> List<UseFor>,
+    /** 사본을 일정에 잇는다. 양식의 이음이 있던 자리를 대신한다. 되돌리는 일을 돌려준다 */
+    val tie: (UseFor, form: String, copy: Material) -> () -> Unit,
+    /** 사본을 지울 때 이음을 양식으로 되돌린다 */
+    val untie: (copy: String, form: Material) -> () -> Unit,
 )
 /** 지금 쪽에 적힌 글 */
 data class PageText(val material: Material, val pageId: String, val text: String, val written: LocalDate)
@@ -71,12 +98,18 @@ fun NotesModel.openIds(): Set<String> = setOfNotNull(document?.note?.id, partner
 private class Seen(val sheet: Sheet?)
 /** 쪽을 작은 그림으로 보인다. 칸보다 길면 위쪽만 보이고, 그 쪽이 없어졌으면 [gone]을 보인다 */
 @Composable
-fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any?, modifier: Modifier, gone: @Composable () -> Unit) {
+fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any?, modifier: Modifier, area: String? = null, gone: @Composable () -> Unit) {
     val seen by produceState<Seen?>(null, noteId, pageId, version) { value = Seen(if (pageId == null) model.lastSheet(noteId) else model.sheetOf(noteId, pageId)) }
     OcrNoteTheme(LocalPalette.current.dark) {
         BoxWithConstraints(modifier.clipToBounds(), Alignment.TopStart) {
+            val part = remember(area) { area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around() }
             val room = maxWidth * 1.45f // 글씨가 보이도록 왼쪽 위를 키워 보인다
-            seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { PaperSheet(s.sheet, model, room, preview = true) } }
+            val sheet = seen?.sheet
+            // 한 부분만 이었으면 그 부분이 칸에 다 들어오게 키운다
+            if (sheet != null && part != null) {
+                val pad = part.w * .04f; val scale = minOf(maxWidth / (part.w + 2 * pad), maxHeight / (part.h + 2 * pad)); val w = scale * sheet.page.width
+                Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset((maxWidth - scale * part.w) / 2 - scale * part.x, (maxHeight - scale * part.h) / 2 - scale * part.y)) { PaperSheet(sheet, model, w, preview = true) }
+            } else seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { PaperSheet(s.sheet, model, room, preview = true) } }
         }
     }
 }

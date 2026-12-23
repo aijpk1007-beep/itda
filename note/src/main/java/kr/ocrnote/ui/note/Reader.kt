@@ -1,0 +1,331 @@
+package kr.ocrnote.ui.note
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.core.content.edit
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import kr.ocrnote.core.note.PaperBox
+import kr.ocrnote.core.note.Point
+import kr.ocrnote.core.note.ReadText
+import kr.ocrnote.core.note.Region
+import kr.ocrnote.core.note.Spot
+import kr.ocrnote.core.note.TextPick
+import kr.ocrnote.core.note.around
+import kr.ocrnote.core.note.decodeArea
+import kr.ocrnote.core.note.encodeArea
+import kr.ocrnote.data.Highlight
+import kr.ocrnote.data.MarkStyle
+import kr.ocrnote.data.Note
+import kr.ocrnote.data.Page
+import kr.ocrnote.data.Sheet
+import kr.ocrnote.pdf.cacheText
+import kr.ocrnote.pdf.cachedRows
+
+internal enum class ReadTool(val label: String) { HAND("이동"), PEN("펜"), HIGHLIGHT("형광펜"), ERASER("지우개"), CLIP("발췌") }
+internal enum class ReadLayout(val label: String) { SCROLL("이어서"), PAGE("한 쪽씩"), SPREAD("두 쪽") }
+internal enum class Tone(val label: String) { LIGHT("밝게"), SEPIA("미색"), DARK("어둡게") }
+internal enum class ReadTab(val label: String) { INDEX("목차"), PAGES("쪽"), MARKS("표시") }
+internal enum class MarkFilter(val label: String) { ALL("전체"), INK("형광펜"), MEMO("메모"), CLIP("발췌") }
+enum class ReadMode { BOOK, BOTH }
+
+/** 고른 자리. [mark]가 있으면 이미 있는 표시를 고른 것이다 */
+internal data class Pick(val pageId: String, val boxes: List<PaperBox>, val text: String = "", val mark: String? = null, val from: Spot? = null, val to: Spot? = null, val box: Boolean = false)
+
+/** 아래에서 올라오는 창 */
+internal sealed interface ReadSheet {
+    data object Contents : ReadSheet
+    data object More : ReadSheet
+    data object Books : ReadSheet
+    /** 붙일 공책 고르기 */
+    data class Notes(val open: Boolean, val chosen: (String?) -> Unit) : ReadSheet
+    data class Memo(val pick: Pick) : ReadSheet
+    /** 어느 일정용으로 쓸지 */
+    data object Uses : ReadSheet
+    /** 이 양식으로 쓴 것 */
+    data object Written : ReadSheet
+}
+
+/** 교재 여기에서 가져간 조각. 공책에 붙은 것이라 공책에서 떼면 사라진다 */
+internal class Clip(val id: String, val noteId: String, val noteTitle: String, val destination: String, val pageId: String, val region: Region) {
+    fun box(page: Page) = PaperBox(region.left * page.width, region.top * page.height, (region.right - region.left) * page.width, (region.bottom - region.top) * page.height)
+}
+
+/** 공책 창 위에 끌어다 놓을 자리를 찾는다 */
+internal class DropPages {
+    val pages = HashMap<String, LayoutCoordinates>()
+    fun at(root: Offset): DropTarget? = pages.entries.firstNotNullOfOrNull { (id, c) ->
+        if (!c.isAttached) return@firstNotNullOfOrNull null
+        val p = c.localPositionOf(c.root(), root)
+        if (p.x < 0 || p.y < 0 || p.x > c.size.width || p.y > c.size.height) null else DropTarget(id, Point(p.x / c.size.width, p.y / c.size.height))
+    }
+    private fun LayoutCoordinates.root(): LayoutCoordinates { var c = this; while (true) c = c.parentLayoutCoordinates ?: return c }
+}
+internal val LocalDropPages = androidx.compose.runtime.staticCompositionLocalOf<DropPages?> { null }
+
+/**
+ * Viewer의 상태. 교재는 [book]이 따로 열어서 Note에서 보던 공책과 섞이지 않는다.
+ * 표시와 필기는 교재에, 발췌는 공책에 저장한다.
+ */
+@Stable
+class Reader internal constructor(internal val root: NotesModel, internal val book: NotesModel) {
+    private val app: Context = root.getApplication()
+    private val prefs = app.getSharedPreferences("reader", 0)
+
+    val isOpen get() = book.document != null
+    val bookId get() = book.document?.note?.id
+    val busy get() = book.busy
+    /** 도구와 메인탭을 숨기고 쪽만 본다 */
+    var full by mutableStateOf(false)
+    var mode by mutableStateOf(ReadMode.BOOK)
+    /** 태블릿의 공책 작은 창 */
+    var window by mutableStateOf(false)
+    val showsNote get() = mode == ReadMode.BOTH || window
+
+    internal var tool by mutableStateOf(ReadTool.HAND)
+        private set
+    internal var panel by mutableStateOf(false)
+    internal var tint by mutableIntStateOf(prefs.getInt("tint", 0).coerceIn(0, 3))
+        private set
+    internal var layout by mutableStateOf(ReadLayout.entries.getOrElse(prefs.getInt("layout", 0)) { ReadLayout.SCROLL })
+        private set
+    internal var tone by mutableStateOf(Tone.entries.getOrElse(prefs.getInt("tone", 0)) { Tone.LIGHT })
+        private set
+    /** 옆줄. 정하지 않았으면 넓은 화면에서만 연다 */
+    internal var side by mutableStateOf(if (prefs.contains("side")) prefs.getBoolean("side", false) else null)
+        private set
+    internal var turn by mutableIntStateOf(0)
+        private set
+    internal var tab by mutableStateOf(ReadTab.INDEX)
+    internal var filter by mutableStateOf(MarkFilter.ALL)
+    internal var query by mutableStateOf("")
+    internal var sheet by mutableStateOf<ReadSheet?>(null)
+    internal var pick by mutableStateOf<Pick?>(null)
+    /** 긋거나 끄는 중에는 창을 띄우지 않는다 */
+    internal var picking by mutableStateOf(false)
+    internal var goal by mutableStateOf<Goal?>(null)
+    internal var flash by mutableStateOf<Flash?>(null)
+    internal var ghost by mutableStateOf<Offset?>(null)
+    internal var opened by mutableStateOf(prefs.getString("opened", "").orEmpty().split(',').filter { it.isNotEmpty() })
+        private set
+    /** 발췌를 처음 쓸 때 한 번만 알려 준다 */
+    internal fun firstClip(): Boolean = !prefs.getBoolean("clipped", false).also { prefs.edit { putBoolean("clipped", true) } }
+    /** 작은 창의 자리와 크기(dp) */
+    internal var windowBox by mutableStateOf<Rect?>(null)
+
+    internal class Goal(val index: Int, val at: Float? = null)
+
+    /** 두 쪽 펼침은 태블릿 가로에서만 쓴다 */
+    internal fun shown(spread: Boolean) = if (layout == ReadLayout.SPREAD && !spread) ReadLayout.PAGE else layout
+
+    // ---- 열기
+
+    internal fun lastBook() = prefs.getString("book", null)
+    private var arriving: Pair<String, String?>? = null
+
+    /** 교재를 연다. [area]가 있으면 그 자리로 가서 잠깐 비춘다 */
+    fun open(id: String, page: String? = null, area: String? = null) {
+        full = false; panel = false; sheet = null
+        if (mode == ReadMode.BOTH && root.document?.note?.id == id) mode = ReadMode.BOOK
+        if (bookId == id && !book.busy) { page?.let { arrive(it, area) }; return }
+        leaveBook()
+        arriving = page?.let { it to area }
+        book.openBook(id, page)
+    }
+
+    private fun leaveBook() { pick = null; query = ""; goal = null; flash = null; texts.clear(); frames.clear(); clips.clear() }
+
+    /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
+    internal fun arrived() {
+        val id = bookId ?: return
+        prefs.edit { putString("book", id) }
+        if (id !in opened) keep(opened + id)
+        turn = prefs.getInt("$id.turn", 0)
+        book.zoom = 1f
+        book.scrollTo = null
+        val a = arriving; arriving = null
+        if (a != null) arrive(a.first, a.second) else if (goal == null) goal = Goal(book.current, prefs.getFloat("$id.at", 0f).takeIf { it > 0f })
+    }
+
+    private fun arrive(page: String, area: String?) {
+        val doc = book.document ?: return
+        val i = doc.sheets.indexOfFirst { it.page.id == page }
+        if (i < 0) return
+        val box = area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around()
+        go(i, box?.let { it.y / doc.sheets[i].page.height - .25f })
+        if (box != null) flash = Flash(page, box.x, box.y, box.w, box.h)
+    }
+
+    internal fun go(index: Int, at: Float? = null) {
+        val last = book.document?.sheets?.lastIndex ?: return
+        val i = index.coerceIn(0, last)
+        book.current = i
+        goal = Goal(i, at?.takeIf { it > 0f })
+    }
+
+    internal fun save(at: Float) {
+        val doc = book.document ?: return; val id = doc.note.id
+        prefs.edit { putFloat("$id.at", at) }
+        doc.sheets.getOrNull(book.current)?.let { book.views.edit { putString("$id.page", it.page.id) } }
+    }
+    /** 고른 곳을 공책 위에 놓았을 때 */
+    internal var dropped: ((Pick, Offset) -> Unit)? = null
+
+    private fun keep(ids: List<String>) { opened = ids.takeLast(8); prefs.edit { putString("opened", opened.joinToString(",")) } }
+    internal fun shut(id: String) {
+        val rest = opened - id
+        keep(rest)
+        if (id == bookId) rest.lastOrNull()?.let { open(it) }
+    }
+    internal fun prune(live: Set<String>) { val rest = opened.filter { it in live }; if (rest != opened) keep(rest) }
+
+    /** PDF를 새 교재로 가져온다. 파일은 앱 안에 복사하고 밖으로 보내지 않는다 */
+    internal fun import(uri: Uri?) {
+        if (uri == null) return
+        val name = runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+        leaveBook()
+        book.bookPdf(uri, Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 교재", cover = "stripe"), fresh = true)
+    }
+
+    // ---- 도구
+
+    internal fun take(next: ReadTool, keep: Boolean = false) {
+        panel = tool == next && (next == ReadTool.PEN || next == ReadTool.HIGHLIGHT) && !panel
+        if (next != tool && !keep) pick = null
+        if (next == ReadTool.PEN) { root.ink.exitSpecial(); root.ink.erasing = false; root.ink.text = false; if (root.ink.brush.tool != kr.ocrnote.data.InkTool.PEN) root.ink.choose(kr.ocrnote.data.InkTool.PEN); root.ink.panel = false }
+        tool = next
+    }
+    internal fun paint(value: Int) { tint = value; prefs.edit { putInt("tint", value) } }
+    internal fun arrange(value: ReadLayout) { val at = book.current; layout = value; book.zoom = 1f; prefs.edit { putInt("layout", value.ordinal) }; goal = Goal(at) }
+    internal fun light(value: Tone) { tone = value; prefs.edit { putInt("tone", value.ordinal) } }
+    internal fun rotate() { val id = bookId ?: return; turn = (turn + 90) % 360; prefs.edit { putInt("$id.turn", turn) }; pick = null; goal = Goal(book.current) }
+    internal fun showSide(value: Boolean) { side = value; prefs.edit { putBoolean("side", value) } }
+    internal fun immerse(value: Boolean) { full = value; pick = null; panel = false }
+
+    // ---- 글자
+
+    internal val texts = mutableStateMapOf<String, ReadText>()
+    /** 화면에 있는 쪽들의 자리 */
+    internal val frames = HashMap<String, LayoutCoordinates>()
+    internal var moved by mutableIntStateOf(0)
+
+    internal suspend fun read(page: Page): ReadText {
+        texts[page.id]?.let { return it }
+        val rows = if (page.pdfId == null) emptyList() else withContext(book.renderer.textWorker) {
+            try { if (app.cacheText(page)) app.cachedRows(page) else emptyList() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        }
+        return ReadText(rows).also { texts[page.id] = it }
+    }
+
+    // ---- 표시
+
+    private fun sheetOf(pageId: String) = book.document?.sheets?.find { it.page.id == pageId }
+    internal fun marked(p: Pick?) = p?.mark?.let { id -> sheetOf(p.pageId)?.marks?.find { it.id == id } }
+
+    internal fun mark(p: Pick, style: MarkStyle, memo: String = ""): Highlight {
+        val made = Highlight(pageId = p.pageId, style = style, tint = tint, area = p.boxes.encodeArea(), quote = p.text, memo = memo)
+        book.mark(p.pageId) { it + made }
+        return made
+    }
+    /** 고른 표시의 색이나 모양을 바꾸고, 아니면 새로 남긴다 */
+    internal fun colour(value: Int) {
+        val p = pick ?: return
+        paint(value)
+        val old = marked(p)
+        if (old != null) change(old) { it.copy(style = MarkStyle.FILL, tint = value) } else { mark(p, MarkStyle.FILL); pick = null }
+    }
+    internal fun underline() {
+        val p = pick ?: return
+        val old = marked(p)
+        if (old != null) change(old) { it.copy(style = MarkStyle.LINE) } else { mark(p, MarkStyle.LINE); pick = null }
+    }
+    private fun change(old: Highlight, edit: (Highlight) -> Highlight) = book.mark(old.pageId) { l -> l.map { if (it.id == old.id) edit(it) else it } }
+    internal fun unmark(): Boolean { val old = marked(pick) ?: return false; book.mark(old.pageId) { l -> l.filter { it.id != old.id } }; pick = null; return true }
+    internal fun note(p: Pick, value: String) {
+        val old = marked(p); val text = value.trim()
+        when {
+            old == null -> if (text.isNotEmpty()) mark(p, if (p.box) MarkStyle.BOX else MarkStyle.FILL, text)
+            // 그림에 붙은 메모는 글이 없으면 남길 것이 없다
+            text.isEmpty() && old.style == MarkStyle.BOX -> book.mark(old.pageId) { l -> l.filter { it.id != old.id } }
+            else -> change(old) { it.copy(memo = text) }
+        }
+        pick = null
+    }
+    internal fun choose(m: Highlight) { pick = Pick(m.pageId, m.boxes, m.quote, m.id, box = m.style == MarkStyle.BOX) }
+
+    internal fun bookmark(index: Int) {
+        val page = book.document?.sheets?.getOrNull(index)?.page ?: return
+        book.bookmark(index, if (page.bookmark != null) null else page.outline?.lines()?.lastOrNull { it.isNotBlank() }?.take(40) ?: "${index + 1}쪽")
+    }
+
+    // ---- 발췌
+
+    /** 쪽마다 가져간 조각 */
+    internal val clips = mutableStateMapOf<String, List<Clip>>()
+
+    /** 고른 곳을 조금 넉넉하게 잡은 네모 */
+    internal fun area(p: Pick): PaperBox? {
+        val page = sheetOf(p.pageId)?.page ?: return null
+        val b = if (p.box) p.boxes.around() else p.boxes.around(2f * page.width / 360f)
+        val x = b.x.coerceIn(0f, page.width); val y = b.y.coerceIn(0f, page.height)
+        return PaperBox(x, y, minOf(b.w + b.x - x, page.width - x), minOf(b.h + b.y - y, page.height - y)).takeIf { it.w > 1 && it.h > 1 }
+    }
+    internal fun material(p: Pick): Material? {
+        val doc = book.document ?: return null; val b = area(p) ?: return null
+        return Material(doc.note.id, p.pageId, doc.sheets.indexOfFirst { it.page.id == p.pageId }, doc.note.displayTitle, true, listOf(b).encodeArea())
+    }
+    fun materials() = book.materials()
+
+    /** 붙일 공책. 보이는 공책, 이 교재에 정해 둔 공책, 함께 묶은 공책, 가장 최근에 쓴 공책 차례다 */
+    internal fun target(books: List<Note>, texts: Set<String>, tabs: List<kr.ocrnote.data.TabInfo>): Note? {
+        val live = books.filter { !it.trashed && it.id !in texts }
+        if (prefs.getString("$bookId.note", null) == "" && !showsNote) return null
+        val now = root.document?.note?.id?.takeIf { showsNote }
+        return live.find { it.id == now } ?: live.find { it.id == prefs.getString("$bookId.note", null) }
+            ?: tabs.filter { it.member.bookId == bookId }.firstNotNullOfOrNull { t -> live.find { it.id == t.member.noteId } } ?: live.maxByOrNull { it.updatedAt }
+    }
+    internal fun useNote(id: String) { bookId?.let { prefs.edit { putString("$it.note", id) } } }
+
+    /** 고른 부분의 그림을 공책에 붙인다. 원본 자리도 함께 저장한다 */
+    internal fun clip(p: Pick, note: Note?, at: DropTarget?, done: (noteId: String, title: String, page: String, undo: () -> Unit) -> Unit) {
+        val doc = book.document ?: return
+        val sheet = sheetOf(p.pageId) ?: return
+        val b = area(p) ?: return
+        val r = Region.between(Point(b.x / sheet.page.width, b.y / sheet.page.height), Point((b.x + b.w) / sheet.page.width, (b.y + b.h) / sheet.page.height))
+        val label = p.text.replace('\n', ' ').trim().take(18).ifBlank { doc.note.displayTitle.take(18) }
+        pick = null
+        val draft = Note(title = "${doc.note.displayTitle.take(40)} 정리", paper = kr.ocrnote.data.Paper.LINED)
+        root.excerpt(book, sheet, r, label, note?.id, draft, at) { id, title, page, undo -> useNote(id); done(id, title, page, undo) }
+    }
+
+    // ---- 다른 화면과 맞추기
+
+    /** 다른 화면에서 고쳤을 수 있으니 저장된 것을 다시 읽는다 */
+    suspend fun arriveScreen() {
+        root.settle()
+        if (root.partnerOpen) root.partner.settle()
+        // 같은 교재를 두 곳에서 고치면 나중 것이 앞의 것을 덮는다
+        if (book.refresh(root.openIds())) { pick = null; book.current = book.current.coerceAtMost(book.document?.sheets?.lastIndex ?: 0) }
+    }
+    suspend fun leaveScreen() {
+        val id = bookId ?: return
+        book.settle()
+        if (id in root.openIds()) { root.refresh(setOf(id)); if (root.partnerOpen) root.partner.refresh(setOf(id)) }
+    }
+    fun flush() = book.flush()
+}
+
+/** 일정용 사본이 쓰일 곳 */
+class UseFor(val key: String, val eventId: String?, val day: LocalDate, val name: String, val label: String, val time: String)

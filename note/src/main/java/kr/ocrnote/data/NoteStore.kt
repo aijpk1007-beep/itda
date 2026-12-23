@@ -75,7 +75,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
     internal fun readSheet(page: Page): Sheet {
         val layers = dao.layers(page.id)
         return Sheet(page, layers, layers.flatMap { dao.elements(it.id) }, layers.flatMap { dao.strokes(it.id) },
-            shortcuts = dao.shortcuts(page.id))
+            shortcuts = dao.shortcuts(page.id), marks = dao.highlights(page.id))
     }
 
     fun load(id: String): Document? = db.runInTransaction<Document?> {
@@ -85,12 +85,24 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
             val elements = dao.bookElements(id).groupBy { it.layerId }
             val strokes = dao.bookStrokes(id).groupBy { it.layerId }
             val shortcuts = dao.bookShortcuts(id).groupBy { it.pageId }
+            val marks = dao.bookHighlights(id).groupBy { it.pageId }
             Document(note, dao.pages(id).map { page ->
                 val stack = layers.getValue(page.id)
                 Sheet(page, stack, stack.flatMap { elements[it.id].orEmpty() },
-                    stack.flatMap { strokes[it.id].orEmpty() }, shortcuts = shortcuts[page.id].orEmpty())
+                    stack.flatMap { strokes[it.id].orEmpty() }, shortcuts = shortcuts[page.id].orEmpty(), marks = marks[page.id].orEmpty())
             })
         }
+    }
+
+    /** 양식에서 원문만 가져온 빈 사본. 양식에 쓴 필기와 표시는 따라오지 않는다 */
+    fun copyForm(id: String, title: String): String {
+        val source = checkNotNull(load(id))
+        val now = System.currentTimeMillis()
+        val note = source.note.copy(id = UUID.randomUUID().toString(), title = title, createdAt = now, updatedAt = now, favorite = false, asForm = false, formId = source.note.formId ?: id)
+        save(Document(note, source.sheets.map { s ->
+            Sheet(s.page.copy(id = UUID.randomUUID().toString(), noteId = note.id, retryFrom = null))
+        }))
+        return note.id
     }
 
     // Keep immutable image and PDF references. Cleanup checks for other users.
@@ -112,7 +124,8 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
                 sheet.strokes.map { it.copy(id = fresh(), layerId = layers.getValue(it.layerId),
                     recordingId = recordings[it.recordingId]?.id) },
                 shortcuts = sheet.shortcuts.map { it.copy(id = fresh(), pageId = page.id,
-                    targetPageId = pageIds[it.targetPageId] ?: it.targetPageId) })
+                    targetPageId = pageIds[it.targetPageId] ?: it.targetPageId) },
+                marks = sheet.marks.map { it.copy(id = fresh(), pageId = page.id) })
         }
         val copied = mutableListOf<File>()
         try {
@@ -191,7 +204,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         }
         val empty = sheets.all { sheet ->
             sheet.page.pdfId == null && sheet.page.bookmark == null && sheet.strokes.isEmpty() &&
-                sheet.page.paperData == null && sheet.shortcuts.isEmpty() &&
+                sheet.page.paperData == null && sheet.shortcuts.isEmpty() && sheet.marks.isEmpty() &&
                 sheet.elements.all { it.link == null && it.type == BlockType.TEXT && it.text.isBlank() }
         }
         if (discardEmpty && note.title.isBlank() && empty && !dao.isMember(note.id)) return delete(note.id)
@@ -208,6 +221,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
                 dao.put(note)
                 if (index && previous.note.title != note.title) retitle(note)
                 for ((i, sheet) in sheets.withIndex()) {
+                    if (previous.sheets[i].marks != sheet.marks) { dao.clearHighlights(sheet.page.id); dao.insertHighlights(sheet.marks) }
                     val before = previous.sheets[i].strokes
                     if (before === sheet.strokes) continue
                     val old = before.associateBy { it.id }
@@ -224,6 +238,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
             dao.insertPages(sheets.map { it.page })
             dao.insertLayers(sheets.flatMap { it.layers })
             dao.insertShortcuts(sheets.flatMap { it.shortcuts })
+            dao.insertHighlights(sheets.flatMap { it.marks })
             dao.insertStrokes(sheets.flatMap { it.strokes })
             dao.insert(sheets.flatMap { it.elements })
             if (index) {
@@ -347,6 +362,7 @@ data class Sheet(
     val strokes: List<Stroke> = emptyList(),
     val activeId: String = layers.last().id,
     val shortcuts: List<Shortcut> = emptyList(),
+    val marks: List<Highlight> = emptyList(),
 ) {
     constructor(page: Page, layer: Layer, elements: List<Element>) : this(page, listOf(layer), elements)
 
@@ -484,4 +500,36 @@ fun Document.insertPdf(after: Int, pages: List<Page>): Document {
     return copy(sheets = all.mapIndexed { i, s ->
         if (s.page.position == i) s else s.copy(page = s.page.copy(position = i))
     })
+}
+
+/** 공책에 놓은 조각과 그 쪽. [added]면 자리가 모자라 새 쪽을 끼운 것이다 */
+internal class Placed(val doc: Document, val index: Int, val element: Element, val added: Boolean)
+
+/**
+ * 교재 조각을 [index]쪽에 놓는다. [at]은 놓을 자리(쪽 안 비율)이고, 없으면 쓴 것 아래에 놓는다.
+ * [share]는 쪽 너비에서 차지할 몫, [ratio]는 그림의 세로 나누기 가로다.
+ */
+internal fun Document.place(index: Int, link: SourceLink, path: String, ratio: Float, share: Float, at: Point? = null): Placed {
+    val sheet = sheets[index]; val page = sheet.page
+    var w = page.width * share; var h = w * ratio
+    if (h > page.height * .62f) { h = page.height * .62f; w = h / ratio }
+    val shown = sheet.layers.filter { it.visible }.mapTo(HashSet()) { it.id }
+    val edge = page.width * .04f
+    fun put(to: Sheet, x: Float, y: Float): Element {
+        val layer = to.activeId.takeIf { a -> to.layers.any { it.id == a && it.visible } } ?: to.layers.firstOrNull { it.visible }?.id ?: to.activeId
+        return Element(layerId = layer, z = to.nextZ(layer), type = BlockType.IMAGE, x = x, y = y, w = w, h = h, imagePath = path, link = link)
+    }
+    fun with(e: Element) = copy(sheets = sheets.map { if (it.page.id == page.id) it.copy(elements = it.elements + e) else it })
+    if (at != null) {
+        val e = put(sheet, (at.x * page.width - w / 2).coerceIn(4f, maxOf(4f, page.width - w - 4)), (at.y * page.height - 20).coerceIn(4f, maxOf(4f, page.height - h - 4)))
+        return Placed(with(e), index, e, false)
+    }
+    // 글 높이는 저장된 칸보다 길 수 있고, 조각 아래에는 원본 이름표가 붙는다
+    val bottom = maxOf(sheet.elements.filter { it.layerId in shown && (it.text.isNotEmpty() || it.imagePath != null) }.maxOfOrNull { it.y + maxOf(it.h, if (it.type == BlockType.TEXT) textHeight(it.text, it.w) else 0f) + if (it.link != null) LINE else 0f } ?: 0f,
+        sheet.strokes.filter { it.layerId in shown && it.points.samples.isNotEmpty() }.maxOfOrNull { inkBounds(it.points.samples, it.width / 2).let { b -> b.y + b.h } } ?: 0f)
+    val y = if (bottom == 0f) LINE else kotlin.math.ceil((bottom + 6) / LINE) * LINE
+    if (y + h + LINE <= page.height || bottom == 0f) { val e = put(sheet, edge, minOf(y, page.height - h).coerceAtLeast(0f)); return Placed(with(e), index, e, false) }
+    val blank = newSheet(index + 1); val e = put(blank, edge, LINE)
+    val next = sheets.toMutableList().apply { add(index + 1, blank.copy(elements = listOf(e))) }
+    return Placed(copy(sheets = next.mapIndexed { i, s -> if (s.page.position == i) s else s.copy(page = s.page.copy(position = i)) }), index + 1, e, true)
 }

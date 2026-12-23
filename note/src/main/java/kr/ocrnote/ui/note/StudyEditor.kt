@@ -216,9 +216,10 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
         if (!root.paired && root.views.getBoolean("${doc.note.id}.paired", true)) session.pair(root, true)
     }
     // 공책은 휴대폰에서 글, 태블릿에서 펜이 먼저 나온다. 빈 공책이면 바로 칠 수 있게 커서를 둔다
+    val inPane = LocalPane.current != null
     LaunchedEffect(doc.note.id) {
         val ink = root.ink
-        ink.text = doc.sheets.none { it.page.pdfId != null } && when (ink.opening) { WriteFirst.AUTO -> phone; WriteFirst.TEXT -> true; WriteFirst.PEN -> false }
+        ink.text = doc.sheets.none { it.page.pdfId != null } && when (ink.opening) { WriteFirst.AUTO -> phone && !inPane; WriteFirst.TEXT -> true; WriteFirst.PEN -> false }
         if (ink.text && doc.sheets.all { it.isBlank() }) { ink.exitSpecial(); ink.erasing = false; root.write() }
     }
     val other = partner.document.takeIf { root.paired }

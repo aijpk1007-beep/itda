@@ -172,19 +172,32 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     var open by remember { mutableStateOf(false) }
     // Home에서 연 공책은 닫으면 Home으로 돌아온다
     var from by rememberSaveable { mutableIntStateOf(-1) }
+    // Viewer를 연 곳
+    var seen by rememberSaveable { mutableIntStateOf(-1) }
     fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { if (s.tab != 2) from = s.tab; s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
+    /** 교재는 Viewer에서 연다. 닫으면 온 곳으로 돌아간다 */
+    fun toViewer(note: String, page: String? = null, area: String? = null, event: String? = null) {
+        if (s.tab != 3) { seen = if (s.tab == 2 && !notes.editingBook) -1 else s.tab; s.tab = 3 }
+        s.sheet = null; s.timeline = false; if (event != null) s.reading = event to note
+        notes.reader.open(note, page, area)
+    }
     val editing = tab == 2 && notes.editingBook
+    val viewing = tab == 3 && notes.reader.isOpen
+    // 같은 교재를 Note와 Viewer에서 번갈아 고쳐도 나중 것이 앞의 것을 덮지 않는다
+    var before by remember { mutableIntStateOf(tab) }
+    LaunchedEffect(tab) { val was = before; before = tab; if (was == 3 && tab != 3) notes.reader.leaveScreen() else if (tab == 3) notes.reader.arriveScreen() }
     var wasEditing by remember { mutableStateOf(false) }
-    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; s.finder = null; s.side = null; s.written = null; if (from >= 0) { s.tab = from; from = -1 } }; wasEditing = notes.editingBook }
-    val doors = remember(s, notes) { NoteDoors({ toNotes { notes.openBook(it) } }, { e, n -> toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
+    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook && s.tab == 2) { s.watching = null; s.finder = null; s.side = null; s.written = null; if (from >= 0) { s.tab = from; from = -1 } }; wasEditing = notes.editingBook }
+    val texts by notes.textbooks.collectAsStateWithLifecycle(emptyList())
+    val doors = remember(s, notes, texts) { NoteDoors({ if (it in texts) toViewer(it) else toNotes { notes.openBook(it) } }, { e, n -> if (n in texts) toViewer(n, event = e) else toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
     // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
     val shelf by notes.books.collectAsStateWithLifecycle(null)
-    val texts by notes.textbooks.collectAsStateWithLifecycle(emptyList())
     val books = remember(shelf, texts, s) {
         val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
         Books(notes, all, pdfs, { x ->
             val gone = all?.get(x.noteId).let { it == null || it.trashed }
             if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "서재 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
+            else if (x.noteId in pdfs) toViewer(x.noteId, x.pageId, x.area, x.eventId)
             else toNotes(x.eventId, x.noteId) { notes.openBook(x.noteId, x.pageId) }
         }) { e ->
             // 이어 둔 공책, 같은 이름의 공책, 새 공책 차례로 찾는다
@@ -205,7 +218,12 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             calendar = { s.finder = it },
             lines = { x -> s.newLines(x).size },
             addLines = { x -> notes.keepNew(); s.page = x; s.sheet = Sheet.Lines(x.material.noteId) },
-            side = { x -> kr.itda.ui.cal.NoteSide(s, x) })
+            side = { x -> kr.itda.ui.cal.NoteSide(s, x) },
+            read = { n, page, area -> toViewer(n, page, area) },
+            write = { n, page -> toNotes { notes.openSoon(n, page) } },
+            say = { t, go, undo -> s.notice = kr.itda.ui.cal.Notice(t, go, undo) },
+            parts = { n, page -> s.parts(n, page).map { x -> kr.ocrnote.ui.note.TiedPart(x.area!!, s.placeName(x)) { s.goTo(x) } } },
+            forms = kr.ocrnote.ui.note.Forms(s::nextUse, s::useOfCopy, s::uses, { u, form, copy -> s.tieCopy(u, form, copy.tie()) }, { copy, form -> s.untieCopy(copy, form.tie()) }))
     }
     val wrote = notes.written()
     LaunchedEffect(wrote?.noteId) { wrote?.let { s.written(it.tie()) } }
@@ -214,19 +232,20 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); s.tick(time()) } }
     LaunchedEffect(s.notice) { if (s.notice != null) { delay(5000); s.notice = null } }
+    BackHandler(tab == 3 && seen >= 0) { val to = seen; seen = -1; s.tab = to }
     BackHandler(open || s.sheet != null || s.finder != null || s.draft != null || s.timeline || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
         CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside) {
-        Box(Modifier.padding(top = if (editing) 0.dp else 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
+        Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
-            when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> Later() }
+            when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 244.dp else 52.dp), LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } }
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
         }
-        if (!(editing && notes.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; from = -1; s.tab = it }, !editing) {
+        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; from = -1; seen = -1; s.tab = it }, !editing && !viewing) {
             if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
@@ -257,15 +276,5 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
         NoticeBar(s)
         }
-    }
-}
-
-/** 아직 만들지 않은 화면. 있는 척하지 않고 그대로 알린다 */
-@Composable
-private fun Later() {
-    val p = LocalPalette.current
-    Column(Modifier.fillMaxSize().padding(32.dp), androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterHorizontally) {
-        T("Viewer는 Note 다음이에요", 20.sp, color = p.tabs[3], weight = FontWeight.Bold, align = TextAlign.Center)
-        T("지금은 Home, Calendar, Note를 쓸 수 있어요.", 15.sp, Modifier.fillMaxWidth().padding(top = 8.dp), p.mut, align = TextAlign.Center)
     }
 }

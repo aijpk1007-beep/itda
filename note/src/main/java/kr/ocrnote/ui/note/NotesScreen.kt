@@ -75,11 +75,14 @@ fun NotesScreen(model: NotesModel = viewModel(), startReview: Boolean = false) {
         TagPicker(model, "발췌 태그", emptySet(), model::cancelExcerpt) { model.makeExcerpt(it.toList()) }
     }
     val doc = model.document
-    BackHandler(enabled = doc != null || model.busy) { model.close() }
+    val pane = LocalPane.current
+    BackHandler(enabled = pane == null && (doc != null || model.busy)) { model.close() }
     if (doc != null && model.ink.hideBars) HideSystemBars(true, model.ink.hideStatus)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         model.error?.let { Muted(it) }
-        if (doc == null) NoteList(model, startReview) { scanning = true }
+        // Viewer 옆에서는 공책만 보인다
+        if (pane != null && (doc == null || doc.sheets.any { it.page.pdfId != null })) PaneEmpty(pane, model.busy)
+        else if (doc == null) NoteList(model, startReview) { scanning = true }
         else StudyEditor(doc, model)
     }
 }
@@ -343,10 +346,12 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
     val page = sheet.page
     val scale = PageScale(with(LocalDensity.current) { width.toPx() } / page.width)
     val ink = remember(page.id) { PageInk() }
+    val drops = LocalDropPages.current.takeIf { !preview }
+    if (drops != null) DisposableEffect(page.id) { onDispose { drops.pages.remove(page.id) } }
     val session = LocalStudy.current
     val source = !preview && session?.root == model && model.paired && page.pdfId != null
     val input = if (preview || source && session?.selecting == true) Modifier else with(ink) { Modifier.inkInput(page.id, scale, model) }
-    Box(Modifier.testTag(page.id).width(width).height(width * (page.height / page.width)).shadow(2.dp)
+    Box(Modifier.testTag(page.id).then(if (drops == null) Modifier else Modifier.onGloballyPositioned { drops.pages[page.id] = it }).width(width).height(width * (page.height / page.width)).shadow(2.dp)
         .background(PaperColors.sheet).clipToBounds()) {
         Box(Modifier.matchParentSize().then(input)) {
             if (page.rightMargin > 0 || page.bottomMargin > 0) Canvas(Modifier.matchParentSize()) {
@@ -390,7 +395,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
 }
 
 @Composable
-private fun PaperElement(e: Element, page: Page, scale: PageScale, model: NotesModel, preview: Boolean, ink: PageInk) {
+internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: NotesModel, preview: Boolean, ink: PageInk) {
     val readOnly = preview || model.ink.lasso || model.ink.shapes
     val active = !readOnly && model.selected == e.id
     val density = LocalDensity.current

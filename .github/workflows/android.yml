@@ -33,7 +33,9 @@ jobs:
         run: |
           if [ -z "$KEY" ]; then echo "서명 키가 없어 설치 파일을 만들지 않았습니다" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           trap 'rm -f "$ITDA_KEYSTORE_PATH"' EXIT
-          echo "$KEY" | base64 -d > "$ITDA_KEYSTORE_PATH"
+          if ! echo "$KEY" | base64 -d > "$ITDA_KEYSTORE_PATH" 2>/dev/null; then
+            echo "::error::ITDA_KEYSTORE 값이 base64 형식이 아닙니다. 키 파일을 base64로 바꾼 글자 전체를 다시 넣어 주세요"; exit 1
+          fi
           ./gradlew :app:assembleRelease
       - uses: actions/upload-artifact@v5
         with: { name: itda-apk, path: app/build/outputs/apk/release/*.apk, if-no-files-found: ignore }

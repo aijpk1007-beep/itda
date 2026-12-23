@@ -43,6 +43,7 @@ class BackupTest {
                 put(Note("extra"))
                 insert(Page("p", "book", 0, Paper.GRID, pdfId = hash, pdfPage = 0))
                 insert(Page("q", "member", 0, Paper.CORNELL, retryFrom = "l", paperColor = -100))
+                insertHighlights(listOf(Highlight("h", "p", MarkStyle.FILL, 2, "1,2,3,4;5,6,7,8", "전류", "시험", 5)))
                 insert(Layer("l", "q"))
                 insert(listOf(Element("e", "l", 0, BlockType.IMAGE, 1f, 2f, 3f, 4f, imagePath = picture,
                     link = SourceLink("book", "p", 1, 1f, 2f, 3f, 4f, "link"))))
@@ -88,6 +89,7 @@ class BackupTest {
             copy.restore(target, file, false)
             fun count(query: String) = copy.openHelper.readableDatabase.query(query).use { it.moveToFirst(); it.getInt(0) }
             check(count("SELECT count(*) FROM Note") == 7)
+            check(count("SELECT count(*) FROM Highlight h JOIN Page p ON p.id=h.pageId WHERE h.memo='시험' AND h.tint=2") == 2)
             // 더하기 복원은 같은 id의 녹음을 새 id로 들여오고, 새 획의 시점도 새 녹음을 가리킨다.
             check(count("SELECT count(*) FROM Recording") == 2)
             check(File(target, "recordings").list()!!.size == 2)

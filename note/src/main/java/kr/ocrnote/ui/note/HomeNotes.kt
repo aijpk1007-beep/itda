@@ -56,7 +56,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
     val all by model.books.collectAsStateWithLifecycle(null)
     val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
     val folders by model.folders.collectAsStateWithLifecycle(emptyList())
-    val books = remember(all) { all?.filterNot { it.trashed } } ?: return
+    val books = remember(all) { all?.filterNot { it.trashed || it.formId != null } } ?: return
     val texts = remember(pdfs) { pdfs.toSet() }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     if (folder != null && folders.none { it.id == folder }) folder = null

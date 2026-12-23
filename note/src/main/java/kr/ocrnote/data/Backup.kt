@@ -17,6 +17,7 @@ private val tables = linkedMapOf(
     "Recording" to "noteId IN chosen",
     "Page" to "noteId IN chosen",
     "Shortcut" to "pageId IN sheets",
+    "Highlight" to "pageId IN sheets",
     "Layer" to "pageId IN sheets",
     "Element" to "layerId IN layers",
     "Stroke" to "layerId IN layers",

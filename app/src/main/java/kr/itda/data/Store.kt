@@ -58,10 +58,10 @@ fun Memo.row() = MemoRow(id, text, written.toEpochDay(), order, eventId, day?.to
 
 /** 공책, 교재 이음 */
 @Entity(tableName = "tie", indices = [Index("eventId"), Index("day"), Index("noteId")])
-data class TieRow(@PrimaryKey val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, val order: Long, val eventId: String?, val day: Long?) {
-    fun tie() = Tie(id, noteId, pageId, page, name, textbook, order, eventId, day?.let(LocalDate::ofEpochDay))
+data class TieRow(@PrimaryKey val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, val order: Long, val eventId: String?, val day: Long?, val area: String? = null) {
+    fun tie() = Tie(id, noteId, pageId, page, name, textbook, order, eventId, day?.let(LocalDate::ofEpochDay), area)
 }
-fun Tie.row() = TieRow(id, noteId, pageId, page, name, textbook, order, eventId, day?.toEpochDay())
+fun Tie.row() = TieRow(id, noteId, pageId, page, name, textbook, order, eventId, day?.toEpochDay(), area)
 
 fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
@@ -109,8 +109,8 @@ interface EventDao {
     suspend fun removeTies(ids: List<String>)
 }
 
-/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class], version = 3, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class], version = 4, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 

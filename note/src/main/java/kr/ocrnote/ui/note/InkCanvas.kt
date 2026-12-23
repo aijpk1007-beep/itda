@@ -720,6 +720,9 @@ internal class PageInk {
         }
         val dims = model.player.takeIf { it.open }?.let { player -> player::dims }
         val compare = model.comparing[sheet.page.id] == true
+        if (sheet.marks.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
+            scale(scale.pixelsPerPoint, pivot = Offset.Zero) { drawContext.canvas.nativeCanvas.drawMarks(sheet.page, sheet.marks) }
+        }
         for (layer in sheet.layers.filter { it.visible || (compare && it.hiddenForRetry) }) key(layer.id) {
             Box(Modifier.matchParentSize().alpha(if (layer.hiddenForRetry) .42f else 1f)) {
                 val groups = remember(sheet.elements, strokes, layer.id) { sheet.drawGroups(layer.id, strokes) }

@@ -137,6 +137,7 @@ internal fun kr.ocrnote.data.Stroke.sourceBounds(page: Page): Region {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun BoxScope.LinkChips(sheet: Sheet, model: NotesModel, session: LinkSession, scale: PageScale) {
+    val outside = LocalOutside.current; val going = rememberCoroutineScope()
     for (element in sheet.elements) {
         val link = element.link ?: continue
         if (sheet.layers.none { it.id == element.layerId && it.visible }) continue
@@ -166,24 +167,33 @@ internal fun BoxScope.LinkChips(sheet: Sheet, model: NotesModel, session: LinkSe
                     }) {
                         session.chosen = element.id
                         if (session.root.paired && session.root.current == index) session.flash = link
+                        else if (outside?.read != null) going.launch {
+                            val from = session.root.source(link)?.page
+                            if (from == null) outside.say("원본이 서재에 없어요. 붙인 그림은 남아 있어요", null, null)
+                            else outside.read.invoke(link.bookId, link.pageId, listOf(PaperBox(link.left * from.width, link.top * from.height, (link.right - link.left) * from.width, (link.bottom - link.top) * from.height)).encodeArea())
+                        }
                         else session.peek = Peek(link, number, color, chip)
                     }.padding(horizontal=8.dp,vertical=6.dp))
         }
     }
 }
 
-private suspend fun NotesModel.crop(sheet: Sheet, region: Region, markers: Boolean): Bitmap {
+internal suspend fun NotesModel.crop(sheet: Sheet, region: Region, markers: Boolean): Bitmap {
     val page = sheet.page
     val files = getApplication<android.app.Application>().filesDir
     return withContext(renderer.worker) {
         val source = renderer.render(pdfFile(files,page.pdfId!!),page.pdfPage!!,1920)
-        val r = region.pixels(source.width,source.height)
+        // 여백을 늘린 쪽은 원문 그림이 쪽 전체보다 작다. 원문 밖은 흰 종이로 채운다
+        val fullW = (source.width*page.width/(page.width-page.rightMargin)).toInt()
+        val fullH = (source.height*page.height/(page.height-page.bottomMargin)).toInt()
+        val r = region.pixels(fullW,fullH)
         val result = androidx.core.graphics.createBitmap(r.right-r.left,r.bottom-r.top)
         android.graphics.Canvas(result).apply {
+            drawColor(android.graphics.Color.WHITE)
             translate(-r.left.toFloat(),-r.top.toFloat())
             drawBitmap(source,0f,0f,null)
             if (markers) {
-                scale(source.width/page.width,source.height/page.height)
+                scale(fullW/page.width,fullH/page.height)
                 drawMarkers(sheet)
             }
         }

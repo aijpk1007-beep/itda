@@ -68,6 +68,7 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
                         setLineCapStyle(1)
                         setLineJoinStyle(1)
                         if (options.paper) ruling(page) { font(Face.GOTHIC) }
+                        marks(sheet)
                         fun draw(stroke: Stroke) {
                             checkpoint(index)
                             ink(stroke, alpha, pencil) { checkpoint(index) }
@@ -106,6 +107,24 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
         }
         pdf.save(checked.buffered(64 * 1024))
     }
+}
+
+/** 교재에 남긴 형광펜과 밑줄. 메모의 글은 종이에 넣지 않고 쪽지 자리만 남긴다 */
+private fun PDPageContentStream.marks(sheet: Sheet) {
+    if (sheet.marks.isEmpty()) return
+    val u = sheet.page.unit
+    saveGraphicsState()
+    val blend = PDExtendedGraphicsState().apply { setBlendMode(com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.MULTIPLY); nonStrokingAlphaConstant = .85f }
+    for (m in sheet.marks) {
+        val tint = m.tint.coerceIn(0, 3)
+        for (b in m.boxes) when (m.style) {
+            MarkStyle.FILL -> { saveGraphicsState(); setGraphicsStateParameters(blend); color(MARK_FILL[tint]); addRect(b.x - u, b.y, b.w + 2 * u, b.h); fill(); restoreGraphicsState() }
+            MarkStyle.LINE -> { color(MARK_LINE[tint]); setLineWidth(2 * u); moveTo(b.x, b.y + b.h + u); lineTo(b.x + b.w, b.y + b.h + u); stroke() }
+            MarkStyle.BOX -> { color(MARK_BOX); setLineWidth(1.6f * u); addRect(b.x, b.y, b.w, b.h); stroke() }
+        }
+        if (m.memo.isNotEmpty() && m.boxes.isNotEmpty()) m.memoSpot(sheet.page).let { color(0xffffe27a.toInt()); addRect(it.left, it.top, it.width(), it.height()); fill() }
+    }
+    restoreGraphicsState()
 }
 
 private fun PDPageContentStream.color(argb: Int) {

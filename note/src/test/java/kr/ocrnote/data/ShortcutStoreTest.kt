@@ -40,7 +40,7 @@ class ShortcutStoreTest {
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
             close()
         }
-        helper.runMigrationsAndValidate("up", 14, true, SetMigration).use { db ->
+        helper.runMigrationsAndValidate("up", 15, true, SetMigration, HighlightMigration).use { db ->
             db.query("SELECT paper,paperData FROM Page").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("GRID", it.getString(0))
@@ -48,7 +48,32 @@ class ShortcutStoreTest {
             }
             db.execSQL("INSERT INTO Shortcut(id,pageId,x,y,w,h,targetPageId) VALUES ('s','p',1,2,3,4,'p')")
             db.query("SELECT count(*) FROM Shortcut").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+            db.query("SELECT asForm,formId FROM Note").use { it.moveToFirst(); assertEquals(0, it.getInt(0)); assertTrue(it.isNull(1)) }
+            db.execSQL("INSERT INTO Highlight(id,pageId,style,tint,area,createdAt) VALUES ('h','p','FILL',1,'1,2,3,4',5)")
+            db.query("SELECT quote,memo FROM Highlight").use { it.moveToFirst(); assertEquals("", it.getString(0) + it.getString(1)) }
         }
+    }
+
+    /** 필기만 바뀐 빠른 저장과 쪽까지 바뀐 저장 모두에서 표시가 남고, 복제본은 따로 산다 */
+    @Test fun highlightsFollowTheirPage() {
+        val db = open("marks")
+        try {
+            val store = NoteStore(db, context.filesDir)
+            val first = Document(Note("n", "교재"), listOf(Sheet(Page("p", "n", 0, Paper.BLANK))))
+            store.save(first)
+            val mark = Highlight("h", "p", MarkStyle.FILL, 3, "10,20,30,12;10,40,50,12", "전류", "외우기")
+            val marked = first.copy(sheets = listOf(first.sheets[0].copy(marks = listOf(mark))))
+            store.save(marked, previous = first)
+            assertEquals(listOf(mark), store.load("n")!!.sheets[0].marks)
+            assertEquals(2, store.load("n")!!.sheets[0].marks[0].boxes.size)
+            val moved = marked.copy(sheets = listOf(marked.sheets[0].copy(page = marked.sheets[0].page.copy(bookmark = "옴"))))
+            store.save(moved, previous = marked)
+            assertEquals(listOf(mark), store.load("n")!!.sheets[0].marks)
+            val copy = store.load(store.copyBook("n"))!!.sheets[0]
+            assertEquals("외우기", copy.marks.single().memo); assertNotEquals("h", copy.marks.single().id); assertEquals(copy.page.id, copy.marks.single().pageId)
+            store.save(moved.copy(sheets = listOf(moved.sheets[0].copy(marks = emptyList()))), previous = moved)
+            assertTrue(store.load("n")!!.sheets[0].marks.isEmpty())
+        } finally { db.close() }
     }
 
     @Test fun tocToChapterAndBackSurvivesSaveAndPageChanges() {

@@ -52,7 +52,7 @@ fun TieCard(x: Tied, modifier: Modifier) {
         when {
             books == null || books.all == null -> {}
             books.lost(x) -> Lost(if (trashed) "휴지통에 있음" else "원본 없음")
-            else -> PagePicture(books.model, x.noteId, x.pageId, books.all[x.noteId]?.updatedAt, Modifier.fillMaxSize()) { Lost("원본 없음") }
+            else -> PagePicture(books.model, x.noteId, x.pageId, books.all[x.noteId]?.updatedAt, Modifier.fillMaxSize(), x.area) { Lost("원본 없음") }
         }
     }
 }
@@ -64,4 +64,4 @@ private fun Lost(t: String) {
 }
 
 /** 아직 어디에도 잇지 않은 이음을 만든다 */
-fun kr.ocrnote.ui.note.Material.tie() = Tie(java.util.UUID.randomUUID().toString(), noteId, pageId, page, title, textbook, System.currentTimeMillis())
+fun kr.ocrnote.ui.note.Material.tie() = Tie(java.util.UUID.randomUUID().toString(), noteId, pageId, page, title, textbook, System.currentTimeMillis(), area = area)

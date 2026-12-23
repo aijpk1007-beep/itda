@@ -33,6 +33,7 @@ import kr.itda.core.repeatDays
 import kr.itda.data.ViewPrefs
 import kr.ocrnote.core.note.timeLines
 import kr.ocrnote.ui.note.PageText
+import kr.ocrnote.ui.note.UseFor
 
 enum class Mode(val label: String) { MONTH("월"), WEEK("주"), LIST("목록"), YEAR("한눈에") }
 enum class Field(val label: String) { DAY("날짜"), START("시작"), END("끝"), REPEAT("반복") }
@@ -41,7 +42,7 @@ enum class Field(val label: String) { DAY("날짜"), START("시작"), END("끝")
 data class Draft(val event: Event, val isNew: Boolean, val repeat: Repeat = Repeat.NONE, val field: Field = Field.DAY, val problem: String? = null,
     /** 이 메모에서 만든 일정. [tie]면 메모를 이음으로 남기고 아니면 메모가 일정이 된다 */
     val memoId: String? = null, val tie: Boolean = false, /** 새 일정에 이을 공책이나 교재 */ val material: Tie? = null)
-class Notice(val text: String, val undo: (() -> Unit)? = null)
+class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, () -> Unit>? = null, val undo: (() -> Unit)? = null)
 
 /** 저장할 것. 되돌리기도 이것 하나로 한다 */
 class Change(val put: List<Event> = emptyList(), val remove: List<String> = emptyList(), val memos: List<Memo> = emptyList(), val memosGone: List<String> = emptyList(),
@@ -81,6 +82,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     var links by mutableStateOf(emptyList<Tie>())
     /** 일정에서 연 공책 (일정, 공책). 여기에 쓰면 저절로 이어진다 */
     var watching by mutableStateOf<Pair<String, String>?>(null)
+    /** 일정에서 연 교재 (일정, 교재). 일정용으로 쓸 때 이 일정이 먼저 나온다 */
+    var reading by mutableStateOf<Pair<String, String>?>(null)
     private val wrote = HashSet<String>()
     var prefs by mutableStateOf(prefs); private set
     var tab by mutableStateOf(0)
@@ -304,6 +307,34 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         create(today)
         draft = draft?.copy(material = x)
     }
+
+    // ---- 일정용 사본
+    private fun useOf(e: Event) = nearDay(e.day, today).let { d -> UseFor(e.id, e.id, e.day, e.name, "$d ${e.name}", if (e.allDay) d else "$d ${clock(e.start)}") }
+    private fun useOf(d: LocalDate) = UseFor("D$d", null, d, "", nearDay(d, today), nearDay(d, today))
+    /** 오늘 날짜와 아직 지나지 않은 일정 */
+    fun uses(): List<UseFor> = listOf(useOf(today)) + events.filter { !it.holiday && !past(it) && it.lastDay >= today }.sortedWith(compareBy({ it.day }, { it.start })).take(14).map(::useOf)
+    fun useOfCopy(id: String): UseFor? = links.filter { it.noteId == id }.firstNotNullOfOrNull { x -> event(x.eventId)?.let(::useOf) ?: x.day?.takeIf { x.eventId == null }?.let(::useOf) }
+    /** 이 양식을 지금 쓴다면 어느 일정인지. 함께 연 일정, 이어 둔 일정 가운데 가장 가까운 것 */
+    fun nextUse(form: String, copies: List<String>): UseFor? {
+        val ids = copies + form
+        event(reading?.takeIf { it.second in ids }?.first)?.let { return useOf(it) }
+        return links.filter { it.noteId in ids }.mapNotNull { event(it.eventId) }.distinctBy { it.id }.filter { !past(it) && it.lastDay >= today }.minWithOrNull(compareBy({ it.day }, { it.start }))?.let(::useOf)
+    }
+    /** 사본을 잇고, 같은 일정에 있던 양식의 이음은 뺀다. 되돌리는 일을 돌려준다 */
+    fun tieCopy(u: UseFor, form: String, copy: Tie): () -> Unit {
+        val t = if (u.eventId != null) Target(u.eventId) else Target(day = u.day)
+        val old = links.filter { it.at(t) && it.noteId == form }; val x = copy.copy(eventId = t.eventId, day = t.day)
+        apply(Change(ties = listOf(x), tiesGone = old.map { it.id }))
+        return { apply(Change(ties = old, tiesGone = listOf(x.id))) }
+    }
+    fun untieCopy(copy: String, form: Tie): () -> Unit {
+        val old = links.filter { it.noteId == copy }
+        val back = old.map { form.copy(id = UUID.randomUUID().toString(), eventId = it.eventId, day = it.day) }
+        apply(Change(ties = back, tiesGone = old.map { it.id }))
+        return { apply(Change(ties = old, tiesGone = back.map { it.id })) }
+    }
+    /** 이 쪽에서 자리를 정해 이은 것 */
+    fun parts(noteId: String, pageId: String) = places(noteId, pageId).filter { it.area != null }
 
     // ---- 공책 옆줄과 공책 속 달력
     /** 옆줄에서 넘겨 본 날 (공책, 날) */

@@ -313,7 +313,7 @@ private fun Place(s: CalState, options: List<Tied>) {
             val on = i == picked && options.size > 1
             Column(Modifier.width(120.dp).tap { picked = i }.semantics { selected = i == picked }, horizontalAlignment = Alignment.CenterHorizontally) {
                 TieCard(x, Modifier.fillMaxWidth().height(76.dp).then(if (on) Modifier.border(2.5.dp, p.cal, RoundedCornerShape(8.dp)) else Modifier))
-                if (x is Tie) T(if (x.pageId == null) "공책 전체" else "이 쪽, ${x.page + 1}쪽", 12.sp, Modifier.padding(top = 4.dp), if (on) p.cal else p.mut, if (on) FontWeight.Bold else FontWeight.Normal, 1)
+                if (x is Tie) T(if (x.pageId == null) "공책 전체" else if (x.area != null) "고른 부분, ${x.page + 1}쪽" else "이 쪽, ${x.page + 1}쪽", 12.sp, Modifier.padding(top = 4.dp), if (on) p.cal else p.mut, if (on) FontWeight.Bold else FontWeight.Normal, 1)
             }
         }
     }

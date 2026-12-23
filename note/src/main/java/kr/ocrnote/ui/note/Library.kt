@@ -45,14 +45,16 @@ internal fun NameDialog(label: String, initial: String, cancel: () -> Unit, save
         }, dismissButton = { SmallAction("취소", action = cancel) })
 }
 
-private enum class Action(val label: String) {
+internal enum class Action(val label: String) {
     MENU("공책"), NAME("이름 바꾸기"), COVER("표지 바꾸기"), MOVE("폴더로 옮기기"), COPY("복제"), TAG("태그"), STAR("즐겨찾기"), DELETE("삭제"), PDF(EXPORT), PRINTER(PRINT), SHARE(".ocrnote로 공유")
 }
 
 @Composable
-private fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, cancel: () -> Unit) {
+internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, cancel: () -> Unit) {
     var action by rememberSaveable { mutableStateOf(Action.MENU) }
     val uses = LocalOutside.current?.uses?.invoke(note.id).orEmpty()
+    val clips by remember(note.id) { model.clips(note.id) }.collectAsState(emptyList())
+    val books = clips.map { it.noteId }.distinct().size
     fun update(next: Note) {
         model.update(next)
         cancel()
@@ -61,7 +63,8 @@ private fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, ca
         Action.NAME -> NameDialog(action.label, note.title, cancel) { update(note.copy(title = it)) }
         Action.TAG -> BookTags(model, note.tagNames, cancel) { update(note.copy(tagNames = it)) }
         Action.DELETE -> ConfirmDelete((if (note.trashed) "공책과 사진을 영구 삭제할까요?" else "휴지통으로 옮길까요?") +
-            uses.takeIf { it.isNotEmpty() }?.let { l -> "\n${l.take(3).joinToString(", ")}${if (l.size > 3) " 등 ${l.size}곳" else ""}에 이어져 있어요." }.orEmpty(), cancel) {
+            uses.takeIf { it.isNotEmpty() }?.let { l -> "\n${l.take(3).joinToString(", ")}${if (l.size > 3) " 등 ${l.size}곳" else ""}에 이어져 있어요." }.orEmpty() +
+            (if (books > 0) "\n공책 ${books}권에 발췌한 조각이 있어요. 붙인 그림은 남아요." else ""), cancel) {
             if (note.trashed) model.delete(note.id) else model.update(note.copy(trashed = true))
             cancel()
         }
@@ -148,13 +151,14 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     val tabs by model.tabs.collectAsStateWithLifecycle(emptyList())
     val linked by model.linkedPages.collectAsStateWithLifecycle(emptyList())
     val all by model.books.collectAsStateWithLifecycle(initialValue = emptyList())
-    val books = remember(all) { all.filterNot { it.trashed } }
+    val books = remember(all) { all.filterNot { it.trashed || it.formId != null } }
     val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
     val tags by model.tags.collectAsStateWithLifecycle(emptyList())
     val shelf = remember(books,pages,tabs,linked) {
         StudyShelf(books.associateBy { it.id }, pages.groupBy { it.noteId },tabs.groupBy { it.member.bookId },linked.toSet())
     }
     val folders by model.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+    val outside = LocalOutside.current
     var creating by model::creating
     var addFolder by rememberSaveable { mutableStateOf(false) }
     var menu by rememberSaveable { mutableStateOf(false) }
@@ -399,7 +403,8 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
                                             model.views.edit().putString("$book.member", note.id)
                                                 .putBoolean("$book.paired", true).apply()
                                             model.open(book)
-                                        } else model.open(note.id)
+                                        } else if (note.id in pdfs && outside?.read != null) outside.read.invoke(note.id, null, null)
+                                        else model.open(note.id)
                                     }
                                 }
                             }

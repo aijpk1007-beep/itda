@@ -28,6 +28,10 @@ data class Note(
     @ColumnInfo(defaultValue = "0") val trashed: Boolean = false,
     @ColumnInfo(defaultValue = "''") val tagNames: String = "",
     @ColumnInfo(defaultValue = "'한국어'") val language: String = "한국어",
+    /** 매번 새로 채우는 양식 */
+    @ColumnInfo(defaultValue = "0") val asForm: Boolean = false,
+    /** 이 공책이 사본이면 그 양식. 서재에 늘어놓지 않는다 */
+    val formId: String? = null,
 )
 
 enum class BlockType { TEXT, IMAGE }
@@ -78,6 +82,33 @@ data class Shortcut(
     val targetPageId: String,
     @ColumnInfo(defaultValue = "''") val label: String = "",
 )
+
+/** 교재에 남긴 표시. 색은 네 가지 가운데 몇째인지, 자리는 쪽 좌표의 네모들이다 */
+enum class MarkStyle { FILL, LINE, BOX }
+
+@Entity(foreignKeys = [ForeignKey(Page::class, ["id"], ["pageId"], onDelete = ForeignKey.CASCADE)],
+    indices = [Index("pageId")])
+data class Highlight(
+    @PrimaryKey val id: String = UUID.randomUUID().toString(),
+    val pageId: String, val style: MarkStyle, val tint: Int, val area: String,
+    @ColumnInfo(defaultValue = "''") val quote: String = "",
+    @ColumnInfo(defaultValue = "''") val memo: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    @androidx.room.Ignore val boxes: List<kr.ocrnote.core.note.PaperBox> = kr.ocrnote.core.note.decodeArea(area)
+}
+
+object HighlightMigration : androidx.room.migration.Migration(14, 15) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("""CREATE TABLE Highlight (id TEXT NOT NULL PRIMARY KEY, pageId TEXT NOT NULL,
+            style TEXT NOT NULL, tint INTEGER NOT NULL, area TEXT NOT NULL,
+            quote TEXT NOT NULL DEFAULT '', memo TEXT NOT NULL DEFAULT '', createdAt INTEGER NOT NULL,
+            FOREIGN KEY(pageId) REFERENCES Page(id) ON UPDATE NO ACTION ON DELETE CASCADE)""")
+        db.execSQL("CREATE INDEX index_Highlight_pageId ON Highlight(pageId)")
+        db.execSQL("ALTER TABLE Note ADD COLUMN asForm INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE Note ADD COLUMN formId TEXT")
+    }
+}
 
 object SetMigration : androidx.room.migration.Migration(13, 14) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
@@ -176,6 +207,12 @@ interface NoteDao {
         JOIN Page p ON p.id=l.pageId JOIN Member m ON m.noteId=p.noteId AND m.bookId=e.src_bookId
         WHERE m.bookId=:book ORDER BY m.position,p.position,e.y""")
     fun backlinks(book: String): Flow<List<Backlink>>
+    /** 이 교재에서 가져간 조각 모두. 묶지 않은 공책에 붙은 것도 넣는다 */
+    @Query("""SELECT e.id, p.noteId, n.title, p.id AS destination, e.src_bookId, e.src_pageId, e.src_number, e.src_left, e.src_top,
+        e.src_right, e.src_bottom, e.src_label, e.src_createdAt FROM Element e JOIN Layer l ON l.id=e.layerId
+        JOIN Page p ON p.id=l.pageId JOIN Note n ON n.id=p.noteId
+        WHERE e.src_bookId=:book AND n.trashed=0 AND n.id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY e.src_createdAt""")
+    fun clips(book: String): Flow<List<ClipRow>>
     @Query("""SELECT p.noteId, p.id, p.position FROM Page p JOIN StudyBundle b ON b.bookId=p.noteId
         ORDER BY p.position""")
     fun studyPages(): Flow<List<StudyPage>>
@@ -218,6 +255,11 @@ interface NoteDao {
     @Upsert fun put(note: Note)
     @Insert fun insertPages(pages: List<Page>)
     @Insert fun insertLayers(layers: List<Layer>)
+    @Insert fun insertHighlights(marks: List<Highlight>)
+    @Query("DELETE FROM Highlight WHERE pageId=:page") fun clearHighlights(page: String)
+    @Query("SELECT * FROM Highlight WHERE pageId=:id ORDER BY createdAt") fun highlights(id: String): List<Highlight>
+    @Query("SELECT h.* FROM Highlight h JOIN Page p ON p.id=h.pageId WHERE p.noteId=:id ORDER BY h.createdAt")
+    fun bookHighlights(id: String): List<Highlight>
     @Insert fun insertShortcuts(shortcuts: List<Shortcut>)
     @Query("SELECT * FROM Shortcut WHERE pageId=:id") fun shortcuts(id: String): List<Shortcut>
     @Query("SELECT s.* FROM Shortcut s JOIN Page p ON p.id=s.pageId WHERE p.noteId=:id")
@@ -249,7 +291,7 @@ interface NoteDao {
 
 @TypeConverters(InkConverter::class)
 @Database(entities = [Folder::class, Note::class, Page::class, Layer::class, Element::class, Stroke::class, StudyBundle::class, Member::class,
-    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class], version = 14, exportSchema = true)
+    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class], version = 15, exportSchema = true)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun search(): SearchDao
@@ -273,6 +315,7 @@ data class SourceLink(
 data class TabInfo(@Embedded val member: Member, val title: String, val total: Int)
 
 data class StudyPage(val noteId: String, val id: String, val position: Int)
+data class ClipRow(val id: String, val noteId: String, val title: String, val destination: String, @Embedded(prefix = "src_") val link: SourceLink)
 data class Backlink(val id: String, val noteId: String, val destination: String,
     val x: Float, val y: Float, val h: Float, val preview: String,
     @Embedded(prefix = "src_") val link: SourceLink)
