@@ -1,5 +1,11 @@
 package kr.itda
 
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
+import org.junit.Assert.assertFalse
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -64,7 +70,7 @@ class NoteScreenTest {
     private fun edit() { open(); c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); settle() }
 
     @Test fun `도구 창들`() {
-        edit()
+        edit(); text("펜")
         tap("내 펜 1 볼펜"); shot("n-pen")
         c.onNodeWithText("더 보기").performClick(); shot("n-pen-more"); c.onNodeWithText("접기").performClick()
         tap("펜 종류 레이저"); shot("n-laser")
@@ -145,4 +151,80 @@ class NoteScreenTest {
         val s = open(); s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "b1", null, 0, "업무 회의", false, 2, null, s.today)); settle(); shot("tt-home")
         s.openTimeline(s.today); shot("tt-time"); s.timeline = false; edit2(); shot("tt-edit"); tap("일정에 잇기"); shot("tt-place")
     }
+
+    // ---- 글쓰기, 옆줄, 공책 속 달력
+    private fun fresh(s: CalState) { c.runOnIdle { s.tab = 2; notes.quickNote() }; ready(); settle() }
+    private val field get() = c.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onLast()
+    /** 한 글자씩 친다 */
+    private fun keys(t: String) { t.forEach { field.performTextInput(it.toString()) }; settle() }
+    private val body get() = notes.document!!.sheets[notes.current].let(notes::bodyOf)
+
+    @Test fun `휴대폰에서는 바로 글을 치고 저절로 서식이 붙는다`() {
+        val s = open(); fresh(s); assertTrue(notes.writing); assertTrue(notes.isSaved)
+        keys("# 점검 준비\n1. 도면 확인\n공구 챙기기\n\n[]사진 찍기\n")
+        assertEquals("점검 준비\n1. 도면 확인\n2. 공구 챙기기\n☐ 사진 찍기\n☐ ", body!!.text); shot("w-type")
+        tap("실행 취소"); assertTrue(body?.text.orEmpty().length < 30); tap("다시 실행"); assertTrue(body!!.text.startsWith("점검 준비"))
+        tap("글꼴과 색"); shot("w-letters"); tap("글꼴과 색")
+    }
+
+    @Test fun `네모를 누르면 체크된다`() {
+        val s = open(); fresh(s); keys("[]사진 찍기"); val y = body!!.y
+        c.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onLast().performTouchInput { click(androidx.compose.ui.geometry.Offset(8f, 20f)) }; settle()
+        assertEquals("☑ 사진 찍기", body!!.text); assertEquals(y, body!!.y); shot("w-check")
+    }
+
+    @Test fun `빗금 메뉴에서 시간 있는 줄을 넣고 일정으로 만든다`() {
+        val s = open(); fresh(s); keys("/"); shot("w-slash"); text("시간 있는 줄"); assertTrue(body!!.text, Regex("\\d\\d:00 - \\d\\d:00 ").matches(body!!.text))
+        field.performTextReplacement("12월 24일 할 일\n10:00 - 11:30 배관 점검\n14:00 - 15:00 회의"); settle(); shot("w-lines")
+        val n = s.events.size; text("일정으로"); shot("w-sheet"); text("일정 2개 넣기")
+        assertEquals(n + 2, s.events.size); val made = s.events.filter { it.name == "배관 점검" }.single(); assertEquals(s.today.plusDays(2), made.day); assertEquals(630, made.start + 30)
+        assertTrue(s.links.any { it.eventId == made.id && it.noteId == notes.document!!.note.id }); assertNull(s.sheet)
+        c.onAllNodesWithText("일정으로").assertCountEquals(0); text("되돌리기"); assertEquals(n, s.events.size); assertTrue(s.links.isEmpty())
+    }
+
+    @Test fun `글로 쓰다가 사진을 누르면 사진을 고른다`() {
+        val s = open(); fresh(s); keys("사진 아래")
+        val file = java.io.File(c.activity.cacheDir, "p.png"); file.outputStream().use { android.graphics.Bitmap.createBitmap(200, 100, android.graphics.Bitmap.Config.ARGB_8888).also { b -> b.eraseColor(0xff88aa66.toInt()) }.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        c.runOnIdle { notes.photo(android.net.Uri.fromFile(file)) }; waitFor { notes.document!!.sheets[0].elements.size == 2 && !notes.busy }; settle()
+        c.runOnIdle { notes.selected = null }; settle()
+        val photo = notes.document!!.sheets[0].elements.first { it.imagePath != null }
+        // 쪽 폭 460을 화면 폭에 맞춘다
+        val k = c.activity.resources.displayMetrics.widthPixels / 460f
+        c.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset((photo.x + photo.w / 2) * k, 186f * density + (photo.y + photo.h / 2) * k)) }; settle()
+        assertEquals(photo.id, notes.selected); shot("w-photo")
+    }
+
+    @Test fun `목록을 flow로 보낸다`() {
+        val s = open(); fresh(s); keys("1. 전원 내리기\n전압 재기"); text("flow로"); shot("w-flow")
+        c.onAllNodesWithText("전기설비 점검").onLast().performClick(); settle()
+        val e = s.event("d")!!; assertTrue(e.steps.takeLast(2).map { it.text } == listOf("전원 내리기", "전압 재기")); assertEquals(notes.document!!.note.id, s.links.single().noteId)
+    }
+
+    @Test fun `쪽을 넘친 글은 다음 쪽으로 이어진다`() {
+        val s = open(); fresh(s); val all = (1..60).joinToString("\n") { "줄 $it" }
+        field.performTextReplacement(all); settle(); settle()
+        val pages = notes.document!!.sheets; assertTrue(pages.size > 1)
+        assertEquals(all, pages.mapNotNull { notes.bodyOf(it)?.text }.joinToString("\n")); shot("w-spill")
+        tap("실행 취소"); assertEquals(1, notes.document!!.sheets.size); tap("다시 실행"); assertEquals(all, notes.document!!.sheets.mapNotNull { notes.bodyOf(it)?.text }.joinToString("\n"))
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 옆줄과 글쓰기`() {
+        val s = open(); edit2(); assertFalse(notes.writing); c.onNodeWithText("최근 고친 공책").assertExists(); shot("wt-side")
+        c.onNodeWithContentDescription("다음 날").performClick(); settle(); shot("wt-next"); tap("옆줄"); c.onAllNodesWithText("최근 고친 공책").assertCountEquals(0); tap("옆줄")
+        c.runOnIdle { notes.quickNote() }; settle(); c.runOnIdle { notes.startBook("새 공책") }; settle(); waitFor { notes.document?.note?.title == "새 공책" }; settle()
+        text("글"); assertTrue(notes.writing)
+        field.performTextReplacement("오늘 할 일\n10:00 - 11:30 배관 점검\n• 14:00 - 15:00 회의"); settle(); shot("wt-lines")
+        val n = s.events.size; text("일정 2개 넣기"); assertEquals(n + 2, s.events.size); shot("wt-put"); c.onNodeWithText("모두 일정에 있어요").assertExists()
+        text("펜"); assertFalse(notes.writing)
+    }
+
+    @Test fun `공책 속 달력에서 공책을 찾고 새로 만든다`() {
+        val s = open(); edit2(); s.links = listOf(Tie("b", "b1", null, 0, "업무 회의", false, 2, null, s.today.plusDays(1))); settle()
+        c.onNodeWithContentDescription("달력에서 공책 찾기", substring = true).performClick(); settle(); shot("w-cal")
+        c.runOnIdle { s.finder = s.today.plusDays(1) }; settle(); c.onNodeWithText("이 날에 이음").performClick(); waitFor { notes.document?.note?.id == "b1" }; settle(); assertNull(s.finder)
+        c.onNodeWithContentDescription("달력에서 공책 찾기", substring = true).performClick(); settle(); assertEquals(s.today.plusDays(1), s.finder)
+        c.onNodeWithText("이 날 새 공책").performScrollTo().performClick(); settle(); waitFor { notes.document?.note?.title?.endsWith("일") == true }; settle(); shot("w-new")
+        assertTrue(s.links.any { it.noteId == notes.document!!.note.id && it.day == s.today.plusDays(1) })
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 공책 속 달력`() { val s = open(); edit2(); c.onNodeWithContentDescription("달력에서 공책 찾기", substring = true).performClick(); shot("wt-cal"); assertTrue(s.finder != null) }
 }

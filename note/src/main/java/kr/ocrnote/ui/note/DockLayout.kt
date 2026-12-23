@@ -50,7 +50,7 @@ internal fun Modifier.barHandle(settings: InkSettings): Modifier {
 
 @Composable
 internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Composable () -> Unit,
-    horizontal: @Composable () -> Unit, verticalTools: @Composable () -> Unit, pill: @Composable BoxScope.() -> Unit, pages: @Composable () -> Unit) {
+    horizontal: @Composable () -> Unit, verticalTools: @Composable () -> Unit, side: @Composable () -> Unit = {}, pill: @Composable BoxScope.() -> Unit, pages: @Composable () -> Unit) {
     val drag = remember { BarDrag() }
     val bar = settings.bar
     CompositionLocalProvider(LocalDrag provides drag) {
@@ -60,7 +60,8 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
         }) {
             Column {
                 if (!model.full) Column(Modifier.fillMaxWidth().zIndex(1f).background(MaterialTheme.colorScheme.background)) { header() }
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxHeight()) {
                     val side = 64.dp
                     val shown = !model.full
                     Row(Modifier.padding(start = if (shown && bar.dock == Dock.LEFT) side else 0.dp,
@@ -75,6 +76,8 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                             verticalTools()
                         }
                     }
+                }
+                if (!model.full) side()
                 }
                 if (!model.full && bar.dock == Dock.BOTTOM) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { horizontal() }
             }

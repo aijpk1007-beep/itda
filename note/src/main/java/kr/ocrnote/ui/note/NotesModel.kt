@@ -42,6 +42,10 @@ internal fun Context.coverBitmap(key: String): Bitmap = withImportFile { file ->
 }
 
 const val MEMO_BOOK = "메모"
+internal const val PHONE_WIDTH = 460f
+internal const val PHONE_HEIGHT = 756f
+/** 글 양옆 여백 */
+internal val Page.textMargin get() = if (width < 560) 28f else kr.ocrnote.core.note.MARGIN
 
 class NotesModel private constructor(app: Application, private val state: SavedStateHandle,
     internal val db: NoteDatabase, private val parent: NotesModel?) : AndroidViewModel(app) {
@@ -159,9 +163,9 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 일정 이름으로 새 공책을 열고 그 번호를 돌려준다 */
     fun startBook(title: String): String {
         val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED)
-        if (document == null) { open(newBook = Document(note)); untouched = note.id }
+        if (document == null) { open(newBook = Document(note, listOf(firstPage(note)))); untouched = note.id }
         else perform("공책을 만들 수 없습니다.") {
-            withContext(Dispatchers.IO) { withCover(note) { store.save(Document(it)) } }
+            withContext(Dispatchers.IO) { withCover(note) { store.save(Document(it, listOf(firstPage(it)))) } }
             switchLater(note.id)
         }
         return note.id
@@ -201,6 +205,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     fun putFolder(value: Folder) = db.notes().insert(value)
     /** 쪽만 크게 보는 동안 도구와 메인탭을 숨긴다 */
     var full by ink::full
+    /** 글로 쓰는 중인지 */
+    val writing get() = ink.text
 
     /** 태블릿 위쪽에 꽂아 둔 공책들 */
     internal var opened by mutableStateOf(app.getSharedPreferences("pageViews", 0).getString("opened", "").orEmpty().split(',').filter { it.isNotEmpty() })
@@ -246,7 +252,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         viewModelScope.launch { while (busy) delay(16); switchTo(book) }
     }
 
-    fun quickNote() = open(newBook = Document(Note(folderId = folder)))
+    fun quickNote() = Note(folderId = folder, paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
+    /** 휴대폰에서는 글씨가 작아지지 않게 폭이 좁은 쪽으로 만든다 */
+    private val phone get() = getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
+    private fun firstPage(note: Note) = Sheet(if (phone) Page(noteId = note.id, position = 0, paper = note.paper, width = PHONE_WIDTH, height = PHONE_HEIGHT) else Page(noteId = note.id, position = 0, paper = note.paper))
 
     internal suspend fun source(link: SourceLink): Sheet? {
         document?.sheets?.find { it.page.id == link.pageId }?.let { return it }
@@ -1031,7 +1040,16 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         history.take(undo)
         clearSelection()
         if (current != index) scrollTo = index
-        replaceSheet(doc, step.apply(doc.sheets[index], undo))
+        if (step is Edit.Body) {
+            // 넘쳐서 끼운 쪽은 되돌릴 때 비어 있으면 함께 뺀다
+            val pages = doc.sheets.map { step.apply(it, undo) }.toMutableList()
+            val added = step.added.mapTo(HashSet()) { it.page.id }
+            if (undo) pages.removeAll { it.page.id in added && it.strokes.isEmpty() && it.elements.isEmpty() }
+            else for (one in step.added) if (pages.none { it.page.id == one.page.id }) pages.add(one.page.position.coerceIn(0, pages.size), step.apply(one, false))
+            current = current.coerceAtMost(pages.lastIndex)
+            change(doc.copy(sheets = pages.mapIndexed { i, s -> if (s.page.position == i) s else s.copy(page = s.page.copy(position = i)) }))
+            if (ink.text) write(step.pageId)
+        } else replaceSheet(doc, step.apply(doc.sheets[index], undo))
     }
 
     internal fun finishMove(pageId: String, before: Element) {
@@ -1159,6 +1177,75 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     fun addText() {
         add(Content())
         editing = selected?.let { TextEdit(it) }
+    }
+
+    /** 쪽의 본문 글. 없으면 폭이 같은 예전 글을 본문으로 본다 */
+    fun bodyOf(sheet: Sheet): Element? {
+        val m = sheet.page.textMargin
+        return sheet.elements.find { it.id == "${sheet.page.id}:text" }
+            ?: sheet.elements.filter { it.type == BlockType.TEXT && it.link == null && kotlin.math.abs(it.x - m) < 1 && it.w >= sheet.page.width - 2 * m - 1 }.minByOrNull { it.y }
+    }
+    private fun newBody(sheet: Sheet): Element {
+        val m = sheet.page.textMargin
+        val top = sheet.elements.maxOfOrNull { it.y + it.h }?.let { kotlin.math.ceil((it + 8) / LINE) * LINE } ?: LINE
+        return Element(id = "${sheet.page.id}:text", layerId = sheet.activeId, z = sheet.nextZ(), type = BlockType.TEXT,
+            x = m, y = if (top > sheet.page.height - 4 * LINE) LINE else top, w = sheet.page.width - 2 * m, h = LINE)
+    }
+
+    /** 그 쪽의 본문에 커서를 둔다. 빈 본문만 만드는 것은 고친 것으로 치지 않는다 */
+    internal fun write(pageId: String? = null, position: androidx.compose.ui.geometry.Offset? = null) {
+        val doc = document ?: return
+        val sheet = doc.sheets.find { it.page.id == pageId } ?: doc.sheets[current]
+        if (busy || !writable(sheet)) return
+        val body = bodyOf(sheet) ?: newBody(sheet).also { made ->
+            val next = doc.copy(sheets = doc.sheets.map { if (it.page.id == sheet.page.id) it.copy(elements = it.elements + made) else it })
+            if (fresh === doc) fresh = next
+            if (saved === doc) saved = next
+            document = next
+        }
+        picked = null
+        selected = body.id
+        editing = TextEdit(body.id, position)
+    }
+
+    /** 본문에 친 것을 담는다. 이어서 친 것은 한 번에 되돌린다 */
+    internal fun type(id: String, typed: kr.ocrnote.core.note.Typed) {
+        val doc = document ?: return
+        if (busy || importing != null) return
+        val sheet = doc.sheets.find { s -> s.elements.any { it.id == id } } ?: return
+        if (!writable(sheet)) return
+        val old = sheet.elements.first { it.id == id }
+        editing?.takeIf { it.id == id }?.let { it.value = androidx.compose.ui.text.input.TextFieldValue(typed.text, androidx.compose.ui.text.TextRange(typed.cursor)); it.typing = typed.typing }
+        val next = old.withFormatting(typed.text, typed.format)
+        if (next == old) return
+        val now = System.currentTimeMillis()
+        val edit = Edit.Body(sheet.page.id, old.layerId, id, now, mapOf(sheet.page.id to (old to next)))
+        history.body(edit, history.lastBody()?.let { it.id == id && now - it.at < 900 } == true)
+        replaceSheet(doc, edit.apply(sheet, false))
+    }
+
+    /** 본문이 쪽을 넘치면 [at]부터를 다음 쪽 본문 앞으로 보낸다. 다음 쪽에 글이 들어갈 자리가 없으면 새 쪽을 끼운다 */
+    internal fun spill(id: String, at: Int) {
+        val doc = document ?: return
+        val index = doc.sheets.indexOfFirst { s -> s.elements.any { it.id == id } }
+        val sheet = doc.sheets.getOrNull(index) ?: return
+        val old = sheet.elements.first { it.id == id }
+        if (busy || at <= 0 || at >= old.text.length) return
+        val after = doc.sheets.getOrNull(index + 1)?.takeIf { s -> s.page.pdfId == null && s.page.retryFrom == null && (bodyOf(s) != null || s.elements.isEmpty() && s.strokes.isEmpty()) }
+        val added = if (after == null) doc.newSheet(index + 1) else null
+        val target = after ?: added!!
+        val body = bodyOf(target)
+        val split = kr.ocrnote.core.note.spillBody(old.text, Formatting.read(old.formatting, old.text.length), at,
+            body?.text.orEmpty(), Formatting.read(body?.formatting, body?.text?.length ?: 0))
+        val here = old.withFormatting(split.here, split.hereFormat)
+        val there = (body ?: newBody(target)).withFormatting(split.next, split.nextFormat)
+        val edit = Edit.Body(sheet.page.id, old.layerId, id, System.currentTimeMillis(), mapOf(sheet.page.id to (old to here), target.page.id to (body to there)), listOfNotNull(added))
+        history.body(edit, true)
+        val cursor = editing?.takeIf { it.id == id }?.value?.selection?.end
+        val pages = doc.sheets.toMutableList().apply { if (added != null) add(index + 1, added) }
+        change(doc.copy(sheets = pages.mapIndexed { i, s -> edit.apply(s, false).let { if (it.page.position == i) it else it.copy(page = it.page.copy(position = i)) } }))
+        fun put(e: Element, c: Int) { selected = e.id; editing = TextEdit(e.id).also { it.value = androidx.compose.ui.text.input.TextFieldValue(e.text, androidx.compose.ui.text.TextRange(c.coerceIn(0, e.text.length))) } }
+        if (cursor != null) if (cursor >= at) { put(there, cursor - at); if (current != index + 1) scrollTo = index + 1 } else put(here, cursor)
     }
 
     fun photo(uri: Uri) = perform("사진을 넣을 수 없습니다.") {

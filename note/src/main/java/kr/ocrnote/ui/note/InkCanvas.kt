@@ -487,23 +487,26 @@ internal class PageInk {
                             live = null
                             moving = null
                             gesture = null
+                            // 글로 쓰다가 S펜을 대면 펜으로 바뀐다. 그 획부터 바로 써진다
+                            if (model.ink.text && start.isPen()) { model.ink.text = false; model.clearSelection(); focus.clearFocus() }
                             val sheet = model.document?.sheets?.find { it.page.id == pageId }
                             if (sheet != null && !model.busy && model.importing == null) {
                                 val erase = model.ink.erasing || start.type == PointerType.Eraser || sideButton
                                 val point = InkPoint(transform.points(start.position.x), transform.points(start.position.y))
-                                val draw = pen != null || (model.ink.finger && !model.player.open) || model.ink.lasso || model.ink.shapes
+                                val draw = pen != null || (model.ink.finger && !model.player.open && !model.ink.text) || model.ink.lasso || model.ink.shapes
                                 if (!model.ink.lasso && !model.ink.shapes && !sideButton && start.type != PointerType.Eraser) {
                                     val visible = sheet.layers.filter { it.visible && (sheet.page.retryFrom == null || it.id == sheet.activeId) }
                                     val selected = sheet.elements.find { e ->
                                         e.id == model.selected && visible.any { it.id == e.layerId }
                                     }
-                                    val grip = selected?.box?.elementHandle(point, transform, density)
+                                    val grip = if (model.ink.text && selected?.type != BlockType.IMAGE) null else selected?.box?.elementHandle(point, transform, density)
                                     // Let BasicTextField handle cursor placement and long-press selection.
-                                    if (selected != null && model.editing?.id == selected.id && selected.box.containsPoint(point)) {
+                                    val ticks = model.ink.text && !start.isPen() && selected?.type == BlockType.TEXT && tickAt(selected.text, textRows[selected.id].orEmpty().flatten(), point.x, point.y) != null
+                                    if (!ticks && selected != null && model.editing?.id == selected.id && selected.box.containsPoint(point)) {
                                         writing = null
                                         continue
                                     }
-                                    if (model.selected != null && grip == null) {
+                                    if (model.selected != null && grip == null && !model.ink.text) {
                                         model.clearSelection()
                                         focus.clearFocus()
                                         start.consume()
@@ -515,12 +518,11 @@ internal class PageInk {
                                             sheet.elements.filter { it.layerId == layer.id && it.box.containsPoint(point) }
                                                 .maxByOrNull { it.z }
                                         }
-                                    gesture = ElementGesture(start, sheet.page, target, grip, draw || grip != null,
+                                    gesture = ElementGesture(start, sheet.page, target, grip, draw || grip != null || ticks,
                                         selected != null, density)
                                     if (!erase) gesture.tape = sheet.tapes().lastOrNull { it.points.hitsTape(point, it.width) }
                                 } else model.selected = null
-                                focus.clearFocus()
-                                model.editing = null
+                                if (!model.ink.text) { focus.clearFocus(); model.editing = null }
                                 if (draw && gesture?.handle == null && model.writable(sheet)) {
                                     val selection = model.picked?.takeIf { model.ink.lasso && !erase &&
                                         it.pageId == sheet.page.id && it.layerId == sheet.activeId }?.items
@@ -600,8 +602,23 @@ internal class PageInk {
                                 moving = Picked(elements = listOf(target)).transform(drag, keepText = true).elements.single()
                                 if (!change.pressed) model.replaceElement(pageId, target, moving)
                             } else if (!change.pressed && isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)
-                                && (target != null || action.wasSelected)) {
+                                && (target != null || action.wasSelected || model.ink.text)) {
                                 live = null
+                                val box = target?.takeIf { it.type == BlockType.TEXT }?.let { e -> tickAt(e.text, textRows[e.id].orEmpty().flatten(), transform.points(change.position.x), transform.points(change.position.y)) }
+                                if (box != null) {
+                                    // 네모를 누르면 글자판 없이 체크만 바뀐다
+                                    model.type(target.id, kr.ocrnote.core.note.Typed(box, Formatting.read(target.formatting, target.text.length), model.editing?.takeIf { it.id == target.id }?.value?.selection?.end ?: 0, null))
+                                    writing = null; gesture = null
+                                    continue
+                                }
+                                if (model.ink.text && target?.type == BlockType.IMAGE) { focus.clearFocus(); model.editing = null }
+                                else if (model.ink.text) {
+                                    val body = model.document?.sheets?.find { it.page.id == pageId }?.let(model::bodyOf)
+                                    if (target != null && target.id != body?.id && target.type == BlockType.TEXT) { model.selected = target.id; model.editing = NotesModel.TextEdit(target.id, change.position - Offset(transform.screen(target.x), transform.screen(target.y))) }
+                                    else model.write(pageId, body?.takeIf { target?.id == it.id }?.let { change.position - Offset(transform.screen(it.x), transform.screen(it.y)) })
+                                    writing = null; gesture = null
+                                    continue
+                                }
                                 if (target?.recordingId != null && model.player.open) model.player.playAt(target.recordingId, target.recordingMs)
                                 model.selected = target?.id
                                 if (action.handle != null && target?.type == BlockType.TEXT) {

@@ -10,6 +10,17 @@ import kr.ocrnote.data.Stroke
 internal sealed class Edit(val pageId: String, val layerId: String) {
     abstract fun apply(sheet: Sheet, undo: Boolean): Sheet
 
+    /** 본문에 친 글. 다음 쪽으로 넘친 것까지 한 번에 되돌린다. 쪽마다 바꾸기 전과 뒤를 둔다 */
+    class Body(page: String, layer: String, val id: String, val at: Long, val changes: Map<String, Pair<kr.ocrnote.data.Element?, kr.ocrnote.data.Element?>>, val added: List<Sheet> = emptyList()) : Edit(page, layer) {
+        override fun apply(sheet: Sheet, undo: Boolean): Sheet {
+            val (before, after) = changes[sheet.page.id] ?: return sheet
+            val gone = setOfNotNull(before?.id, after?.id)
+            return sheet.copy(elements = (sheet.elements.filterNot { it.id in gone } + listOfNotNull(if (undo) before else after)).sortedBy { it.z })
+        }
+        /** [next]를 이어 붙여 한 번에 되돌리게 한다 */
+        fun and(next: Body) = Body(pageId, layerId, next.id, next.at, changes + next.changes.mapValues { (k, v) -> (if (k in changes) changes.getValue(k).first else v.first) to v.second }, added + next.added)
+    }
+
     class Ink(page: String, layer: String, private val removed: List<Stroke>, private val added: List<Stroke>) :
         Edit(page, layer) {
         override fun apply(sheet: Sheet, undo: Boolean): Sheet {
@@ -64,6 +75,12 @@ internal class EditHistory {
         if (past.size == 50) past.removeAt(0)
         past.add(edit)
     }
+
+    fun body(edit: Edit.Body, join: Boolean) {
+        val last = past.lastOrNull() as? Edit.Body
+        if (join && last != null) { future.clear(); past[past.lastIndex] = last.and(edit) } else record(edit)
+    }
+    fun lastBody() = past.lastOrNull() as? Edit.Body
 
     fun forget(matches: (Edit) -> Boolean) {
         past.removeAll(matches)

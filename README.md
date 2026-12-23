@@ -7,12 +7,12 @@
 
 > 기능은 전문적이지만 화면은 단순하게. 연결은 강력하지만 필요한 순간에만 보이게.
 
-**현재 단계:** 통합 시안을 승인했고 Android 앱을 만들고 있습니다. 메인탭, Calendar, Home의 오늘 쪽(flow와 메모 포함)까지 들어갔고 Note와 Viewer는 아직 없습니다.
+**현재 단계:** 통합 시안을 승인했고 Android 앱을 만들고 있습니다. 메인탭, Calendar, Home, Note까지 들어갔고 Viewer는 아직 없습니다.
 
 | 위치 | 내용 |
 |---|---|
 | [`docs/SPEC.md`](docs/SPEC.md) | 기준 문서. 확정, 미확정, 제외한 것 |
-| [`app/`](app), [`core/`](core) | Android 앱과 달력 계산 |
+| [`app/`](app), [`core/`](core), [`kit/`](kit), [`note/`](note) | Android 앱, 계산, 공통 화면 부품, 노트 |
 | [`brand/`](brand) | 확정 로고, 심볼, 앱 아이콘 |
 | [`design/frame/`](design/frame) | 승인된 최종 시안. `index.html`을 내려받아 브라우저로 엽니다 |
 | [`design/prototype/`](design/prototype) | 예전 시안 |

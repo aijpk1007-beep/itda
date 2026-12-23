@@ -42,7 +42,7 @@ import kr.ocrnote.ui.theme.OcrNoteTheme
 /** 오늘 남은 일정. 같은 이름의 공책이나 이어 둔 공책이 있으면 "오늘 일정에 쓸 것"에 나온다 */
 class Need(val id: String, val name: String, val time: String, val books: Set<String> = emptySet())
 
-internal fun dayOf(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+fun dayOf(millis: Long): LocalDate = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
 internal fun dayName(day: LocalDate, today: LocalDate) = when (day) {
     today -> "오늘"
     today.minusDays(1) -> "어제"

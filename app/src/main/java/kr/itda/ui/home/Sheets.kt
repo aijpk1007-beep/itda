@@ -125,6 +125,8 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Place -> s.memo(x.memoId)?.let { Place(s, listOf(it)) }
         is Sheet.PlaceBook -> Place(s, x.options)
         is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> Next(s.placeName(t)) { s.goTo(t) } } }
+        is Sheet.FlowInto -> kr.itda.ui.cal.FlowInto(s, x)
+        is Sheet.Lines -> s.page?.let { kr.itda.ui.cal.LinesSheet(s, it) }
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
     }

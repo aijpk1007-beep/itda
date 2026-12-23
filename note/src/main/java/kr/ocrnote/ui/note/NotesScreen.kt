@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import kr.itda.ui.LocalPalette
 import kr.ocrnote.Recorder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -299,7 +300,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }
         if (lasso && selection == null) {
             SelectionTools(model, Modifier.align(Alignment.TopCenter).padding(top = 6.dp).softCard())
-        } else if (shapeId != null || selection != null || (!lasso && model.selected != null && !model.ink.shapes)) {
+        } else if (shapeId != null || selection != null || (!lasso && model.selected != null && !model.ink.shapes && !(model.ink.text && model.editing?.id == model.selected))) {
             val info = list.layoutInfo
             for (item in info.visibleItemsInfo) for (col in 0 until columns) {
                 val start = item.index * columns
@@ -363,7 +364,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
                 drawPaper(page.paper, page.paperColor, page.width, page.height, page.paperData)
             }
             val picked = if (preview) null else model.picked?.takeIf { it.pageId == page.id }?.items
-            val single = if (preview || model.ink.lasso || model.ink.shapes || model.selected == null) null else
+            val single = if (preview || model.ink.lasso || model.ink.shapes || model.ink.text || model.selected == null) null else
                 sheet.elements.find { it.id == model.selected }?.let { Picked(elements = listOf(it)) }
             ink.Content(this, model, sheet, scale, picked ?: single, !preview, review) { e ->
                 PaperElement(e, page, scale, model, preview, ink)
@@ -416,7 +417,18 @@ private fun PaperElement(e: Element, page: Page, scale: PageScale, model: NotesM
                 }
             }
             val format = remember(e.formatting, e.text.length) { Formatting.read(e.formatting, e.text.length) }
-            val content = formattedText(e.text, format, with(density) { dp(e.textScale).toSp().value })
+            val time = LocalPalette.current.note
+            val plain = formattedText(e.text, format, with(density) { dp(e.textScale).toSp().value })
+            val content = remember(plain, time, preview) { if (preview) plain else plain.withTimes(time) }
+            val writing = !preview && model.ink.text && e.link == null
+            // 쪽을 넘친 줄은 다음 쪽으로 보낸다
+            LaunchedEffect(measured, e.text, writing) {
+                val layout = measured ?: return@LaunchedEffect
+                if (!writing || layout.layoutInput.text.length != e.text.length || model.document?.sheets?.find { it.page.id == page.id }?.let(model::bodyOf)?.id != e.id) return@LaunchedEffect
+                val room = scale.screen(page.height - e.y - 8f)
+                val line = (1 until layout.lineCount).firstOrNull { layout.getLineBottom(it) > room } ?: return@LaunchedEffect
+                model.spill(e.id, layout.getLineStart(line))
+            }
             val box = Modifier.fillMaxWidth()
                 .then(format.fill?.let { Modifier.background(androidx.compose.ui.graphics.Color(it)) } ?: Modifier)
                 .then(format.border?.let { Modifier.border(dp(1f), androidx.compose.ui.graphics.Color(it)) } ?: Modifier)
@@ -436,7 +448,23 @@ private fun PaperElement(e: Element, page: Page, scale: PageScale, model: NotesM
                 requester.requestFocus()
                 keyboard?.show()
             }
+            val end = field.selection.end
+            measured?.takeIf { writing && field.selection.collapsed && end > 0 && end <= it.layoutInput.text.length && field.text[end - 1] == '/' && (end == 1 || field.text[end - 2] == '\n') && (end == field.text.length || field.text[end] == '\n') }?.let {
+                val r = it.getCursorRect(end)
+                SlashMenu(model, e, end, IntOffset(0, r.bottom.roundToInt() + 6)) { java.time.LocalTime.now().hour + 1 }
+            }
             BasicTextField(field, { value ->
+                if (writing && value.text != field.text) {
+                    val now = Formatting.read(e.formatting, e.text.length)
+                    val cursor = value.selection.min
+                    // 한글을 조합하는 동안에는 서식을 바꾸지 않는다
+                    if (value.composition != null && !(value.text.length > field.text.length && cursor > 0 && value.text[cursor - 1] == '\n')) {
+                        val typing = request.typing
+                        model.type(e.id, kr.ocrnote.core.note.Typed(value.text, now.edited(e.text, value.text, minOf(field.selection.min, cursor), typing), cursor, typing))
+                        request.value = value
+                    } else model.type(e.id, kr.ocrnote.core.note.typeBody(e.text, now, value.text, cursor, request.typing))
+                    return@BasicTextField
+                }
                 request.value = value
                 if (value.text != field.text) {
                     model.edit(e.id) {

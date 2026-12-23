@@ -1453,6 +1453,8 @@ class ScreenPhotoTest {
             initializer { NotesModel(app, SavedStateHandle(), db) }
         }
         model = ViewModelProvider(models, factory)[NotesModel::class.java]
+        // 이 시험들은 펜 화면을 본다. 글이 먼저 나오는 것은 앱 시험에서 본다
+        model.ink.openWith(WriteFirst.PEN)
         ui.setContent {
             if (!mounted.value) return@setContent
             OcrNoteTheme(dark.value) {

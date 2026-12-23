@@ -93,6 +93,7 @@ import kr.itda.ui.LocalBarOpen
 import kr.itda.ui.LocalBarRoom
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kr.itda.ui.cal.Books
+import kr.itda.ui.cal.BookFinder
 import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.tie
@@ -174,7 +175,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { if (s.tab != 2) from = s.tab; s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
     val editing = tab == 2 && notes.editingBook
     var wasEditing by remember { mutableStateOf(false) }
-    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; if (from >= 0) { s.tab = from; from = -1 } }; wasEditing = notes.editingBook }
+    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; s.finder = null; s.side = null; s.written = null; if (from >= 0) { s.tab = from; from = -1 } }; wasEditing = notes.editingBook }
     val doors = remember(s, notes) { NoteDoors({ toNotes { notes.openBook(it) } }, { e, n -> toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
     // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
     val shelf by notes.books.collectAsStateWithLifecycle(null)
@@ -198,7 +199,13 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         Outside({ l -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }) }, { note, page ->
             val at = s.places(note, page)
             if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0])) { if (at.size > 1) s.sheet = Sheet.Where(at) else s.goTo(at[0]) }
-        }) { note -> s.places(note).map(s::placeName).distinct() }
+        }, { note -> s.places(note).map(s::placeName).distinct() },
+            flow = { text, x -> if (text.isEmpty()) s.notice = kr.itda.ui.cal.Notice("번호나 체크 목록을 쓰면 flow로 넣을 수 있어요") else { notes.keepNew(); s.sheet = Sheet.FlowInto(text, x.tie()) } },
+            day = { note, edited -> s.noteDay(note, edited) },
+            calendar = { s.finder = it },
+            lines = { x -> s.newLines(x).size },
+            addLines = { x -> notes.keepNew(); s.page = x; s.sheet = Sheet.Lines(x.material.noteId) },
+            side = { x -> kr.itda.ui.cal.NoteSide(s, x) })
     }
     val wrote = notes.written()
     LaunchedEffect(wrote?.noteId) { wrote?.let { s.written(it.tie()) } }
@@ -207,7 +214,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); s.tick(time()) } }
     LaunchedEffect(s.notice) { if (s.notice != null) { delay(5000); s.notice = null } }
-    BackHandler(open || s.sheet != null || s.draft != null || s.timeline || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
+    BackHandler(open || s.sheet != null || s.finder != null || s.draft != null || s.timeline || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
@@ -225,6 +232,12 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
                 IconTap(Glyph.GEAR, "보기 설정") { s.settingsOpen = !s.settingsOpen }
             }
+        }
+        BookFinder(s, wide) { d ->
+            // 만들면서 그 날짜에 잇는다. 빈 채로 닫아도 남는다
+            val title = "${d.monthValue}월 ${d.dayOfMonth}일"
+            toNotes { val id = notes.startBook(title); notes.keepNew(); s.written = id to d; s.side = null; s.finder = null
+                s.tie(kr.itda.core.Tie(java.util.UUID.randomUUID().toString(), id, null, 0, title, false, System.currentTimeMillis()), kr.itda.ui.cal.Target(day = d)) }
         }
         // 일정 창
         var last by remember { mutableStateOf(s.draft) }

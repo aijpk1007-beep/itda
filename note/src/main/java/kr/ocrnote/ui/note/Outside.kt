@@ -12,12 +12,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import kr.itda.ui.LocalPalette
+import java.time.LocalDate
 import kr.ocrnote.data.Document
 import kr.ocrnote.data.Sheet
 import kr.ocrnote.ui.theme.OcrNoteTheme
 
 /** 일정에 이을 수 있는 자료. [pageId]가 없으면 공책 한 권이다 */
-class Material(val noteId: String, val pageId: String?, val page: Int, val title: String, val textbook: Boolean)
+data class Material(val noteId: String, val pageId: String?, val page: Int, val title: String, val textbook: Boolean)
 
 /** 공책을 어디에 이었는지. 누르면 그 일정이나 날로 간다 */
 class Tied(val text: String, val go: () -> Unit)
@@ -30,7 +31,20 @@ class Outside(
     val tied: (note: String, page: String?) -> Tied?,
     /** 지우기 전에 알려 줄, 이 공책을 쓰는 일정과 날 */
     val uses: (note: String) -> List<String>,
+    /** 목록을 일정의 flow로 보낸다 */
+    val flow: (String, Material) -> Unit = { _, _ -> },
+    /** 공책에 적을 날. 일정에서 열었으면 그 일정 날이다 */
+    val day: (note: String, written: LocalDate) -> LocalDate = { _, d -> d },
+    /** 달력으로 공책 찾기를 연다 */
+    val calendar: (LocalDate) -> Unit = {},
+    /** 아직 일정에 없는 시간 줄 수 */
+    val lines: (PageText) -> Int = { 0 },
+    val addLines: (PageText) -> Unit = {},
+    /** 태블릿 오른쪽 옆줄 */
+    val side: @Composable (PageText) -> Unit = {},
 )
+/** 지금 쪽에 적힌 글 */
+data class PageText(val material: Material, val pageId: String, val text: String, val written: LocalDate)
 val LocalOutside = compositionLocalOf<Outside?> { null }
 
 private fun Document.isTextbook() = sheets.any { it.page.pdfId != null }

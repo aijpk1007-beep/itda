@@ -77,6 +77,9 @@ internal fun defaultCases() = kr.ocrnote.ui.PaperColors.palette.let { c -> listO
         pen(Nib.PENCIL, 0xff6d747c.toInt(), .6f), MyPen(Brush(InkTool.HIGHLIGHTER, 0xfff2b8cc.toInt())), cover)),
 ) }
 
+/** 공책을 열면 글이 먼저인지 펜이 먼저인지. 기기에 맞게는 휴대폰 글, 태블릿 펜이다 */
+enum class WriteFirst(val label: String) { AUTO("기기에 맞게"), TEXT("글"), PEN("펜") }
+
 internal class InkSettings(context: Context) {
     private val prefs = context.getSharedPreferences("ink", Context.MODE_PRIVATE)
     // 예전 "한 번 누르기" 값: 둥근 메뉴는 새 기본값, 지우개 전환·없음은 누른 채 지우기만 남긴다.
@@ -237,6 +240,12 @@ internal class InkSettings(context: Context) {
         private set
     var recent by mutableStateOf(prefs.getString("recent", "")!!.split(',').mapNotNull { it.toIntOrNull() })
         private set
+    /** 글로 쓰는 중. 끄면 펜이다 */
+    var text by mutableStateOf(false)
+    /** 공책을 열 때 먼저 나오는 것 */
+    var opening by mutableStateOf(WriteFirst.entries.find { it.name == prefs.getString("opening", null) } ?: WriteFirst.AUTO)
+        private set
+    fun openWith(value: WriteFirst) { opening = value; prefs.edit { putString("opening", value.name) } }
     var finger by mutableStateOf(prefs.getBoolean("finger", false))
         private set
     var whole by mutableStateOf(prefs.getBoolean("whole", true))

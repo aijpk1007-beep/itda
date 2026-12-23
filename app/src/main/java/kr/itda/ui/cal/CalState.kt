@@ -31,6 +31,8 @@ import kr.itda.core.firstFreeStart
 import kr.itda.core.keeps
 import kr.itda.core.repeatDays
 import kr.itda.data.ViewPrefs
+import kr.ocrnote.core.note.timeLines
+import kr.ocrnote.ui.note.PageText
 
 enum class Mode(val label: String) { MONTH("월"), WEEK("주"), LIST("목록"), YEAR("한눈에") }
 enum class Field(val label: String) { DAY("날짜"), START("시작"), END("끝"), REPEAT("반복") }
@@ -60,6 +62,10 @@ sealed interface Sheet {
     data class PlaceBook(val options: List<Tie>) : Sheet
     /** 이 자료가 이어진 곳들 */
     data class Where(val ties: List<Tie>) : Sheet
+    /** 공책의 목록을 어느 일정의 flow로 보낼지 고른다 */
+    data class FlowInto(val text: String, val tie: Tie) : Sheet
+    /** 휴대폰에서 글로 쓴 시간 줄을 일정으로 넣는다 */
+    data class Lines(val note: String) : Sheet
     data class Attach(val to: Target) : Sheet
     data class Ties(val of: Target) : Sheet
 }
@@ -129,6 +135,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun back(): Boolean {
         when {
             sheet != null -> sheet = null
+            finder != null -> finder = null
             draft != null -> draft = null
             timeline -> timeline = false
             tab != 1 -> return false
@@ -297,6 +304,49 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         create(today)
         draft = draft?.copy(material = x)
     }
+
+    // ---- 공책 옆줄과 공책 속 달력
+    /** 옆줄에서 넘겨 본 날 (공책, 날) */
+    var side by mutableStateOf<Pair<String, LocalDate>?>(null)
+    /** 공책 속 달력에서 보는 날. null이면 닫혀 있다 */
+    var finder by mutableStateOf<LocalDate?>(null)
+    /** 달력에서 골라 연 공책과 그날 */
+    var written by mutableStateOf<Pair<String, LocalDate>?>(null)
+    /** 지금 쪽의 글. 휴대폰 창이 떠 있는 동안에도 고친 글을 본다 */
+    var page by mutableStateOf<PageText?>(null)
+
+    /** 옆줄에 보일 날. 글에 적힌 날짜, 함께 연 일정, 공책을 둔 날, 오늘 차례다 */
+    fun sideDay(x: PageText): LocalDate {
+        val id = x.material.noteId
+        side?.takeIf { it.first == id }?.let { return it.second }
+        val times = timeLines(x.text).mapTo(HashSet()) { t -> x.text.take(t.from).count { it == '\n' } }
+        val said = (listOf(x.material.title) + x.text.split('\n').filterIndexed { i, _ -> i !in times }).firstNotNullOfOrNull { MemoGuess.day(it, x.written) }
+        // 지난달에 적은 날짜를 내년으로 보지 않는다
+        return said?.let { if (it > today.plusDays(300)) it.minusYears(1) else it }
+            ?: event(watching?.takeIf { it.second == id }?.first)?.day ?: links.firstOrNull { it.noteId == id && it.eventId == null }?.day ?: today
+    }
+    fun turn(x: PageText, by: Long) { side = x.material.noteId to sideDay(x).plusDays(by) }
+    /** 공책을 쓴 날로 보일 날짜 */
+    fun noteDay(id: String, edited: LocalDate) = event(watching?.takeIf { it.second == id }?.first)?.day ?: written?.takeIf { it.first == id }?.second ?: links.firstOrNull { it.noteId == id && it.eventId == null }?.day ?: edited
+    /** 글에 썼지만 아직 그날 일정에 없는 것 */
+    fun newLines(x: PageText, d: LocalDate = sideDay(x)): List<Event> = timeLines(x.text).distinctBy { Triple(it.start, it.end, it.name) }
+        .filter { t -> on(d).none { !it.allDay && it.start == t.start && it.end == t.end && it.name == t.name } }.map { Event("new ${it.from}", it.name, d, it.start, it.end) }
+    fun addLines(x: PageText, d: LocalDate = sideDay(x)) {
+        val put = newLines(x, d).map { n -> n.copy(id = UUID.randomUUID().toString(), color = events.lastOrNull { it.name == n.name }?.color ?: n.color) }
+        if (put.isEmpty()) return
+        if (sheet is Sheet.Lines) sheet = null
+        doing("${nearDay(d, today)}에 일정 ${put.size}개를 넣었어요", Change(put, ties = put.map { x.material.tie().copy(eventId = it.id) }))
+    }
+    /** 공책의 목록을 flow에 넣고 그 공책을 이음으로 남긴다 */
+    fun flowInto(lines: List<Step>, x: Tie, e: Event) {
+        val to = Flow.append(e.steps, lines); val n = to.size - e.steps.size
+        if (n == 0) { notice = Notice(if (e.steps.size >= MAX_STEPS) "한 일정에 여덟 줄까지 넣을 수 있어요" else "이미 flow에 있어요"); return }
+        sheet = null
+        doing("${nearDay(e.day, today)} ${e.name} flow에 " + (if (n < lines.size) "${lines.size}줄 중 " else "") + "${n}줄 넣었어요", Change(listOf(e.copy(steps = to)),
+            ties = if (links.any { it.eventId == e.id && it.noteId == x.noteId }) emptyList() else listOf(x.copy(eventId = e.id, day = null))))
+        open(e)
+    }
+    fun flowNew(lines: List<Step>, x: Tie) { eventFrom(x); draft = draft?.let { it.copy(event = it.event.copy(steps = Flow.append(emptyList(), lines))) } }
 
     private fun short(d: LocalDate) = "${d.monthValue}월 ${d.dayOfMonth}일"
     /** 저장하고 되돌리기를 보여 준다 */
