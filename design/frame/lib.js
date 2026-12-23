@@ -14,7 +14,7 @@ const seed=()=>({v:1,view:'cover',size:'L',ord:'at',fold:['공부','업무'],tag
 const KEY='itda-frame-1';let L;try{L=JSON.parse(localStorage.getItem(KEY))}catch{}if(L?.v!==1)L=seed();Object.assign(INK,L.ink);const keepL=()=>{L.ink=INK;try{localStorage.setItem(KEY,JSON.stringify(L))}catch{}};
 const PAIR=[['b1',['n1','n8']],['b2',['n2']]],bk=id=>L.books.find(b=>b.id===id),live=()=>L.books.filter(b=>!b.del);
 const nb=()=>bk(S.nb)||{id:S.nb,t:S.nb.slice(2),k:'note',x:[[S.nb.slice(2),34]],v:1},noteFor=n=>live().find(b=>b.ln===n)?.id||'v:'+n;
-const touch=()=>{let b=bk(S.nb);if(!b){b={...nb(),ln:nb().t,id:'n'+Date.now(),cv:'plain',f:'',g:[],md:99};delete b.v;L.books.push(b);INK[b.id]=INK[S.nb]||[];HU[b.id]=HU[S.nb]||[];S.nb=b.id;nkey=K+b.id}b.at=Date.now();b.w='오늘';keepL()};
+const touch=()=>{let b=bk(S.nb);if(!b){b={...nb(),ln:nb().t,id:'n'+Date.now(),cv:'plain',f:'',g:[],md:99};delete b.v;L.books.push(b);INK[b.id]=INK[S.nb]||[];HU[b.id]=HU[S.nb]||[];S.nb=b.id;nkey=K+b.id}b.dy=[...new Set([...ndays(b),'12-22'])];b.at=Date.now();b.w='오늘';keepL()};
 const F={k:'all',f:'',g:'',s:0,sel:null};
 const face=b=>{const c=COV[b.cv]||COV.plain;return b.pic?`background:center/cover url(${b.pic})`:`background:${c[2]},${c[1]}`};
 const mini=b=>b.k==='book'?`<svg viewBox="0 0 360 466">${ART[b.doc+S.pg[b.doc]]()}</svg>`:`<svg viewBox="0 0 390 505">${b.tn?`<rect width="390" height="505" fill="${b.tn}"/>`:''}${bgs(b.pp||'line',390,505)}${paper(b,1)}${txs(b)}${linked(b,xtop(b)+(b.tx?parse(b.tx).length*32:0)+40)}${(INK[b.id]||[]).map(pth).join('')}</svg>`;
@@ -67,6 +67,6 @@ tr(){const d=L.books.filter(b=>b.del);sheet('휴지통',d.length?d.map(b=>`<div 
 rs(){L=seed();evLoad();Object.keys(INK).forEach(k=>delete INK[k]);Object.assign(F,{k:'all',f:'',g:'',s:0,sel:null});S.nb='n1';S.bk='book';keepL();shut();draw();toast('예시로 되돌렸어요')}};
 app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&performance.now()>noTap)ACT[b.dataset.a]?.(b.dataset.i,b.dataset.x)});
 app.addEventListener('input',e=>{if(e.target.id==='fq'){S.q=e.target.value;$('lib').innerHTML=lib()}});
-app.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){if(e.target.id==='in')app.querySelector('.go2')?.click();if(e.target.id==='fq')e.target.blur()}});addEventListener('keydown',e=>{if(e.key==='Escape')app.querySelector('.sh')?shut():S.q!=null&&ACT.nofind()});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){if(e.target.id==='in')app.querySelector('.go2')?.click();if(e.target.id==='fq')e.target.blur()}});addEventListener('keydown',e=>{if(e.key==='Escape')app.querySelector('.sh')?shut():app.querySelector('.drw')?ACT.dwx():S.q!=null&&ACT.nofind()});
 /* 표지를 길게 눌러도 같은 메뉴 */
 let noTap=0,lp=0;app.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-a=open]');clearTimeout(lp);if(b)lp=setTimeout(()=>{noTap=performance.now()+700;ACT.bm(b.dataset.i)},480)});for(const t of['pointerup','pointercancel','pointermove'])app.addEventListener(t,e=>{if(t!=='pointermove'||Math.abs(e.movementX)+Math.abs(e.movementY)>4)clearTimeout(lp)});app.addEventListener('contextmenu',e=>{if(e.target.closest('[data-a=open]'))e.preventDefault()});
