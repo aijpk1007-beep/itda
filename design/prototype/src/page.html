@@ -75,7 +75,7 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--gb);color:var(--g);border-radius:8px;height:26px;padding:0 8px;font:italic 14px 'Avenir Next','Trebuchet MS',sans-serif;white-space:nowrap}.chip.big{height:38px;font-size:18px;padding:0 12px}
 .chip svg,.fic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.chip.big svg{width:22px;height:22px}
 .noaux .ev{right:0}.noaux .aux{opacity:0;transform:translateX(14px);pointer-events:none;visibility:hidden;transition:opacity .32s,transform .32s,visibility 0s .32s}
-.pick{position:absolute;left:0;right:0;z-index:2;overflow:hidden;background:#397b6133;font-weight:600;border:1.5px solid var(--g);border-radius:8px;font-size:12px;color:var(--g);padding:2px 8px;pointer-events:none}
+.pick{position:absolute;left:0;right:0;z-index:2;overflow:hidden;background:#397b6133;font-weight:600;border:1.5px solid var(--g);border-radius:8px;font-size:12px;color:var(--g);padding:2px 8px;cursor:pointer}.pick:after{content:'+';position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:20px;line-height:1;font-weight:400}
 /* flow 기록 · 단계선 */
 .colh{display:flex;margin:12px 0 -4px 60px;font:italic 15px 'Avenir Next','Trebuchet MS',sans-serif;color:var(--mut)}.colh span:first-child{flex:1}.colh [hidden]{display:none}
 .duty{cursor:pointer}.duty svg{display:inline-block;vertical-align:middle;width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;margin:0 2px 5px}
@@ -116,7 +116,8 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 .vw{overflow:auto;background:#eceaf1;border-radius:10px;padding:12px;margin:10px 0}
 /* 시트 */
 #sheet{position:absolute;inset:0;z-index:40;visibility:hidden}#sheet.on{visibility:visible}#shade{position:absolute;inset:0;background:#243e5844}
-#box{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:#fff;border-radius:18px 18px 0 0;padding:18px 18px 22px}
+#box{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:#fff;border-radius:18px 18px 0 0;padding:0 18px 22px}
+.grab{position:sticky;top:0;z-index:4;height:34px;margin:0 -18px;background:#fff;touch-action:none;cursor:grab}.grab:after{content:'';position:absolute;left:50%;top:11px;width:42px;height:5px;margin-left:-21px;border-radius:3px;background:#cbd2d9}
 .n2 #box,.n3 #box{left:50%;right:auto;width:440px;margin-left:-220px;bottom:auto;top:7%;max-height:86%;border-radius:18px}
 .wheels{display:flex;gap:12px;margin:12px 0}.wheels>div{flex:1}.wp{display:flex;position:relative;justify-content:center;align-items:center;background:#f6f7f9;border-radius:12px}.wp:before{content:'';position:absolute;left:6px;right:6px;top:40px;height:40px;background:var(--gb);border-radius:9px}
 .wheel{position:relative;height:120px;width:52px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:40px 0;overscroll-behavior:contain;-webkit-mask:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask:linear-gradient(transparent,#000 40%,#000 60%,transparent)}.wheel::-webkit-scrollbar,.focus::-webkit-scrollbar{display:none}
