@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>it:da Note 비교</title>
-<meta name="claude:search" content="it:da 앱의 Note 필통 비교 시안. 굿노트, 노트인, 스타노트, 네보 화면 스무 장에서 가져온 것과 뺀 것. 펜 창, 색 모음, 필통, 층, 가리개, 도구 줄 고치기.">
+<meta name="claude:search" content="it:da 앱의 Note 필통 비교 시안. 펜 종류마다 다른 획 모양, 가리개, 레이저, 필통, 층, 도구 줄. 조사한 자료와 넣은 것, 뺀 것.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
 <style>
 %TOKENS%
@@ -11,19 +11,28 @@ section{padding:40px 0 8px;border-top:1px solid var(--ln);margin-top:36px}
 .g{display:grid;gap:18px;margin-top:20px}.g.t{grid-template-columns:repeat(2,minmax(0,1fr))}.g.p{grid-template-columns:repeat(3,minmax(0,310px))}figure{margin:0}figure img{display:block;width:100%;border-radius:14px;box-shadow:0 0 0 1px var(--ln),0 6px 22px #0000001a}figcaption{font-size:14px;color:var(--mut);margin-top:9px}.n figcaption b{color:var(--note)}figcaption b{color:var(--ink);font-weight:700;margin-right:6px}
 .tb{overflow-x:auto;margin-top:22px}table{border-collapse:collapse;width:100%;min-width:600px}th,td{text-align:left;padding:12px 16px 12px 0;border-top:1px solid var(--ln);vertical-align:top}th{font-weight:500;color:var(--mut);font-size:14px;border:0}td:first-child{font-weight:700;white-space:nowrap}ul{padding-left:20px;max-width:800px;margin:14px 0 0}li{margin-top:6px}footer{height:70px}
 @media(max-width:760px){.g.t{grid-template-columns:1fr}.g.p{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}h1{font-size:25px}}
-.rf{display:flex;gap:10px;margin-top:18px;overflow-x:auto;padding:2px}.rf figure{flex:0 0 auto}.rf img{height:128px;width:auto;border-radius:10px}.rf figcaption{font-size:13px;margin-top:5px}</style></head><body><div class="w">
-<header><h1>Note 필통, 보내주신 스무 장에서</h1><p>굿노트, 노트인, 스타노트, 네보에서 잘하는 것만 골라 우리 모양으로 맞췄습니다. 우리 그림은 모두 시안을 찍은 것이고, 메인탭 시안에서 직접 눌러 볼 수 있습니다.</p></header>
-<section><h2>펜 옆에 색과 굵기</h2><p>스무 장 가운데 도구 줄이 보이는 화면은 거의 모두 색을 밖에 꺼내 두었습니다. 지난 시안은 창을 열어야 색을 바꿀 수 있어서, <b>넓은 화면에서는 색 여섯과 굵기 셋을 꺼냈습니다.</b> 굵기는 mm로 적습니다.</p>%R1%<div class="g t">%A%</div></section>
-<section><h2>써 보면서 맞추는 펜 창</h2><p>창 위쪽에 바로 써 볼 수 있습니다. <b>써 본 글씨가 색과 굵기를 바꿀 때마다 그대로 따라 바뀝니다.</b> 만년필과 붓펜은 긋는 방향에 따라 굵기가 달라지고, 그 정도를 강약으로 고릅니다. 색 모음은 네 벌이고 내 색도 더할 수 있습니다.</p>%R2%<div class="g t">%B%</div></section>
+.rf{display:flex;gap:10px;margin-top:18px;overflow-x:auto;padding:2px}.rf figure{flex:0 0 auto}.rf img{height:128px;width:auto;border-radius:10px}.rf figcaption{font-size:13px;margin-top:5px}.g.k{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}.g.l{grid-template-columns:minmax(0,2.55fr) minmax(0,1fr)}a{color:var(--note)}@media(max-width:760px){.g.k{grid-template-columns:1fr}}</style></head><body><div class="w">
+<header><h1>Note 펜, 처음부터 다시</h1><p>펜마다 촉과 몸통, 획 모양을 따로 만들었습니다. 우리 그림은 모두 시안을 찍은 것이고, 메인탭 시안에서 직접 써 볼 수 있습니다.</p></header>
+<section><h2>펜마다 다른 획</h2><p>같은 글씨를 같은 힘으로 썼습니다. 위에서부터 <b>볼펜, 만년필, 캘리그라피, 붓펜, 연필, 사인펜</b>입니다. 왼쪽은 보통, 오른쪽은 굵게입니다.</p><div class="g k"><figure><img src="k2.jpg" alt="펜 여섯 자루로 쓴 잇다"></figure><figure><img src="k1.png" alt="펜 창에서 고르는 아홉 가지"><figcaption><b>고르는 칸</b>칸마다 그 펜으로 쓴 글씨가 보입니다</figcaption></figure></div>
+<div class="tb"><table><tr><th>펜</th><th>획 모양</th><th>맞출 수 있는 것</th></tr>
+<tr><td>볼펜</td><td>세게 눌러도 굵기가 거의 같고 끝이 둥급니다</td><td>굵기, 선 모양 다섯</td></tr>
+<tr><td>만년필</td><td>누르는 힘에 따라 굵어지고, 내려긋는 획이 조금 더 굵고, 끝이 짧게 가늘어집니다</td><td>굵기, 강약, 촉 끝</td></tr>
+<tr><td>캘리그라피</td><td>납작한 촉이라 세로는 굵고 가로는 가늡니다</td><td>굵기, 강약, 촉 각도</td></tr>
+<tr><td>붓펜</td><td>힘 차이가 가장 크고 끝이 길게 빠집니다</td><td>굵기, 강약, 촉 끝</td></tr>
+<tr><td>연필</td><td>종이 결이 비치고, 세게 누르면 진해집니다</td><td>굵기, 강약</td></tr>
+<tr><td>사인펜</td><td>뭉툭하고 고르며, 겹친 곳이 진해집니다</td><td>굵기, 선 모양 다섯</td></tr>
+<tr><td>형광펜</td><td>납작한 촉, 글씨 밑에 깔려 글씨가 흐려지지 않습니다</td><td>굵기, 촉(납작, 둥글), 곧게 긋기</td></tr></table></div></section>
+<section><h2>펜 그림과 펜 창</h2><p>지난 시안은 몸통이 모두 같고 촉만 달랐습니다. 이제 <b>금촉 만년필, 붓, 깎은 연필, 테이프, 레이저</b>가 저마다 다른 모양입니다. 위쪽 칸의 글씨는 값을 바꾸면 그대로 따라 바뀝니다.</p>%R2%<div class="g t">%A%%B%</div></section>
+<section><h2>가리개</h2><p>끝을 톱니로 뜯은 종이테이프입니다. <b>콕 누르면 말려 올라가고</b>, 다시 누르면 덮입니다. 무늬 여섯, 색 여섯이고, 그림이나 여러 줄은 네모로 한 번에 덮습니다.</p>%R4%<div class="g p">%D%</div></section>
+<section><h2>레이저</h2><p>혼자 공부하며 끄적이는 용도에 맞췄습니다. <b>쓰는 동안은 남아 있다가 손을 멈추면 함께 사라지고, 공책에는 저장하지 않습니다.</b> 남는 시간은 1초, 2초, 5초, 직접 지울 때까지 가운데 고릅니다. 꼬리와 점도 있습니다.</p><div class="g l">%L%</div></section>
 <section><h2>쓰임새마다 다른 필통, 원하는 자리에</h2><p>공부, 업무, 꾸미기처럼 펜 묶음을 바꿔 씁니다. 손잡이를 끌면 <b>위, 아래, 왼쪽, 오른쪽</b>에 붙습니다. 옆에 두면 태블릿에서는 종이가 비켜나 글씨를 가리지 않습니다.</p>%R3%<div class="g t">%C%</div></section>
-<section><h2>층과 가리개</h2><p>층을 나누면 문제와 풀이를 따로 숨기고 잠글 수 있습니다. 가리개는 외울 곳을 덮는 테이프입니다. <b>콕 누르면 비치고, 다시 누르면 가려집니다.</b></p>%R4%<div class="g p">%D%</div></section>
 <section><h2>도구 줄은 내가 고르기</h2><p>자주 쓰는 도구만 넷까지 꺼내고 순서를 바꿉니다. 지우개, 올가미, 넣기는 늘 있습니다. 올가미로 고른 글씨에는 <b>글자로</b>가 더해졌습니다.</p>%R5%<div class="g p">%E%</div></section>
 <section><h2>넣지 않은 것</h2><div class="tb"><table><tr><th>기능</th><th>까닭</th></tr>
 <tr><td>영어 맞춤법 검사</td><td>손글씨를 글자로 읽는 기능이 먼저 있어야 합니다. 한글도 따로 확인해야 합니다.</td></tr>
 <tr><td>무한 캔버스</td><td>앞서 정한 대로 이음 판이 그 일을 합니다. 노트앱의 나중 단계로 둡니다.</td></tr>
 <tr><td>AI, 번역</td><td>외부 AI 앱에 질문을 보내고 답을 받아오는 지금 방식을 지킵니다.</td></tr>
-<tr><td>레이저 펜</td><td>발표할 때 쓰는 도구라 혼자 쓰는 앱에는 드뭅니다.</td></tr>
 <tr><td>공책 두 권 나란히</td><td>지금은 교재와 공책만 나란히 봅니다. 필요하면 다음에 넣습니다.</td></tr>
 <tr><td>표지 책장, 폴더, 정렬</td><td>Home과 서재에 이미 있어서 그대로 두었습니다.</td></tr></table></div></section>
-<section><h2>시안에서 아직 안 되는 것</h2><ul><li>강약은 긋는 방향으로 흉내 낸 것입니다. 누르는 힘은 앱에서 S펜으로 받습니다.</li><li>글자로 바꾸기와 flow로 보내기는 예시 글씨에서만 됩니다.</li><li>스캔, 녹음, 글상자, 찾기, PDF, 인쇄, 공유는 앱을 만들 때 노트앱 기능을 씁니다.</li></ul></section>
+<section><h2>시안에서 아직 안 되는 것</h2><ul><li>S펜의 누르는 힘을 받게 했지만 실제 태블릿에서는 아직 확인하지 못했습니다. 마우스와 손가락은 빠르기로 짐작합니다.</li><li>펜을 눕혀 칠하는 연필은 앱에서 만듭니다.</li><li>글자로 바꾸기와 flow로 보내기는 예시 글씨에서만 됩니다.</li><li>스캔, 녹음, 글상자, 찾기, PDF, 인쇄, 공유는 앱을 만들 때 노트앱 기능을 씁니다.</li></ul></section>
+<section><h2>알아본 자료</h2><ul><li><b>합칠 노트앱의 코드:</b> 펜마다 굵기가 변하는 값, 캘리그라피 촉, 선 모양, 레이저 시간을 그대로 따랐습니다.</li><li><b><a href="https://github.com/google/ink">구글 잉크 엔진 코드</a>:</b> 내려긋는 획이 굵어지는 값과 납작한 형광펜 촉.</li><li><b><a href="https://support.goodnotes.com/hc/en-us/articles/7353756785679-Write-and-customize-ink-with-the-Pen-tool">굿노트 펜 도움말</a>, <a href="https://support.goodnotes.com/hc/en-us/articles/9489290046607">테이프 도움말</a>:</b> 만년필, 볼펜, 붓펜의 차이와 촉 끝, 무늬 테이프. 검색에 나온 내용으로 확인했습니다.</li><li><b><a href="https://help.myscript.com/notes/edit-content/emphasize-content/">네보 도움말</a>:</b> 레이저의 꼬리와 점.</li><li><b><a href="https://github.com/lemon7679/note-core">note-core</a>:</b> 종이에 붙은 연필 결.</li><li><b>못 찾은 것:</b> 노트인과 스타노트는 펜마다의 자세한 동작을 적은 공식 자료가 없어서, 보내주신 그림에서 보이는 것만 따랐습니다.</li></ul></section>
 <footer></footer></div></body></html>
