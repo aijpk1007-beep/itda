@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace 통합 시안</title>
+<meta name="claude:search" content="Workspace 앱의 터치형 통합 시안. Home, Calendar, Note, Viewer 네 탭과 월간·주간 달력, 타임라인, flow 절차를 눌러 볼 수 있고 스마트폰, Y700, S10 Ultra 화면 크기로 바꿔 본다. 파스텔 색의 한국어 캘린더·노트·문서 앱 프로토타입.">
+<style>
+:root{color-scheme:light;--ez:cubic-bezier(.25,.8,.25,1);--ink:#292e36;--g:#397b61;--gb:#e0f0e8;--mut:#68727f;--ln:#e6e9ef}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:#dfe3e8;color:var(--ink);font:14px/1.5 system-ui,'Noto Sans KR',sans-serif;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}button{border:0;background:none;padding:0;cursor:pointer;text-align:inherit}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,.wheel:focus-visible{outline:2px solid #4964a5;outline-offset:1px}
+a{color:var(--g)}
+/* 미리보기 도구 (앱 바깥) */
+#pv{flex:none;display:flex;gap:1px;align-items:center;padding:5px 8px;background:#2b323b;color:#fff;overflow-x:auto;font-size:12px}
+#pv button{flex:none;min-height:34px;padding:0 7px;border-radius:7px;white-space:nowrap}#pv button[aria-pressed=true]{background:#fff;color:#2b323b;font-weight:600}
+#pv span{flex:1}
+#wrap{flex:1;min-height:0;overflow:auto;position:relative}
+#sizer{margin:auto;position:relative}
+#app{position:relative;background:#f3f5f8;overflow:hidden;transform-origin:0 0;display:flex;flex-direction:column}
+#app.framed{border-radius:18px}
+/* 헤더 · V15 메인탭 */
+#top{flex:none;height:62px;position:relative;z-index:20}
+#top .right{position:absolute;right:14px;top:14px;display:flex;gap:6px}
+%%TABCSS%%
+.tile{top:7px}.heading{top:7px}
+.tool{background:#e8edf0;border-radius:8px;min-height:34px;padding:0 11px;font-size:13px;white-space:nowrap}
+.tool.on{background:var(--gb);color:var(--g);font-weight:600}
+/* 분할 화면 */
+#stage{flex:1;min-height:0;display:flex;position:relative;padding:0 14px 0}
+.n1 #stage{padding:0}
+.pane{flex:1 1 0;overflow-y:auto;overflow-x:hidden;position:relative;padding-bottom:28px;scrollbar-width:thin;scrollbar-color:#cfd5dc transparent}
+.n1 .pane{padding:0 14px 28px}
+.split{flex:none;width:14px;cursor:col-resize;touch-action:none;position:relative}
+.split:after{content:'';position:absolute;left:5px;top:calc(50% - 20px);width:4px;height:40px;border-radius:2px;background:#cdd4db}
+.ptools{display:flex;justify-content:flex-end;gap:4px;height:34px;align-items:center;position:sticky;top:0;z-index:8;background:#f3f5f8;font-size:12px;color:var(--mut)}
+.ptools button{min-height:30px;padding:0 8px;border-radius:7px}.ptools .cr{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.crumb{display:flex;align-items:center;gap:8px;height:36px;font-size:12px;color:var(--mut);position:sticky;top:0;z-index:9;background:#f3f5f8}
+.crumb button{color:var(--g);font-size:14px;min-height:36px;padding-right:6px}
+.edge{position:absolute;right:0;top:45%;z-index:9;width:22px;height:64px;border-radius:10px 0 0 10px;background:#fff;color:var(--mut);text-align:center;box-shadow:0 0 0 1px var(--ln)}
+.paper{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:8px}.grow{flex:1}.ell{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.muted{color:var(--mut);font-size:12px}.it{font:italic 400 23px 'Avenir Next','Trebuchet MS',sans-serif;letter-spacing:-.6px}
+.fl{color:var(--g)}.link{display:inline-flex;align-items:center;color:#7954a5;font-size:12px;white-space:nowrap;min-height:32px}.go{color:var(--g);min-height:34px;font-size:13px}
+.round{flex:none;width:34px;height:34px;border-radius:50%;background:#eef1f4;text-align:center;font-size:19px;line-height:1}
+.seg{display:flex;background:#eef1f4;border-radius:9px;padding:3px}.seg button{flex:1;min-height:32px;border-radius:7px;padding:0 10px;text-align:center;font-size:12.5px;color:var(--mut);white-space:nowrap;transition:background .3s}
+.seg .on{background:#fff;color:var(--g);font-weight:600}
+/* 달력 */
+.wd{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--mut);padding:10px 0 6px}
+.weeks{touch-action:pan-y;--rh:84px;overflow:hidden}.n2 .weeks,.n3 .weeks{--rh:98px}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));height:var(--rh);border-top:1px solid #edf0f2;overflow:hidden}
+.week button{padding:5px 1px 0;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:8px;overflow:hidden;transition:background .28s}
+.week .sel{background:#edf4f0}.num{font-weight:600;font-size:14px;line-height:21px;padding:0 5px}.today{background:#243e58;color:#fff!important;border-radius:7px}
+.shift{font-size:10px;line-height:14px;color:#626b75;white-space:nowrap}.dot{display:inline-block;width:4.5px;height:4.5px;border-radius:50%;margin-right:3px;vertical-align:middle}
+.strip{font-size:9.5px;line-height:14px;border-radius:3px;width:calc(100% - 2px);overflow:hidden;white-space:nowrap;padding:0 2px;text-align:center;letter-spacing:-.4px}.plus{font-size:9.5px;line-height:12px;color:var(--mut)}
+.expand{display:block;margin:6px auto -6px;min-height:36px;font-size:12px;color:var(--mut)}
+/* 퀵패널 */
+.mini{display:flex;gap:8px;margin:10px 0 12px}.mini button{flex:1;background:#fff;border-radius:10px;height:46px;text-align:center;font:italic 17px 'Avenir Next','Trebuchet MS',sans-serif;color:var(--g)}
+.cat{height:46px;border-radius:10px;width:100%;display:flex;align-items:center;gap:9px;padding:0 13px;font-weight:600;color:#203348}.cat+.fold{margin-bottom:8px}
+.cat i{width:7px;height:7px;border-radius:50%}.cat u{margin-left:auto;text-decoration:none;color:var(--mut);transition:transform .3s var(--ez)}
+.fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s var(--ez),opacity .3s}.fold>div{overflow:hidden}.shut+.fold{grid-template-rows:0fr;opacity:0;visibility:hidden}.shut u{transform:rotate(-90deg)}
+.item{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 8px;width:100%;background:#fff}.bul{flex:none;width:4px;height:4px;border-radius:50%;background:#9299a1}
+input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--g)}.dn{text-decoration:line-through;color:var(--mut)}
+/* Timeline */
+.th{position:sticky;top:34px;z-index:7;background:#fff;margin:-12px -10px 0;padding:12px 10px 10px;border-radius:14px 14px 0 0;border-bottom:1px solid #edf0f2}.n1 .th{top:36px}
+.tl{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative;margin-top:10px;border-bottom:1px solid #edf0f2}
+.hr{position:absolute;left:0;right:0;border-top:1px solid #e9ecef;pointer-events:none}.hr.h{border-top:1px dashed #eff1f4}.hr b{position:absolute;top:-8px;left:0;background:#fff;padding-right:4px;font-size:11px;font-weight:400;color:#7b8590;font-variant-numeric:tabular-nums}
+.duty{position:absolute;left:40px;width:22px;border-radius:5px;background:#edf2f8;border-left:3px solid #7296c4;color:#4e6e98}.duty.nt{background:#faf0f1;border-color:#c98991;color:#9d5d66}
+.duty span{position:sticky;top:150px;display:block;writing-mode:vertical-rl;text-orientation:upright;font-size:10.5px;letter-spacing:1px;padding:8px 0;line-height:19px}
+.lane{position:absolute;left:70px;right:0;top:0;bottom:0;cursor:cell}
+.ev{position:absolute;border-radius:9px;padding:6px 9px;overflow:hidden;font-size:12.5px;line-height:1.35;right:var(--r);transition:right .32s var(--ez);border:2px solid #fff}.ev b{display:block;font-weight:600}
+.aux{position:absolute;right:0;border-left:1px solid #dbe1e6;transition:opacity .32s,transform .32s var(--ez);width:var(--a)}
+.aux>svg{position:absolute;left:-12px;top:0;overflow:visible;pointer-events:none}.aux>svg path{fill:none;stroke:#93bda9;stroke-width:1.3;stroke-dasharray:1;stroke-dashoffset:1;animation:drw .32s var(--ez) forwards;animation-delay:calc(var(--i)*70ms)}
+@keyframes drw{to{stroke-dashoffset:0}}
+.aux .ln{position:absolute;left:15px;right:0;height:26px;display:flex;align-items:center;gap:5px;font-size:11.5px;background:#fff}.aux .ln input{width:16px;height:16px}.aux .ln.st{color:#4d5661}.aux .ln .n{color:var(--g);font-size:10px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--gb);color:var(--g);border-radius:8px;height:26px;padding:0 8px;font:italic 14px 'Avenir Next','Trebuchet MS',sans-serif;white-space:nowrap}.chip.big{height:38px;font-size:18px;padding:0 12px}
+.chip svg,.fic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}.chip.big svg{width:22px;height:22px}
+.noaux .ev{right:0}.noaux .aux{opacity:0;transform:translateX(14px);pointer-events:none;visibility:hidden;transition:opacity .32s,transform .32s,visibility 0s .32s}
+.pick{position:absolute;left:0;right:0;background:#397b6122;border:1.5px solid var(--g);border-radius:8px;font-size:12px;color:var(--g);padding:2px 8px;pointer-events:none}
+/* flow */
+.no{flex:none;width:28px;height:28px;border-radius:7px;background:var(--gb);color:var(--g);font-size:11.5px;display:grid;place-items:center}
+.st1{display:flex;align-items:center;gap:11px;min-height:48px;width:100%}.st1 b{font-weight:500}.study .st1 b{font-weight:600}
+.kids{margin-left:13px;padding-left:0;position:relative}.kid{position:relative;padding-left:26px;display:flex;align-items:center;gap:10px;min-height:42px;border-radius:8px}
+.kid:before{content:'';position:absolute;left:0;top:0;width:16px;height:50%;border-left:1.3px solid #a8c9b8;border-bottom:1.3px solid #a8c9b8;border-bottom-left-radius:7px}.kid:not(:last-child):after{content:'';position:absolute;left:0;top:0;bottom:0;border-left:1.3px solid #a8c9b8}
+.kid.sel{background:linear-gradient(90deg,transparent 20px,#e0f0e8 20px)}
+.bar{height:4px;border-radius:2px;background:#e4ebe7;margin:7px 0 10px}.bar i{display:block;height:100%;border-radius:2px;background:#5ba084;transition:width .3s var(--ez)}
+.und{display:flex;gap:4px}.und button{min-height:38px;padding:0 13px;font:italic 15px 'Avenir Next','Trebuchet MS',sans-serif;color:var(--mut);border-bottom:3px solid transparent}.und .on{color:var(--g);border-color:#5ba084}
+.focus{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;scrollbar-width:none;margin:12px 0}.focus>div{flex:0 0 100%;scroll-snap-align:center;background:#f6faf8;border-radius:12px;padding:22px 18px;min-height:230px}.focus h3{font-size:22px;margin:12px 0 8px;font-weight:600}
+.solid{display:block;width:100%;min-height:46px;border-radius:9px;background:var(--g);color:#fff;text-align:center;font-weight:600;margin-top:12px}.solid:disabled{background:#b9c5bf}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.grid2 button{min-height:84px;border:1px solid var(--ln);border-radius:10px;text-align:center;font-size:13px}.grid2 svg{display:block;margin:0 auto 7px;color:var(--g);width:23px;height:23px;stroke-width:1.7}
+.fld,textarea{width:100%;border:1px solid #dfe4e9;border-radius:8px;padding:9px 11px;background:#fff;font-size:16px}textarea{line-height:1.7;resize:vertical;display:block}
+.er{display:flex;gap:6px;align-items:center;margin-bottom:8px}.er .fld{font-size:14px;height:42px}.er .pg{flex:0 0 58px;text-align:center;padding:0 4px}.er>button,.er>span{flex:none;width:24px;text-align:center;color:var(--mut);min-height:42px;line-height:42px}
+.et{display:flex;gap:4px;margin:-2px 0 10px 30px;flex-wrap:wrap}.et button{background:#eef1f4;border-radius:7px;min-height:34px;padding:0 9px;font-size:12px}
+/* Viewer */
+.sheetpg{background:#fff;border:1px solid var(--ln);border-radius:4px;padding:9% 9% 6%;margin:0 auto;aspect-ratio:1/1.32;display:flex;flex-direction:column}.sheetpg h3{margin:0 0 16px;font-size:19px}.sheetpg hr{border:0;height:2px;background:#e2e5ea;margin:0 0 11px;width:100%}.sheetpg svg{margin:auto;width:72%;fill:none;stroke:#59616b;stroke-width:1.6}
+.vw{overflow:auto;background:#eceaf1;border-radius:10px;padding:12px;margin:10px 0}
+/* 시트 */
+#sheet{position:absolute;inset:0;z-index:40;visibility:hidden}#sheet.on{visibility:visible}#shade{position:absolute;inset:0;background:#243e5844}
+#box{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:#fff;border-radius:18px 18px 0 0;padding:18px 18px 22px}
+.n2 #box,.n3 #box{left:50%;right:auto;width:440px;margin-left:-220px;bottom:auto;top:7%;max-height:86%;border-radius:18px}
+.wheels{display:flex;gap:12px;margin:12px 0}.wheels>div{flex:1}.wp{display:flex;position:relative;justify-content:center;align-items:center;background:#f6f7f9;border-radius:12px}.wp:before{content:'';position:absolute;left:6px;right:6px;top:40px;height:40px;background:var(--gb);border-radius:9px}
+.wheel{position:relative;height:120px;width:52px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:40px 0;overscroll-behavior:contain;-webkit-mask:linear-gradient(transparent,#000 40%,#000 60%,transparent);mask:linear-gradient(transparent,#000 40%,#000 60%,transparent)}.wheel::-webkit-scrollbar,.focus::-webkit-scrollbar{display:none}
+.wheel span{display:block;height:40px;line-height:40px;text-align:center;scroll-snap-align:center;font-size:19px;font-variant-numeric:tabular-nums;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 14px}.chips button{border-radius:8px;background:#eef1f4;min-height:36px;padding:0 11px;font-size:13px}.chips .on{background:var(--gb);color:var(--g);font-weight:600}
+#info{border:0;border-radius:14px;max-width:560px;width:92vw;max-height:84vh;padding:20px;color:var(--ink)}#info::backdrop{background:#0006}#info li{margin:4px 0}#info h3{margin:16px 0 4px}#info ul{margin:0;padding-left:18px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.aux>svg path{stroke-dashoffset:0}}
+</style></head><body>
+<div id="pv"><button data-dev="auto">내 화면</button><button data-dev="phone">스마트폰</button><button data-dev="y700">Y700</button><button data-dev="s10">S10 Ultra</button><button id="fit">크게 보기</button><span></span><button id="sysback">◁ 뒤로</button><button id="status">현황</button></div>
+<div id="wrap"><div id="sizer"><div id="app">
+<div id="top"><div class="heading hidden" role="button" tabindex="0">Home</div>%%TILES%%<div class="right" id="right"></div></div>
+<div id="stage"></div>
+<div id="sheet"><div id="shade"></div><div id="box" role="dialog" aria-modal="true"></div></div>
+</div></div></div>
+<dialog id="info"><div class="row"><b class="grow" style="font-size:18px">구현 현황</b><button class="tool" id="infox">닫기</button></div>
+<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본 SVG와 모션, 메인탭 펼치기·접기</li><li>월간 ↔ 주간 연속 접힘, 날짜·주 이동, 스와이프, 근무/일정 필터</li><li>월간 하단 표시 항목 선택, 퀵패널 카테고리</li><li>Timeline 근무열, 빈 칸 터치·드래그 등록(터치는 길게 누른 뒤 드래그), 시간 휠, 15/30분 확대, flow 보조열과 둥근 직각 연결선</li><li>flow 절차·집중 보기·체크 선택·편집·템플릿, Markdown/텍스트 구조 분석, Index/Study 계층형 flow</li><li>메모와 노트 같은 원본 공유, 문서 페이지 링크, 진입 경로 그대로 복귀</li><li>태블릿 2·3분할, 너비 조절, 패널 접기, 집중 보기, 기기별 기억</li></ul>
+<h3>화면만 있는 예시</h3><ul><li>PDF 내용(그린 예시 페이지), PDF 내장 목차, 사진·목차 페이지 OCR 결과</li><li>교대근무 순환과 시간(주간 08–17시, 야간 17–08시), 일정·교재 목차</li></ul>
+<h3>Android 개발 때 구현</h3><ul><li>실제 OCR, PDF 렌더링, 손글씨·사진 메모, 앱 데이터베이스</li><li>일정 블록을 끌어서 이동·길이 조절</li></ul>
+<h3>원본이 없어 다시 그린 것</h3><ul><li>flow 버튼의 3C 신호 전달형 아이콘 (캡처를 보고 재현)</li></ul>
+<h3>아직 미확정</h3><ul><li>Home 나머지 구성, Note와 Viewer의 상세 디자인 (임시 최소 화면)</li></ul>
+<p><button class="tool" id="reset">시안 데이터 초기화</button></p></dialog>
+<script>{
+%%APPJS%%
+}</script></body></html>

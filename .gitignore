@@ -1,0 +1,16 @@
+# 비밀 정보
+.env*
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+local.properties
+# 빌드 산출물
+.gradle/
+build/
+.idea/
+*.apk
+*.aab
+__pycache__/
+node_modules/
+.DS_Store
