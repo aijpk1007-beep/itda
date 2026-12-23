@@ -47,8 +47,9 @@ fun lanes(events: List<Event>): List<Lane> {
 
 /**
  * 하루 시간표의 세로 자리. 보통은 한 시간이 [hour]이고, 짧은 일정은 그 구간만 [min]까지 늘린다.
+ * flow가 있는 일정은 줄이 다 들어가게 [need]만큼 늘린다.
  */
-class TimeAxis(events: List<Event>, private val hour: Float, private val min: Float) {
+class TimeAxis(events: List<Event>, private val hour: Float, private val min: Float, private val need: (Event) -> Float = { min }) {
     private val marks: IntArray
     private val tops: FloatArray
 
@@ -59,7 +60,8 @@ class TimeAxis(events: List<Event>, private val hour: Float, private val min: Fl
         for (e in timed.sortedBy { it.end - it.start }) {
             val inside = gaps.indices.filter { points[it] >= e.start && points[it + 1] <= e.end }
             val h = inside.sumOf { gaps[it].toDouble() }.toFloat()
-            if (h > 0 && h < min) inside.forEach { gaps[it] *= min / h }
+            val low = maxOf(min, need(e))
+            if (h > 0 && h < low) inside.forEach { gaps[it] *= low / h }
         }
         marks = points.toIntArray()
         tops = gaps.runningFold(0f, Float::plus).toFloatArray()

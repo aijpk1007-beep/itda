@@ -24,6 +24,11 @@ class Palette(
 ) {
     val dayBar = Color(0xFF7296C4)
     val nightBar = Color(0xFFC98991)
+    /** 메모지 */
+    val slip = Color(if (dark) 0xFF383320 else 0xFFFFF8D8)
+    val slipInput = Color(if (dark) 0xFF453D20 else 0xFFFFF2B8)
+    /** 시간표의 flow 선 */
+    val twig = Color(if (dark) 0xFF5D8F79 else 0xFF8FBDA7)
     val onAccent: Color get() = bg
     val tabs = listOf(home, cal, note, view)
     val tabsB = listOf(homeB, calB, noteB, viewB)

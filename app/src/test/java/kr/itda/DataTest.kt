@@ -48,6 +48,32 @@ class DataTest {
         }
     }
 
+    @Test fun `앞 판의 일정이 그대로 넘어오고 메모와 flow가 저장된다`() {
+        // 앱 첫 판(1)의 표를 그대로 만든다
+        val name = "old.db"; app.deleteDatabase(name)
+        val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/1.json").readText()).getJSONObject("database")
+        val table = schema.getJSONArray("entities").getJSONObject(0)
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            db.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", table.getString("tableName")))
+            table.optJSONArray("indices")?.let { l -> repeat(l.length()) { db.execSQL(l.getJSONObject(it).getString("createSql").replace("\${TABLE_NAME}", table.getString("tableName"))) } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            val fields = table.getJSONArray("fields").let { l -> List(l.length()) { l.getJSONObject(it) } }
+            db.insertOrThrow(table.getString("tableName"), null, android.content.ContentValues().apply {
+                fields.forEach { f -> val k = f.getString("columnName"); if (f.optBoolean("notNull")) if (f.getString("affinity") == "INTEGER") put(k, 1) else put(k, when (k) { "color" -> "HOME"; "reminder" -> "HOUR"; else -> "앞 판 $k" }) }
+            })
+            db.version = 1
+        }
+        Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
+            val old = runBlocking { events().all().first() }.single().event()
+            assertEquals("앞 판 name", old.name); assertEquals("", old.note); assertTrue(old.steps.isEmpty())
+            runBlocking { events().change(listOf(old.copy(steps = Sample.events.first { it.id == "h" }.steps, note = "적음").row()), emptyList(), Sample.memos.map { it.row() }) }
+            assertEquals(Sample.events.first { it.id == "h" }.steps, runBlocking { events().all().first() }.single().event().steps)
+            assertEquals(Sample.memos.toSet(), runBlocking { events().memos().first() }.map { it.memo() }.toSet())
+            runBlocking { events().change(emptyList(), emptyList(), memosGone = listOf("n1")) }
+            assertEquals(Sample.memos.size - 1, runBlocking { events().memos().first() }.size); close()
+        }
+    }
+
     @Test fun `보기 설정을 기억한다`() {
         val v = ViewPrefs(Show.DUTY, 1, true, mondayFirst = true, dutyAnchor = LocalDate.of(2026, 12, 22), threeDays = false)
         v.save(app); assertEquals(v, ViewPrefs.load(app))

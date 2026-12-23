@@ -26,6 +26,10 @@ data class Event(
     /** 함께 만든 반복 일정은 같은 번호를 쓴다 */
     val series: String? = null,
     val holiday: Boolean = false,
+    /** 일정 옆 한 줄 메모 */
+    val note: String = "",
+    /** 할 순서(flow) */
+    val steps: List<Step> = emptyList(),
 ) {
     val multiDay: Boolean get() = lastDay > day
     operator fun contains(d: LocalDate): Boolean = d in day..lastDay

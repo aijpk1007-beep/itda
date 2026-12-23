@@ -1,6 +1,8 @@
 package kr.itda.data
 
 import android.content.Context
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -16,6 +18,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kr.itda.core.Event
 import kr.itda.core.EventColor
+import kr.itda.core.Memo
 import kr.itda.core.Past
 import kr.itda.core.Reminder
 import kr.itda.core.ShiftCycle
@@ -35,15 +38,24 @@ data class EventRow(
     val reminder: String,
     val dday: Boolean,
     val series: String?,
+    @ColumnInfo(defaultValue = "") val note: String,
+    /** flow. 한 줄에 하나씩 [kr.itda.core.Flow.encode]로 적는다 */
+    @ColumnInfo(defaultValue = "") val steps: String,
 ) {
     fun event() = Event(
         id, name, LocalDate.ofEpochDay(day), start, end, allDay, LocalDate.ofEpochDay(lastDay),
         EventColor.entries.firstOrNull { it.name == color } ?: EventColor.HOME,
-        Reminder.entries.firstOrNull { it.name == reminder } ?: Reminder.NONE, dday, series,
+        Reminder.entries.firstOrNull { it.name == reminder } ?: Reminder.NONE, dday, series, false, note, kr.itda.core.Flow.decode(steps),
     )
 }
 
-fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series)
+@Entity(tableName = "memo")
+data class MemoRow(@PrimaryKey val id: String, val text: String, val written: Long, val order: Long, val eventId: String?, val day: Long?) {
+    fun memo() = Memo(id, text, LocalDate.ofEpochDay(written), order, eventId, day?.let(LocalDate::ofEpochDay))
+}
+fun Memo.row() = MemoRow(id, text, written.toEpochDay(), order, eventId, day?.toEpochDay())
+
+fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
 @Dao
 interface EventDao {
@@ -61,13 +73,25 @@ interface EventDao {
 
     /** 넣기와 지우기를 한 번에 한다. 한꺼번에 많이 지워도 되도록 나눠서 지운다 */
     @Transaction
-    suspend fun change(put: List<EventRow>, remove: List<String>) {
+    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList()) {
         remove.chunked(500).forEach { remove(it) }
         put(put)
+        memosGone.chunked(500).forEach { removeMemos(it) }
+        putMemos(memos)
     }
+
+    @Query("SELECT * FROM memo")
+    fun memos(): Flow<List<MemoRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putMemos(rows: List<MemoRow>)
+
+    @Query("DELETE FROM memo WHERE id IN (:ids)")
+    suspend fun removeMemos(ids: List<String>)
 }
 
-@Database(entities = [EventRow::class], version = 1)
+/** 2: 일정 옆 메모와 flow, 메모 */
+@Database(entities = [EventRow::class, MemoRow::class], version = 2, autoMigrations = [AutoMigration(1, 2)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 
@@ -90,6 +114,7 @@ data class ViewPrefs(
     /** 주간근무인 날 하루. 없으면 근무를 표시하지 않는다 */
     val dutyAnchor: LocalDate? = null,
     val threeDays: Boolean = true,
+    val memos: Boolean = true,
 ) {
     val cycle: ShiftCycle? get() = dutyAnchor?.let(::ShiftCycle)
 
@@ -99,14 +124,14 @@ data class ViewPrefs(
             ViewPrefs(
                 Show.entries.getOrElse(getInt("show", 0)) { Show.ALL }, getInt("lines", 2), getBoolean("solid", false),
                 Past.entries.getOrElse(getInt("past", 0)) { Past.FADE }, getBoolean("dutyText", true), getBoolean("monday", false),
-                if (contains("duty")) LocalDate.ofEpochDay(getLong("duty", 0)) else null, getBoolean("three", true),
+                if (contains("duty")) LocalDate.ofEpochDay(getLong("duty", 0)) else null, getBoolean("three", true), getBoolean("memos", true),
             )
         }
     }
 
     fun save(c: Context) = file(c).edit().apply {
         putInt("show", show.ordinal); putInt("lines", lines); putBoolean("solid", solid); putInt("past", past.ordinal)
-        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays)
+        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos)
         if (dutyAnchor != null) putLong("duty", dutyAnchor.toEpochDay()) else remove("duty")
     }.apply()
 }

@@ -88,6 +88,7 @@ import kr.itda.core.keeps
 import kr.itda.core.monthWeeks
 import kr.itda.ui.Ease
 import kr.itda.ui.Glyph
+import kr.itda.ui.HandText
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
 import kr.itda.ui.LocalPalette
@@ -233,6 +234,7 @@ private fun Week(
                         if (shift != null && shift.works && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
                             T(shift.label, 12.sp, color = if (shift == Shift.DAY) p.dayText else p.nightText, lines = 1, tight = true)
                         Spacer(Modifier.weight(1f))
+                        if (s.ties(Target(day = d)).isNotEmpty()) Icon(Glyph.TIE, 12.dp, p.mut)
                         val now = d == s.today
                         Box(Modifier.widthIn(min = 23.dp).height(21.dp).clip(RoundedCornerShape(6.dp)).background(if (now) p.cal else Color.Transparent).padding(horizontal = 2.dp), Alignment.Center) {
                             T("${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now) FontWeight.Bold else FontWeight.Medium, lines = 1)
@@ -242,6 +244,11 @@ private fun Week(
                     list.forEach { e ->
                         androidx.compose.runtime.DisposableEffect(e, d) { onDispose { offChip(e, d) } }
                         Chip(e, s, wide, Modifier.onGloballyPositioned { onChip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
+                    }
+                    if (o.memos) s.memosOn(d).let { l ->
+                        if (l.isNotEmpty()) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
+                        l.take(2).forEach { HandText(it.title, 14.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 1.dp).background(p.slip).padding(horizontal = 3.dp), p.note, 1) }
+                        if (l.size > 2) T("메모 ${l.size - 2}개 더", 12.sp, Modifier.padding(start = 3.dp), p.mut, lines = 1, tight = true)
                     }
                 }
             }

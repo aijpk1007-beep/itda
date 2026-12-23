@@ -80,7 +80,6 @@ fun CalendarScreen(s: CalState) = BoxWithConstraints(Modifier.fillMaxSize()) {
 
     if (!panel) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).size(56.dp).shadow(8.dp, RoundedCornerShape(19.dp)).background(p.cal).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 26.dp, p.bg) }
     BottomSheet(s.dayOpen, { s.dayOpen = false }) { Column(Modifier.verticalScroll(rememberScrollState())) { DayPanel(s, s.day) } }
-    AnimatedVisibility(s.timeline, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
     BottomSheet(s.settingsOpen, { s.settingsOpen = false }) { Settings(s) }
 }
 
@@ -140,6 +139,7 @@ private fun Settings(s: CalState) {
         Setting("일정 색") { Segments(listOf(false to "옅게", true to "진하게"), o.solid) { s.set(o.copy(solid = it)) } }
         Setting("지난 일정") { Segments(Past.entries.map { it to it.label }, o.past) { s.set(o.copy(past = it)) } }
         Setting("근무 글자") { Segments(listOf(true to "보임", false to "숨김"), o.dutyText) { s.set(o.copy(dutyText = it)) } }
+        Setting("메모") { Segments(listOf(true to "보임", false to "숨김"), o.memos) { s.set(o.copy(memos = it)) } }
         Setting("한 주의 시작") { Segments(listOf(false to "일", true to "월"), o.mondayFirst) { s.set(o.copy(mondayFirst = it)) } }
     }
 }

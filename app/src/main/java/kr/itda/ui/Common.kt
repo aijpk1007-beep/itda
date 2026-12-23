@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +80,8 @@ enum class Glyph(val d: String, val dot: String? = null) {
     WRENCH("M14.5 6.5a4 4 0 0 1 5-1.2l-2.7 2.7 1.6 1.7 2.6-2.6a4.2 4.2 0 0 1-5.7 5.2L8.8 19a2.2 2.2 0 0 1-3.1-3.1l6.6-6.6a4 4 0 0 1 2.2-2.8z"),
     CUP("M4 11h16a8 8 0 0 1-5 7.4V20H9v-1.6A8 8 0 0 1 4 11zM9 7.5c0-1.5 1.5-1.5 1.5-3M13.5 7.5c0-1.5 1.5-1.5 1.5-3"),
     PEOPLE("M12 9a3 3 0 1 1-6 0a3 3 0 1 1 6 0M3.5 19c.3-3.3 2.400-5 5.5-5s5.2 1.7 5.5 5M15.5 6.3a3 3 0 0 1 0 5.4M17.500 14.500c1.900 .7 2.900 2.200 3 4.500"),
+    TIE("M9.5 14.5l5-5M10.500 6.800l1.700-1.700a4.500 4.500 0 0 1 6.400 6.400l-1.700 1.700M13.500 17.200l-1.700 1.700a4.500 4.500 0 0 1 -6.400-6.400l1.700-1.700"),
+    GRIP("M5 9.5h14M5 14.5h14"), FLOW("M8 6.500a2 2 0 1 1-4 0a2 2 0 1 1 4 0M8 17.500a2 2 0 1 1-4 0a2 2 0 1 1 4 0M6 8.500v7M12 6.500h8M12 17.500h8"),
     BOOK("M12 6.500C10 5 7 4.700 4 5v13c3 -.3 6 0 8 1.500 2 -1.500 5 -1.800 8 -1.500V5c-3 -.3 -6 0 -8 1.500zM12 6.500v13"),
 }
 
@@ -104,6 +108,13 @@ fun T(
     style = TextStyle(lineBreak = LineBreak.Paragraph.copy(wordBreak = LineBreak.WordBreak.Phrase), fontFeatureSettings = "tnum"),
 )
 
+/** 손으로 쓴 듯한 글자. 메모에만 쓴다 */
+val Hand = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(kr.itda.R.font.nanum_pen))
+
+@Composable
+fun HandText(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = LocalPalette.current.ink, lines: Int = Int.MAX_VALUE) =
+    Text(text, modifier, color, size, fontFamily = Hand, lineHeight = 1.15.em, maxLines = lines, overflow = TextOverflow.Ellipsis)
+
 /** 좁은 칸에서도 한글을 낱말 가운데에서 끊지 않게 글자 사이를 붙인다. 낱말이 칸보다 길 때만 끊긴다 */
 fun keepWords(text: String): String = buildString {
     text.forEachIndexed { i, c -> if (i > 0 && !c.isWhitespace() && !text[i - 1].isWhitespace()) append('\u2060'); append(c) }
@@ -113,6 +124,9 @@ fun keepWords(text: String): String = buildString {
 @Composable
 fun Modifier.tap(label: String? = null, role: Role = Role.Button, onClick: () -> Unit): Modifier =
     clickable(remember { MutableInteractionSource() }, null, true, label, role, onClick)
+
+/** 뒤로 눌림이 새지 않게 막는다. 창 안의 것들은 따로따로 읽힌다 */
+fun Modifier.hold(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
 @Composable
 fun IconTap(g: Glyph, label: String, modifier: Modifier = Modifier, size: Dp = 22.dp, box: Dp = 48.dp, color: Color = LocalPalette.current.ink, onClick: () -> Unit) =
@@ -135,12 +149,12 @@ fun <X> Pill(items: List<Pair<X, String>>, value: X, accent: Color, modifier: Mo
 
 /** 설정과 거르기의 회색 칸 */
 @Composable
-fun <X> Segments(items: List<Pair<X, String>>, value: X?, modifier: Modifier = Modifier, onPick: (X) -> Unit) {
+fun <X> Segments(items: List<Pair<X, String>>, value: X?, modifier: Modifier = Modifier, fill: Boolean = false, onPick: (X) -> Unit) {
     val p = LocalPalette.current
     Row(modifier.clip(RoundedCornerShape(13.dp)).background(p.s2).padding(3.dp).selectableGroup()) {
         items.forEach { (k, t) ->
             val on = k == value
-            Box(Modifier.height(42.dp).widthIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.sf else Color.Transparent).selectable(on, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { onPick(k) }.padding(horizontal = 12.dp), Alignment.Center) {
+            Box((if (fill) Modifier.weight(1f) else Modifier).height(42.dp).widthIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(if (on) p.sf else Color.Transparent).selectable(on, remember { MutableInteractionSource() }, null, role = Role.RadioButton) { onPick(k) }.padding(horizontal = 12.dp), Alignment.Center) {
                 T(t, 14.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
             }
         }
@@ -160,7 +174,7 @@ fun BoxScope.BottomSheet(open: Boolean, onClose: () -> Unit, content: @Composabl
             val far = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
             Column(
                 Modifier.offset { IntOffset(0, drag.roundToInt()) }.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * .88f)
-                    .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).tap {}.padding(horizontal = 18.dp),
+                    .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).hold().padding(horizontal = 18.dp),
             ) {
                 Box(
                     Modifier.fillMaxWidth().height(28.dp).draggable(rememberDraggableState { drag = (drag + it).coerceAtLeast(0f) }, Orientation.Vertical, onDragStopped = { if (drag > far) onClose() else drag = 0f }),

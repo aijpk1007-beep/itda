@@ -45,8 +45,8 @@ private const val UPRIGHT = "w800dp-h1280dp-port-320dpi"
 class ScreenTest {
     @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
     private fun open(s: CalState = Sample.state(), dark: Boolean = false, tab: Int = 1): CalState {
-        c.setContent { ItdaTheme(dark) { App(s, tab) } }
-        s.now = Sample.now; c.waitForIdle(); return s
+        c.setContent { ItdaTheme(dark) { App(s) { s.now } } }
+        s.tab = tab; c.waitForIdle(); return s
     }
     private fun shot(name: String) { c.waitForIdle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png") }
     private fun tapText(t: String) { c.onNodeWithText(t).performClick(); c.waitForIdle() }
@@ -60,7 +60,7 @@ class ScreenTest {
     @Test fun `보기 설정`() { open(); tapLabel("보기 설정"); shot("p-settings") }
     @Test fun `메인탭 펼치기`() { open(); tapText("Calendar"); shot("p-tabs"); tapLabel("Home"); shot("p-home") }
     @Test fun `근무만 보기`() { open(Sample.state(ViewPrefs(show = Show.DUTY, dutyAnchor = LocalDate.of(2026, 12, 22)))); shot("p-duty") }
-    @Test fun `처음 연 빈 달력`() { val s = Sample.state(ViewPrefs()); s.events = emptyList(); open(s); shot("p-empty") }
+    @Test fun `처음 연 빈 달력`() { val s = Sample.state(ViewPrefs()); s.events = emptyList(); s.memos = emptyList(); open(s); shot("p-empty") }
 
     @Test @Config(qualifiers = TABLET) fun `태블릿 가로`() { val s = open(); shot("t-month"); tapText("주"); shot("t-week"); s.show(Mode.LIST); shot("t-list"); s.show(Mode.YEAR); shot("t-year"); s.show(Mode.MONTH); s.edit(Sample.events.first { it.id == "f" }); shot("t-edit") }
     @Test @Config(qualifiers = TABLET) fun `태블릿 어두운 화면`() { open(dark = true); shot("t-month-dark") }
@@ -74,7 +74,7 @@ class ScreenTest {
         tapText("시작"); shot("p-start"); tapText("13시"); tapText("30분"); tapText("끝"); shot("p-end"); tapText("1시간 30분")
         tapLabel("넣기")
         val e = s.events.single { it.name == "보고서 쓰기" }
-        assertEquals(LocalDate.of(2026, 12, 22), e.day); assertEquals(13 * 60 + 30 to 15 * 60, e.start to e.end); assertEquals(listOf(e), Sample.saved)
+        assertEquals(LocalDate.of(2026, 12, 22), e.day); assertEquals(13 * 60 + 30 to 15 * 60, e.start to e.end); assertEquals(listOf(e), Sample.saved.put)
         shot("p-added"); tapText("되돌리기")
         assertTrue(s.events.none { it.name == "보고서 쓰기" })
     }

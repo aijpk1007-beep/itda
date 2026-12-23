@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -56,19 +57,27 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kr.itda.core.Drag
 import kr.itda.core.Event
+import kr.itda.core.Flow
 import kr.itda.core.Lane
 import kr.itda.core.Shift
 import kr.itda.core.Show
 import kr.itda.core.TimeAxis
 import kr.itda.core.clock
+import kr.itda.core.holidayEvent
 import kr.itda.core.lanes
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
+
+/** 쉬는 날 이름과 빨간 날인지. 공휴일이 요일보다 먼저다 */
+private fun offDay(d: LocalDate): Pair<String, Boolean>? =
+    holidayEvent(d)?.let { it.name to true } ?: when (d.dayOfWeek) { DayOfWeek.SUNDAY -> "일요일" to true; DayOfWeek.SATURDAY -> "토요일" to false; else -> null }
 
 private enum class Grip { MOVE, TOP, BOTTOM }
 /** 들고 있는 일정. [now]는 지금 자리이고 놓아도 위아래 점이 남는다 */
@@ -87,13 +96,17 @@ private suspend fun PointerInputScope.follow(start: (Offset) -> Unit, end: (canc
  * 길게 누르면 일정이 들리고, 빈 칸은 한 번 눌러 고르고 한 번 더 누르면 새 일정이 된다.
  */
 @Composable
-fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, minHeight: Dp, onEvent: (Event) -> Unit) {
+fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, minHeight: Dp, tiesOnly: Boolean = false, onDay: (Int) -> Unit = {}, onEvent: (Event) -> Unit) {
     val p = LocalPalette.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val single = days.size == 1
     val shown = days.map { d -> s.shown(d).filter { !it.allDay } }
-    val axis = remember(shown, single, hour) { TimeAxis(if (single) shown[0] else emptyList(), hour.value, minHeight.value) }
+    /** 혼자 있는 일정만 옆에 flow와 이음을 펼친다 */
+    val open = if (!single) emptySet() else lanes(shown[0]).filter { it.count == 1 && (it.event.steps.isNotEmpty() || s.ties(Target(it.event.id)).isNotEmpty()) }.mapTo(HashSet()) { it.event.id }
+    val axis = remember(shown, single, hour, open) {
+        TimeAxis(if (single) shown[0] else emptyList(), hour.value, minHeight.value) { e -> if (e.id !in open) minHeight.value else maxOf(Flow.rows(e.steps) * STEP_HEIGHT, 56f) }
+    }
     var lift by remember(days) { mutableStateOf<Lifted?>(null) }
     var slot by remember(days) { mutableStateOf<Pair<LocalDate, Int>?>(null) }
     var grip by remember { mutableStateOf<Grip?>(null) }
@@ -105,7 +118,9 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
     Box(Modifier.fillMaxSize().onSizeChanged { view = it.height.toFloat() }.verticalScroll(scroll)) {
         BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 90.dp).height(axis.height.dp)) {
             val gutter = if (single) 50.dp else 38.dp
-            val duty = if (single && s.prefs.cycle != null && s.prefs.show != Show.EVENTS) 28.dp else 0.dp
+            val off = if (single) offDay(days[0]) else null
+            val rest = if (off != null) 19.dp else 0.dp
+            val duty = rest + if (single && s.prefs.cycle != null && s.prefs.show != Show.EVENTS) 28.dp else 0.dp
             val col = (maxWidth - gutter - duty) / days.size
             val inset = if (single) 4.dp else if (days.size > 3) 5.dp else 7.dp
             val px = density.density
@@ -115,6 +130,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             fun tall(e: Event) = (axis.y(e.end) - axis.y(e.start)).dp.coerceAtLeast(24.dp)
             fun left(i: Int, l: Lane) = left(i) + inset + (col - inset - 3.dp) / l.count * l.index
             fun wide(l: Lane) = (col - inset - 3.dp) / l.count
+            fun box(l: Lane) = if (l.event.id !in open) wide(l) else if (maxWidth >= 600.dp) (col * .34f).coerceAtMost(320.dp) else 132.dp
             fun hit(o: Offset): Event? {
                 val x = (o.x / px).dp; val y = (o.y / px).dp
                 days.indices.forEach { i -> boxes[i].forEach { l -> if (x in left(i, l)..left(i, l) + wide(l) && y in top(l.event)..top(l.event) + tall(l.event)) return l.event } }
@@ -170,6 +186,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             val beginNow by rememberUpdatedState(::begin)
             val endNow by rememberUpdatedState(::end)
             val onEventNow by rememberUpdatedState(onEvent)
+            val onDayNow by rememberUpdatedState(onDay)
             val axisNow by rememberUpdatedState(axis)
             val colNow by rememberUpdatedState(col)
             val startNow by rememberUpdatedState(gutter + duty)
@@ -180,6 +197,10 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                     for (h in 0..24) drawLine(if (single) p.mut.copy(alpha = .26f) else p.ln, Offset(g, axis.y(h * 60) * px), Offset(size.width, axis.y(h * 60) * px), 1.dp.toPx())
                     if (single) for (h in 0..23) drawLine(p.mut.copy(alpha = .1f), Offset((gutter + duty).toPx(), axis.y(h * 60 + 30) * px), Offset(size.width, axis.y(h * 60 + 30) * px), 1.dp.toPx())
                     else days.indices.forEach { drawLine(p.ln, Offset(left(it).toPx(), 0f), Offset(left(it).toPx(), size.height), 1.dp.toPx()) }
+                }.pointerInput(days) {
+                    // 하루 시간표의 빈 곳을 옆으로 밀면 어제와 내일
+                    var sum = 0f
+                    if (single) detectHorizontalDragGestures({ sum = 0f }, { if (grip == null && abs(sum) > 70.dp.toPx()) onDayNow(if (sum < 0) 1 else -1) }) { c, d -> if (grip == null) { c.consume(); sum += d } }
                 }.pointerInput(days) {
                     detectTapGestures { o ->
                         if (lift != null) { lift = null; return@detectTapGestures }
@@ -200,12 +221,17 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             for (h in (if (single) 0 else 1)..(if (single) 24 else 23)) {
                 T("$h", 12.sp, Modifier.width(gutter - if (single) 14.dp else 6.dp).offset(y = axis.y(h * 60).dp - 8.dp), p.mut, align = TextAlign.End)
             }
+            off?.let { (name, red) ->
+                Box(Modifier.offset(gutter).size(15.dp, axis.height.dp).clip(RoundedCornerShape(4.dp)).background(if (red) p.sunB else p.sat.copy(alpha = .16f))) {
+                    T(name.toList().joinToString("\n"), 12.sp, Modifier.padding(top = 10.dp).fillMaxWidth(), if (red) p.sun else p.sat, align = TextAlign.Center, tight = true)
+                }
+            }
             // 근무
             if (s.prefs.show != Show.EVENTS) days.forEachIndexed { i, d ->
                 s.prefs.cycle?.spans(d)?.forEach { z ->
                     val night = z.shift == Shift.NIGHT
                     val y = axis.y(z.start).dp; val h = axis.y(z.end).dp - y
-                    if (single) Box(Modifier.offset(gutter, y).size(24.dp, h).clip(RoundedCornerShape(5.dp)).background(if (night) p.nightFill else p.dayFill)) {
+                    if (single) Box(Modifier.offset(gutter + rest, y).size(24.dp, h).clip(RoundedCornerShape(5.dp)).background(if (night) p.nightFill else p.dayFill)) {
                         Box(Modifier.fillMaxHeight().width(4.dp).background(if (night) p.nightBar else p.dayBar))
                         T(z.shift.title.toList().joinToString("\n"), 12.sp, Modifier.padding(start = 4.dp, top = 10.dp).fillMaxWidth(), if (night) p.nightText else p.dayText, align = TextAlign.Center)
                     } else Box(Modifier.offset(left(i), y).size(4.dp, h).background(if (night) p.nightBar else p.dayBar))
@@ -220,7 +246,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             days.indices.forEach { i -> boxes[i].forEach { l ->
                 val e = l.event; val h = tall(e); val old = s.past(e)
                 Column(
-                    Modifier.offset(left(i, l), top(e)).size(wide(l) - 2.dp, h - 2.dp).alpha(if (lift?.event?.id == e.id) .3f else if (old) .65f else 1f)
+                    Modifier.offset(left(i, l), top(e)).size(box(l) - 2.dp, h - 2.dp).alpha(if (lift?.event?.id == e.id) .3f else if (old) .65f else 1f)
                         .clip(RoundedCornerShape(if (single) 9.dp else 3.dp)).background(p.soft(e))
                         .drawBehind { if (!single) drawRect(p.of(e), size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height)) }
                         .semantics(mergeDescendants = true) { contentDescription = "${e.name} ${clock(e.start)} – ${clock(e.end)}"; onClick { onEvent(e); true } }
@@ -230,6 +256,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                     T(e.name, size, color = p.of(e), weight = if (single) FontWeight.Bold else FontWeight.Medium, lines = if (h < 42.dp) 1 else if (h < 64.dp) 2 else 5, height = androidx.compose.ui.unit.TextUnit(1.25f, androidx.compose.ui.unit.TextUnitType.Em))
                     if (h >= 42.dp && col > 80.dp) T(if (single) "${clock(e.start)} – ${clock(e.end)}" else clock(e.start), if (single) 13.sp else 12.sp, color = p.of(e), lines = 1)
                 }
+                if (e.id in open && lift?.event?.id != e.id) FlowStrip(s, e, tiesOnly, h, Modifier.offset(left(i, l) + box(l) - 2.dp, top(e)).width(wide(l) - box(l) + 5.dp))
             } }
             // 지금
             days.indexOf(s.today).takeIf { it >= 0 }?.let { i ->

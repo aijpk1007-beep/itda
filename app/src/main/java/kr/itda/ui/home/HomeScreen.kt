@@ -1,0 +1,280 @@
+package kr.itda.ui.home
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+import kr.itda.core.Flow
+import kr.itda.core.Memo
+import kr.itda.core.MemoGuess
+import kr.itda.core.MemoText
+import kr.itda.core.clock
+import kr.itda.core.ddays
+import kr.itda.core.howFar
+import kr.itda.core.nearDay
+import kr.itda.core.sayToday
+import kr.itda.core.upcoming
+import kr.itda.ui.Ease
+import kr.itda.ui.Glyph
+import kr.itda.ui.Hand
+import kr.itda.ui.HandText
+import kr.itda.ui.Icon
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.T
+import kr.itda.ui.cal.CalState
+import kr.itda.ui.cal.DayRows
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.cal.Target
+import kr.itda.ui.cal.dateColor
+import kr.itda.ui.cal.dateText
+import kr.itda.ui.cal.nameOf
+import kr.itda.ui.tap
+
+/** Home의 오늘 쪽. 노트 쪽은 Note를 만든 뒤에 붙인다 */
+@Composable
+fun HomeScreen(s: CalState) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current; val scroll = rememberScrollState(); val scope = rememberCoroutineScope()
+    fun top() { scope.launch { scroll.animateScrollTo(0, tween(300, easing = Ease)) } }
+    if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 40.dp)) { Today(s) }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
+        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 40.dp)) { Beside(s) { top() } }
+    } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 40.dp)) {
+        Today(s); Spacer(Modifier.height(26.dp)); Beside(s) { top() }
+    }
+}
+
+@Composable
+private fun Today(s: CalState) {
+    val p = LocalPalette.current; val d = s.home
+    Column(Modifier.fillMaxWidth().pointerInput(Unit) {
+        // 옆으로 밀면 어제와 내일
+        var sum = 0f
+        detectHorizontalDragGestures({ sum = 0f }, { if (abs(sum) > 70.dp.toPx()) s.select(s.home.plusDays(if (sum < 0) 1 else -1)) }) { c, x -> c.consume(); sum += x }
+    }) {
+        Head(s, d)
+        AnimatedContent(d, Modifier.fillMaxWidth(), {
+            val k = if (targetState > initialState) 1 else -1
+            (slideInHorizontally(tween(280, easing = Ease)) { it / 2 * k } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(200)) { -it / 3 * k } + fadeOut(tween(140)))
+        }, label = "home day") { day ->
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp)) {
+                if (day == s.today) {
+                    Text(buildAnnotatedString { sayToday(s.events, s.prefs.cycle, s.today, s.minute).forEach { x -> if (x.strong) withStyle(SpanStyle(p.cal, fontWeight = FontWeight.Bold)) { append(x.text) } else append(x.text) } },
+                        Modifier.padding(start = 2.dp, bottom = 6.dp), p.ink, 17.sp, fontWeight = FontWeight.Medium, lineHeight = 1.45.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
+                    val near = ddays(s.events, s.today).take(3)
+                    if (near.isNotEmpty()) Dday(s, near)
+                }
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
+                DayRows(s, day, s.on(day), s.prefs.cycle?.spans(day).orEmpty(), p.home)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
+    val p = LocalPalette.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        near.forEach { e -> Row(Modifier.height(44.dp).tap { s.edit(e) }.padding(start = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { T(e.ddayLabel(s.today).orEmpty(), 14.sp, color = p.home, weight = FontWeight.Bold, lines = 1); T(e.name, 14.sp, Modifier.widthIn(max = 170.dp), lines = 1) } }
+    }
+}
+
+/** 크게 찍힌 날짜와 그 주의 다섯 날 */
+@Composable
+private fun Head(s: CalState, d: LocalDate) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("${d.dayOfMonth}", 74.sp, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            T("${d.monthValue}월 ${nameOf(d)}요일", 13.sp, color = p.mut, lines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                s.prefs.cycle?.on(d)?.let { T(it.label, 13.sp, Modifier.padding(end = 8.dp), p.mut, lines = 1) }
+                if (d != s.today) Box(Modifier.tap { s.select(s.today) }.padding(vertical = 4.dp)) { T("오늘로", 13.sp, color = p.home, weight = FontWeight.Bold, lines = 1) }
+            }
+        }
+        // 월요일부터 금요일까지. 주말을 보고 있으면 그날이 들어오게 옮긴다
+        val sunday = d.minusDays((d.dayOfWeek.value % 7).toLong())
+        val from = when (d.dayOfWeek) { DayOfWeek.SUNDAY -> sunday; DayOfWeek.SATURDAY -> sunday.plusDays(2); else -> sunday.plusDays(1) }
+        repeat(5) { i ->
+            val x = from.plusDays(i.toLong()); val on = x == d; val c = p.dateColor(x)
+            Column(
+                Modifier.width(33.dp).height(56.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.homeB else Color.Transparent).tap { s.select(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기"; selected = on },
+                Arrangement.Center, Alignment.CenterHorizontally,
+            ) {
+                val text = if (c == p.sun) p.sun else if (on || x == s.today) p.home else p.mut
+                T(nameOf(x), 12.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
+                T("${x.dayOfMonth}", 14.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
+                Row(Modifier.height(5.dp), Arrangement.spacedBy(2.dp)) { s.on(x).map { p.of(it) }.distinct().take(4).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(it)) } }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Beside(s: CalState, toTop: () -> Unit) {
+    val p = LocalPalette.current; val line = Modifier.drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(26.dp)) {
+        val left = Flow.leftovers(s.events, s.today)
+        if (left.isNotEmpty()) Column {
+            Title("못 끝낸 것")
+            left.forEach { l ->
+                val text = l.event.steps[l.index].text
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(line), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(34.dp, 52.dp).tap { s.doneLeft(l) }.semantics { contentDescription = "$text, 했음으로" }, Alignment.CenterStart) { Box(Modifier.size(20.dp).border(1.8.dp, p.mut, RoundedCornerShape(6.dp))) }
+                    Column(Modifier.weight(1f)) { T(text, 16.sp, weight = FontWeight.Medium, lines = 2); T("${nearDay(l.event.day, s.today)} ${l.event.name}", 12.sp, color = p.mut, lines = 1) }
+                    Box(Modifier.height(48.dp).tap { s.leftToToday(l); toTop() }.padding(start = 14.dp), Alignment.Center) { T("오늘로", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
+                }
+            }
+        }
+        Column {
+            Title(if (s.home == s.today) "메모" else "${s.home.dayOfMonth}일 메모")
+            var hint by remember { mutableStateOf<String?>(null) }
+            Quick(s) { hint = it.id }
+            s.memo(hint)?.takeIf { s.free(it) && it.day == null }?.let { Suggest(s, it, Modifier.padding(top = 10.dp)) }
+            FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                s.slips(s.home).forEach { m ->
+                    Row(
+                        Modifier.shadow(2.dp, RoundedCornerShape(3.dp, 3.dp, 12.dp, 3.dp)).background(p.slip).tap { s.sheet = Sheet.MemoEdit(m.id) }.heightIn(min = 46.dp).padding(horizontal = 13.dp, vertical = 6.dp),
+                        Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+                    ) { HandText(MemoText.preview(m.text), 21.sp, Modifier.weight(1f, false)); if (m.written != s.today) T(if (m.written.month == s.today.month) "${m.written.dayOfMonth}일" else "${m.written.monthValue}/${m.written.dayOfMonth}", 12.sp, color = p.mut, lines = 1) }
+                }
+            }
+        }
+        val next = upcoming(s.events, s.today)
+        if (next.isNotEmpty()) Column {
+            Title("다가오는 일정")
+            next.forEach { e ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).then(line).tap { s.select(e.day); if (!e.holiday) s.open(e); toTop() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    DateMark(e.day)
+                    val more = listOfNotNull(if (e.holiday) "공휴일" else if (e.allDay) "종일" else clock(e.start), s.prefs.cycle?.on(e.day)?.label, e.steps.size.takeIf { it > 0 }?.let { "flow $it" }, s.ties(Target(e.id)).size.takeIf { it > 0 }?.let { "이음 $it" })
+                    Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.Medium, lines = 1); T(more.joinToString(", "), 12.sp, color = p.mut, lines = 1) }
+                    T(howFar(e.day, s.today), 13.sp, color = p.mut, lines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun DateMark(d: LocalDate) {
+    val p = LocalPalette.current; val c = if (p.dateColor(d) == p.sun) p.sun else null
+    Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        T("${d.dayOfMonth}", 22.sp, color = c ?: p.ink, weight = FontWeight.Bold, lines = 1, height = 1.15.em, tight = true); T(nameOf(d), 12.sp, color = c ?: p.mut, lines = 1)
+    }
+}
+
+@Composable
+private fun Title(t: String) = Box(Modifier.height(44.dp), Alignment.CenterStart) { T(t, 17.sp, weight = FontWeight.Bold) }
+
+/** 한 줄 메모. 번호나 점, 네모로 시작하면 여러 줄 창이 열려 이어 쓴다 */
+@Composable
+private fun Quick(s: CalState, onAdd: (Memo) -> Unit) {
+    val p = LocalPalette.current
+    var text by rememberSaveable { mutableStateOf("") }
+    fun add() {
+        val t = text.trim(); if (t.isEmpty()) return
+        text = ""
+        val list = MemoText.startList(t)
+        val m = s.addMemo(list ?: t)
+        if (list != null) s.sheet = Sheet.MemoEdit(m.id, more = true) else onAdd(m)
+    }
+    Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(p.slipInput), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(
+            text, { text = it.replace("\n", "").take(200) }, Modifier.weight(1f).padding(horizontal = 14.dp).semantics { contentDescription = "메모 적기" },
+            textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand), cursorBrush = SolidColor(p.note), singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() },
+        ) { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) HandText("메모 적기", 23.sp, color = p.mut, lines = 1); inner() } }
+        if (text.isNotBlank()) Box(Modifier.height(50.dp).tap { add() }.padding(horizontal = 14.dp), Alignment.Center) { T("붙이기", 14.sp, color = p.note, weight = FontWeight.Bold, lines = 1) }
+    }
+}
+
+/** 메모에 적힌 날짜와 이름으로 이을 곳을 제안한다 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun Suggest(s: CalState, m: Memo, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current; val g = MemoGuess.of(m.text, s.events, s.today, s.minute)
+    val day = g.day?.takeIf { it > s.today }
+    if (g.events.isEmpty() && day == null) return
+    val flow = MemoText.looksLikeFlow(m.text)
+    FlowRow(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+        g.events.forEach { e -> Choice("${nearDay(e.day, s.today)} ${e.name}" + if (flow) " flow에 넣기" else "에 잇기", Glyph.TIE, p.note) { if (flow) s.intoFlow(m, e) else s.tie(m, Target(e.id)) } }
+        if (day != null) Choice("${nearDay(day, s.today)}에 두기") { s.tie(m, Target(day = day)) }
+    }
+}
+
+/** 고르는 작은 단추 */
+@Composable
+fun Choice(t: String, g: Glyph? = null, color: Color = LocalPalette.current.ink, on: Boolean = false, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.calB else p.sf).border(1.dp, if (on) p.cal else p.ln, RoundedCornerShape(12.dp)).tap(onClick = onClick).semantics { selected = on }.padding(horizontal = 13.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        g?.let { Icon(it, 17.dp, color) }; T(t, 14.sp, color = if (on) p.cal else color, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1)
+    }
+}
