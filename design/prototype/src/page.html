@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Workspace 통합 시안</title>
-<meta name="claude:search" content="Workspace 앱의 터치형 통합 시안. Home, Calendar, Note, Viewer 네 탭과 월간·주간 달력, 타임라인, flow 절차를 눌러 볼 수 있고 스마트폰, Y700, S10 Ultra 화면 크기로 바꿔 본다. 파스텔 색의 한국어 캘린더·노트·문서 앱 프로토타입.">
+<title>it:da 통합 시안</title>
+<meta name="claude:search" content="it:da 앱의 터치형 통합 시안. Home, Calendar, Note, Viewer 네 탭과 월간·주간 달력, 타임라인을 눌러 볼 수 있고, 일정에서 문서와 노트가 이어지며 스마트폰, Y700, S10 Ultra 화면 크기로 바꿔 본다. 파스텔 색의 한국어 캘린더·노트·문서 앱 프로토타입.">
 <style>
 :root{color-scheme:light;--ez:cubic-bezier(.25,.8,.25,1);--ink:#292e36;--g:#397b61;--gb:#e0f0e8;--mut:#68727f;--ln:#e6e9ef}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -102,6 +102,15 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 .fld,textarea{width:100%;border:1px solid #dfe4e9;border-radius:8px;padding:9px 11px;background:#fff;font-size:16px}textarea{line-height:1.7;resize:vertical;display:block}
 .er{display:flex;gap:6px;align-items:center;margin-bottom:8px}.er .fld{font-size:14px;height:42px}.er .pg{flex:0 0 58px;text-align:center;padding:0 4px}.er>button,.er>span{flex:none;width:24px;text-align:center;color:var(--mut);min-height:42px;line-height:42px}
 .et{display:flex;gap:4px;margin:-2px 0 10px 30px;flex-wrap:wrap}.et button{background:#eef1f4;border-radius:7px;min-height:34px;padding:0 9px;font-size:12px}
+/* 일정·노트·문서 연동 */
+.kn{background:#f8e9d9;color:#95592a}.kv{background:#eee6f8;color:#7954a5}.rel{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}.rel i{font-style:normal;font-size:12.5px;border-radius:7px;padding:2px 8px}
+.ehd{padding:2px 2px 10px}.ehd b{font-size:17px}.esg{display:flex;gap:6px;margin-top:9px}.esg button{flex:1 1 auto;min-height:44px;padding:0 8px;border-radius:11px;text-align:center;font-size:14px;white-space:nowrap;transition:background .3s}.esg button:not(.on){background:#e6eaef;color:var(--mut)}.esg .on{font-weight:600}
+.nt{border:0;padding:5px 0;resize:none;overflow:hidden;font-size:16.5px;background:none}.nt:focus-visible{outline:none}.note:focus-within{box-shadow:0 0 0 1.5px #e3c7a9}
+.clip{position:relative;display:table;max-width:100%;border:1px solid var(--ln);border-radius:12px;margin:8px 0;background:#fff}.clip>button:first-child{display:block;padding:8px 40px 8px 10px;max-width:100%}.clip svg{display:block;max-width:100%}.clip span{display:block;color:#7954a5;font-size:13px;margin-top:4px}.cx{position:absolute;right:0;top:0;width:38px;height:38px;text-align:center;color:var(--mut);font-size:19px}
+.pg{position:relative;margin:0 auto;background:#fff;border:1px solid var(--ln);border-radius:4px;max-width:none;user-select:none;-webkit-user-select:none}.pg svg{display:block;width:100%}.pg.cu{touch-action:none;cursor:crosshair;outline:3px solid #b79ddd}
+.cutr{position:absolute;border:2px solid #7954a5;background:#7954a51f;border-radius:4px;pointer-events:none}.fly{position:fixed;background:#fff;border:2px solid #7954a5;border-radius:8px;overflow:hidden;z-index:60;pointer-events:none}.fly svg{width:100%;height:100%;display:block}
+.cutb{background:#7954a5}.cutb.on{background:#e8ecf0;color:var(--ink)}
+#toast{position:absolute;left:50%;top:8px;z-index:50;transform:translate(-50%,-14px);width:max-content;max-width:92%;background:#292e36;color:#fff;border-radius:12px;padding:0 16px;min-height:46px;display:flex;align-items:center;gap:12px;opacity:0;pointer-events:none;transition:.3s var(--ez);font-size:14px}#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}#toast button{color:#bfe3d1;min-height:44px;flex:none}
 /* Viewer */
 .sheetpg{background:#fff;border:1px solid var(--ln);border-radius:4px;padding:9% 9% 6%;margin:0 auto;aspect-ratio:1/1.32;display:flex;flex-direction:column}.sheetpg h3{margin:0 0 16px;font-size:19px}.sheetpg hr{border:0;height:2px;background:#e2e5ea;margin:0 0 11px;width:100%}.sheetpg svg{margin:auto;width:72%;fill:none;stroke:#59616b;stroke-width:1.6}
 .vw{overflow:auto;background:#eceaf1;border-radius:10px;padding:12px;margin:10px 0}
@@ -120,14 +129,14 @@ input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(
 <div id="wrap"><div id="sizer"><div id="app">
 <div id="top"><div class="heading hidden" role="button" tabindex="0">Home</div>%%TILES%%<div class="right" id="right"></div></div>
 <div id="stage"></div>
-<div id="sheet"><div id="shade"></div><div id="box" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status"></div><div id="sheet"><div id="shade"></div><div id="box" role="dialog" aria-modal="true"></div></div>
 </div></div></div>
 <dialog id="info"><div class="row"><b class="grow" style="font-size:18px">구현 현황</b><button class="tool" id="infox">닫기</button></div>
-<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본 SVG와 모션, 메인탭 펼치기·접기</li><li>월간 ↔ 주간 연속 접힘, 날짜·주 이동, 스와이프, 근무/일정 필터</li><li>월간 하단 표시 항목 선택, 퀵패널 카테고리</li><li>Timeline 근무열, 빈 칸 터치·드래그 등록(터치는 길게 누른 뒤 드래그), 시간 휠, 15/30분 확대, flow 보조열과 둥근 직각 연결선</li><li>flow 절차·집중 보기·체크 선택·편집·템플릿, Markdown/텍스트 구조 분석, Index/Study 계층형 flow</li><li>flow 단계별 기록(측정값, 메모, 사진)과 기록 노트, 지난 기록, Home 이어서 하기, 근무에 flow 붙이기</li><li>메모와 노트 같은 원본 공유, 문서 페이지 링크, 진입 경로 그대로 복귀</li><li>태블릿 2·3분할, 너비 조절, 패널 접기, 집중 보기, 기기별 기억</li></ul>
-<h3>화면만 있는 예시</h3><ul><li>PDF 내용(그린 예시 페이지), PDF 내장 목차, 사진·목차 페이지 OCR 결과</li><li>교대근무 순환과 시간(주간 08–17시, 야간 17–08시), 일정·교재 목차</li></ul>
-<h3>Android 개발 때 구현</h3><ul><li>실제 OCR, PDF 렌더링, 손글씨·사진 메모, 앱 데이터베이스</li><li>일정 블록을 끌어서 이동·길이 조절</li></ul>
-<h3>원본이 없어 다시 그린 것</h3><ul><li>flow 버튼의 3C 신호 전달형 아이콘 (캡처를 보고 재현)</li></ul>
-<h3>아직 미확정</h3><ul><li>Home 나머지 구성, Note와 Viewer의 상세 디자인 (임시 최소 화면)</li></ul>
+<h3>이 시안에서 실제로 작동</h3><ul><li>V15 아이콘 원본과 모션, 월간 ↔ 주간, 필터, 퀵패널, Timeline 등록</li><li>일정을 누르면 문서와 노트가 함께 열림, 일정별 노트 자동 생성</li><li>문서를 네모로 오려 노트에 붙이기, 조각에서 원래 자리로 돌아가기, 되돌리기</li><li>같은 이름 일정의 지난번 노트, 새로 등록할 때 문서와 쪽 이어받기</li><li>태블릿 2·3분할, 너비 조절, 집중 보기, 진입 경로 그대로 복귀</li></ul>
+<h3>화면만 있는 예시</h3><ul><li>PDF 내용(직접 그린 예시 쪽), 교대근무 순환과 시간</li></ul>
+<h3>Android 개발 때 구현</h3><ul><li>실제 PDF, 손글씨, 사진, 앱 데이터베이스, 일정 끌어서 옮기기</li></ul>
+<h3>보류</h3><ul><li>flow: 코드는 남겨 두고 화면에서 숨김</li></ul>
+<h3>아직 미확정</h3><ul><li>Home 나머지 구성, Note와 Viewer의 상세 디자인</li></ul>
 <p><button class="tool" id="reset">시안 데이터 초기화</button></p></dialog>
 <script>{
 %%APPJS%%
