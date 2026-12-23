@@ -14,3 +14,6 @@ build/
 __pycache__/
 node_modules/
 .DS_Store
+# 화면 사진 시험 결과
+**/build/
+.kotlin/
