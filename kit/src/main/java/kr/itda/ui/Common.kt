@@ -83,6 +83,44 @@ enum class Glyph(val d: String, val dot: String? = null) {
     TIE("M9.5 14.5l5-5M10.500 6.800l1.700-1.700a4.500 4.500 0 0 1 6.400 6.400l-1.700 1.700M13.500 17.200l-1.700 1.700a4.500 4.500 0 0 1 -6.400-6.400l1.700-1.700"),
     GRIP("M5 9.5h14M5 14.5h14"), FLOW("M8 6.500a2 2 0 1 1-4 0a2 2 0 1 1 4 0M8 17.500a2 2 0 1 1-4 0a2 2 0 1 1 4 0M6 8.500v7M12 6.500h8M12 17.500h8"),
     BOOK("M12 6.500C10 5 7 4.700 4 5v13c3 -.3 6 0 8 1.500 2 -1.500 5 -1.800 8 -1.500V5c-3 -.3 -6 0 -8 1.500zM12 6.500v13"),
+    // Note
+    UNDO("M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"),
+    REDO("M16 5l4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h5"),
+    MORE("", "M5 12h.01M12 12h.01M19 12h.01"),
+    PEN("M4 20l1.2-4.6L16.5 4.1a2 2 0 0 1 2.9 0l.5.5a2 2 0 0 1 0 2.9L8.6 18.8zM14.5 6.2l3.4 3.4"),
+    ERASER("M9 19l-5-5a1.6 1.6 0 0 1 0 -2.3L12.700 3.500a1.600 1.600 0 0 1 2.300 0L20.500 9a1.600 1.600 0 0 1 0 2.300L13 19zM8 8.200l7.700 7.700M9 19h11"),
+    LASSO("M7 15.500C4.500 14.500 3 12.800 3 10.700 3 7 7 4 12 4s9 3 9 6.700-4 6.700-9 6.700c-1 0-2-.1-3-.3M8 14.500a2 2 0 1 1 -1.500 3.600C7 19.500 6.500 20.500 5 21"),
+    SHAPE("M8 3.500l4.500 7.500h-9zM11 17a3.5 3.5 0 1 1 -7 0a3.5 3.5 0 1 1 7 0M15.5 13h4a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1 -1.5 1.5h-4a1.5 1.5 0 0 1 -1.5 -1.5v-4.5a1.5 1.5 0 0 1 1.5 -1.5z"),
+    TEXT("M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-9a3 3 0 0 1 3 -3zM8 9h8M12 9v7"),
+    PICTURE("M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-9a3 3 0 0 1 3 -3zM10 9.5a1.5 1.5 0 1 1 -3 0a1.5 1.5 0 1 1 3 0M4 17l5-4 3.500 3 3-2.500 5 4"),
+    FIND("M17 10.5a6.5 6.5 0 1 1 -13 0a6.5 6.5 0 1 1 13 0M15.500 15.500L21 21"),
+    LAYER("M12 4l8.500 4.500L12 13 3.500 8.500zM4 13l8 4.300L20 13"),
+    SIDE("M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-9a3 3 0 0 1 3 -3zM12 4.500v15"),
+    PAGES("M5.8 4h3.4a1.8 1.8 0 0 1 1.8 1.8v3.4a1.8 1.8 0 0 1 -1.8 1.8h-3.4a1.8 1.8 0 0 1 -1.8 -1.8v-3.4a1.8 1.8 0 0 1 1.8 -1.8zM14.8 4h3.4a1.8 1.8 0 0 1 1.8 1.8v3.4a1.8 1.8 0 0 1 -1.8 1.8h-3.4a1.8 1.8 0 0 1 -1.8 -1.8v-3.4a1.8 1.8 0 0 1 1.8 -1.8zM5.8 13h3.4a1.8 1.8 0 0 1 1.8 1.8v3.4a1.8 1.8 0 0 1 -1.8 1.8h-3.4a1.8 1.8 0 0 1 -1.8 -1.8v-3.4a1.8 1.8 0 0 1 1.8 -1.8zM14.8 13h3.4a1.8 1.8 0 0 1 1.8 1.8v3.4a1.8 1.8 0 0 1 -1.8 1.8h-3.4a1.8 1.8 0 0 1 -1.8 -1.8v-3.4a1.8 1.8 0 0 1 1.8 -1.8z"),
+    CAMERA("M4 8.500A1.500 1.500 0 0 1 5.500 7H8l1.500-2.500h5L16 7h2.500A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1 -1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500zM15.5 13a3.5 3.5 0 1 1 -7 0a3.5 3.5 0 1 1 7 0"),
+    MIC("M12 3h0a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h0a3 3 0 0 1 -3 -3v-5a3 3 0 0 1 3 -3zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"),
+    NEW_PAGE("M7.5 3.5h9a2.5 2.5 0 0 1 2.5 2.5v12a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-12a2.5 2.5 0 0 1 2.5 -2.5zM12 9v6M9 12h6"),
+    PDF("M6 3.500h8l5 5v12H6zM14 3.500v5h5M9 13h7M9 16.500h5"),
+    PRINT("M7 9V4h10v5M7 17H4V10.500A1.500 1.500 0 0 1 5.500 9h13a1.500 1.500 0 0 1 1.500 1.500V17h-3M7 14h10v6.5h-10z"),
+    SHARE("M12 15V4M8 7.500L12 3.500l4 4M6 11.500H5v9h14v-9h-1"),
+    SAVE("M4 7c0-1.700 3.600-3 8-3s8 1.300 8 3v10c0 1.700-3.600 3-8 3s-8-1.300-8-3zM4 7c0 1.700 3.600 3 8 3s8-1.300 8-3M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3"),
+    HEADING("M6 5v14M18 5v14M6 12h12"),
+    NUMBERS("M10 6.500h10M10 12h10M10 17.500h10M4 5l1.500-.8v4.600M3.800 15.700c.4-1.300 2.700-1.200 2.500.2-.1.900-1.500 1.700-2.500 3h2.700"),
+    DOTS("M10 6.500h10M10 12h10M10 17.500h10", "M5 6.500h.01M5 12h.01M5 17.500h.01"),
+    CHECKS("M5.1 4h2.8a1.6 1.6 0 0 1 1.6 1.6v2.8a1.6 1.6 0 0 1 -1.6 1.6h-2.8a1.6 1.6 0 0 1 -1.6 -1.6v-2.8a1.6 1.6 0 0 1 1.6 -1.6zM5.1 14h2.8a1.6 1.6 0 0 1 1.6 1.6v2.8a1.6 1.6 0 0 1 -1.6 1.6h-2.8a1.6 1.6 0 0 1 -1.6 -1.6v-2.8a1.6 1.6 0 0 1 1.6 -1.6zM5 7l1.200 1.200L8.300 6M13 7h7M13 17h7"),
+    GO("M7 17L17 7M9 7h8v8"),
+    STAR("M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"),
+    FOLDER("M3.500 7.500A2 2 0 0 1 5.500 5.500H9l2.200 2.500h7.300a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2z"),
+    SORT("M4 7h16M4 12h11M4 17h6"),
+    COPY("M11 8.5h6a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1 -2.5 2.5h-6a2.5 2.5 0 0 1 -2.5 -2.5v-6.5a2.5 2.5 0 0 1 2.5 -2.5zM15.500 5.500A1.500 1.500 0 0 0 14 4H6a2 2 0 0 0 -2 2v8.500A1.500 1.500 0 0 0 5.500 16"),
+    NOTE("M8.5 4h8a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-8a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5zM9.500 4v16M4.500 8H7M4.500 12H7M4.500 16H7"),
+    HAND("M8 12.500V6.300a1.500 1.500 0 0 1 3 0V11M11 10.500V4.800a1.500 1.500 0 0 1 3 0V11M14 10.800V6.300a1.500 1.500 0 0 1 3 0v7.200c0 4-2.300 6.500-5.500 6.500-2.700 0-4-1.200-5.300-3.300L4.300 13.500a1.500 1.500 0 0 1 2.500 -1.600L8 13.500"),
+    FULL("M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15"),
+    WINDOW("M10.500 18H6a2 2 0 0 1 -2 -2V7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v3M14.1 12.5h4.8a1.6 1.6 0 0 1 1.6 1.6v3.8a1.6 1.6 0 0 1 -1.6 1.6h-4.8a1.6 1.6 0 0 1 -1.6 -1.6v-3.8a1.6 1.6 0 0 1 1.6 -1.6z"),
+    MEMO("M5 6.500A1.500 1.500 0 0 1 6.500 5h11A1.500 1.500 0 0 1 19 6.500v8L14.500 19h-8A1.500 1.500 0 0 1 5 17.500zM8.500 9.500h7M8.500 13h4"),
+    UP("M7 14.500l5-5 5 5"),
+    LOOP("M19 8.500A8 8 0 0 0 4.500 10M5 15.500A8 8 0 0 0 19.500 14M19.500 4v4.500H15M4.500 20v-4.500H9"),
+    CUT("M7 4h10a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-10a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3zM8 10h8M8 14h5"),
 }
 
 @Composable
@@ -109,7 +147,7 @@ fun T(
 )
 
 /** 손으로 쓴 듯한 글자. 메모에만 쓴다 */
-val Hand = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(kr.itda.R.font.nanum_pen))
+val Hand = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(kr.itda.kit.R.font.nanum_pen))
 
 @Composable
 fun HandText(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = LocalPalette.current.ink, lines: Int = Int.MAX_VALUE) =
@@ -134,13 +172,13 @@ fun IconTap(g: Glyph, label: String, modifier: Modifier = Modifier, size: Dp = 2
 
 /** 화면을 바꾸는 토글. 알약 모양이고 고른 쪽을 지금 탭의 색으로 채운다 */
 @Composable
-fun <X> Pill(items: List<Pair<X, String>>, value: X, accent: Color, modifier: Modifier = Modifier, pad: Dp = 13.dp, onPick: (X) -> Unit) {
+fun <X> Pill(items: List<Pair<X, String>>, value: X, accent: Color, modifier: Modifier = Modifier, pad: Dp = 13.dp, fill: Boolean = false, onPick: (X) -> Unit) {
     val p = LocalPalette.current
     Row(modifier.height(48.dp).clip(CircleShape).background(p.sf).border(1.5.dp, accent.copy(alpha = .45f), CircleShape).padding(3.dp).selectableGroup()) {
         items.forEach { (k, t) ->
             val on = k == value
-            val fill by animateColorAsState(if (on) accent else Color.Transparent, tween(200), label = "pill")
-            Box(Modifier.height(42.dp).widthIn(min = 42.dp).clip(CircleShape).background(fill).selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(k) }.padding(horizontal = pad), Alignment.Center) {
+            val back by animateColorAsState(if (on) accent else Color.Transparent, tween(200), label = "pill")
+            Box((if (fill) Modifier.weight(1f) else Modifier).height(42.dp).widthIn(min = 42.dp).clip(CircleShape).background(back).selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(k) }.padding(horizontal = pad), Alignment.Center) {
                 T(t, 14.sp, color = if (on) p.onAccent else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
             }
         }

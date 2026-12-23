@@ -10,6 +10,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import kr.itda.core.Event
 import kr.itda.core.EventColor
 
@@ -62,3 +63,8 @@ fun ItdaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> 
     else lightColorScheme(primary = p.cal, background = p.bg, surface = p.bg, onSurface = p.ink, onBackground = p.ink)
     MaterialTheme(scheme) { CompositionLocalProvider(LocalPalette provides p, content = content) }
 }
+
+/** 화면이 제목 줄까지 쓸 때 메인탭이 차지하는 왼쪽 폭. 0이면 제목 줄이 따로 있다 */
+val LocalBarRoom = staticCompositionLocalOf { 0.dp }
+/** 휴대폰에서 메인탭을 펼친 동안 그 자리의 단추를 가린다 */
+val LocalBarOpen = staticCompositionLocalOf { false }

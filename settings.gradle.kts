@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "itda"
-include(":core", ":app")
+include(":core", ":kit", ":note", ":app")

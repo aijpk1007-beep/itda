@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +86,7 @@ import kr.itda.ui.Hand
 import kr.itda.ui.HandText
 import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
+import kr.itda.ui.Pill
 import kr.itda.ui.T
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.DayRows
@@ -94,13 +96,34 @@ import kr.itda.ui.cal.dateColor
 import kr.itda.ui.cal.dateText
 import kr.itda.ui.cal.nameOf
 import kr.itda.ui.tap
+import kr.ocrnote.ui.note.HomeNotes
+import kr.ocrnote.ui.note.Need
+import kr.ocrnote.ui.note.NotesModel
 
-/** Home의 오늘 쪽. 노트 쪽은 Note를 만든 뒤에 붙인다 */
+/** 노트 쪽에서 갈 수 있는 곳 */
+class NoteDoors(val open: (String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val library: () -> Unit)
+
+/** Home은 오늘과 노트 두 쪽이다. 가로 태블릿은 나란히 편다 */
 @Composable
-fun HomeScreen(s: CalState) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val p = LocalPalette.current; val list = rememberLazyListState()
+    val needs = remember(s.events, s.memos, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start)) } }
+    if (maxWidth >= 840.dp && maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true) }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
+        Box(Modifier.weight(.663f).fillMaxHeight()) { HomeNotes(notes, needs, s.today, list, doors.open, doors.quick, doors.create, doors.library) }
+    } else Column(Modifier.fillMaxSize()) {
+        Pill(listOf(false to "오늘", true to "노트"), s.prefs.homeNotes, p.home, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), fill = true) { s.set(s.prefs.copy(homeNotes = it)) }
+        Spacer(Modifier.height(8.dp))
+        if (s.prefs.homeNotes) HomeNotes(notes, needs, s.today, list, doors.open, doors.quick, doors.create, doors.library) else TodaySide(s, false)
+    }
+}
+
+@Composable
+private fun TodaySide(s: CalState, one: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val p = LocalPalette.current; val scroll = rememberScrollState(); val scope = rememberCoroutineScope()
     fun top() { scope.launch { scroll.animateScrollTo(0, tween(300, easing = Ease)) } }
-    if (maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
+    if (!one && maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 40.dp)) { Today(s) }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 40.dp)) { Beside(s) { top() } }

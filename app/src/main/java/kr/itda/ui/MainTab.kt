@@ -87,7 +87,7 @@ fun reducedMotion(): Boolean {
  * 제목 줄. 휴대폰은 누르면 네 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 펼쳐도 본문을 밀지 않는다.
  */
 @Composable
-fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, tools: @Composable RowScope.() -> Unit) {
+fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, tools: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     val full = open || wide
     var played by remember { mutableIntStateOf(0) }
@@ -109,6 +109,7 @@ fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (B
             ) { V15Icon(i, today, if (i == tab) played else 0) }
             if (open && !wide) Text(name, Modifier.zIndex(2f).offset(((i * 58) + 7).dp, 50.dp).width(58.dp), p.mut, 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
         }
+        if (!named) return@Box
         val title by animateFloatAsState(if (open && !wide) 0f else 1f, tween(if (open) 120 else 250, if (open) 0 else 160), label = "title")
         Row(
             Modifier.padding(start = if (wide) 252.dp else 54.dp).height(64.dp).alpha(title).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),

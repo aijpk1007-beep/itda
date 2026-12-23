@@ -40,9 +40,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    packaging.resources { merges += setOf("META-INF/LICENSE.txt", "META-INF/NOTICE.txt") }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxHeapSize = "3g" }
+        all { it.maxHeapSize = "3g"; it.maxParallelForks = 2 }
     }
 }
 
@@ -59,6 +60,8 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":kit"))
+    implementation(project(":note"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
@@ -76,4 +79,15 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
+}
+
+// 노트의 필기 그림(Android Ink)을 컴퓨터에서도 그린다. note 모듈의 시험과 같은 방법이다
+val hostInk by configurations.creating
+dependencies {
+    hostInk("androidx.ink:ink-nativeloader-jvm:1.0.0@jar")
+    testRuntimeOnly(files(hostInk))
+}
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "androidx.ink", module = "ink-nativeloader")
+    exclude(group = "androidx.ink", module = "ink-nativeloader-android")
 }

@@ -88,6 +88,20 @@ import kr.itda.ui.cal.Mode
 import kr.itda.ui.cal.NoticeBar
 import kr.itda.ui.cal.Timeline
 import kr.itda.ui.home.HomeScreen
+import kr.itda.ui.home.NoteDoors
+import kr.itda.ui.LocalBarOpen
+import kr.itda.ui.LocalBarRoom
+import kr.ocrnote.data.REVIEW_ACTION
+import kr.ocrnote.ui.note.HoverButton
+import kr.ocrnote.ui.note.LocalHover
+import kr.ocrnote.ui.note.NotesModel
+import kr.ocrnote.ui.note.NotesScreen
+import kr.ocrnote.ui.theme.OcrNoteTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import android.view.MotionEvent
 import kr.itda.ui.home.SheetBody
 import kr.itda.ui.tap
 
@@ -116,25 +130,42 @@ class CalModel(app: Application) : AndroidViewModel(app) {
 
 class MainActivity : ComponentActivity() {
     private val model: CalModel by viewModels()
+    private val notes: NotesModel by viewModels()
+    /** S펜 단추로 여는 빠른 메뉴 */
+    private val button = HoverButton()
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean { button.observe(ev); return super.dispatchGenericMotionEvent(ev) }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { button.observe(ev); return super.dispatchTouchEvent(ev) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) openDay(intent)
-        setContent { ItdaTheme { App(model.state) } }
+        setContent { ItdaTheme { CompositionLocalProvider(LocalHover provides button) { App(model.state, notes) } } }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openDay(intent) }
-    /** 알림을 누르면 그날을 연다 */
-    private fun openDay(intent: Intent) { if (intent.hasExtra("day")) { model.state.tab = 1; model.state.mode = Mode.MONTH; model.state.openDay(LocalDate.ofEpochDay(intent.getLongExtra("day", 0)), true) } }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openDay(intent) }
+    /** 알림을 누르면 그날이나 복습을 열고, 공책 백업 파일을 열면 서재로 간다 */
+    private fun openDay(intent: Intent) {
+        if (intent.action == REVIEW_ACTION) { model.state.tab = 2; notes.reviewing = true }
+        if (intent.action == Intent.ACTION_VIEW) { model.state.tab = 2; notes.arrived++ }
+        if (intent.hasExtra("day")) { model.state.tab = 1; model.state.mode = Mode.MONTH; model.state.openDay(LocalDate.ofEpochDay(intent.getLongExtra("day", 0)), true) }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun App(s: CalState, time: () -> LocalDateTime = LocalDateTime::now) {
+fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime = LocalDateTime::now) {
     val p = LocalPalette.current
     val tab = s.tab
     var open by remember { mutableStateOf(false) }
+    // Home에서 연 공책은 닫으면 Home으로 돌아온다
+    var from by rememberSaveable { mutableIntStateOf(-1) }
+    fun toNotes(go: () -> Unit) { from = s.tab; s.tab = 2; go() }
+    val editing = tab == 2 && notes.editingBook
+    var wasEditing by remember { mutableStateOf(false) }
+    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook && from >= 0) { s.tab = from; from = -1 }; wasEditing = notes.editingBook }
+    val doors = remember(s, notes) { NoteDoors({ toNotes { notes.openBook(it) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) s.notice = kr.itda.ui.cal.Notice("휴대폰 설정에서 it:da 알림을 켜야 알림이 와요") }
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
@@ -144,14 +175,14 @@ fun App(s: CalState, time: () -> LocalDateTime = LocalDateTime::now) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
-        Box(Modifier.padding(top = 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
+        Box(Modifier.padding(top = if (editing) 0.dp else 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
-            when (tab) { 0 -> HomeScreen(s); 1 -> CalendarScreen(s); else -> Later(tab) }
+            when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> Later() }
             AnimatedVisibility(s.timeline, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
         }
-        MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.tab = it }) {
+        MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; from = -1; s.tab = it }, !editing) {
             if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
@@ -180,10 +211,10 @@ fun App(s: CalState, time: () -> LocalDateTime = LocalDateTime::now) {
 
 /** 아직 만들지 않은 화면. 있는 척하지 않고 그대로 알린다 */
 @Composable
-private fun Later(tab: Int) {
+private fun Later() {
     val p = LocalPalette.current
     Column(Modifier.fillMaxSize().padding(32.dp), androidx.compose.foundation.layout.Arrangement.Center, Alignment.CenterHorizontally) {
-        T(if (tab == 2) "Note는 다음 차례예요" else "Viewer는 Note 다음이에요", 20.sp, color = p.tabs[tab], weight = FontWeight.Bold, align = TextAlign.Center)
-        T("지금은 Home과 Calendar를 쓸 수 있어요.", 15.sp, Modifier.fillMaxWidth().padding(top = 8.dp), p.mut, align = TextAlign.Center)
+        T("Viewer는 Note 다음이에요", 20.sp, color = p.tabs[3], weight = FontWeight.Bold, align = TextAlign.Center)
+        T("지금은 Home, Calendar, Note를 쓸 수 있어요.", 15.sp, Modifier.fillMaxWidth().padding(top = 8.dp), p.mut, align = TextAlign.Center)
     }
 }

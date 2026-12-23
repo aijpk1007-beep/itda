@@ -1,7 +1,7 @@
 name: Android
 on:
   push:
-    paths: ["app/**", "core/**", "gradle/**", "*.kts", "gradle.properties", ".github/workflows/android.yml"]
+    paths: ["app/**", "kit/**", "note/**", "core/**", "gradle/**", "*.kts", "gradle.properties", ".github/workflows/android.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       LC_ALL: C.UTF-8
       ITDA_BUILD: ${{ github.run_number }}
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "21" }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :core:test :app:testDebugUnitTest
+      - run: ./gradlew :core:test :note:testDebugUnitTest :app:testDebugUnitTest
       - if: always()
         uses: actions/upload-artifact@v5
         with: { name: screens, path: app/build/outputs/roborazzi, if-no-files-found: ignore }
