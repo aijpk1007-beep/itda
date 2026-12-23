@@ -51,7 +51,14 @@ internal class LaserBoard {
 
     fun active(pageId: String) = entries.any { it.pageId == pageId }
 
+    private val scribbles get() = entries.map { it.trail }.filter { it.shape == LaserShape.SCRIBBLE }
+    fun scribble(now: Long) = scribbleAlpha(scribbles, now)
+    /** 지우지 않고 두는 끄적이기만 남았으면 화면을 계속 다시 그리지 않는다 */
+    val still get() = entries.all { it.trail.lifted && it.trail.shape == LaserShape.SCRIBBLE && it.trail.fade == LaserFade.KEEP }
+    fun clear() { entries.clear(); live.clear() }
+
     fun prune(now: Long) {
+        if (scribbles.isNotEmpty() && scribble(now) == 0f) entries.removeAll { it.trail.shape == LaserShape.SCRIBBLE }
         entries.removeAll { it.trail.finished(now) }
         live.keys.retainAll(entries.map { it.trail }.toSet())
     }
@@ -63,8 +70,9 @@ internal class LaserBoard {
 internal fun BoxScope.LaserOverlay(board: LaserBoard, pageId: String, scale: PageScale) {
     var now by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     val running = board.active(pageId)
-    LaunchedEffect(running) {
-        while (running) {
+    val moving = running && !board.still
+    LaunchedEffect(moving) {
+        while (moving) {
             withFrameMillis { }
             now = SystemClock.uptimeMillis()
             board.prune(now)
@@ -73,6 +81,7 @@ internal fun BoxScope.LaserOverlay(board: LaserBoard, pageId: String, scale: Pag
     if (!running) return
     board.tick
     Canvas(Modifier.matchParentSize()) {
+        val together = board.scribble(now)
         for (trail in board.trails(pageId)) {
             val points = trail.visible(now)
             if (points.isEmpty()) continue
@@ -87,7 +96,7 @@ internal fun BoxScope.LaserOverlay(board: LaserBoard, pageId: String, scale: Pag
                     at(p), 22.dp.toPx()), 22.dp.toPx(), at(p))
                 drawCircle(Color.White.copy(alpha = a), 4.dp.toPx(), at(p))
             } else for (i in 1 until points.size) {
-                val a = trail.alphaAt(points[i], now)
+                val a = if (trail.shape == LaserShape.SCRIBBLE) together else trail.alphaAt(points[i], now)
                 val c = color(points[i])
                 drawLine(c.copy(alpha = .35f * a), at(points[i - 1]), at(points[i]), 14.dp.toPx(), StrokeCap.Round)
                 drawLine(c.copy(alpha = a), at(points[i - 1]), at(points[i]), 5.dp.toPx(), StrokeCap.Round)
@@ -97,57 +106,3 @@ internal fun BoxScope.LaserOverlay(board: LaserBoard, pageId: String, scale: Pag
     }
 }
 
-private val LaserColor.label get() = when (this) {
-    LaserColor.RED -> "빨강"; LaserColor.GREEN -> "초록"; LaserColor.BLUE -> "파랑"
-    LaserColor.YELLOW -> "노랑"; LaserColor.WHITE -> "흰색"; LaserColor.RAINBOW -> "무지개"
-}
-
-private val LaserFade.label get() = when (this) {
-    LaserFade.HALF -> "0.5초"; LaserFade.ONE -> "1초"; LaserFade.TWO -> "2초"; LaserFade.UNTIL_LIFT -> "뗄 때까지"
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun LaserTools(settings: InkSettings) {
-    Panel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
-            Muted("레이저 포인터 · 저장되지 않고 저절로 사라집니다")
-            FlowRow(verticalArrangement = Arrangement.Center) {
-                LaserColor.entries.forEach { color ->
-                    SampleChoice("레이저 ${color.label}", settings.laserColor == color, { settings.laserColor = color }) {
-                        val fill = if (color == LaserColor.RAINBOW) Brush.sweepGradient(
-                            List(7) { Color(hueColor(it * 60f)) }) else Brush.linearGradient(listOf(Color(color.argb), Color(color.argb)))
-                        Box(Modifier.size(24.dp).background(fill, CircleShape)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
-                    }
-                }
-            }
-            ChoiceRow(LaserShape.entries, settings.laserShape, true, { if (it == LaserShape.DOT) "점 하나" else "사라지는 선" },
-                compact = true) { settings.laserShape = it }
-            ChoiceRow(LaserFade.entries, settings.laserFade, true, { it.label }, compact = true) { settings.laserFade = it }
-        }
-    }
-}
-
-@Composable
-internal fun LaserButton(model: NotesModel, enabled: Boolean, dismiss: (() -> Unit)? = null) {
-    val settings = model.ink
-    fun toggle() {
-        val on = !settings.laser
-        model.clearSelection()
-        settings.exitSpecial()
-        settings.erasing = false
-        settings.laser = on
-        settings.shapePanel = on
-    }
-    if (dismiss == null) {
-        var bounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-        Box(Modifier.onGloballyPositioned { bounds = it.boundsInRoot() }) {
-            ToolChoice(Icons.Default.Adjust, "레이저 포인터", enabled, settings.laser) {
-                settings.anchor = bounds
-                toggle()
-            }
-        }
-    } else DropdownMenuItem({ Text("레이저 포인터") }, { dismiss(); toggle() },
-        leadingIcon = { Icon(Icons.Default.Adjust, null) }, enabled = enabled)
-}

@@ -8,6 +8,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
@@ -177,7 +179,7 @@ internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifie
 }
 
 @Composable
-internal fun Covers(title: String, key: String, grid: Boolean = false, choose: (String) -> Unit) {
+internal fun Covers(title: String?, key: String, grid: Boolean = false, choose: (String) -> Unit) {
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) choose("pending:$uri")
     }
@@ -419,55 +421,50 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
             }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp)) {
-            val wide = maxWidth >= 600.dp
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val previews: @Composable () -> Unit = {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PreviewChoice(editingCover, { editingCover = true; useCover = true }) {
-                            if (useCover) BookCover(cover, title, Modifier.fillMaxWidth())
-                            else Spacer(Modifier.height(102.dp))
-                            Muted("표지")
-                        }
-                        PreviewChoice(!editingCover, { editingCover = false }) {
-                            custom?.let { CustomPreview(it, pdf) } ?: if (set != null) PaperPreview(Paper.SET, tint, w, h,
-                                PaperSets.plan(set).first().encode()) else PaperPreview(paper, tint, w, h)
-                            Muted(if (custom == null && set != null) PaperSets.badge(set) else if (custom == null) "속지" else if (pdf) "PDF 속지" else "그림 속지")
-                        }
+            val p = kr.itda.ui.LocalPalette.current
+            Column(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                    Box(Modifier.width(96.dp)) {
+                        if (useCover) BookCover(cover, null, Modifier.fillMaxWidth())
+                        else PaperPreview(if (set != null) Paper.SET else paper, tint, w, h, set?.let { PaperSets.plan(it).first().encode() })
+                    }
+                    Column(Modifier.weight(1f)) {
+                        EditField(title, "이름", true, true) { title = it }
+                        SmallAction(if (tags.isEmpty()) "태그 +" else "태그 ${tags.lines().size} +") { tagging = true }
                     }
                 }
-                if (!wide) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { previews() }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    if (wide) previews()
+                // 이름과 표지만 먼저 묻는다. 종이는 "바꾸기"를 눌러야 펼친다
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Box(Modifier.width(38.dp)) {
+                        custom?.let { CustomPreview(it, pdf) } ?: PaperPreview(if (set != null) Paper.SET else paper, tint, w, h, set?.let { PaperSets.plan(it).first().encode() })
+                    }
                     Column(Modifier.weight(1f)) {
-                        EditField(title, "제목 없음", true, true) { title = it }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SmallAction(if (tags.isEmpty()) "태그 +" else "태그 ${tags.lines().size} +") { tagging = true }
-                            Spacer(Modifier.weight(1f))
-                            SmallAction(if (useCover) "✓ 표지 사용" else "표지 사용 안 함") {
-                                useCover = !useCover
-                                editingCover = useCover
-                            }
+                        kr.itda.ui.T("종이", 12.sp, color = p.mut)
+                        val kind = if (custom != null) (if (pdf) "내 PDF" else "내 그림") else if (set != null) set.kind.label else paper.label
+                        kr.itda.ui.T("$kind, ${if (format == Format.SCREEN) "이 기기에 맞춤" else format.label} ${if (landscape) "가로" else "세로"}", 15.sp, color = p.ink)
+                    }
+                    SmallAction(if (editingCover) "바꾸기" else "접기") { editingCover = !editingCover }
+                }
+                if (!editingCover) {
+                    ChoiceRow(listOf("서식", "내가 만든 종이"), source, true, { it }, true) { source = it }
+                    ChoiceRow(Format.entries, format, true, { it.label }, true) { format = it }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(112.dp)) {
+                            ChoiceRow(listOf(false, true), landscape, true, { if (it) "가로" else "세로" }, true) { landscape = it }
                         }
-                        ChoiceRow(Format.entries, format, true, { it.label }, true) { format = it }
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(112.dp)) {
-                                ChoiceRow(listOf(false, true), landscape, true, { if (it) "가로" else "세로" }, true) { landscape = it }
-                            }
-                            var languages by remember { mutableStateOf(false) }
-                            Box {
-                                SmallAction("손글씨 인식 · $language ▾") { languages = true }
-                                GuardedMenu(languages, { languages = false }) {
-                                    listOf("한국어", "영어", "일본어", "중국어").forEach {
-                                        DropdownMenuItem({ Text(it) }, { language = it; languages = false })
-                                    }
+                        var languages by remember { mutableStateOf(false) }
+                        Box {
+                            SmallAction("손글씨 인식 · $language ▾") { languages = true }
+                            GuardedMenu(languages, { languages = false }) {
+                                listOf("한국어", "영어", "일본어", "중국어").forEach {
+                                    DropdownMenuItem({ Text(it) }, { language = it; languages = false })
                                 }
                             }
                         }
                     }
-                }
+                } else SmallAction(if (useCover) "✓ 표지 사용" else "표지 사용 안 함") { useCover = !useCover }
                 when {
-                    editingCover -> Covers(title, cover, grid = true) { cover = it }
-                    source == "받은 종이" -> Muted("받은 종이가 없습니다.")
+                    editingCover -> Covers(null, cover, grid = true) { cover = it; useCover = true }
                     source == "내가 만든 종이" -> {
                         SmallAction("PDF를 속지로") { file.launch(arrayOf("application/pdf")) }
                         SmallAction("그림을 속지로") { image.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
@@ -514,12 +511,6 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
                         }
                     }
                 }
-            }
-        }
-        Box(Modifier.padding(horizontal = 16.dp)) {
-            ChoiceRow(listOf("서식", "내가 만든 종이", "받은 종이"), source, true, { it }, true) {
-                source = it
-                editingCover = false
             }
         }
     }

@@ -26,37 +26,31 @@ private class BarDrag {
 
 private val LocalDrag = staticCompositionLocalOf<BarDrag> { error("No editor") }
 
+/** 끌면 필통 자리가 바뀐다 */
 @Composable
-internal fun BarHandle(settings: InkSettings, vertical: Boolean) {
+internal fun Modifier.barHandle(settings: InkSettings): Modifier {
     val drag = LocalDrag.current
     var start by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.size(if (vertical) 44.dp else 32.dp, if (vertical) 32.dp else 44.dp)
-        .semantics { contentDescription = "도구 막대 이동" }
-        .onGloballyPositioned { start = it.positionInRoot() }
-        .pointerInput(settings) {
-            detectDragGestures(
-                onDragStart = { drag.pointer = start + it - drag.origin },
-                onDragCancel = { drag.pointer = null },
-                onDragEnd = {
-                    drag.pointer?.let {
-                        settings.moveBar(barPosition(it.x, it.y, drag.size.width.toFloat(),
-                            drag.size.height.toFloat(), 52.dp.toPx()))
-                    }
-                    drag.pointer = null
+    return onGloballyPositioned { start = it.positionInRoot() }.pointerInput(settings) {
+        detectDragGestures(
+            onDragStart = { drag.pointer = start + it - drag.origin },
+            onDragCancel = { drag.pointer = null },
+            onDragEnd = {
+                drag.pointer?.let {
+                    settings.moveBar(barPosition(it.x, it.y, drag.size.width.toFloat(), drag.size.height.toFloat(), 52.dp.toPx()))
                 }
-            ) { change, _ ->
-                change.consume()
-                drag.pointer = start + change.position - drag.origin
+                drag.pointer = null
             }
-        }, contentAlignment = Alignment.Center) {
-        Box((if (vertical) Modifier.size(24.dp, 5.dp) else Modifier.size(5.dp, 24.dp))
-            .background(MaterialTheme.colorScheme.outline, CircleShape))
+        ) { change, _ ->
+            change.consume()
+            drag.pointer = start + change.position - drag.origin
+        }
     }
 }
 
 @Composable
 internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Composable () -> Unit,
-    horizontal: @Composable () -> Unit, verticalTools: @Composable () -> Unit, pages: @Composable () -> Unit) {
+    horizontal: @Composable () -> Unit, verticalTools: @Composable () -> Unit, pill: @Composable BoxScope.() -> Unit, pages: @Composable () -> Unit) {
     val drag = remember { BarDrag() }
     val bar = settings.bar
     CompositionLocalProvider(LocalDrag provides drag) {
@@ -65,24 +59,26 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
             drag.size = it.size
         }) {
             Column {
-                Column(Modifier.fillMaxWidth().zIndex(1f).softCard(0.dp).background(MaterialTheme.colorScheme.surface)) { header() }
+                if (!model.full) Column(Modifier.fillMaxWidth().zIndex(1f).background(MaterialTheme.colorScheme.background)) { header() }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     val side = 64.dp
-                    Row(Modifier.padding(start = if (bar.dock == Dock.LEFT) side else 0.dp,
-                        end = if (bar.dock == Dock.RIGHT) side else 0.dp)) {
+                    val shown = !model.full
+                    Row(Modifier.padding(start = if (shown && bar.dock == Dock.LEFT) side else 0.dp,
+                        end = if (shown && bar.dock == Dock.RIGHT) side else 0.dp)) {
                         if (settings.pageSidebar && model.document != null) PageSidebar(model, { settings.showPageSidebar(false) })
                         Box(Modifier.weight(1f)) { pages() }
                     }
-                    if (bar.dock == Dock.LEFT || bar.dock == Dock.RIGHT) {
+                    pill()
+                    if (shown && (bar.dock == Dock.LEFT || bar.dock == Dock.RIGHT)) {
                         Column(Modifier.align(if (bar.dock == Dock.LEFT) Alignment.TopStart else Alignment.TopEnd)
-                            .width(side).softCard(0.dp).background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                            .width(side).fillMaxHeight().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                             verticalTools()
                         }
                     }
                 }
-                if (bar.dock == Dock.BOTTOM) Box(Modifier.softCard(0.dp).background(MaterialTheme.colorScheme.surface)) { horizontal() }
+                if (!model.full && bar.dock == Dock.BOTTOM) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { horizontal() }
             }
-            if (bar.dock == Dock.FLOAT) {
+            if (!model.full && bar.dock == Dock.FLOAT) {
                 BoxWithConstraints(Modifier.matchParentSize()) {
                     val width = minOf(maxWidth, 336.dp)
                     Surface(Modifier.width(width).layout { measurable, bounds ->
@@ -103,18 +99,20 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                     .size(24.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             }
             val ink = model.ink
-            if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600 &&
-                (ink.panel || ink.shapePanel)) {
+            if (ink.panel || ink.shapePanel || ink.popup != null) {
                 val anchor = ink.anchor.translate(-drag.origin)
                 Box(Modifier.layout { measurable, limits ->
                     val panel = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
                     val (x, y) = panelPosition(anchor.center.x.roundToInt(), anchor.top.roundToInt(),
                         anchor.bottom.roundToInt(), limits.maxWidth, limits.maxHeight, panel.width, panel.height)
                     layout(limits.maxWidth, limits.maxHeight) { panel.place(x, y) }
-                }.widthIn(max = 432.dp)
-                    .pointerInput(Unit) { detectTapGestures {} }) {
-                    if (ink.shapePanel) Box(Modifier.verticalScroll(rememberScrollState())) { if (ink.laser) LaserTools(ink) else ShapeTools(ink) }
-                    else BrushPanel(ink, Modifier)
+                }.pointerInput(Unit) { detectTapGestures {} }) {
+                    when {
+                        ink.popup == Popup.CASE -> CasePanel(ink)
+                        ink.popup == Popup.ADD -> AddPanel(model)
+                        ink.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(ink) }
+                        else -> BrushPanel(ink, Modifier)
+                    }
                 }
             }
             QuickMenu(model)

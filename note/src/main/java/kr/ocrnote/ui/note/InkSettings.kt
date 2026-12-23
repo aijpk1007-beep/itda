@@ -9,7 +9,7 @@ import kr.ocrnote.core.note.*
 
 internal data class Brush(
     val tool: InkTool = InkTool.PEN,
-    val color: Int = 0xff202632.toInt(),
+    val color: Int = 0xff292e36.toInt(),
     val size: Int = 2,
     val sensitivity: Int = 30,
     val smoothing: Int = 30,
@@ -54,6 +54,29 @@ private fun SharedPreferences.Editor.writeBrush(key: String, brush: Brush) =
         .putString("$key.style", brush.style.name).putString("$key.mode", brush.mode.name)
         .putInt("$key.pressure", brush.sensitivity).putInt("$key.smoothing", brush.smoothing)
 
+/** 내 펜 하나. 종류, 색, 굵기, 압력, 안정화를 저마다 기억한다. 레이저는 공책에 남지 않는다 */
+internal data class MyPen(val brush: Brush, val laser: Boolean = false)
+
+/** 필통. 펜은 열 자루까지 담는다 */
+internal data class PenCase(val title: String, val pens: List<MyPen>)
+
+internal const val MAX_PENS = 10
+internal const val MARKER_YELLOW = 0xffffd94d.toInt()
+
+/** 도구 줄에서 여는 작은 창 */
+internal enum class Popup { CASE, ADD }
+
+private fun pen(nib: Nib, color: Int, mm: Float) = MyPen(Brush(color = color, nib = nib).withMm(mm))
+private val ball = pen(Nib.BALL, kr.ocrnote.ui.PaperColors.palette[0], .5f)
+private val yellow = MyPen(Brush(InkTool.HIGHLIGHTER, MARKER_YELLOW))
+private val cover = MyPen(Brush(InkTool.TAPE, kr.ocrnote.ui.PaperColors.tape.first(), sensitivity = 0))
+internal fun defaultCases() = kr.ocrnote.ui.PaperColors.palette.let { c -> listOf(
+    PenCase("공부", listOf(ball, pen(Nib.FOUNTAIN, c[1], .6f), pen(Nib.BALL, c[2], .3f), yellow, pen(Nib.PENCIL, 0xff4a525e.toInt(), .5f), cover, MyPen(Brush(), laser = true))),
+    PenCase("업무", listOf(ball, pen(Nib.BALL, c[2], .5f), pen(Nib.BALL, c[1], .5f), yellow)),
+    PenCase("꾸미기", listOf(pen(Nib.BRUSH, 0xff1d2b4f.toInt(), 1f), pen(Nib.CALLIGRAPHY, 0xff7a1f2b.toInt(), 1f), pen(Nib.FOUNTAIN, c[0], .6f),
+        pen(Nib.PENCIL, 0xff6d747c.toInt(), .6f), MyPen(Brush(InkTool.HIGHLIGHTER, 0xfff2b8cc.toInt())), cover)),
+) }
+
 internal class InkSettings(context: Context) {
     private val prefs = context.getSharedPreferences("ink", Context.MODE_PRIVATE)
     // 예전 "한 번 누르기" 값: 둥근 메뉴는 새 기본값, 지우개 전환·없음은 누른 채 지우기만 남긴다.
@@ -93,6 +116,78 @@ internal class InkSettings(context: Context) {
         sensitivity = prefs.getInt("nib.${nib.name}.pressure", Brush().sensitivity),
         smoothing = prefs.getInt("nib.${nib.name}.smoothing", Brush().smoothing))
 
+    var cases by mutableStateOf(readCases())
+        private set
+    var caseAt by mutableIntStateOf(prefs.getInt("caseAt", 0).coerceIn(cases.indices))
+        private set
+    /** 지금 쥔 펜. 필통에 없는 도구를 쓰는 동안은 -1 */
+    var penAt by mutableIntStateOf(prefs.getInt("penAt", 0).coerceIn(-1, cases[caseAt].pens.lastIndex))
+        private set
+    val pens get() = cases[caseAt].pens
+    val pen get() = pens.getOrNull(penAt)
+    var popup by mutableStateOf<Popup?>(null)
+    /** 도구를 숨기고 쪽만 크게 본다 */
+    var full by mutableStateOf(false)
+
+    private fun readCases(): List<PenCase> {
+        val count = prefs.getInt("cases", 0)
+        if (count == 0) return defaultCases()
+        return List(count) { c -> PenCase(prefs.getString("case$c.title", null) ?: "필통", List(prefs.getInt("case$c.count", 0)) { i ->
+            MyPen(prefs.readBrush("case$c.$i", Brush()), prefs.getBoolean("case$c.$i.laser", false))
+        }.ifEmpty { listOf(ball) }) }
+    }
+
+    private fun putCases(next: List<PenCase>, at: Int = caseAt, pen: Int = penAt) {
+        cases = next
+        caseAt = at.coerceIn(next.indices)
+        penAt = pen.coerceIn(-1, pens.lastIndex)
+        prefs.edit {
+            putInt("cases", next.size).putInt("caseAt", caseAt).putInt("penAt", penAt)
+            next.forEachIndexed { c, case ->
+                putString("case$c.title", case.title).putInt("case$c.count", case.pens.size)
+                case.pens.forEachIndexed { i, it -> writeBrush("case$c.$i", it.brush).putBoolean("case$c.$i.laser", it.laser) }
+            }
+        }
+    }
+
+    private fun putPens(next: List<MyPen>, at: Int = penAt) = putCases(cases.mapIndexed { i, c -> if (i == caseAt) c.copy(pens = next) else c }, pen = at)
+
+    /** 펜을 쥔다. 쓰던 펜을 다시 누르면 고치는 창을 연다 */
+    fun press(index: Int, drawing: Boolean) {
+        val again = drawing && index == penAt
+        val open = panel
+        exitSpecial()
+        erasing = false
+        hold(index)
+        panel = again && !open
+    }
+
+    private fun hold(index: Int) {
+        val next = pens.getOrNull(index) ?: return
+        penAt = index
+        prefs.edit { putInt("penAt", index) }
+        laser = next.laser
+        if (!next.laser) applyBrush(next.brush)
+    }
+
+    /** 고친 펜을 필통에 넣는다 */
+    fun change(next: MyPen) {
+        if (penAt < 0) { if (!next.laser) applyBrush(next.brush); return }
+        putPens(pens.mapIndexed { i, it -> if (i == penAt) next else it })
+        hold(penAt)
+    }
+
+    fun addPen() { if (pens.size < MAX_PENS) { putPens(pens + (pen ?: MyPen(brush)), pens.size); hold(penAt) } }
+    fun dropPen() {
+        if (pens.size < 2 || penAt < 0) return
+        putPens(pens.filterIndexed { i, _ -> i != penAt }, penAt.coerceAtMost(pens.size - 2))
+        hold(penAt)
+    }
+    fun openCase(index: Int) { putCases(cases, index, 0); exitSpecial(); erasing = false; hold(0) }
+    fun addCase(title: String) { putCases(cases + PenCase(title.ifBlank { "필통 ${cases.size + 1}" }, pens), cases.size) }
+    fun renameCase(title: String) { if (title.isNotBlank()) putCases(cases.mapIndexed { i, c -> if (i == caseAt) c.copy(title = title) else c }) }
+    fun dropCase() { if (cases.size > 1) { putCases(cases.filterIndexed { i, _ -> i != caseAt }, (caseAt - 1).coerceAtLeast(0), 0); hold(0) } }
+
     var hideBars by mutableStateOf(prefs.getBoolean("hideBars", true))
         private set
     var hideStatus by mutableStateOf(prefs.getBoolean("hideStatus", false))
@@ -124,10 +219,10 @@ internal class InkSettings(context: Context) {
 
     private val shortcuts = mutableStateMapOf<String, Int>()
 
+    /** 도구 줄의 빠른 색 여섯. 길게 누르면 바꾼다 */
     fun shortcut(index: Int): Int {
         val key = "shortcut.${brush.tool}.$index"
-        val default = if (index >= 5) listOf(0, 2, 5)[index - 5]
-            else kr.ocrnote.ui.PaperColors.palette[index]
+        val default = quickColors(brush.tool)[index]
         return shortcuts[key] ?: prefs.getInt(key, default)
     }
 
@@ -137,10 +232,8 @@ internal class InkSettings(context: Context) {
         prefs.edit { putInt(key, value) }
     }
 
-    private val marker = Brush(InkTool.HIGHLIGHTER, 0xffffdc31.toInt())
-    var brush by mutableStateOf(prefs.readBrush("last", Brush()))
-        private set
-    var favorites by mutableStateOf(List(prefs.getInt("count", 0)) { prefs.readBrush("fav$it", Brush()) })
+    private val marker = Brush(InkTool.HIGHLIGHTER, MARKER_YELLOW)
+    var brush by mutableStateOf(prefs.readBrush("last", pen?.takeIf { !it.laser }?.brush ?: Brush()))
         private set
     var recent by mutableStateOf(prefs.getString("recent", "")!!.split(',').mapNotNull { it.toIntOrNull() })
         private set
@@ -173,8 +266,26 @@ internal class InkSettings(context: Context) {
     }
     var laser by mutableStateOf(false)
     var laserColor by mutableStateOf(LaserColor.RED)
-    var laserShape by mutableStateOf(LaserShape.TRAIL)
-    var laserFade by mutableStateOf(LaserFade.ONE)
+    var laserShape by mutableStateOf(LaserShape.entries.firstOrNull { it.name == prefs.getString("laserShape", null) } ?: LaserShape.SCRIBBLE)
+        private set
+    var laserFade by mutableStateOf(LaserFade.entries.firstOrNull { it.name == prefs.getString("laserFade", null) } ?: LaserFade.TWO)
+        private set
+
+    fun useLaser(shape: LaserShape = laserShape, fade: LaserFade = laserFade) {
+        laserShape = shape
+        // 끄적이기에는 "뗄 때까지"가 없고 꼬리에는 "안 지움"이 없다
+        laserFade = if (shape == LaserShape.SCRIBBLE && fade == LaserFade.UNTIL_LIFT || shape == LaserShape.TRAIL && fade == LaserFade.KEEP) LaserFade.TWO else fade
+        prefs.edit { putString("laserShape", laserShape.name).putString("laserFade", laserFade.name) }
+    }
+
+    /** 펜으로 글씨 위를 여러 번 문지르면 지운다 */
+    var scrub by mutableStateOf(prefs.getBoolean("scrub", true))
+        private set
+
+    fun useScrub(value: Boolean) {
+        scrub = value
+        prefs.edit { putBoolean("scrub", value) }
+    }
     val laserBoard = LaserBoard()
     var favoriteShapes by mutableStateOf(prefs.getString("favShapes", "").orEmpty().split(",")
         .mapNotNull { name -> ShapeKind.entries.find { it.name == name } })
@@ -194,11 +305,13 @@ internal class InkSettings(context: Context) {
 
     fun exitSpecial() {
         laser = false
+        laserBoard.clear()
         shapePanel = false
         selectionOption = null
         lasso = false
         shapes = false
         panel = false
+        popup = null
     }
 
     fun choose(tool: InkTool) {
@@ -207,6 +320,11 @@ internal class InkSettings(context: Context) {
         shapes = false
         lasso = false
         erasing = false
+        popup = null
+        if (pen?.takeIf { !it.laser }?.brush?.tool != tool) {
+            penAt = pens.indexOfFirst { !it.laser && it.brush.tool == tool }
+            pen?.let { applyBrush(it.brush); return }
+        }
         if (tool != brush.tool) applyBrush(prefs.readBrush(tool.name, when (tool) {
             InkTool.PEN -> Brush()
             InkTool.TAPE -> marker.copy(tool = tool, color = kr.ocrnote.ui.PaperColors.tape.first(), sensitivity = 0)
@@ -217,19 +335,12 @@ internal class InkSettings(context: Context) {
     fun applyBrush(next: Brush) {
         if (next.color != brush.color) recent = (listOf(next.color, brush.color) + recent).distinct().take(6)
         brush = next
+        pen?.let { if (!it.laser && it.brush.tool == next.tool && it.brush != next) putPens(pens.mapIndexed { i, x -> if (i == penAt) MyPen(next) else x }) }
         prefs.edit {
             writeBrush("last", next).writeBrush(next.tool.name, next)
             if (next.tool == InkTool.PEN) putInt("nib.${next.nib.name}.pressure", next.sensitivity)
                 .putInt("nib.${next.nib.name}.smoothing", next.smoothing)
             putString("recent", recent.joinToString(","))
-        }
-    }
-
-    fun favorite() {
-        favorites = if (brush in favorites) favorites - brush else (listOf(brush) + favorites).take(5)
-        prefs.edit {
-            putInt("count", favorites.size)
-            favorites.forEachIndexed { i, item -> writeBrush("fav$i", item) }
         }
     }
 
@@ -243,4 +354,10 @@ internal class InkSettings(context: Context) {
         eraserSize = size
         prefs.edit { putBoolean("whole", all).putInt("radius", size) }
     }
+}
+
+internal fun quickColors(tool: InkTool): List<Int> = when (tool) {
+    InkTool.TAPE -> kr.ocrnote.ui.PaperColors.tape
+    InkTool.HIGHLIGHTER -> listOf(MARKER_YELLOW, 0xfff2b8cc.toInt(), 0xffa8dcb5.toInt(), 0xffa9cdf5.toInt(), 0xfff7c08a.toInt(), 0xffcdb9ee.toInt())
+    else -> kr.ocrnote.ui.PaperColors.palette.take(6)
 }

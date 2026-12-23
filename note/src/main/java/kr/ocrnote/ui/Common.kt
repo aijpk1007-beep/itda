@@ -202,8 +202,8 @@ fun EntryRow(title: String, subtitle: String, open: () -> Unit, longPress: () ->
 }
 
 object PaperColors {
-    val tape = listOf(0xffa9e4d2, 0xffffebad, 0xffffc6d6, 0xffcdc9f6).map { it.toInt() }
-    val palette = listOf(0xff202632, 0xff245bc4, 0xffcf3434, 0xff18825a, 0xff8245bf, 0xffed70ad, 0xffff912a, 0xffffdc31).map { it.toInt() }
+    val tape = listOf(0xffefc4b8, 0xffb7d3c0, 0xffb5cbe6, 0xffefd9a0, 0xffcfc2e6, 0xffc9b79f).map { it.toInt() }
+    val palette = listOf(0xff292e36, 0xff2f62c4, 0xffc23a3a, 0xff1f8a5c, 0xff7f45bd, 0xffe08a1e, 0xffd9669b, 0xffffd94d).map { it.toInt() }
     val sheet = androidx.compose.ui.graphics.Color.White
     val ink = kr.ocrnote.ui.theme.Paper.onSurface
     val rule = kr.ocrnote.ui.theme.Paper.outlineVariant

@@ -340,6 +340,13 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
                 marks(ink, if (underline) brush.width / 8 else brush.width, brush.mode, rows,
                     if (stroke.tool == InkTool.HIGHLIGHTER) brush.reach else MarkerReach.FULL)
             else listOf(Mark(ink, stroke.width))
+            if (model.ink.scrub && brush.tool == InkTool.PEN && shape == null && snapped == null && isScrub(samples)) {
+                val gone = sheet.strokes.filter { it.layerId == sheet.activeId && it.tool != InkTool.TAPE && it.points.underScrub(samples) }
+                if (gone.isNotEmpty()) {
+                    pen?.handoff(emptyList(), samples)
+                    return model.commitInk(sheet.page.id, sheet.activeId, gone, emptyList())
+                }
+            }
             val stamp = model.stamp(samples.map { it.dt })
             val added = parts.mapIndexed { index, mark ->
                 Stroke(layerId = stroke.layerId, z = stroke.z + index, color = stroke.color,

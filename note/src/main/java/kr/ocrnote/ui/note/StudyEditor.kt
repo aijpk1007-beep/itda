@@ -143,6 +143,7 @@ internal fun InkSettings.closePanel() {
     shapePanel = false
     shapeMenu = false
     selectionOption = null
+    popup = null
 }
 
 // Track the pen over the toolbar and brush controls as well as both pages.
@@ -320,7 +321,7 @@ private fun Pane(model: NotesModel, note: Boolean, session: LinkSession, input: 
     Box(Modifier.fillMaxSize().pointerInput(model) {
         awaitEachGesture {
             awaitFirstDown(false,PointerEventPass.Initial)
-            if (!model.ink.panel && !model.ink.shapePanel && model.ink.selectionOption == null) session.activeNote = note
+            if (!model.ink.panel && !model.ink.shapePanel && model.ink.popup == null && model.ink.selectionOption == null) session.activeNote = note
         }
     }) {
         val inset = if (note && session.visible) Modifier.padding(start = 12.dp) else Modifier
@@ -330,11 +331,6 @@ private fun Pane(model: NotesModel, note: Boolean, session: LinkSession, input: 
             val margin = if (!note && session.exists && (model.paired || session.members.any { it.total > 0 }))
                 66.dp else 0.dp
             Box(Modifier.padding(end=margin)) { key(doc.note.id) { Pages(doc, model) { PanelShield(model.ink, input) } } }
-        }
-        val ink = model.ink
-        if (ink.panel && session.phone && session.activeNote == note) {
-            BrushPanel(ink, Modifier.align(Alignment.TopCenter)
-                .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false) } })
         }
     }
 }
@@ -399,7 +395,7 @@ private fun ManageBundle(root: NotesModel, dismiss: () -> Unit) {
 @Composable
 private fun BoxScope.PanelShield(ink: InkSettings, input: PanelInput) {
     // A sibling intercepts the entire hit path, including pen handlers on the Initial pass.
-    if (ink.panel || ink.shapePanel || ink.selectionOption != null) {
+    if (ink.panel || ink.shapePanel || ink.popup != null || ink.selectionOption != null) {
         Box(Modifier.matchParentSize().pointerInput(ink, input) {
             awaitPointerEventScope {
                 while (true) {

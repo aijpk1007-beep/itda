@@ -48,6 +48,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     )
     internal constructor(app: Application, state: SavedStateHandle, db: NoteDatabase) : this(app, state, db, null)
 
+    internal val ink: InkSettings = parent?.ink ?: InkSettings(app)
     internal var shareBook by mutableStateOf<String?>(null)
     internal val backups = BackupState()
     private val modelJob = viewModelScope.coroutineContext.job
@@ -156,6 +157,53 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     fun openBook(id: String, page: String? = null) = if (document == null) open(id, page = page) else switchTo(id, page)
     /** 폴더를 만들고 기다린다 */
     fun putFolder(value: Folder) = db.notes().insert(value)
+    /** 쪽만 크게 보는 동안 도구와 메인탭을 숨긴다 */
+    var full by ink::full
+
+    /** 태블릿 위쪽에 꽂아 둔 공책들 */
+    internal var opened by mutableStateOf(app.getSharedPreferences("pageViews", 0).getString("opened", "").orEmpty().split(',').filter { it.isNotEmpty() })
+        private set
+
+    internal fun keepOpen(ids: List<String>) {
+        opened = ids.takeLast(8)
+        views.edit().putString("opened", opened.joinToString(",")).apply()
+    }
+
+    /** 나란히 보던 것을 접고 다른 공책을 연다. 옆 공책을 먼저 저장해야 방금 쓴 것이 빠지지 않는다 */
+    internal fun alone(id: String) {
+        if (!paired) return switchTo(id)
+        if (partner.busy) return
+        perform("공책을 열 수 없습니다.") {
+            partner.timer?.cancel()
+            partner.persist()
+            persist()
+            val next = withContext(Dispatchers.IO) { store.load(id) } ?: return@perform
+            partner.clearSelection(); partner.editing = null
+            partner.document = null; partner.saved = null
+            links.reset()
+            paired = false
+            clearSelection(); editing = null
+            restoreView(next)
+            saved = next; document = next
+            state["noteId"] = id
+        }
+    }
+
+    /** 이 공책을 교재와 묶고 나란히 연다 */
+    internal fun joinBook(book: String, color: Int) {
+        val id = document?.note?.id ?: return
+        perform("묶음을 저장할 수 없습니다.") {
+            withContext(Dispatchers.IO) {
+                db.runInTransaction {
+                    db.notes().create(StudyBundle(book))
+                    db.notes().put(Member(book, id, color, 0))
+                }
+            }
+            views.edit().putString("$book.member", id).putBoolean("$book.paired", true).apply()
+        }
+        viewModelScope.launch { while (busy) delay(16); switchTo(book) }
+    }
+
     fun quickNote() = open(newBook = Document(Note(folderId = folder)))
 
     internal suspend fun source(link: SourceLink): Sheet? {
@@ -257,7 +305,6 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    internal val ink: InkSettings = parent?.ink ?: InkSettings(app)
     internal val recognized = android.util.LruCache<String, List<List<PdfBox>>>(16)
     private val histories: java.util.concurrent.ConcurrentHashMap<String, EditHistory> = parent?.histories ?: java.util.concurrent.ConcurrentHashMap<String, EditHistory>()
     internal val history get() = histories.getOrPut(checkNotNull(document).note.id) { EditHistory() }
@@ -282,6 +329,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal var pageView by mutableStateOf(PageView.CONTINUOUS)
     var wholePage by mutableStateOf(false)
     private fun restoreView(doc: Document?, target: String? = null) {
+        if (doc != null) creating = false
         openedTapes.clear()
         comparing.clear()
         tapeMenu = null
@@ -1011,6 +1059,29 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         updatePages(doc, doc.sheets.filterNot { it.page.id == id })
     }
 
+    /** [index]쪽을 필기까지 그대로 하나 더 만들어 바로 뒤에 둔다 */
+    internal fun copyPage(index: Int) {
+        val doc = document ?: return
+        val from = doc.sheets.getOrNull(index)?.takeIf { it.page.retryFrom == null } ?: return
+        if (busy) return
+        fun fresh() = java.util.UUID.randomUUID().toString()
+        val layers = from.layers.associate { it.id to fresh() }
+        val page = from.page.copy(id = fresh(), position = index + 1, bookmark = null, outline = null)
+        val copy = Sheet(page, from.layers.map { it.copy(id = layers.getValue(it.id), pageId = page.id) },
+            from.elements.map { it.copy(id = fresh(), layerId = layers.getValue(it.layerId)) },
+            from.strokes.map { it.copy(id = fresh(), layerId = layers.getValue(it.layerId)) }, layers.getValue(from.activeId),
+            from.shortcuts.map { it.copy(id = fresh(), pageId = page.id) })
+        updatePages(doc, doc.sheets.toMutableList().apply { add(index + 1, copy) })
+    }
+
+    /** 속지만 바꾼다. 쓴 것은 그대로다 */
+    internal fun paper(index: Int, paper: Paper) {
+        val doc = document ?: return
+        val sheet = doc.sheets.getOrNull(index) ?: return
+        if (busy || sheet.page.pdfId != null || sheet.page.paper == paper) return
+        replaceSheet(doc, sheet.copy(page = sheet.page.copy(paper = paper, paperData = null)))
+    }
+
     private fun updatePages(doc: Document, pages: List<Sheet>) {
         val active = doc.sheets[current].page.id
         clearSelection()
@@ -1099,6 +1170,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         persist(discardEmpty = true)
         state.remove<String>("noteId")
         ink.exitSpecial()
+        full = false
         picked = null
         document = null
         recognized.evictAll()

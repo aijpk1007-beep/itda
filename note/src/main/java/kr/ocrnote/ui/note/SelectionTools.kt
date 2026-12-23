@@ -42,7 +42,7 @@ internal fun ShapeKind.label() = when (this) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ShapeChoice(settings: InkSettings, kind: ShapeKind, tint: androidx.compose.ui.graphics.Color) {
+internal fun ShapeChoice(settings: InkSettings, kind: ShapeKind, tint: androidx.compose.ui.graphics.Color, picked: () -> Unit = {}) {
     val icon = remember(kind) {
         Path().apply {
             shapePoints(kind, InkPoint(2f, 2f), InkPoint(22f, 22f)).contours().forEach { path ->
@@ -55,6 +55,7 @@ private fun ShapeChoice(settings: InkSettings, kind: ShapeKind, tint: androidx.c
     SampleChoice(kind.label() + if (favorite) " (즐겨찾기)" else "", settings.shape == kind, {
         settings.shape = kind
         settings.vertices = 5
+        picked()
     }, edit = { settings.toggleFavorite(kind) }) {
         Canvas(Modifier.size(24.dp)) {
             scale(density, pivot = androidx.compose.ui.geometry.Offset.Zero) {
@@ -66,8 +67,8 @@ private fun ShapeChoice(settings: InkSettings, kind: ShapeKind, tint: androidx.c
 
 @Composable
 internal fun ShapeTools(settings: InkSettings) {
-    Panel(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 8.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 4.dp)) {
             val tint = MaterialTheme.colorScheme.onSurface
             val favorites = settings.favoriteShapes
             Muted("즐겨찾기 · 도형을 길게 누르면 넣고 뺍니다", lines = 1)

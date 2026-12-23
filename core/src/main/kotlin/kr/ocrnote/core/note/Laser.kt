@@ -8,11 +8,11 @@ enum class LaserColor(val argb: Int) {
     YELLOW(0xFFFFE62D.toInt()), WHITE(0xFFFFFFFF.toInt()), RAINBOW(0xFFFF2D2D.toInt())
 }
 
-/** 레이저 모양: 점 하나(꼬리 없음) 또는 사라지는 선. */
-enum class LaserShape { DOT, TRAIL }
+/** 레이저 모양: 점 하나(꼬리 없음), 사라지는 선, 손을 멈추면 함께 사라지는 끄적이기. */
+enum class LaserShape { DOT, TRAIL, SCRIBBLE }
 
 /** 사라지는 시간. [millis]가 0이면 펜을 뗄 때까지 남는다. */
-enum class LaserFade(val millis: Long) { HALF(500), ONE(1000), TWO(2000), UNTIL_LIFT(0) }
+enum class LaserFade(val millis: Long) { HALF(500), ONE(1000), TWO(2000), UNTIL_LIFT(0), FIVE(5000), KEEP(Long.MAX_VALUE) }
 
 data class LaserPoint(val x: Float, val y: Float, val at: Long)
 
@@ -54,6 +54,8 @@ class LaserTrail(val color: LaserColor, val shape: LaserShape, val fade: LaserFa
 
     /** 점 [point]의 불투명도(0~1). */
     fun alphaAt(point: LaserPoint, now: Long): Float {
+        // 끄적이기는 획마다가 아니라 다 함께 사라진다. [scribbleAlpha]
+        if (shape == LaserShape.SCRIBBLE) return 1f
         if (fade == LaserFade.UNTIL_LIFT) return if (!lifted) 1f else 0f
         val age = now - point.at
         return (1f - age.toFloat() / fade.millis).coerceIn(0f, 1f)
@@ -67,4 +69,12 @@ class LaserTrail(val color: LaserColor, val shape: LaserShape, val fade: LaserFa
 
     /** 이 선을 화면에서 치워도 되는지. */
     fun finished(now: Long): Boolean = lifted && visible(now).isEmpty()
+}
+
+/** 끄적인 선들의 불투명도. 쓰는 동안은 남아 있고, 마지막으로 뗀 뒤 정한 시간이 지나면 함께 사라진다 */
+fun scribbleAlpha(trails: List<LaserTrail>, now: Long): Float {
+    if (trails.any { !it.lifted }) return 1f
+    val last = trails.maxByOrNull { it.liftedAt } ?: return 0f
+    if (last.fade == LaserFade.KEEP) return 1f
+    return ((last.liftedAt + last.fade.millis - now) / 300f).coerceIn(0f, 1f)
 }

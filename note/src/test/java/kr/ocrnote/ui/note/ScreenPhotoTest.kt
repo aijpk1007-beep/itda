@@ -330,7 +330,7 @@ class ScreenPhotoTest {
 
     @Test fun tapeStylusAndPalm() {
         val (_, base) = exampleSheet()
-        secondaryTool("가리개")
+        holdPen(6)
         val text = ui.onNodeWithText(base.elements.last().text).fetchSemanticsNode().boundsInRoot
         stylus(text.centerLeft, text.center)
         fun sheet() = model.document!!.sheets.single()
@@ -346,7 +346,7 @@ class ScreenPhotoTest {
         stylus(point)
         ui.runOnIdle { check(model.openedTapes[tape.id] != true) }
         stylusPath(List(90) { point })
-        ui.onNodeWithContentDescription("연분홍").performClick()
+        ui.onNodeWithContentDescription("연두").performClick()
         ui.runOnIdle {
             val changed = sheet().tapes().single()
             check(changed.id == tape.id && changed.color != tape.color)
@@ -377,8 +377,8 @@ class ScreenPhotoTest {
                 kr.ocrnote.core.note.InkPoint(310f, y + 2)), 0,
                 nib = if (tool == InkTool.PEN) kr.ocrnote.core.note.Nib.FOUNTAIN else null))
         fun add(line: Stroke) = model.commitInk(sheet().page.id, sheet().activeId, emptyList(), listOf(line))
-        fun photo(state: String) = photos("practice-$device-$state", "1/8")
-        secondaryTool("가리개")
+        fun photo(state: String) = photos("practice-$device-$state", "1/8쪽")
+        holdPen(6)
         val page = sheet().page
         check(host.context.cacheText(page))
         val row = host.context.cachedRows(page).first()
@@ -391,7 +391,7 @@ class ScreenPhotoTest {
         photo("closed")
         ui.onNodeWithText("모두 열기").assertIsDisplayed().performClick()
         photo("open")
-        ui.onNodeWithContentDescription("펜").assertIsDisplayed().performClick()
+        holdPen(2)
         ui.runOnIdle {
             add(line(InkTool.PEN, 141f, Color.RED))
             model.retry(setOf(sheet().activeId))
@@ -419,8 +419,8 @@ class ScreenPhotoTest {
                 kr.ocrnote.core.note.InkPoint(start + 55f, 75f)), nib = kr.ocrnote.core.note.Nib.FOUNTAIN)))
         }
         photo("margin")
-        ui.onNodeWithText("1/8").performClick()
-        ui.onNodeWithContentDescription("1쪽 뒤에 빈 쪽 끼우기").performClick()
+        ui.onNodeWithText("1/8쪽").performClick()
+        ui.onNodeWithText("끼우기").performClick()
         photos("practice-$device-blank", "1쪽 뒤에 빈 쪽 끼우기")
         ui.onNodeWithText("모눈").performClick()
         ui.runOnIdle {
@@ -459,9 +459,9 @@ class ScreenPhotoTest {
         fitsWidth(sheet.page.id)
         photos("a4-$device", note.title)
         if (device == "land") {
-            val pen = ui.onNodeWithContentDescription("펜")
-            pen.performClick()
-            photos("a4-panel", "세부 설정 ▾")
+            val pen = myPen(2)
+            openPen(2)
+            photos("a4-panel", "펜 하나 더")
             val point = bounds.centerRight - Offset(100f, 0f)
             stylus(point, point - Offset(90f, 0f))
             fun empty(open: Boolean = false) = ui.runOnIdle {
@@ -490,7 +490,7 @@ class ScreenPhotoTest {
             secondaryTool("쪽 보기 방식")
             ui.onNodeWithText("쪽 전체 보기").performClick()
             ui.waitUntil(10000) { page.fetchSemanticsNode().boundsInRoot.width < bounds.width * .6f }
-            photos("a4-whole", note.title)
+            photos("a4-whole", "너비 맞춤")
             ui.runOnIdle { model.close() }
             ui.waitUntil(15000) { ui.waitForIdle(); !model.busy && model.document == null }
             ui.runOnIdle { model.open(note.id) }
@@ -514,7 +514,7 @@ class ScreenPhotoTest {
         start()
         ui.onNodeWithContentDescription("추가").performClick()
         ui.onNodeWithText("새 공책").performClick()
-        ui.onNodeWithText("속지").performClick()
+        ui.onNodeWithText("바꾸기").performClick()
         ui.onNodeWithText(if (tablet) "이 기기 화면에 맞춤" else "A4").assertIsSelected()
         ui.onNodeWithText("가는 줄").performClick()
         ui.onNodeWithText("만들기").performClick()
@@ -527,8 +527,8 @@ class ScreenPhotoTest {
             "${page.width} x ${page.height}, $ratio"
         }
         fitsWidth(page.id)
-        ui.waitUntil(10000) { ui.onAllNodesWithText("저장됨").fetchSemanticsNodes().isNotEmpty() }
-        photos("042-$device", "저장됨")
+        saved()
+        photos("042-$device", "제목 없음")
     }
 
     private fun fitsWidth(pageId: String) {
@@ -828,7 +828,7 @@ class ScreenPhotoTest {
         }
         val uri = android.net.Uri.fromFile(source)
         ui.runOnIdle { model.bookPdf(uri) }
-        ui.waitUntil(15000) { ui.onAllNodesWithText("1/8").fetchSemanticsNodes().isNotEmpty() || model.importing is ImportStep.Failure }
+        ui.waitUntil(15000) { ui.onAllNodesWithText("1/8쪽").fetchSemanticsNodes().isNotEmpty() || model.importing is ImportStep.Failure }
         check(model.document != null) { model.importing.toString() }
     }
 
@@ -867,7 +867,7 @@ class ScreenPhotoTest {
                     kr.ocrnote.core.note.InkPoint(275f, 143f))))))
         }
         ui.waitUntil(10000) { ui.onAllNodesWithText("불러오는 중").fetchSemanticsNodes().isEmpty() }
-        photos("pdf-book", "1/8")
+        photos("pdf-book", "1/8쪽")
         val page = model.document!!.sheets.first().page
         check(context.cacheText(page))
         val lines = context.cachedRows(page).filter { it.first().top > 160f }
@@ -877,7 +877,7 @@ class ScreenPhotoTest {
             return bounds.topLeft + Offset(x, (cell.top + cell.bottom)/2) * (bounds.width / page.width)
         }
         fun strokes() = model.document!!.sheets.first().strokes
-        ui.onNodeWithContentDescription("형광펜").performClick()
+        holdPen(4)
         ui.waitUntil(10000) { ui.onAllNodesWithText("글자 위치 확인 중").fetchSemanticsNodes().isEmpty() }
         stylusPath(listOf(at(1, 45f), at(1, 320f), at(2, 300f), at(2, 45f)))
         ui.runOnIdle {
@@ -886,31 +886,33 @@ class ScreenPhotoTest {
             check(strokes().size == 1)
             model.replay(false)
         }
-        ui.onNodeWithContentDescription("형광펜").performClick()
+        openPen(4)
         ui.onNodeWithText("밑줄").performClick()
-        ui.onNodeWithText("물결").performClick()
+        ui.onNodeWithText("더 보기").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("선 모양 물결").performScrollTo().performClick()
         photos("marker-panel", "글자 맞춤")
-        ui.onNodeWithContentDescription("즐겨찾기 추가").performClick()
         ui.runOnIdle {
-            val saved = InkSettings(context).favorites.first()
+            // 고친 펜은 따로 저장하지 않아도 필통에 남는다
+            val saved = InkSettings(context).pens[3].brush
             check(saved.style == LineStyle.WAVE && saved == model.ink.brush)
         }
-        ui.onNodeWithContentDescription("도구 설정 닫기").performClick()
+        closePanel()
         stylus(at(0,45f), at(0,345f))
-        ui.onNodeWithContentDescription("형광펜").performClick()
-        ui.onNodeWithText("점선").performClick()
-        ui.onNodeWithContentDescription("도구 설정 닫기").performClick()
+        openPen(4)
+        ui.onNodeWithText("더 보기").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("선 모양 점선").performScrollTo().performClick()
+        closePanel()
         stylus(at(2,45f), at(2,320f))
         ui.runOnIdle {
             check(strokes().takeLast(2).map { it.points.style } == listOf(LineStyle.WAVE, LineStyle.DOT))
         }
-        photos("pdf-markings", "1/8")
-        ui.onNodeWithText("1/8").performClick()
+        photos("pdf-markings", "1/8쪽")
+        ui.onNodeWithText("1/8쪽").performClick()
         ui.waitUntil(10000) { ui.onAllNodesWithText("불러오는 중").fetchSemanticsNodes().isEmpty() }
-        photos("pdf-two", "2열")
-        ui.onNodeWithText("4열").performClick()
+        photos("pdf-two", "쪽 8")
+        ui.onNodeWithText("크게 보기").performClick()
         ui.waitUntil(10000) { ui.onAllNodesWithText("불러오는 중").fetchSemanticsNodes().isEmpty() }
-        photos("pdf-four", "4열")
+        photos("pdf-four", "작게 보기")
         ui.onNodeWithText("목차").performClick()
         photos("pdf-index", "복습할 부분 · 1쪽")
         ui.onNodeWithText("복습할 부분 · 1쪽").performClick()
@@ -919,13 +921,13 @@ class ScreenPhotoTest {
         ui.onNodeWithText("2쪽").performClick()
         photos("pdf-select", "PDF 쪽 고르기")
         ui.onNodeWithText("1쪽 넣기").performClick()
-        ui.waitUntil(15000) { ui.onAllNodesWithText("2/9").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithText("2/9쪽").fetchSemanticsNodes().isNotEmpty() }
         check(model.document!!.sheets[1].page.pdfPage == 1)
         check(File(context.filesDir, "pdfs").listFiles()!!.count { it.extension == "pdf" } == 1)
-        ui.onNodeWithText("2/9").performClick()
+        ui.onNodeWithText("2/9쪽").performClick()
         ui.onNodeWithText("목차").performClick()
         ui.onNodeWithText("지하수 · 5쪽").performClick()
-        ui.waitUntil(10000) { ui.onAllNodesWithText("5/9").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(10000) { ui.onAllNodesWithText("5/9쪽").fetchSemanticsNodes().isNotEmpty() }
     }
     @get:Rule val ui = createComposeRule()
     private val models = ViewModelStore()
@@ -943,7 +945,7 @@ class ScreenPhotoTest {
             ui.waitForIdle()
             ui.onNodeWithText(visible).assertIsDisplayed()
             if (name.startsWith("practice-") && !name.endsWith("-blank")) {
-                for (label in listOf("펜", "형광펜", "지우개", "올가미")) {
+                for (label in listOf("필통", "지우개", "올가미")) {
                     val node = ui.onNodeWithContentDescription(label).assertIsDisplayed().fetchSemanticsNode()
                     check(node.boundsInRoot.width >= node.size.width - 1 && node.boundsInRoot.height >= node.size.height - 1)
                 }
@@ -956,14 +958,21 @@ class ScreenPhotoTest {
         }
     }
 
+    /** 필통의 [index]번째 펜. 2는 만년필, 4는 형광펜 */
+    private fun myPen(index: Int) = ui.onNode(hasContentDescription("내 펜 $index ", substring = true))
+    private fun closePanel() = ui.runOnIdle { model.ink.closePanel() }
+    private fun holdPen(index: Int) { myPen(index).performScrollTo().performClick(); ui.waitForIdle(); closePanel(); ui.waitForIdle() }
+    private fun openPen(index: Int) { holdPen(index); myPen(index).performClick(); ui.waitForIdle(); ui.runOnIdle { check(model.ink.panel) } }
+    private fun openEraser() { ui.onNodeWithContentDescription("지우개").performClick(); ui.waitForIdle(); if (!model.ink.panel) ui.onNodeWithContentDescription("지우개").performClick() }
+    private fun openShapes() { ui.onNodeWithContentDescription("넣기").performClick(); ui.onNodeWithText("도형 모두 보기").performClick(); ui.waitForIdle() }
+    private fun addText() { ui.onNodeWithContentDescription("넣기").performClick(); ui.onNodeWithText("글상자").performClick() }
+    private fun saved() = ui.waitUntil(10000) { ui.waitForIdle(); model.document != null && !model.busy && model.isSaved }
+
     private fun secondaryTool(label: String) {
-        if (ui.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()) {
-            ui.onNodeWithContentDescription(label).assertIsDisplayed().performClick()
-        } else {
-            val menu = if (label in listOf("층", "쪽 추가", "쪽 보기 방식", "이 공책에서 찾기")) "더보기" else "도구 더보기"
-            ui.onNodeWithContentDescription(menu).performClick()
-            ui.onNodeWithText(label).performScrollTo().performClick()
-        }
+        if (label == "쪽 추가") { ui.onNodeWithContentDescription("넣기").performClick(); ui.onNodeWithText("새 쪽").performClick(); return }
+        ui.onNodeWithContentDescription("더보기").performClick()
+        ui.waitForIdle()
+        if (label != "쪽 보기 방식") ui.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
     }
 
     // ---- 035 여러 쪽 서식 세트: 태블릿 세로, 쪽 전체가 보이는 큰 화면 ----
@@ -1006,7 +1015,7 @@ class ScreenPhotoTest {
         start()
         ui.onNodeWithContentDescription("추가").performClick()
         ui.onNode(hasText("새 공책") and hasAnyAncestor(isPopup())).performClick()
-        ui.onNodeWithText("속지").performClick()
+        ui.onNodeWithText("바꾸기").performClick()
         for ((tab, kind) in listOf("공부" to "세이에스 코넬", "쓰기" to "리걸 패드", "계획" to "연간 플래너")) {
             ui.onNodeWithText(tab).performClick()
             ui.onNodeWithText(kind).assertIsDisplayed()
@@ -1097,38 +1106,35 @@ class ScreenPhotoTest {
     private fun penPanel(device: String) {
         openTextbook()
         ui.waitUntil(15000) { ui.waitForIdle(); ui.onAllNodesWithText("불러오는 중").fetchSemanticsNodes().isEmpty() }
-        photos("028-$device-tools", "1/8")
+        photos("028-$device-tools", "1/8쪽")
         if (device == "tablet-land") {
-            ui.onNodeWithContentDescription("도구 더보기").assertDoesNotExist()
             ui.onNodeWithContentDescription("빠른 색 5").assertIsDisplayed().performClick()
-            ui.runOnIdle { check(model.ink.brush.color == model.ink.shortcut(4)) }
-            ui.onNodeWithContentDescription("빠른 굵기 3").assertIsDisplayed().performTouchInput { longClick() }
-            ui.onNodeWithContentDescription("굵기 7단계").performScrollTo().performClick()
-            ui.runOnIdle { check(InkSettings(host.context).shortcut(7) == 6 && model.ink.brush.size == 6) }
+            ui.runOnIdle { check(model.ink.brush.color == model.ink.shortcut(4) && model.ink.pens[0].brush.color == model.ink.shortcut(4)) }
             ui.onNodeWithContentDescription("빠른 색 1").performTouchInput { longClick() }
             ui.onNodeWithContentDescription("주황").performScrollTo().performClick()
             ui.runOnIdle { check(InkSettings(host.context).shortcut(0) == model.ink.brush.color) }
             for (mode in listOf("두 쪽", "한 쪽", "세로 이어보기")) {
                 secondaryTool("쪽 보기 방식")
                 ui.onNodeWithText(mode).performClick()
+                androidx.test.espresso.Espresso.pressBack()
                 ui.waitForIdle()
                 val second = ui.onNodeWithTag(model.document!!.sheets[1].page.id)
                 if (mode == "두 쪽") second.assertIsDisplayed()
                 if (mode == "한 쪽") second.assertIsNotDisplayed()
             }
         }
-        ui.onNodeWithContentDescription("펜").performClick()
-        photos("026-$device-panel", "만년필")
+        openPen(2)
+        photos("026-$device-panel", "여기에 써 보세요")
         if (device.startsWith("tablet")) {
-            val button = ui.onNodeWithContentDescription("펜").fetchSemanticsNode().boundsInRoot
-            val close = ui.onNodeWithContentDescription("도구 설정 닫기").fetchSemanticsNode().boundsInRoot
-            check(close.top >= button.bottom && close.right - button.center.x < 432f)
+            val button = myPen(2).fetchSemanticsNode().boundsInRoot
+            val panel = ui.onNodeWithContentDescription("써 보는 칸").fetchSemanticsNode().boundsInRoot
+            check(panel.top >= button.bottom && panel.right - button.center.x < 432f)
         }
-        ui.onNodeWithContentDescription("도구 설정 닫기").performClick()
+        closePanel()
         ui.onNodeWithContentDescription("더보기").performClick()
-        photos("028-$device-more", "묶음 만들기")
+        photos("028-$device-more", if (device == "phone-land") "찾기" else "묶음 만들기")
         if (device == "tablet-land") {
-            ui.onAllNodes(hasClickAction() and hasAnyAncestor(isPopup())).assertCountEquals(6)
+            for (label in listOf("찾기", "층", "다시 풀기", "PDF 쪽 넣기", "인쇄", "백업", "설정")) (ui.onNode(hasText(label) and hasClickAction())).performScrollTo().assertIsDisplayed()
         }
         ui.onNodeWithText("묶음 만들기").performScrollTo().performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); model.links.exists && !model.busy }
@@ -1167,36 +1173,34 @@ class ScreenPhotoTest {
         val root = ui.onRoot().fetchSemanticsNode().boundsInRoot
         for ((dock, point) in listOf(Dock.LEFT to root.centerLeft, Dock.RIGHT to root.centerRight,
             Dock.BOTTOM to root.bottomCenter, Dock.FLOAT to root.center, Dock.TOP to root.topCenter)) {
-            val handle = ui.onNodeWithContentDescription("도구 막대 이동")
+            val handle = ui.onNodeWithContentDescription("필통")
             val origin = handle.fetchSemanticsNode().boundsInRoot.topLeft
             handle.performTouchInput { swipe(center, point - origin, 400) }
             ui.runOnIdle { check(InkSettings(host.context).bar.dock == dock) { "Expected $dock, got ${ink.bar}" } }
             if (dock != Dock.TOP) photos("$prefix-${dock.name.lowercase()}", note.title)
         }
-        ui.onNodeWithContentDescription("펜").performClick()
+        openPen(1)
+        ui.onNodeWithContentDescription("색 모음").performClick()
         for ((index, name) in listOf("기본", "파스텔", "선명", "차분", "내 색").withIndex()) {
-            ui.onNodeWithText(name).performClick()
+            ui.onNodeWithText(name).performScrollTo().performClick()
             photos("$prefix-palette-$index", name)
         }
-        ui.onNodeWithText("내 색 추가").performClick()
-        ui.onNodeWithText("연필").performScrollTo().performClick()
-        ui.onNodeWithText("기본").performClick()
-        ui.onNodeWithText("멈추면 도형 고치기").assertDoesNotExist()
-        ui.onNodeWithText("세부 설정 ▾").performScrollTo().performClick()
-        ui.onNodeWithText("멈추면 도형 고치기").performScrollTo().assertIsDisplayed()
-        ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress))[0].performSemanticsAction(
+        ui.onNodeWithText("내 색 추가").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("펜 종류 연필").performScrollTo().performClick()
+        ui.onNodeWithText("잠깐 멈춰 다듬기").assertDoesNotExist()
+        ui.onNodeWithText("더 보기").performScrollTo().performClick()
+        ui.onNodeWithText("잠깐 멈춰 다듬기").performScrollTo().assertIsDisplayed()
+        ui.onNode(hasContentDescription("굵기 ", substring = true) and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.SetProgress)).performSemanticsAction(
             androidx.compose.ui.semantics.SemanticsActions.SetProgress
         ) { it(.5f) }
-        ui.onNodeWithText("세부 설정 ▴").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("즐겨찾기 추가").performClick()
         ui.runOnIdle {
             check(ink.brush.nib == Nib.PENCIL)
             val saved = InkSettings(host.context)
             check(saved.custom == ink.custom && saved.custom.isNotEmpty()) { "custom" }
-            check(saved.favorites.first() == ink.brush) { "fav ${saved.favorites.first()} ${ink.brush}" }
+            check(saved.pens.first().brush == ink.brush) { "pen ${saved.pens.first()} ${ink.brush}" }
             check(kotlin.math.abs(saved.brush.mm - 1.55f) < 1e-4f) { "mm ${saved.brush}" }
         }
-        ui.onNodeWithContentDescription("도구 설정 닫기").performClick()
+        closePanel()
         fun event(action: Int, button: Int, at: Offset = Offset(root.right - 8f, root.bottom - 8f)) {
             val pen = MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_STYLUS }
             val coords = MotionEvent.PointerCoords().apply { x = at.x; y = at.y }
@@ -1211,6 +1215,13 @@ class ScreenPhotoTest {
                 event(MotionEvent.ACTION_HOVER_MOVE, MotionEvent.BUTTON_STYLUS_PRIMARY, at)
                 event(MotionEvent.ACTION_HOVER_MOVE, 0, at)
             }
+        }
+        /** 펜이 떠난 채로 시간이 지나면 메뉴가 스스로 닫힌다. 그때는 다시 연다 */
+        fun again(dot: String, want: String) {
+            if (ui.onAllNodesWithContentDescription(want).fetchSemanticsNodes().isNotEmpty()) return
+            press(root.center)
+            ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
+            ui.onNodeWithContentDescription(dot).performClick()
         }
         // 호버 버튼 신호 → 기다리지 않고 첫 프레임에 둥근 메뉴가 보인다
         press(root.center)
@@ -1229,6 +1240,7 @@ class ScreenPhotoTest {
         ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
         ui.onNodeWithContentDescription("펜 종류").performClick()
         photos("$prefix-round-pens", note.title)
+        again("펜 종류", "펜 볼펜")
         ui.onNodeWithContentDescription("펜 볼펜").performClick()
         ui.runOnIdle { check(ink.brush.nib == Nib.BALL && !ink.panel) }
         // 항목을 고르면 메뉴가 닫힌다
@@ -1238,6 +1250,7 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("색 고르기").performClick()
         photos("$prefix-round-colors", note.title)
         val colors = (ink.recent + ink.custom + kr.ocrnote.ui.PaperColors.palette).distinct().take(10)
+        again("색 고르기", "고리 색 5")
         ui.onNodeWithContentDescription("고리 색 5").performClick()
         ui.runOnIdle { check(ink.brush.color == colors[4]) }
         ui.onNodeWithContentDescription("빠른 메뉴").assertDoesNotExist()
@@ -1247,7 +1260,8 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("굵기 호").performTouchInput { swipe(centerRight - Offset(40f, 80f), centerRight - Offset(20f, -80f), 100) }
         photos("$prefix-round-width", note.title)
         ui.runOnIdle { check(ink.brush.width != 2f && ink.brush.tenths > 0) }
-        ui.onNodeWithContentDescription("펜 모양으로 돌아가기").performClick()
+        if (ui.onAllNodesWithContentDescription("펜 모양으로 돌아가기").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithContentDescription("펜 모양으로 돌아가기").performClick()
+        else press(root.center)
         // 메뉴 바깥에 바로 쓰면 메뉴가 닫히고 고른 색으로 써진다
         val before = model.document!!.sheets.single().strokes.size
         stylus(root.center - Offset(420f, 0f), root.center - Offset(360f, 0f), root.center - Offset(300f, 0f))
@@ -1257,15 +1271,13 @@ class ScreenPhotoTest {
             check(strokes.size == before + 1 && strokes.last().color == colors[4]) { "color ${strokes.lastOrNull()?.color}" }
         }
         if (prefix == "020-phone") {
-            val centers = listOf("펜", "형광펜", "지우개", "올가미", "도형", "글상자", "도구 더보기").map {
+            val centers = listOf("글로 쓰기", "필통", "지우개", "올가미", "넣기").map {
                 ui.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
             }
             check(centers.max() - centers.min() <= 1f)
             photos("026-phone-toolbar", note.title)
-            ui.onNodeWithContentDescription("도구 더보기").assertIsDisplayed().performClick()
+            ui.onNodeWithContentDescription("넣기").performClick()
             photos("026-phone-more", "사진")
-            ui.onNodeWithContentDescription("빠른 색 1").assertIsDisplayed()
-            ui.onNodeWithContentDescription("빠른 굵기 3").assertIsDisplayed()
         }
     }
 
@@ -1418,7 +1430,7 @@ class ScreenPhotoTest {
         }
         val saved = Formatting.read(result.elements.single().formatting, text.length)
         check(saved.at(0).bold && !saved.at(5).bold)
-        photos("022-text", "1/1")
+        photos("022-text", "1/1쪽")
         val bytes = java.io.ByteArrayOutputStream()
         kr.ocrnote.pdf.writeNotePdf(host.context, listOf(result), kr.ocrnote.pdf.PdfOptions(), { error("image") }, bytes)
         com.tom_roush.pdfbox.pdmodel.PDDocument.load(bytes.toByteArray()).use { pdf ->
@@ -1519,10 +1531,10 @@ class ScreenPhotoTest {
         start()
         ui.onNodeWithContentDescription("추가").performClick()
         ui.onNodeWithText("새 공책").performClick()
-        val choices = listOf("체리", "속지", "모눈", "B5", "가로")
+        val choices = listOf("체리", "바꾸기", "모눈", "B5", "가로")
         choices.forEach { ui.onNodeWithText(it).performClick() }
         ui.onNodeWithText("만들기").performClick()
-        ui.waitUntil(10000) { ui.onAllNodesWithText("저장됨").fetchSemanticsNodes().isNotEmpty() }
+        saved()
         secondaryTool("쪽 추가")
         val bookId = ui.runOnIdle {
             val doc = checkNotNull(model.document)
@@ -1533,6 +1545,7 @@ class ScreenPhotoTest {
             doc.note.id
         }
         ui.onNodeWithContentDescription("뒤로").performClick()
+        ui.waitUntil(10000) { ui.waitForIdle(); model.document == null }
         ui.waitUntil("저장된 공책이 서재에 표시됨", 10000) {
             ui.waitForIdle()
             ui.onNodeWithText("내 공책").isDisplayed() && ui.onAllNodesWithText("기록")[0].isDisplayed()
@@ -1544,8 +1557,8 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("추가").performClick()
         ui.onNode(hasText("새 공책") and hasAnyAncestor(isPopup())).performClick()
         ui.onNodeWithText("체리").assertIsSelected()
-        ui.onNodeWithText("속지").performClick()
-        choices.drop(1).forEach { ui.onNodeWithText(it).assertIsSelected() }
+        ui.onNodeWithText("바꾸기").performClick()
+        choices.drop(2).forEach { ui.onNodeWithText(it).assertIsSelected() }
     }
 
     @Test @Config(qualifiers = "ko-rKR-sw800dp-w1200dp-h800dp-land-mdpi")
@@ -1638,7 +1651,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("새 공책").performClick()
         ui.onNodeWithText("사진으로").assertIsDisplayed()
         photos("create", "만들기")
-        ui.onNodeWithText("속지").performClick()
+        ui.onNodeWithText("바꾸기").performClick()
         ui.onNodeWithText("공부").performClick()
         ui.onNodeWithText("코넬").performClick().assertIsSelected()
         ui.onNodeWithContentDescription("미색").performClick().assertIsSelected()
@@ -1655,20 +1668,21 @@ class ScreenPhotoTest {
         ui.onNodeWithText("사진으로").assertIsDisplayed()
         ui.onNodeWithText("취소").performClick()
         ui.onAllNodesWithText(note.title)[0].performClick()
-        ui.waitUntil(10000) { ui.onAllNodesWithText("저장됨").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("글상자").assertIsDisplayed()
+        saved()
+        ui.onNodeWithContentDescription("넣기").assertIsDisplayed()
         ui.onNodeWithContentDescription("더보기").assertIsDisplayed()
         waitForPagePhoto()
-        photos("toolbar", "1/2")
+        photos("toolbar", "1/2쪽")
         ui.onNode(hasContentDescription("사진") and !hasClickAction()).performTouchInput { click() }
         ui.runOnIdle { check(model.selected != null) }
-        photos("editor", "저장됨")
+        photos("editor", note.title)
         val photo = ui.onNode(hasContentDescription("사진") and !hasClickAction())
         photo.performTouchInput { pinch(centerLeft, centerRight, topLeft, bottomRight) }
         ui.runOnIdle { check(model.zoom > 1f) }
-        photos("zoom", "저장됨")
+        photos("zoom", note.title)
         secondaryTool("쪽 보기 방식")
         ui.onNodeWithText("너비 맞춤").performClick()
+        androidx.test.espresso.Espresso.pressBack()
         ui.waitForIdle()
         fun picture() = checkNotNull(model.document).sheets.first().elements.last()
         // 그림이 작아져 확대·메뉴 조작 뒤 선택이 풀릴 수 있으므로 다시 눌러 고른 뒤 끌어 옮긴다.
@@ -1692,8 +1706,8 @@ class ScreenPhotoTest {
         ui.runOnIdle { check(picture().id != before.id) }
         secondaryTool("쪽 추가")
         ui.waitForIdle()
-        ui.waitUntil(10000) { ui.onAllNodesWithText("3/3").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("글상자").assertIsDisplayed().performClick()
+        ui.waitUntil(10000) { ui.onAllNodesWithText("3/3쪽").fetchSemanticsNodes().isNotEmpty() }
+        addText()
         ui.onNode(isFocused() and hasSetTextAction()).performTextInput("새 쪽")
         ui.runOnIdle { check(model.document!!.sheets.last().elements.single().text == "새 쪽") }
     }
@@ -1816,7 +1830,7 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("공부 지도 1").performClick()
         photos("links-phone-wide-rail", "교재 p.1을 쓴 공책 1곳")
         val strokes = model.document!!.sheets.first().strokes
-        stylus(Offset(24f, 112f))
+        stylus(Offset(24f, 150f))
         ui.onNodeWithText("교재 p.1을 쓴 공책 1곳").assertDoesNotExist()
         check(model.document!!.sheets.first().strokes == strokes)
         ui.runOnIdle { model.close() }
@@ -1842,7 +1856,7 @@ class ScreenPhotoTest {
         val prefix = "search-$device"
         fun type(text: String) = ui.onAllNodes(hasSetTextAction() and !hasAnyAncestor(isDialog()))[0].performTextInput(text)
         // 공책 안 찾기: 초성으로 찾고, 찾은 자리가 반짝인다.
-        secondaryTool("이 공책에서 찾기")
+        secondaryTool("찾기")
         type("ㄷㅈㅇㅇㄱ")
         ui.waitUntil("공책 안 찾기", 10000) { ui.waitForIdle(); ui.onAllNodes(hasTestTag("찾은 개수") and hasText("1/1")).fetchSemanticsNodes().isNotEmpty() }
         photos("$prefix-note", "ㄷㅈㅇㅇㄱ")
@@ -1948,7 +1962,7 @@ class ScreenPhotoTest {
         val (image, label) = sheet.elements
         val prefix = "interface-$device"
         val back = ui.onNodeWithContentDescription("뒤로").fetchSemanticsNode().boundsInRoot
-        val pen = ui.onNodeWithContentDescription("펜").fetchSemanticsNode().boundsInRoot
+        val pen = myPen(1).fetchSemanticsNode().boundsInRoot
         check(pen.top >= back.bottom)
         ui.runOnIdle {
             model.edit(image.id) { it.copy(x = sheet.page.width - 120f, y = 8f, w = 120f, h = 60f) }
@@ -1971,17 +1985,17 @@ class ScreenPhotoTest {
             model.clearSelection()
             model.ink.exitSpecial()
         }
-        ui.onNodeWithContentDescription("도형").assertIsDisplayed().performTouchInput { longClick() }
-        photos("$prefix-tooltip", "도형")
-        ui.mainClock.advanceTimeBy(2000)
-        ui.onNodeWithText("1/1").performClick()
-        ui.onNodeWithText("쪽 추가").performClick()
+        ui.onNodeWithContentDescription("넣기").performClick()
+        photos("$prefix-add", "도형")
+        closePanel()
+        ui.onNodeWithText("1/1쪽").performClick()
+        ui.onNodeWithText("새 쪽").performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); model.current == 1 }
-        ui.onNodeWithText("2/2").performClick()
-        photos("$prefix-pages", "쪽 미리보기")
+        ui.onNodeWithText("2/2쪽").performClick()
+        photos("$prefix-pages", "쪽 2")
         if (device == "port") {
-            val first = ui.onNodeWithText("1쪽")
-            val delta = ui.onNodeWithText("2쪽").fetchSemanticsNode().boundsInRoot.center -
+            val first = ui.onNodeWithContentDescription("1쪽")
+            val delta = ui.onNodeWithContentDescription("2쪽").fetchSemanticsNode().boundsInRoot.center -
                 first.fetchSemanticsNode().boundsInRoot.center
             first.performTouchInput {
                 down(center)
@@ -1990,12 +2004,23 @@ class ScreenPhotoTest {
                 up()
             }
             ui.runOnIdle { check(model.document!!.sheets[1].page.id == sheet.page.id) }
-            ui.onNodeWithContentDescription("1쪽 삭제").performClick()
+            ui.onNodeWithText("복제").performClick()
+            ui.runOnIdle {
+                val (first, second) = model.document!!.sheets
+                check(model.document!!.sheets.size == 3 && first.page.id != second.page.id && first.elements.map { it.text } == second.elements.map { it.text })
+                check((first.layers + second.layers).map { it.id }.toSet().size == first.layers.size * 2)
+                model.deletePage(second.page.id)
+            }
+            ui.onNodeWithText("모눈").performClick()
+            ui.runOnIdle { check(model.document!!.sheets[model.current].page.paper == Paper.GRID) }
+            photos("$prefix-pages-2", "쪽 2")
+            ui.runOnIdle { model.current = 0 }
+            ui.onNodeWithText("지우기").performClick()
             ui.onNodeWithText("삭제").performClick()
             ui.runOnIdle { check(model.document!!.sheets.single().page.id == sheet.page.id) }
             return
         }
-        ui.onNodeWithText("1쪽").performClick()
+        ui.onNodeWithContentDescription("1쪽").performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); model.current == 0 }
         ui.runOnIdle {
             model.movePage(0, 1)
@@ -2076,7 +2101,7 @@ class ScreenPhotoTest {
         val picture = sheet.elements.first()
         val cell = kr.ocrnote.core.note.PdfBox("글", .25f, .4f, .75f, .6f)
         ui.runOnIdle { model.recognized.put(checkNotNull(picture.imagePath), listOf(listOf(cell))) }
-        ui.onNodeWithContentDescription("형광펜").performClick()
+        holdPen(4)
         val photo = ui.onNode(hasContentDescription("사진") and !hasClickAction()).fetchSemanticsNode().boundsInRoot
         stylus(photo.centerLeft, photo.centerRight - Offset(10f, 0f))
         ui.runOnIdle {
@@ -2097,11 +2122,11 @@ class ScreenPhotoTest {
         fun click(label: String) = ui.onNodeWithContentDescription(label).performClick()
         val center = photo.fetchSemanticsNode().boundsInRoot.center
         val text = ui.onNodeWithText(label.text).fetchSemanticsNode().boundsInRoot
-        click("형광펜")
+        holdPen(4)
         stylus(text.centerLeft, text.center)
         ui.runOnIdle { check(strokes().single().points.band) }
         stylus(center - Offset(180f, 10f), center + Offset(156f, 0f))
-        click("펜")
+        holdPen(2)
         stylus(center, center + Offset(0f, 80f), cancel = true)
         ui.runOnIdle { org.junit.Assert.assertEquals(2, strokes().size) }
         stylus(center - Offset(140f, 6f), center - Offset(40f, 8f), center + Offset(116f, 2f))
@@ -2123,18 +2148,18 @@ class ScreenPhotoTest {
         click("다시 실행")
         ui.runOnIdle { check(strokes().size == 3) }
         click("실행 취소")
-        click("펜")
-        ui.onNodeWithText("붓펜").performClick()
+        openPen(2)
+        ui.onNodeWithContentDescription("펜 종류 붓펜").performClick()
         ui.runOnIdle { check(InkSettings(host.context).brush.nib == kr.ocrnote.core.note.Nib.BRUSH) }
         click("파랑")
-        ui.onNode(hasContentDescription("굵기 점 4 ", substring = true)).performClick()
-        click("즐겨찾기 추가")
-        ui.onNodeWithText("손떨림 보정").performScrollTo()
-        photos("pen-panel", "손떨림 보정")
-        click("지우개")
+        ui.onNodeWithText("더 보기").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("굵기 점 4").performScrollTo().performClick()
+        ui.onNodeWithText("안정화").performScrollTo()
+        photos("pen-panel", "안정화")
+        openEraser()
         ui.onNodeWithText("부분 지우기").performClick()
         photos("eraser", "부분 지우기")
-        click("도구 설정 닫기")
+        closePanel()
         stylus(center)
         ui.runOnIdle { check(strokes().size == 7) }
         click("실행 취소")
@@ -2156,7 +2181,7 @@ class ScreenPhotoTest {
         // The eraser must leave the visible ink on the base layer alone.
         stylus(center)
         ui.runOnIdle { check(strokes().size == 5) }
-        click("펜")
+        holdPen(2)
         stylus(center - Offset(35f, 0f), center + Offset(35f, 0f))
         ui.runOnIdle {
             check(strokes().size == 6)
@@ -2180,7 +2205,7 @@ class ScreenPhotoTest {
         ui.runOnIdle {
             check(model.zoom > 1f && strokes().size == 7)
             val settings = InkSettings(model.getApplication())
-            check(settings.brush == settings.favorites.single() && !settings.whole)
+            check(settings.brush == settings.pens[1].brush && !settings.whole)
             model.ink.useFinger(true)
         }
         photos("ink-zoom", note.title)
@@ -2245,7 +2270,7 @@ class ScreenPhotoTest {
             model.ink.useFinger(true)
             model.open(newBook = Document(book, listOf(page)))
         }
-        ui.waitUntil(10000) { ui.onAllNodesWithText("저장됨").fetchSemanticsNodes().isNotEmpty() }
+        saved()
         fun hold(duration: Long = 950, half: Offset = Offset(100f, 40f)): Stroke {
             ui.onRoot().performTouchInput {
                 down(center - half)
@@ -2279,7 +2304,7 @@ class ScreenPhotoTest {
         fun choose(name: String) = ui.onNodeWithText(name).performClick()
         fun origin() = ui.onNodeWithText(label.text).fetchSemanticsNode().boundsInRoot.topLeft
         fun current() = model.document!!.sheets.single()
-        icon("도형")
+        openShapes()
         icon("사각형")
         photos("shape-tools", "비율 고정 · 정사각형")
         icon("별")
@@ -2293,20 +2318,20 @@ class ScreenPhotoTest {
             val o = origin()
             stylus(o + Offset(x.toFloat(), y.toFloat()), o + Offset(x2.toFloat(), y2.toFloat()))
         }
-        stylus(origin() + Offset(50f, 80f))
+        closePanel()
         drag(10, 100, 202, 230)
-        icon("도형")
+        openShapes()
         icon("화살표")
-        stylus(origin() + Offset(50f, 80f))
+        closePanel()
         drag(235, 165, 344, 165)
-        icon("도형")
+        openShapes()
         icon("타원")
         ui.onNode(isToggleable()).performClick()
-        stylus(origin() + Offset(50f, 80f))
+        closePanel()
         drag(375, 91, 525, 241)
-        icon("도형")
+        openShapes()
         icon("삼각형")
-        stylus(origin() + Offset(50f, 80f))
+        closePanel()
         drag(125, 320, 340, 480)
         ui.runOnIdle { check(current().strokes.size == 4 && current().strokes.all { it.tool == InkTool.SHAPE }) }
         val pageOrigin = origin()
@@ -2342,7 +2367,7 @@ class ScreenPhotoTest {
             check(current().strokes.size == 4 && arrow[32].y > arrow.first().y)
             model.replay(true)
         }
-        icon("펜")
+        holdPen(1)
         photos("shapes", label.text)
         icon("올가미")
         val o = origin()
@@ -2383,7 +2408,7 @@ class ScreenPhotoTest {
         ui.runOnIdle { check(current().elements.all { it.layerId == sheet.activeId }) }
         if (model.picked == null) icon("올가미 닫기") else { choose("더보기"); choose("올가미 닫기") }
         icon("더보기")
-        choose("PDF로 내보내기")
+        choose("PDF로")
         choose("쪽 범위")
         ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("1")
         photos("note-pdf", "속지 포함")

@@ -276,7 +276,7 @@ internal fun QuickMenu(model: NotesModel) {
                         Box(Modifier.size(mmDp(brush.mm, 3f, 22f)).background(
                             MaterialTheme.colorScheme.onSurface, CircleShape))
                     }
-                    Dot("즐겨찾기 펜", Modifier.align(Alignment.Center).at(130.0, DotRadius), hover = { page = Page.FAVORITES }, tap = { page = Page.FAVORITES }) {
+                    Dot("내 펜", Modifier.align(Alignment.Center).at(130.0, DotRadius), hover = { page = Page.FAVORITES }, tap = { page = Page.FAVORITES }) {
                         Icon(Icons.Default.Star, null)
                     }
                     Dot("펜 종류", Modifier.align(Alignment.Center).at(90.0, DotRadius), hover = { page = Page.PENS }, tap = { page = Page.PENS }) {
@@ -333,16 +333,11 @@ internal fun QuickMenu(model: NotesModel) {
                 }
                 Page.FAVORITES -> Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    val saved = brush in settings.favorites
-                    Dot(if (saved) "즐겨찾기 해제" else "즐겨찾기 추가", Modifier.padding(horizontal = 2.dp), 36.dp, saved,
-                        tap = settings::favorite) {
-                        Icon(if (saved) Icons.Default.Star else Icons.Default.StarBorder, null)
-                    }
-                    settings.favorites.forEachIndexed { i, item ->
-                        Dot("즐겨찾기 펜 ${i + 1}", Modifier.padding(horizontal = 2.dp), 36.dp, item == brush, tap = {
-                            apply { settings.applyBrush(item) }
+                    settings.pens.forEachIndexed { i, item ->
+                        Dot("내 펜 ${i + 1}", Modifier.padding(horizontal = 2.dp), 36.dp, i == settings.penAt, tap = {
+                            apply { settings.press(i, false) }
                             close()
-                        }) { PenArt(item.activeNib, Color(item.color), Modifier.size(30.dp)) }
+                        }) { PenPicture(item, item.tint(settings), 22.dp, 33.dp) }
                     }
                 }
                 Page.WHEEL -> Column(Modifier.padding(16.dp).width(184.dp), horizontalAlignment = Alignment.CenterHorizontally) {
