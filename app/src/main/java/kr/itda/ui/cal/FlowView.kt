@@ -67,6 +67,7 @@ fun EventBody(s: CalState, e: Event) {
         if (ties.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 T("이음 ${ties.size}", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold)
+                Box(Modifier.height(46.dp).padding(end = 18.dp).tap { s.openBoard(e.id) }, Alignment.Center) { T("펼쳐 보기", 13.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
                 Small("고치기") { s.sheet = Sheet.Ties(Target(e.id)) }
             }
             TieStrip(s, Target(e.id), ties)

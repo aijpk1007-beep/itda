@@ -38,6 +38,8 @@ class TieAreaTest {
         val part = old.copy(id = "u", area = "1,2,3,4")
         repeat(2) { round ->
             Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
+                val board = kr.itda.core.Board("e", mapOf("t" to kr.itda.core.Spot(1f, 2f, 230f)), listOf("t" to "flow"))
+                if (round == 0) runBlocking { events().change(emptyList(), emptyList(), boards = listOf(board.row())) } else { assertEquals(listOf(board), runBlocking { events().boards().first() }.map { it.board() }); runBlocking { events().sweepBoards() }; assertTrue(runBlocking { events().boards().first() }.isEmpty()) }
                 if (round == 0) { assertEquals(listOf(old), runBlocking { events().ties().first() }.map { it.tie() }); runBlocking { events().change(emptyList(), emptyList(), ties = listOf(part.row())) } }
                 else assertEquals(setOf(old, part), runBlocking { events().ties().first() }.map { it.tie() }.toSet())
                 close()

@@ -338,7 +338,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             r.clips[id].orEmpty().firstOrNull { c -> c.box(sheet.page).let { hypot(p.x - it.x, p.y - it.y) < near } }?.let { return doors.clip(it) }
             doors.parts(id).firstOrNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { hypot(p.x - it.x - it.w, p.y - it.y) < near } == true }?.let { return it.go() }
             under(p)?.let { return r.choose(it) }
-            if (r.tool == ReadTool.HAND && r.mode == ReadMode.BOOK && r.frames[id]?.let { doors.center(it, o) } == true) r.immerse(true)
+            if (r.tool == ReadTool.HAND && r.mode == ReadMode.BOOK && !r.beside && r.frames[id]?.let { doors.center(it, o) } == true) r.immerse(true)
         }
 
         /** 손을 뗄 때까지 따라간다. 두 손가락이 되면 그만둔다 */

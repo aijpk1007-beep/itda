@@ -129,6 +129,8 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Lines -> s.page?.let { kr.itda.ui.cal.LinesSheet(s, it) }
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
+        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("공책이나 교재 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) } }
+        is Sheet.Kept -> { Title(tiedTitle(x.tie)); TieCard(x.tie, Modifier.fillMaxWidth().height(260.dp)); Help("원본은 없지만 이은 부분의 그림은 남아 있어요."); Next("이음 풀기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) } }
     }
 }
 
@@ -420,6 +422,7 @@ private fun Ties(s: CalState, t: Target) {
             on.forEach { v -> Next("${if (v.allDay) "종일" else clock(v.start)} ${v.name}") { s.tie(m, Target(v.id)) } }
         }
     }
+    if (e != null && list.isNotEmpty()) Next("펼쳐 보기") { s.openBoard(e.id) }
     Next("자료 잇기", Glyph.ADD) { s.sheet = Sheet.Attach(t) }
 }
 

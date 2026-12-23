@@ -1,5 +1,21 @@
 package kr.itda.ui.cal
 
+import android.content.Context
+import android.graphics.BitmapFactory
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -51,10 +67,24 @@ fun TieCard(x: Tied, modifier: Modifier) {
     Box(modifier.clip(shape).background(p.sf).border(1.dp, p.ln, shape)) {
         when {
             books == null || books.all == null -> {}
-            books.lost(x) -> Lost(if (trashed) "휴지통에 있음" else "원본 없음")
-            else -> PagePicture(books.model, x.noteId, x.pageId, books.all[x.noteId]?.updatedAt, Modifier.fillMaxSize(), x.area) { Lost("원본 없음") }
+            books.lost(x) -> { val why = if (trashed) "휴지통에 있음" else "원본 없음"; if (x.area == null) Lost(why) else Kept(x, why) }
+            else -> PagePicture(books.model, x.noteId, x.pageId, books.all[x.noteId]?.updatedAt, Modifier.fillMaxSize(), x.area) { if (x.area == null) Lost("원본 없음") else Kept(x, "원본 없음") }
         }
     }
+}
+
+/** 부분을 이을 때 함께 저장하는 그림. 같은 부분을 여러 곳에 이어도 하나다 */
+fun Tie.picture(context: Context) = File(context.filesDir, "ties/" + MessageDigest.getInstance("SHA-256").digest("$noteId|$pageId|$area".toByteArray()).joinToString("") { "%02x".format(it) } + ".webp")
+
+@Composable
+private fun Kept(x: Tie, why: String) {
+    val p = LocalPalette.current; val context = LocalContext.current
+    val image by produceState<Pair<Boolean, ImageBitmap?>>(false to null, x.noteId, x.pageId, x.area) { value = true to withContext(Dispatchers.IO) { x.picture(context).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.asImageBitmap() } }
+    val i = image.second
+    if (i != null) Box(Modifier.fillMaxSize()) {
+        Image(i, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        T(why, 12.sp, Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(p.sf.copy(alpha = .92f)).padding(vertical = 2.dp), p.mut, lines = 1, align = TextAlign.Center)
+    } else if (image.first) Lost(why)
 }
 
 @Composable

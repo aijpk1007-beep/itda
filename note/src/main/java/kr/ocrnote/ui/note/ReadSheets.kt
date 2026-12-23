@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
@@ -175,10 +174,10 @@ private fun ClipPicture(r: Reader, c: Clip, page: String) {
 
 @Composable
 internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, spread: Boolean, shelf: List<Note>, outside: Outside?, folders: List<Folder>) {
-    val p = LocalPalette.current; val book = r.book; val scope = rememberCoroutineScope()
+    val p = LocalPalette.current; val book = r.book
     var props by remember { mutableStateOf(false) }
     val note = shelf.find { it.id == doc.note.id } ?: doc.note
-    if (props) BookActions(note, folders, r.root) { props = false; r.sheet = null; scope.launch { r.book.refresh(setOf(note.id)) } }
+    if (props) BookActions(note, folders, r.root) { props = false; r.sheet = null; r.finish { r.book.refresh(setOf(note.id)) } }
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp), weight = FontWeight.Bold, lines = 1)
         Head("넘기는 방법")
@@ -206,8 +205,8 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
         }
         Spacer(Modifier.height(8.dp))
         if (outside?.forms != null) if (doc.note.formId == null) Wide("일정용으로 쓰기", Glyph.COPY) { r.sheet = ReadSheet.Uses }
-        else Wide("이 일정용 사본 지우기", Glyph.TRASH) { scope.launch { r.dropCopy(outside) } }
-        if (doc.note.asForm) Wide("양식 표시 떼기", Glyph.CLOSE) { scope.launch { r.root.markForm(doc.note.id, false); r.book.refresh(setOf(doc.note.id)); r.sheet = null } }
+        else Wide("이 일정용 사본 지우기", Glyph.TRASH) { r.finish { r.dropCopy(outside) } }
+        if (doc.note.asForm) Wide("양식 표시 떼기", Glyph.CLOSE) { r.finish { r.root.markForm(doc.note.id, false); r.book.refresh(setOf(doc.note.id)); r.sheet = null } }
         if (doc.note.formId == null) Wide("이름, 표지, 태그, 폴더", Glyph.RIGHT) { props = true }
         Wide("Note에서 열기", Glyph.NOTE) { r.sheet = null; outside?.write?.invoke(doc.note.id, doc.sheets[book.current].page.id) }
     }
@@ -278,7 +277,6 @@ internal suspend fun Reader.dropCopy(outside: Outside) {
 internal fun FormBar(r: Reader, doc: Document, books: List<Note>, outside: Outside?) {
     val p = LocalPalette.current; val forms = outside?.forms ?: return; val note = doc.note
     if (note.formId == null && !note.asForm) return
-    val scope = rememberCoroutineScope()
     val list = copies(note, books); val original = if (doc.sheets.size > 1) "원본" else "빈 양식"
     @Composable
     fun plain(t: String, go: () -> Unit) = Box(Modifier.height(44.dp).tap(onClick = go).padding(horizontal = 10.dp), Alignment.Center) { T(t, 14.sp, color = p.ink, lines = 1) }
@@ -294,7 +292,7 @@ internal fun FormBar(r: Reader, doc: Document, books: List<Note>, outside: Outsi
             T(original, 14.sp, Modifier.weight(1f), p.mut, FontWeight.Medium, 1)
             if (list.isNotEmpty()) plain("쓴 것 ${list.size}") { r.sheet = ReadSheet.Written }
             val next = forms.next(note.id, list.map { it.id }); val old = next != null && list.any { forms.of(it.id)?.key == next.key }
-            Row(Modifier.widthIn(max = 230.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(p.calB).tap { if (next == null) r.sheet = ReadSheet.Uses else scope.launch { r.useForm(note.id, next, books, outside) } }.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.widthIn(max = 230.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(p.calB).tap { if (next == null) r.sheet = ReadSheet.Uses else r.finish { r.useForm(note.id, next, books, outside) } }.padding(horizontal = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 Icon(if (old) Glyph.PEN else Glyph.COPY, 18.dp, p.cal); T(if (next == null) "일정용으로 쓰기" else "${next.label}용으로 ${if (old) "이어 쓰기" else "쓰기"}", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1)
             }
         }
@@ -303,12 +301,12 @@ internal fun FormBar(r: Reader, doc: Document, books: List<Note>, outside: Outsi
 
 @Composable
 internal fun ColumnScope.UsesSheet(r: Reader, note: Note, books: List<Note>, outside: Outside?) {
-    val p = LocalPalette.current; val scope = rememberCoroutineScope()
+    val p = LocalPalette.current
     T("어느 일정에 쓸까요", 20.sp, Modifier.padding(bottom = 4.dp), weight = FontWeight.Bold)
     T("원본은 그대로 두고, 고른 일정에 쓸 사본을 만들어요.", 14.sp, Modifier.padding(bottom = 8.dp), p.mut)
     LazyColumn(Modifier.weight(1f, false), contentPadding = PaddingValues(bottom = 16.dp)) {
         items(outside?.forms?.choices?.invoke().orEmpty(), key = { it.key }) { u ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).under().tap { scope.launch { r.useForm(note.formId ?: note.id, u, books, outside!!) } }.padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).under().tap { r.finish { r.useForm(note.formId ?: note.id, u, books, outside!!) } }.padding(horizontal = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 T(if (u.eventId == null) "오늘 날짜에" else u.name, 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2); T(u.time, 14.sp, color = p.mut)
             }
         }

@@ -1,0 +1,107 @@
+package kr.ocrnote.core.note
+
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** 가리개 무늬. 무늬를 고르기 전에 붙인 가리개는 빗금이다 */
+enum class Washi(val label: String) { PLAIN("민무늬"), STRIPE("빗금"), DOT("물방울"), CHECK("체크"), WAVE("물결"), FLOWER("꽃") }
+
+/** 무늬 한 겹. 다각형을 한 번에 칠한다. dark면 테이프 색을 어둡게 한 색, 아니면 흰색 */
+class WashiInk(val shapes: List<List<InkPoint>>, val alpha: Float, val dark: Boolean = false)
+
+/** 가리개의 자리. 띠와 네모 모두 가로로 놓인다 */
+fun InkPoints.tapeBox(width: Float): PaperBox {
+    val corners = tapeOutline(width)
+    return PaperBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y)
+}
+
+/** 양 끝을 톱니로 뜯은 종이테이프 모양. 톱니는 자리 안쪽으로만 들어간다 */
+fun InkPoints.tornTape(width: Float): List<InkPoint> {
+    val b = tapeBox(width)
+    val teeth = max(3, (b.h / 3.4f).roundToInt())
+    val step = b.h / teeth
+    val depth = min(1.7f, b.w / 4)
+    val right = b.x + b.w
+    val bottom = b.y + b.h
+    return buildList {
+        add(InkPoint(b.x, b.y)); add(InkPoint(right, b.y))
+        for (i in 0 until teeth) {
+            add(InkPoint(right - depth, b.y + step * (i + .5f)))
+            add(InkPoint(right, b.y + step * (i + 1)))
+        }
+        add(InkPoint(b.x, bottom))
+        for (i in 0 until teeth) {
+            add(InkPoint(b.x + depth, bottom - step * (i + .5f)))
+            if (i < teeth - 1) add(InkPoint(b.x, bottom - step * (i + 1)))
+        }
+    }
+}
+
+private fun oval(x: Float, y: Float, rx: Float, ry: Float, turn: Double = 0.0, count: Int = 14) = List(count) { i ->
+    val a = 2 * PI * i / count
+    val u = rx * cos(a); val v = ry * sin(a)
+    InkPoint((x + u * cos(turn) - v * sin(turn)).toFloat(), (y + u * sin(turn) + v * cos(turn)).toFloat())
+}
+private fun rect(x: Float, y: Float, w: Float, h: Float) =
+    listOf(InkPoint(x, y), InkPoint(x + w, y), InkPoint(x + w, y + h), InkPoint(x, y + h))
+
+/**
+ * 무늬. 왼쪽 가운데를 기준으로 되풀이해서 띠의 높이가 달라도 위아래가 고르게 잘린다.
+ * 자리 밖으로 나가는 부분은 그리는 쪽에서 [tornTape]로 자른다
+ */
+fun Washi.inks(box: PaperBox): List<WashiInk> {
+    val right = box.x + box.w
+    val bottom = box.y + box.h
+    val mid = box.y + box.h / 2
+    fun <T> tiles(size: Float, make: (Float, Float) -> List<T>): List<T> = buildList {
+        for (row in floor((box.y - mid) / size).toInt() until ceil((bottom - mid) / size).toInt())
+            for (col in 0 until ceil(box.w / size).toInt()) addAll(make(box.x + col * size, mid + row * size))
+    }
+    return when (this) {
+        Washi.PLAIN -> listOf(WashiInk(tiles(26f) { x, y ->
+            listOf(rect(x + 3, y + 6, 5f, .5f), rect(x + 15, y + 3, 4f, .5f), rect(x + 20, y + 14, 3f, .5f),
+                rect(x + 6, y + 18, 6f, .5f), rect(x + 14, y + 22, 5f, .5f), rect(x + 1, y + 13, 3f, .5f))
+        }, .5f))
+        Washi.STRIPE -> {
+            val turn = Math.toRadians(38.0)
+            val slope = -kotlin.math.tan(turn).toFloat() * (box.h / 2)
+            val step = (6 / cos(turn)).toFloat()
+            val thick = (1.5f / cos(turn)).toFloat()
+            val first = floor(-kotlin.math.abs(slope) / step).toInt() - 1
+            WashiInk((first..ceil((box.w - slope) / step).toInt()).map { k ->
+                val x = box.x + k * step
+                listOf(InkPoint(x - slope, box.y), InkPoint(x - slope + thick, box.y),
+                    InkPoint(x + slope + thick, bottom), InkPoint(x + slope, bottom))
+            }, .55f).let(::listOf)
+        }
+        Washi.DOT -> listOf(WashiInk(tiles(9f) { x, y ->
+            listOf(oval(x + 2.25f, y + 2.25f, 1.25f, 1.25f), oval(x + 6.75f, y + 6.75f, 1.25f, 1.25f))
+        }, .85f))
+        Washi.CHECK -> listOf(WashiInk(
+            (0..(box.w / 9).toInt()).map { rect(box.x + it * 9, box.y, 4.5f, box.h) } +
+                (floor((box.y - mid) / 9).toInt()..((bottom - mid) / 9).toInt()).map { rect(box.x, mid + it * 9, box.w, 4.5f) }, .38f))
+        Washi.WAVE -> listOf(WashiInk((floor((box.y - mid) / 6).toInt()..((bottom - mid) / 6).toInt()).map { row ->
+            val y = mid + row * 6 + 3
+            val xs = List(ceil(box.w / 1.5f).toInt() + 1) { it * 1.5f }
+            fun edge(x: Float, d: Float) = InkPoint(box.x + x, y - 1.75f * sin(x * PI / 6).toFloat() + d)
+            xs.map { edge(it, -.6f) } + xs.asReversed().map { edge(it, .6f) }
+        }, .8f))
+        Washi.FLOWER -> {
+            val spots = listOf(4.5f to 4.5f, 13.5f to 13.5f)
+            listOf(WashiInk(tiles(18f) { x, y -> spots.flatMap { (a, b) -> (0..4).map {
+                val t = 2 * PI * it / 5
+                oval((x + a + 1.9 * sin(t)).toFloat(), (y + b - 1.9 * cos(t)).toFloat(), 1.15f, 1.7f, t, 12)
+            } } }, .92f), WashiInk(tiles(18f) { x, y -> spots.map { (a, b) -> oval(x + a, y + b, .95f, .95f, count = 10) } }, 1f, true),
+                WashiInk(tiles(18f) { x, y -> spots.map { (a, b) -> oval(x + 18 - a, y + b, .7f, .7f, count = 8) } }, .5f, true))
+        }
+    }.map { layer ->
+        // 한참 밖에 있는 조각은 그리지 않는다
+        WashiInk(layer.shapes.filter { s -> s.any { it.x >= box.x - 3 } && s.any { it.x <= right + 3 } }, layer.alpha, layer.dark)
+    }
+}

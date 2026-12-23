@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
+import kr.itda.core.Board
 import kr.itda.core.Event
 import kr.itda.core.EventColor
 import kr.itda.core.Memo
@@ -63,6 +64,13 @@ data class TieRow(@PrimaryKey val id: String, val noteId: String, val pageId: St
 }
 fun Tie.row() = TieRow(id, noteId, pageId, page, name, textbook, order, eventId, day?.toEpochDay(), area)
 
+/** 이음 판에서 카드와 선의 자리 */
+@Entity(tableName = "board")
+data class BoardRow(@PrimaryKey val eventId: String, val spots: String, val lines: String) {
+    fun board(): Board = Board.read(eventId, spots, lines)
+}
+fun Board.row() = BoardRow(eventId, spotText(), lineText())
+
 fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
 @Dao
@@ -81,13 +89,14 @@ interface EventDao {
 
     /** 넣기와 지우기를 한 번에 한다. 한꺼번에 많이 지워도 되도록 나눠서 지운다 */
     @Transaction
-    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList(), ties: List<TieRow> = emptyList(), tiesGone: List<String> = emptyList()) {
+    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList(), ties: List<TieRow> = emptyList(), tiesGone: List<String> = emptyList(), boards: List<BoardRow> = emptyList()) {
         remove.chunked(500).forEach { remove(it) }
         put(put)
         memosGone.chunked(500).forEach { removeMemos(it) }
         putMemos(memos)
         tiesGone.chunked(500).forEach { removeTies(it) }
         putTies(ties)
+        putBoards(boards)
     }
 
     @Query("SELECT * FROM memo")
@@ -107,10 +116,20 @@ interface EventDao {
 
     @Query("DELETE FROM tie WHERE id IN (:ids)")
     suspend fun removeTies(ids: List<String>)
+
+    @Query("SELECT * FROM board")
+    fun boards(): Flow<List<BoardRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putBoards(rows: List<BoardRow>)
+
+    /** 지운 일정의 판을 치운다. 되돌릴 수 없게 된 뒤(앱을 새로 열 때)에만 부른다 */
+    @Query("DELETE FROM board WHERE eventId NOT IN (SELECT id FROM event)")
+    suspend fun sweepBoards()
 }
 
-/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class], version = 4, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class], version = 5, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 

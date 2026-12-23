@@ -1031,11 +1031,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         replaceSelection(copy.transfer(sheet, sheet.activeId, true), paste = true)
     }
 
-    internal fun changeTape(pageId: String, tape: Stroke, color: Int?) {
+    internal fun changeTape(pageId: String, tape: Stroke, next: Stroke?) {
         val doc = document ?: return
         val sheet = doc.sheets.find { it.page.id == pageId } ?: return
         if (busy || tape !in sheet.strokes || (sheet.page.retryFrom != null && tape.layerId != sheet.activeId)) return
-        val edit = Edit.Ink(pageId, tape.layerId, listOf(tape), listOfNotNull(color?.let { tape.copy(color = it) }))
+        val edit = Edit.Ink(pageId, tape.layerId, listOf(tape), listOfNotNull(next))
         history.record(edit)
         openedTapes.remove(tape.id)
         replaceSheet(doc, edit.apply(sheet, false))

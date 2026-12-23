@@ -41,7 +41,9 @@ class NotePdfTest {
                 assertEquals(extended.height, page.mediaBox.height)
                 val ops = page.contents.bufferedReader().use { it.readText() }
                 assertTrue(ops.contains("1 0 0 1 0 200 cm"))
-                assertEquals(include, ops.contains("12 11 m\n120 11 l\n120 35 l\n12 35 l"))
+                // 양 끝을 톱니로 뜯은 모양. 네 귀는 가리개 자리 그대로다
+                assertEquals(include, ops.contains("12 11 m\n120 11 l\n"))
+                assertEquals(include, ops.contains("120 35 l\n12 35 l"))
                 assertTrue(PDFTextStripper().getText(doc).contains("PDF"))
             }
         }

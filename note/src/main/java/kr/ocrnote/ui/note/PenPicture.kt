@@ -1,5 +1,8 @@
 package kr.ocrnote.ui.note
 
+import kr.ocrnote.core.note.inks
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -65,9 +68,13 @@ private fun MyPen.shape() = when {
 @Composable
 internal fun PenPicture(pen: MyPen, color: Color, width: Dp = 36.dp, height: Dp = 54.dp) {
     val layers = remember(pen.shape()) { drawings.getValue(pen.shape()) }
+    val tape = remember(pen.brush.cover, color) { pen.brush.cover.inks(kr.ocrnote.core.note.PaperBox(0f, 10f, 40f, 34f)).map { layer ->
+        Path().apply { for (s in layer.shapes) { s.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; close() } } to
+            (if (layer.dark) Color(tapeDark(color.toArgb())) else Color.White).copy(alpha = layer.alpha)
+    } }
     Canvas(Modifier.size(width, height)) {
         val u = size.width / 32f
-        if (!pen.laser && pen.brush.tool == InkTool.TAPE) return@Canvas roll(color)
+        if (!pen.laser && pen.brush.tool == InkTool.TAPE) return@Canvas roll(color, tape)
         clipRect {
             scale(u, Offset.Zero) {
                 translate(-4f) {
@@ -85,13 +92,16 @@ internal fun PenPicture(pen: MyPen, color: Color, width: Dp = 36.dp, height: Dp 
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.roll(color: Color) {
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.roll(color: Color, inks: List<Pair<Path, Color>>) {
     val u = size.width / 40f
     scale(u, Offset.Zero) {
         // 풀려 나온 테이프, 두루마리, 안쪽 심
         val tail = Path().apply { moveTo(19f, 33f); lineTo(36f, 33f); lineTo(37.5f, 35.2f); lineTo(36f, 37.4f); lineTo(37.500f, 39.600f); lineTo(36f, 41.8f); lineTo(19f, 41.8f); close() }
-        drawPath(tail, color.copy(alpha = .75f))
-        drawCircle(color, 15f, Offset(19f, 27f))
+        val round = Path().apply { addOval(androidx.compose.ui.geometry.Rect(4f, 12f, 34f, 42f)) }
+        for (part in listOf(tail, round)) {
+            drawPath(part, color)
+            clipPath(part) { for ((path, ink) in inks) drawPath(path, ink) }
+        }
         drawCircle(Color.White.copy(alpha = .28f), 12.4f, Offset(19f, 27f), style = Stroke(1.2f))
         drawCircle(Color.Black.copy(alpha = .1f), 15f, Offset(19f, 27f), style = Stroke(.8f))
         drawCircle(Color(0xffd8c4a5), 7.6f, Offset(19f, 27f))

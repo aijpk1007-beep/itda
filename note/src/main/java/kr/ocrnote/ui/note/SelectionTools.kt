@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kr.ocrnote.core.note.*
+import kr.ocrnote.core.note.encodeArea
 import kr.ocrnote.data.InkTool
 import kr.ocrnote.data.Element
 import kr.ocrnote.data.BlockType
@@ -102,6 +103,7 @@ internal enum class SelectionOption { COLOR, WIDTH, LAYER }
 
 @Composable
 internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
+    val outside = LocalOutside.current
     val selection = model.picked
     val sheet = model.selectionSheet()
     val items = selection?.items
@@ -125,6 +127,11 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     SelectionAction(Icons.Default.LineWeight, "굵기", ink.isNotEmpty()) { toggle(SelectionOption.WIDTH) }
                     SelectionAction(Icons.Default.ContentCopy, "복사") { model.copyPicked(false) }
                     SelectionAction(Icons.Default.ContentCut, "잘라내기") { model.copyPicked(true) }
+                    outside?.let { o -> SelectionAction(Icons.Default.Link, "잇기") {
+                        val doc = model.document ?: return@SelectionAction; val b = items.bounds
+                        val book = sheet.page.pdfId != null
+                        o.tie(listOf(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, book, listOf(b).encodeArea())))
+                    } }
                     SelectionAction(Icons.Default.Bookmark, "발췌") { model.startExcerpt(sheet.page.id, items) }
                     SelectionAction(Icons.Default.Delete, "삭제") { deleting = true }
                     SelectionAction(Icons.Default.MoreHoriz, "더보기") { more = true }

@@ -12,6 +12,7 @@ import kr.itda.core.Tie
 import kr.itda.ui.ItdaTheme
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Sheet
+import kr.itda.ui.cal.picture
 import kr.ocrnote.data.MarkStyle
 import kr.ocrnote.ui.note.NotesModel
 import org.junit.Assert.*
@@ -84,6 +85,14 @@ class ViewerScreenTest {
         val x = (s.sheet as Sheet.PlaceBook).options.single(); assertEquals("book-1", x.pageId); assertNotNull(x.area); shot("v-tie")
         c.runOnIdle { s.tie(x, kr.itda.ui.cal.Target("d")) }; settle(); shot("v-tied")
         assertEquals(1, s.parts("book", "book-1").size); assertEquals("소방설비기사 교재 2쪽 일부", s.links.last().title)
+    }
+    @Test fun `원본을 지워도 이은 부분의 그림은 남는다`() {
+        val s = open(); val x = Tie("p", "book", "book-1", 1, "소방설비기사 교재", true, 9, eventId = "d", area = "28,120,304,62")
+        c.runOnIdle { s.links = s.links + x }
+        val f = x.picture(c.activity); waitFor { f.exists() }
+        val b = android.graphics.BitmapFactory.decodeFile(f.path); assertEquals(312f / 70, b.width.toFloat() / b.height, .1f)
+        c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed(); s.tab = 0; notes.delete("book") }; waitFor { saved("book") == null }; settle()
+        c.runOnIdle { s.sheet = Sheet.Kept(x) }; settle(); shot("v-kept"); c.onAllNodesWithText("원본 없음").onFirst().assertExists()
     }
     @Test fun `형광펜과 지우개와 펜`() {
         open(); tap("형광펜"); tap("형광펜"); shot("v-hl"); tap("형광펜 파랑"); tap("형광펜")

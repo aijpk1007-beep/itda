@@ -73,7 +73,29 @@ private fun MyPen.write(points: List<Point>, z: Int): Stroke {
     val last = (points.size - 1).coerceAtLeast(1)
     return Stroke(layerId = "", z = z, tool = brush.tool, color = brush.color, width = brush.drawWidth, points = InkPoints(
         points.mapIndexed { i, p -> val t = i / last.toFloat(); InkPoint(p.x, p.y, .34f + .42f * sin(t * 3.1f), 6) },
-        nib = brush.nib.takeIf { brush.tool == InkTool.PEN }, sensitivity = brush.sensitivity, smoothing = brush.smoothing, style = brush.style, angle = brush.angle))
+        nib = brush.nib.takeIf { brush.tool == InkTool.PEN }, sensitivity = brush.sensitivity, smoothing = brush.smoothing, style = brush.style, angle = brush.angle, cover = brush.cover))
+}
+
+/** 가리개 견본. 공책에 붙는 것과 같은 그림이다 */
+@Composable
+internal fun TapeSample(cover: Washi, color: Int, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val w = maxWidth.value; val h = maxHeight.value
+    InkSample(remember(cover, color, w, h) { listOf(Stroke(layerId = "", z = 0, tool = InkTool.TAPE, color = color, width = h - 4,
+        points = InkPoints(listOf(InkPoint(1f, h / 2 - .5f), InkPoint(w - 1, h / 2 - .5f)), cover = cover))) }, Modifier.matchParentSize())
+}
+
+/** 무늬 여섯 */
+@Composable
+internal fun Washis(now: Washi, color: Int, choose: (Washi) -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(5.dp)) {
+        for (c in Washi.entries) Column(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(11.dp)).background(if (c == now) p.noteB else Color.Transparent)
+            .border(if (c == now) 2.dp else 1.dp, if (c == now) p.note else p.ln, RoundedCornerShape(11.dp))
+            .selectable(c == now, role = Role.RadioButton) { choose(c) }.semantics { contentDescription = "무늬 ${c.label}" }, Arrangement.Center, Alignment.CenterHorizontally) {
+            TapeSample(c, color, Modifier.fillMaxWidth().padding(horizontal = 5.dp).height(26.dp))
+            T(c.label, 11.sp, color = if (c == now) p.note else p.mut, weight = if (c == now) FontWeight.Bold else FontWeight.Normal, lines = 1)
+        }
+    }
 }
 
 /** 공책에 쓰는 것과 같은 방법으로 그린다 */
@@ -251,6 +273,7 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
                 if (settings.recent.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { T("최근 색", 13.sp, Modifier.width(56.dp).padding(start = 4.dp), p.mut); Colors(settings, settings.recent) }
             }
         }
+        if (!pen.laser && brush.tool == InkTool.TAPE) Washis(brush.cover, brush.color) { save(brush.copy(cover = it)) }
         if (pen.laser) {
             Segments(listOf(LaserShape.SCRIBBLE to "끄적이기", LaserShape.TRAIL to "꼬리", LaserShape.DOT to "점"), settings.laserShape, Modifier.fillMaxWidth().padding(top = 6.dp), fill = true) { settings.useLaser(shape = it) }
             if (settings.laserShape != LaserShape.DOT) Segments(listOf(LaserFade.ONE to "1초", LaserFade.TWO to "2초", LaserFade.FIVE to "5초") +
@@ -268,7 +291,7 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
             if (brush.tool == InkTool.PEN && brush.nib != Nib.BALL) Slide("압력", "${brush.sensitivity}%", brush.sensitivity / 100f, 10) { save(brush.copy(sensitivity = (it * 10).roundToInt() * 10)) }
             Slide("안정화", "${brush.smoothing}%", brush.smoothing / 100f, 10) { save(brush.copy(smoothing = (it * 10).roundToInt() * 10)) }
             if (brush.tool == InkTool.PEN && brush.nib == Nib.CALLIGRAPHY) Slide("촉 각도", "${brush.angle}°", brush.angle / 90f) { save(brush.copy(angle = (it * 90).roundToInt())) }
-            if (brush.tool != InkTool.PEN) Segments(if (brush.tool == InkTool.TAPE) listOf(MarkerMode.FIT to "글자 맞춤", MarkerMode.STRAIGHT to "직선")
+            if (brush.tool != InkTool.PEN) Segments(if (brush.tool == InkTool.TAPE) listOf(MarkerMode.FIT to "글자 맞춤", MarkerMode.STRAIGHT to "띠", MarkerMode.BOX to "네모")
                 else listOf(MarkerMode.FIT to "글자 맞춤", MarkerMode.FREE to "자유", MarkerMode.STRAIGHT to "직선", MarkerMode.UNDERLINE to "밑줄"),
                 brush.mode, Modifier.fillMaxWidth().padding(top = 4.dp), fill = true) { save(brush.copy(mode = it)) }
             if (brush.tool == InkTool.HIGHLIGHTER && more) Segments(MarkerReach.entries.map { it to it.label }, brush.reach, Modifier.fillMaxWidth().padding(top = 6.dp), fill = true) { save(brush.copy(reach = it)) }
@@ -319,8 +342,9 @@ private fun TryOut(pen: MyPen) {
                 T(pen.label, 14.sp, color = Color(0xff292e36), weight = FontWeight.Bold)
                 T("여기에 써 보세요", 11.sp, color = Color(0xff5b6571))
             }
-            val sample = remember(pen) { (word + listOf(wave)).mapIndexed { i, l -> pen.write(l, i) } }
-            InkSample(sample, Modifier.align(Alignment.CenterEnd).size(144.dp, 42.dp))
+            if (!pen.laser && pen.brush.tool == InkTool.TAPE) TapeSample(pen.brush.cover, pen.brush.color, Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).size(144.dp, 28.dp))
+            else { val sample = remember(pen) { (word + listOf(wave)).mapIndexed { i, l -> pen.write(l, i) } }
+            InkSample(sample, Modifier.align(Alignment.CenterEnd).size(144.dp, 42.dp)) }
         } else {
             InkSample(written, Modifier.matchParentSize())
             Box(Modifier.align(Alignment.CenterEnd)) { TextTap("지우기", Modifier.padding(horizontal = 10.dp)) { tries = emptyList() } }
@@ -350,7 +374,8 @@ private fun KindCard(kind: Kind, on: Boolean, pen: MyPen, settings: InkSettings,
             when {
                 kind.laser -> LaserSample(Color(color), area, .55f)
                 kind.tool == InkTool.PEN -> InkSample(remember(sample) { word.mapIndexed { i, l -> sample.write(l, i) } }, area, .55f)
-                else -> Box(area, Alignment.CenterStart) { Box(Modifier.fillMaxWidth().padding(end = 4.dp).height(11.dp).background(Color(color).copy(alpha = if (kind.tool == InkTool.TAPE) 1f else .6f), RoundedCornerShape(3.dp))) }
+                kind.tool == InkTool.TAPE -> Box(area, Alignment.CenterStart) { TapeSample(if (on) pen.brush.cover else Washi.STRIPE, color, Modifier.fillMaxWidth().padding(end = 3.dp).height(18.dp)) }
+                else -> Box(area, Alignment.CenterStart) { Box(Modifier.fillMaxWidth().padding(end = 4.dp).height(11.dp).background(Color(color).copy(alpha = .6f), RoundedCornerShape(3.dp))) }
             }
         }
         T(kind.label, 11.sp, color = if (on) p.note else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
@@ -423,10 +448,13 @@ internal fun CasePanel(settings: InkSettings) {
         }
         Line()
         T("필통 자리", 13.sp, Modifier.padding(4.dp), p.mut)
-        Segments(listOf(Dock.TOP to "위", Dock.BOTTOM to "아래", Dock.LEFT to "왼쪽", Dock.RIGHT to "오른쪽", Dock.FLOAT to "띄움"), settings.bar.dock, Modifier.fillMaxWidth(), fill = true) {
-            settings.moveBar(settings.bar.copy(dock = it, x = .2f, y = .3f)); settings.closePanel()
-        }
+        DockChoice(settings) { settings.closePanel() }
     }
+}
+
+@Composable
+internal fun DockChoice(settings: InkSettings, done: () -> Unit) = Segments(listOf(Dock.TOP to "위", Dock.BOTTOM to "아래", Dock.LEFT to "왼쪽", Dock.RIGHT to "오른쪽", Dock.FLOAT to "띄움"), settings.bar.dock, Modifier.fillMaxWidth(), fill = true) {
+    settings.moveBar(settings.bar.copy(dock = it, x = .2f, y = .3f)); done()
 }
 
 internal fun MyPen.tint(settings: InkSettings) = Color(if (laser) settings.laserColor.argb else brush.color)

@@ -13,7 +13,9 @@ data class InkPoint(val x: Float, val y: Float, val pressure: Float = .5f, val d
 data class InkPoints(val samples: List<InkPoint>, val sensitivity: Int = 50, val style: LineStyle = LineStyle.SOLID, val band: Boolean = false,
     val nib: Nib? = null, val smoothing: Int = 20, val figure: Figure? = null,
     // 서예펜 펜촉 각도. 저장할 때는 기본값이 아닐 때만 펜 이름 뒤에 "@각도"로 붙인다.
-    val angle: Int = Chisel.DEFAULT_ANGLE) {
+    val angle: Int = Chisel.DEFAULT_ANGLE,
+    // 가리개 무늬. 빗금이 아닐 때만 펜 이름 뒤에 "#이름"으로 붙인다.
+    val cover: Washi = Washi.STRIPE) {
     // Compute once when the immutable stroke is loaded or committed. Most eraser
     // moves are far from most strokes, even on a densely written page.
     private val bounds: PaperBox
@@ -52,7 +54,8 @@ fun encodeInk(ink: InkPoints): ByteArray {
             it.breaks.forEach(out::writeInt)
         }
         val turned = ink.nib == Nib.CALLIGRAPHY && ink.angle != Chisel.DEFAULT_ANGLE
-        out.writeUTF(ink.nib?.name.orEmpty() + if (turned) "@${ink.angle}" else "")
+        out.writeUTF(ink.nib?.name.orEmpty() + (if (turned) "@${ink.angle}" else "") +
+            if (ink.cover != Washi.STRIPE) "#${ink.cover.name}" else "")
         out.writeByte(ink.smoothing)
         out.writeUTF(ink.style.name)
         out.writeBoolean(ink.band)
@@ -75,7 +78,9 @@ fun decodeInk(bytes: ByteArray): InkPoints =
         require(version in 1..4)
         val figure = if (version == 4) Figure(ShapeKind.valueOf(input.readUTF()), ArrowHead.valueOf(input.readUTF()),
             input.readInt(), List(input.readUnsignedByte()) { input.readInt() }) else null
-        val name = if (version >= 3) input.readUTF() else ""
+        val label = if (version >= 3) input.readUTF() else ""
+        val name = label.substringBefore('#')
+        val cover = label.substringAfter('#', "").takeIf { it.isNotEmpty() }?.let(Washi::valueOf) ?: Washi.STRIPE
         val nib = name.substringBefore('@').takeIf { it.isNotEmpty() }?.let(Nib::valueOf)
         val angle = name.substringAfter('@', "").toIntOrNull() ?: Chisel.DEFAULT_ANGLE
         require(angle in 0..90)
@@ -99,7 +104,7 @@ fun decodeInk(bytes: ByteArray): InkPoints =
             require(figure.breaks.zipWithNext().all { (a,b) -> a < b })
             if (figure.kind == ShapeKind.ARROW) require((figure.breaks.firstOrNull() ?: count) == 65)
         }
-        InkPoints(points, sensitivity, style, band, nib, smoothing, figure, angle)
+        InkPoints(points, sensitivity, style, band, nib, smoothing, figure, angle, cover)
     }
 
 fun pressureWidth(width: Float, pressure: Float, sensitivity: Int): Float =

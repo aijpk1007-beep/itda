@@ -19,6 +19,7 @@ internal data class Brush(
     val tenths: Int = 0,
     val reach: MarkerReach = MarkerReach.FULL,
     val angle: Int = Chisel.DEFAULT_ANGLE,
+    val cover: Washi = Washi.STRIPE,
 ) {
     val activeNib get() = if (tool == InkTool.HIGHLIGHTER) Nib.HIGHLIGHT else nib
     val widths get() = if (tool == InkTool.PEN) penWidths else broadWidths
@@ -43,13 +44,14 @@ private fun SharedPreferences.readBrush(key: String, default: Brush): Brush = Br
     getInt("$key.tenths", 0),
     MarkerReach.entries.firstOrNull { it.name == getString("$key.reach", null) } ?: MarkerReach.FULL,
     getInt("$key.angle", Chisel.DEFAULT_ANGLE).coerceIn(0, 90),
+    Washi.entries.firstOrNull { it.name == getString("$key.cover", null) } ?: Washi.STRIPE,
 )
 
 private fun SharedPreferences.Editor.writeBrush(key: String, brush: Brush) =
     putBoolean("$key.marker", brush.tool == InkTool.HIGHLIGHTER)
         .putBoolean("$key.tape", brush.tool == InkTool.TAPE)
         .putInt("$key.color", brush.color).putInt("$key.size", brush.size)
-        .putInt("$key.angle", brush.angle).putInt("$key.tenths", brush.tenths).putString("$key.reach", brush.reach.name)
+        .putInt("$key.angle", brush.angle).putString("$key.cover", brush.cover.name).putInt("$key.tenths", brush.tenths).putString("$key.reach", brush.reach.name)
         .putString("$key.nib", brush.nib.name)
         .putString("$key.style", brush.style.name).putString("$key.mode", brush.mode.name)
         .putInt("$key.pressure", brush.sensitivity).putInt("$key.smoothing", brush.smoothing)
@@ -62,6 +64,13 @@ internal data class PenCase(val title: String, val pens: List<MyPen>)
 
 internal const val MAX_PENS = 10
 internal const val MARKER_YELLOW = 0xffffd94d.toInt()
+
+/** 도구 줄에 꺼내 둘 수 있는 것. 지우개, 올가미, 넣기는 늘 있다 */
+internal enum class BarTool(val label: String, val icon: kr.itda.ui.Glyph) {
+    LAYER("층", kr.itda.ui.Glyph.LAYER), SHAPE("도형", kr.itda.ui.Glyph.SHAPE), PICTURE("사진", kr.itda.ui.Glyph.PICTURE),
+    PIECE("교재 조각", kr.itda.ui.Glyph.CUT), PAGE("새 쪽", kr.itda.ui.Glyph.NEW_PAGE), PAGES("쪽 보기", kr.itda.ui.Glyph.PAGES), COVERS("가리개 모두", kr.itda.ui.Glyph.EYE)
+}
+internal const val MAX_TOOLS = 4
 
 /** 도구 줄에서 여는 작은 창 */
 internal enum class Popup { CASE, ADD }
@@ -190,6 +199,13 @@ internal class InkSettings(context: Context) {
     fun addCase(title: String) { putCases(cases + PenCase(title.ifBlank { "필통 ${cases.size + 1}" }, pens), cases.size) }
     fun renameCase(title: String) { if (title.isNotBlank()) putCases(cases.mapIndexed { i, c -> if (i == caseAt) c.copy(title = title) else c }) }
     fun dropCase() { if (cases.size > 1) { putCases(cases.filterIndexed { i, _ -> i != caseAt }, (caseAt - 1).coerceAtLeast(0), 0); hold(0) } }
+
+    private var chosen by mutableStateOf(prefs.getString("barTools", null)?.split(',')?.mapNotNull { n -> BarTool.entries.find { it.name == n } })
+    /** 꺼내 둔 도구. 고르기 전에는 태블릿에만 층이 있다 */
+    fun tools(phone: Boolean) = chosen ?: if (phone) emptyList() else listOf(BarTool.LAYER)
+    fun putTools(next: List<BarTool>) { chosen = next.distinct().take(MAX_TOOLS); prefs.edit { putString("barTools", chosen!!.joinToString(",") { it.name }) } }
+    /** 도형 도구를 쥔다. 고르던 도형은 그대로다 */
+    fun drawShapes() { val kind = shape; exitSpecial(); choose(InkTool.PEN); panel = false; erasing = false; shape = kind; shapes = true }
 
     var hideBars by mutableStateOf(prefs.getBoolean("hideBars", true))
         private set

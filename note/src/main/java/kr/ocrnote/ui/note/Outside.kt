@@ -14,7 +14,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import kr.itda.ui.LocalPalette
+import android.app.Application
+import android.graphics.Bitmap
+import java.io.File
 import java.time.LocalDate
+import kotlinx.coroutines.withContext
+import kr.ocrnote.pdf.PdfOptions
+import kr.ocrnote.pdf.writeNotePdf
 import kr.ocrnote.core.note.around
 import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.data.Document
@@ -94,6 +100,29 @@ fun NotesModel.written(): Material? = listOfNotNull(partner.takeIf { paired }, t
 }
 /** 열어 둔 교재나 공책의 번호. 나란히 편 공책도 넣는다 */
 fun NotesModel.openIds(): Set<String> = setOfNotNull(document?.note?.id, partner.document?.note?.id?.takeIf { paired })
+
+/** 쪽의 한 부분을 그림으로 저장한다. 내보내기와 똑같이 그려서 필기와 표시도 함께 남는다. 그 쪽이 없으면 하지 않는다 */
+suspend fun NotesModel.savePart(noteId: String, pageId: String, area: String, to: File) {
+    val sheet = sheetOf(noteId, pageId) ?: return
+    val box = decodeArea(area).takeIf { it.isNotEmpty() }?.around() ?: return
+    val app = getApplication<Application>()
+    withContext(renderer.worker) {
+        runCatching {
+            to.parentFile!!.mkdirs()
+            val pdf = File.createTempFile("part", ".pdf", app.cacheDir); val temp = File.createTempFile("part", null, to.parentFile)
+            try {
+                pdf.outputStream().use { writeNotePdf(app, listOf(sheet), PdfOptions(), store::image, it) }
+                val page = renderer.open(pdf).use { it.render(0, 1920) }
+                val k = page.width / sheet.page.width; val pad = 4f
+                val l = ((box.x - pad) * k).toInt().coerceIn(0, page.width - 2); val t = ((box.y - pad) * k).toInt().coerceIn(0, page.height - 2)
+                val r = ((box.x + box.w + pad) * k).toInt().coerceIn(l + 1, page.width); val b = ((box.y + box.h + pad) * k).toInt().coerceIn(t + 1, page.height)
+                val part = Bitmap.createBitmap(page, l, t, r - l, b - t)
+                @Suppress("DEPRECATION") temp.outputStream().use { check(part.compress(Bitmap.CompressFormat.WEBP, 90, it)) }
+                check(temp.renameTo(to))
+            } finally { pdf.delete(); temp.delete() }
+        }
+    }
+}
 
 private class Seen(val sheet: Sheet?)
 /** 쪽을 작은 그림으로 보인다. 칸보다 길면 위쪽만 보이고, 그 쪽이 없어졌으면 [gone]을 보인다 */

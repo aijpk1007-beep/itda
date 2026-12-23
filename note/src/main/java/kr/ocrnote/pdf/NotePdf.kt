@@ -207,8 +207,22 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
             lineTo(x, y)
         }, ::closePath)
         fill()
-    } else if (line.tool == InkTool.TAPE || (line.points.band && line.points.style == LineStyle.SOLID)) {
-        val outline = if (line.tool == InkTool.TAPE) line.points.tapeOutline(line.width) else line.points.bandOutline(line.width)
+    } else if (line.tool == InkTool.TAPE) {
+        fun trace(shape: List<InkPoint>) { shape.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; closePath() }
+        val torn = line.points.tornTape(line.width)
+        trace(torn)
+        fill()
+        trace(torn)
+        clip()
+        for (layer in line.points.cover.inks(line.points.tapeBox(line.width))) {
+            if (layer.shapes.isEmpty()) continue
+            color(if (layer.dark) kr.ocrnote.ui.note.tapeDark(line.color) else Color.WHITE)
+            setGraphicsStateParameters(PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = layer.alpha })
+            for (shape in layer.shapes) { check(); trace(shape) }
+            fill()
+        }
+    } else if ((line.points.band && line.points.style == LineStyle.SOLID)) {
+        val outline = line.points.bandOutline(line.width)
         outline.forEachIndexed { i, p ->
             if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
         }

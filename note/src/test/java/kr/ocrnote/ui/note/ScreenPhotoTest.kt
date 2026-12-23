@@ -728,6 +728,8 @@ class ScreenPhotoTest {
         ui.mainClock.advanceTimeBy(1500)
         photos("links-$device-suggestion","괜찮아요")
         ui.onNodeWithText("괜찮아요").performClick()
+        // 묻지 않기는 보던 교재 쪽마다 따로 기억한다. 쪽이 그대로인지 먼저 본다
+        ui.waitForIdle(); check(model.current == 0) { "교재가 ${model.current}번째 쪽으로 움직였다" }
         write()
         ui.mainClock.advanceTimeBy(1500)
         ui.onNodeWithText("괜찮아요").assertDoesNotExist()

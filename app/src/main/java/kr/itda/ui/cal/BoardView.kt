@@ -1,0 +1,220 @@
+package kr.itda.ui.cal
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kr.itda.core.Board
+import kr.itda.core.Event
+import kr.itda.core.Memo
+import kr.itda.core.MemoText
+import kr.itda.core.Spot
+import kr.itda.core.StepKind
+import kr.itda.core.Tied
+import kr.itda.core.nearDay
+import kr.itda.ui.Glyph
+import kr.itda.ui.HandText
+import kr.itda.ui.Icon
+import kr.itda.ui.IconTap
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.T
+import kr.itda.ui.hold
+import kr.itda.ui.tap
+
+/** 판의 카드 하나. [tied]가 없으면 그 일정의 flow다 */
+private class Card(val id: String, val tied: Tied?) { val wide = if (tied is Memo) 210f else 230f }
+
+/** 이음 판. 태블릿은 카드를 옮기고 크기를 바꾸고 선으로 잇는다. 휴대폰은 두 줄로 펼쳐 보기만 한다 */
+@Composable
+fun BoardView(s: CalState, id: String, wide: Boolean) {
+    val p = LocalPalette.current
+    val e = s.event(id)
+    if (e == null) { LaunchedEffect(Unit) { s.board = null }; return }
+    val ties = s.ties(Target(id)); val open = tieOpener(s)
+    val cards = remember(ties, e.steps.isEmpty()) { ties.map { Card(it.id, it) } + if (e.steps.isEmpty()) emptyList() else listOf(Card(Board.FLOW, null)) }
+    var linking by remember { mutableStateOf(false) }
+    var first by remember { mutableStateOf<String?>(null) }
+    /** 카드의 높이. 판의 단위로 잰다 */
+    val tall = remember { mutableStateMapOf<String, Float>() }
+    fun size(k: String): Pair<Float, Float> { val c = cards.first { it.id == k }; return c.wide to (tall[k] ?: when (c.tied) { null -> 64f + e.steps.size * 44; is Memo -> 110f; else -> 200f }) }
+    val board = s.boardOf(id)
+    // 처음 펼치면 가지런히 놓는다
+    LaunchedEffect(id) { if (wide && s.boardOf(id) == null) s.saveBoard(Board(id).sorted(cards.map { it.id }, ::size)) }
+
+    Column(Modifier.fillMaxSize().background(p.s2).hold()) {
+        Row(Modifier.fillMaxWidth().background(p.bg).heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            IconTap(Glyph.LEFT, "이음 판 닫기") { s.board = null }
+            Column(Modifier.weight(1f)) {
+                T(e.name, 17.sp, weight = FontWeight.Bold, lines = 1)
+                T("${nearDay(e.day, s.today)} 이음 ${ties.size}", 13.sp, color = p.mut, lines = 1)
+            }
+            if (wide) {
+                Chip("선 긋기", Glyph.TIE, linking) { linking = !linking; first = null }
+                Chip("가지런히", Glyph.PAGES, false) { s.tidyBoard(Board(id, lines = board?.lines.orEmpty()).sorted(cards.map { it.id }, ::size)) }
+            }
+            Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.calB).tap { s.sheet = Sheet.BoardAdd(id) }.semantics { contentDescription = "판에 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 22.dp, p.cal) }
+        }
+        if (linking) T(if (first == null) "선을 시작할 카드를 누르세요. 이어진 둘을 다시 누르면 선이 지워져요" else "이제 이을 카드를 누르세요", 14.sp, Modifier.fillMaxWidth().background(p.calB).padding(horizontal = 18.dp, vertical = 10.dp), p.cal)
+        when {
+            cards.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { T("이은 자료가 없어요. 위의 +로 넣어 보세요", 15.sp, color = p.mut) }
+            !wide -> Pair(cards) { c, m -> CardBody(s, e, c, m.then(if (c.tied != null) Modifier.tap { open(c.tied) } else Modifier)) }
+            board != null -> Plane(s, e, board, cards, tall, first, linking, { k ->
+                val a = first; val c = cards.first { it.id == k }
+                when { !linking -> c.tied?.let(open); a == null -> first = k; else -> { s.saveBoard(board.line(a, k)); first = null } }
+            }) { k -> val (w, h) = size(k); s.saveBoard(board.put(k, board.free(w, h, cards.mapNotNull { c -> board.spots[c.id]?.let { floatArrayOf(it.x, it.y, it.w, tall[c.id] ?: size(c.id).second) } }))) }
+        }
+    }
+}
+
+@Composable
+private fun Chip(t: String, g: Glyph, on: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Row(Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.cal else p.sf).tap(onClick = onClick).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Icon(g, 17.dp, if (on) p.bg else p.ink); T(t, 14.sp, color = if (on) p.bg else p.ink, weight = FontWeight.Medium, lines = 1)
+    }
+}
+
+/** 휴대폰: 두 줄 */
+@Composable
+private fun Pair(cards: List<Card>, item: @Composable (Card, Modifier) -> Unit) = Row(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), Arrangement.spacedBy(12.dp)) {
+    // flow가 있으면 길어서 오른쪽에 두고 자료를 왼쪽부터 채운다
+    val flow = cards.filter { it.tied == null }; val rest = cards - flow.toSet(); val half = if (flow.isEmpty()) (rest.size + 1) / 2 else minOf(rest.size, rest.size / 2 + 1)
+    listOf(rest.take(half), flow + rest.drop(half)).forEach { l -> Column(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) { l.forEach { c -> key(c.id) { item(c, Modifier.fillMaxWidth()) } } } }
+}
+
+@Composable
+private fun CardBody(s: CalState, e: Event, c: Card, modifier: Modifier, /** 선을 긋는 동안에는 할 일을 눌러도 카드가 골라진다 */ checks: Boolean = true) {
+    val p = LocalPalette.current; val shape = RoundedCornerShape(6.dp); val t = c.tied
+    Column(modifier.shadow(2.dp, shape).clip(shape).background(if (t is Memo) p.slip else p.sf)) {
+        when (t) {
+            null -> {
+                val all = e.steps.filter { it.kind != StepKind.DOT }
+                Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { T("할 일", 15.sp, weight = FontWeight.Bold); T("flow ${all.count { it.done }}/${all.size}", 13.sp, color = p.mut) }
+                e.steps.forEachIndexed { i, st ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).then(if (st.kind == StepKind.DOT || !checks) Modifier else Modifier.tap { s.toggleStep(e, i) }).semantics(mergeDescendants = true) { contentDescription = st.text + if (st.done) ", 했음" else "" }.padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        if (st.kind == StepKind.DOT) Box(Modifier.size(19.dp), Alignment.Center) { Box(Modifier.size(7.dp).clip(RoundedCornerShape(4.dp)).background(p.mut)) }
+                        else Box(Modifier.size(19.dp).clip(RoundedCornerShape(5.dp)).then(if (st.done) Modifier.background(p.cal) else Modifier.border(1.8.dp, p.mut, RoundedCornerShape(5.dp))), Alignment.Center) { if (st.done) Icon(Glyph.OK, 14.dp, p.bg, 2.6f) }
+                        androidx.compose.material3.Text(st.text, color = if (st.done) p.mut else p.ink, fontSize = 14.sp, textDecoration = if (st.done) TextDecoration.LineThrough else null)
+                    }
+                }
+                Box(Modifier.height(8.dp))
+            }
+            is Memo -> HandText(MemoText.preview(t.text), 22.sp, Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), lines = 8)
+            else -> { TieCard(t, Modifier.fillMaxWidth().aspectRatio(1.45f)); T(tiedTitle(t), 14.sp, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), lines = 2) }
+        }
+    }
+}
+
+/** 태블릿: 폭 1000인 판을 화면 폭에 맞춘다. 글자와 카드가 함께 커져서 기기가 달라도 놓은 모양이 같다 */
+@Composable
+private fun Plane(s: CalState, e: Event, board: Board, cards: List<Card>, tall: MutableMap<String, Float>, first: String?, linking: Boolean, tap: (String) -> Unit, put: (String) -> Unit) {
+    val p = LocalPalette.current
+    val placed = cards.filter { it.id in board.spots }; val rest = cards.filter { it.id !in board.spots }
+    // 끄는 동안의 자리. 손을 떼면 저장한다
+    var moving by remember { mutableStateOf<Pair<String, Spot>?>(null) }
+    fun spot(k: String) = moving?.takeIf { it.first == k }?.second ?: board.spots.getValue(k)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val old = LocalDensity.current; val k = maxWidth.value / Board.WIDTH; val view = maxHeight.value / k
+        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            CompositionLocalProvider(LocalDensity provides Density(old.density * k, old.fontScale)) {
+                val d = LocalDensity.current.density
+                val deep = maxOf(view, placed.maxOfOrNull { spot(it.id).y + (tall[it.id] ?: 200f) + 80 } ?: 0f)
+                Box(Modifier.width(Board.WIDTH.dp).height(deep.dp)) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val on = placed.mapTo(HashSet()) { it.id }
+                        board.lines.filter { it.first in on && it.second in on }.forEach { (a, b) ->
+                            fun box(i: String) = spot(i).let { Rect(it.x - 6, it.y - 6, it.x + it.w + 6, it.y + (tall[i] ?: 200f) + 6) }
+                            arrow(box(a), box(b), d)?.let { drawPath(it, p.mut, style = Stroke(2 * d, cap = StrokeCap.Round, join = StrokeJoin.Round)) }
+                        }
+                    }
+                    placed.forEach { c -> key(c.id) {
+                        val at = spot(c.id); val now by rememberUpdatedState(board); val up = moving?.first == c.id
+                        fun Modifier.pull(change: (Spot, Offset) -> Spot) = pointerInput(c.id) {
+                            var from = Spot(0f, 0f, 0f); var by = Offset.Zero
+                            detectDragGestures({ from = now.spots.getValue(c.id); by = Offset.Zero; moving = c.id to from }, { moving?.let { s.saveBoard(now.put(it.first, it.second)) }; moving = null }, { moving = null }) { x, o -> x.consume(); by += o; moving = c.id to change(from, by / density) }
+                        }
+                        Box(Modifier.offset(at.x.dp, at.y.dp).width(at.w.dp).zIndex(if (up) 1f else 0f).onSizeChanged { tall[c.id] = it.height / d }) {
+                            CardBody(s, e, c, Modifier.fillMaxWidth().then(if (first == c.id) Modifier.border(3.dp, p.cal, RoundedCornerShape(6.dp)) else Modifier)
+                                .pull { f, o -> f.copy(x = (f.x + o.x).coerceIn(6f, maxOf(6f, Board.WIDTH - f.w - 6)), y = maxOf(6f, f.y + o.y)) }
+                                .tap { tap(c.id) }.semantics { contentDescription = (if (c.tied == null) "할 일" else if (c.tied is Memo) "메모" else c.tied.title) + " 카드" }, !linking)
+                            Box(Modifier.align(Alignment.BottomEnd).size(40.dp).pull { f, o -> f.copy(w = (f.w + o.x).coerceIn(130f, minOf(460f, Board.WIDTH - f.x - 6))) }.semantics { contentDescription = "카드 크기 바꾸기" }, Alignment.BottomEnd) {
+                                Canvas(Modifier.padding(6.dp).size(9.dp)) { val w = size.width; drawPath(Path().apply { moveTo(w, 0f); lineTo(w, w); lineTo(0f, w) }, p.mut.copy(alpha = .6f), style = Stroke(2 * d)) }
+                            }
+                        }
+                    } }
+                }
+            }
+        }
+        if (rest.isNotEmpty()) Column(Modifier.align(Alignment.TopEnd).padding(14.dp).width(190.dp).heightIn(max = maxHeight * .7f).shadow(6.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(p.bg).verticalScroll(rememberScrollState()).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+            Column { T("안 놓은 자료 ${rest.size}", 14.sp, weight = FontWeight.Bold); T("누르면 판에 놓여요", 12.5.sp, color = p.mut) }
+            rest.forEach { c -> key(c.id) { CardBody(s, e, c, Modifier.fillMaxWidth().tap { put(c.id) }) } }
+        }
+    }
+}
+
+/** 두 카드의 가장자리에서 가장자리로 부드럽게 휘는 화살표. 너무 가까우면 그리지 않는다 */
+private fun arrow(a: Rect, b: Rect, d: Float): Path? {
+    val v = b.center - a.center
+    fun reach(r: Rect) = 1 / maxOf(abs(v.x) / (r.width / 2), abs(v.y) / (r.height / 2), .001f)
+    val t = reach(a); val u = reach(b); if (t + u >= 1) return null
+    val from = a.center + v * t; val to = b.center - v * u
+    val mid = Offset((from.x + to.x) / 2 - (to.y - from.y) * .14f, (from.y + to.y) / 2 + (to.x - from.x) * .14f)
+    val q = atan2(to.y - mid.y, to.x - mid.x)
+    fun head(k: Float) = Offset(to.x - 11 * cos(q + k), to.y - 11 * sin(q + k))
+    return Path().apply {
+        moveTo(from.x * d, from.y * d); quadraticTo(mid.x * d, mid.y * d, to.x * d, to.y * d)
+        head(-.5f).let { moveTo(it.x * d, it.y * d) }; lineTo(to.x * d, to.y * d); head(.5f).let { lineTo(it.x * d, it.y * d) }
+    }
+}

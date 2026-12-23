@@ -1,5 +1,7 @@
 package kr.ocrnote.ui.note
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -92,7 +94,11 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     var mode by mutableStateOf(ReadMode.BOOK)
     /** 태블릿의 공책 작은 창 */
     var window by mutableStateOf(false)
-    val showsNote get() = mode == ReadMode.BOTH || window
+    /** Note에서 공책 위에 띄운 교재 작은 창 */
+    var beside by mutableStateOf(false)
+        internal set
+    val showsNote get() = mode == ReadMode.BOTH || window || beside
+    internal fun showBeside() { mode = ReadMode.BOOK; window = false; full = false; pick = null; sheet = null; take(ReadTool.HAND); beside = true }
 
     internal var tool by mutableStateOf(ReadTool.HAND)
         private set
@@ -296,7 +302,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         return live.find { it.id == now } ?: live.find { it.id == prefs.getString("$bookId.note", null) }
             ?: tabs.filter { it.member.bookId == bookId }.firstNotNullOfOrNull { t -> live.find { it.id == t.member.noteId } } ?: live.maxByOrNull { it.updatedAt }
     }
-    internal fun useNote(id: String) { bookId?.let { prefs.edit { putString("$it.note", id) } } }
+    internal fun useNote(id: String, book: String? = bookId) { book?.let { prefs.edit { putString("$it.note", id) } } }
 
     /** 고른 부분의 그림을 공책에 붙인다. 원본 자리도 함께 저장한다 */
     internal fun clip(p: Pick, note: Note?, at: DropTarget?, done: (noteId: String, title: String, page: String, undo: () -> Unit) -> Unit) {
@@ -324,6 +330,10 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.settle()
         if (id in root.openIds()) { root.refresh(setOf(id)); if (root.partnerOpen) root.partner.refresh(setOf(id)) }
     }
+    /** 작은 창을 닫을 때. 같은 교재를 다른 곳에서 열어 두었으면 고친 것을 보여 준다 */
+    internal fun leaveSoon() { root.viewModelScope.launch { leaveScreen() } }
+    /** 누른 창이 먼저 닫혀도 끝까지 한다. 창에 딸린 일은 창과 함께 취소된다 */
+    internal fun finish(work: suspend () -> Unit) { root.viewModelScope.launch { work() } }
     fun flush() = book.flush()
 }
 

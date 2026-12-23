@@ -3,7 +3,7 @@ package kr.ocrnote.core.note
 import kotlin.math.*
 
 enum class LineStyle { SOLID, DOT, DASH, WAVE, DOUBLE }
-enum class MarkerMode { FIT, FREE, STRAIGHT, UNDERLINE }
+enum class MarkerMode { FIT, FREE, STRAIGHT, UNDERLINE, BOX }
 
 // 형광펜이 칠하는 높이: 글자 전체, 아래 절반, 아래 1/3(밑줄 느낌).
 enum class MarkerReach(val label: String, val fraction: Float) {
@@ -35,7 +35,9 @@ fun marks(ink: InkPoints, width: Float, mode: MarkerMode, rows: List<List<PdfBox
     val drawn = if (mode == MarkerMode.UNDERLINE) width else width * reach.fraction
     if (mode == MarkerMode.FREE) return listOf(Mark(ink, drawn))
     fun line(x: Float, end: Float, y: Float, size: Float, band: Boolean = false) =
-        Mark(InkPoints(listOf(InkPoint(x,y), InkPoint(end,y)), 0, ink.style, band), size)
+        Mark(InkPoints(listOf(InkPoint(x,y), InkPoint(end,y)), 0, ink.style, band, cover = ink.cover), size)
+    // 네모 가리개는 끈 만큼의 높이를 갖는다. 띠와 똑같이 저장한다
+    if (mode == MarkerMode.BOX) return listOf(line(p.first().x, p.last().x, (p.first().y+p.last().y)/2, max(8f, abs(p.last().y-p.first().y))))
     if (mode != MarkerMode.STRAIGHT) {
         val matches = rows.mapNotNull { row ->
             val cells = row.filter { cell ->

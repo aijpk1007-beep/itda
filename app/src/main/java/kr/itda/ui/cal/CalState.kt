@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.UUID
+import kr.itda.core.Board
 import kr.itda.core.DAY_MINUTES
 import kr.itda.core.Event
 import kr.itda.core.Flow
@@ -46,7 +47,7 @@ class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, 
 
 /** 저장할 것. 되돌리기도 이것 하나로 한다 */
 class Change(val put: List<Event> = emptyList(), val remove: List<String> = emptyList(), val memos: List<Memo> = emptyList(), val memosGone: List<String> = emptyList(),
-    val ties: List<Tie> = emptyList(), val tiesGone: List<String> = emptyList())
+    val ties: List<Tie> = emptyList(), val tiesGone: List<String> = emptyList(), val boards: List<Board> = emptyList())
 
 /** 이음이 걸리는 곳. 일정이거나 날짜 자체다 */
 data class Target(val eventId: String? = null, val day: LocalDate? = null)
@@ -69,6 +70,10 @@ sealed interface Sheet {
     data class Lines(val note: String) : Sheet
     data class Attach(val to: Target) : Sheet
     data class Ties(val of: Target) : Sheet
+    /** 이음 판에 넣을 것을 고른다 */
+    data class BoardAdd(val eventId: String) : Sheet
+    /** 원본이 없어진 이음. 함께 저장해 둔 그림을 보인다 */
+    data class Kept(val tie: Tie) : Sheet
 }
 
 /** 앱 전체가 함께 쓰는 상태. 저장은 [change]로 넘긴다 */
@@ -80,6 +85,9 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     var events by mutableStateOf(emptyList<Event>())
     var memos by mutableStateOf(emptyList<Memo>())
     var links by mutableStateOf(emptyList<Tie>())
+    var boards by mutableStateOf(emptyList<Board>())
+    /** 펼쳐 놓은 이음 판의 일정 */
+    var board by mutableStateOf<String?>(null)
     /** 일정에서 연 공책 (일정, 공책). 여기에 쓰면 저절로 이어진다 */
     var watching by mutableStateOf<Pair<String, String>?>(null)
     /** 일정에서 연 교재 (일정, 교재). 일정용으로 쓸 때 이 일정이 먼저 나온다 */
@@ -140,6 +148,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
             sheet != null -> sheet = null
             finder != null -> finder = null
             draft != null -> draft = null
+            board != null -> board = null
             timeline -> timeline = false
             tab != 1 -> return false
             settingsOpen -> settingsOpen = false
@@ -275,7 +284,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     /** 이어진 일정이나 날로 간다 */
     fun goTo(x: Tie) {
         val e = event(x.eventId); val d = e?.day ?: x.day ?: return
-        sheet = null; timeline = false; tab = 0; select(d); set(prefs.copy(homeNotes = false)); e?.let(::open)
+        sheet = null; timeline = false; board = null; tab = 0; select(d); set(prefs.copy(homeNotes = false)); e?.let(::open)
     }
     /** 메모의 줄을 flow에 넣고 메모는 이음으로 남긴다 */
     fun intoFlow(m: Memo, e: Event) {
@@ -307,6 +316,14 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         create(today)
         draft = draft?.copy(material = x)
     }
+
+    // ---- 이음 판
+    fun openBoard(id: String) { sheet = null; board = id }
+    fun boardOf(id: String) = boards.firstOrNull { it.eventId == id }
+    fun saveBoard(b: Board) { if (b != boardOf(b.eventId)) apply(Change(boards = listOf(b))) }
+    fun tidyBoard(b: Board) { val old = boardOf(b.eventId); saveBoard(b); if (old != null) notice = Notice("가지런히 놓았어요") { saveBoard(old) } }
+    /** 판에서 바로 쓴 메모 */
+    fun memoOnBoard(id: String) { val m = Memo(UUID.randomUUID().toString(), "", today, System.currentTimeMillis(), eventId = id); apply(Change(memos = listOf(m))); sheet = Sheet.MemoEdit(m.id, true) }
 
     // ---- 일정용 사본
     private fun useOf(e: Event) = nearDay(e.day, today).let { d -> UseFor(e.id, e.id, e.day, e.name, "$d ${e.name}", if (e.allDay) d else "$d ${clock(e.start)}") }
@@ -397,6 +414,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         if (c.put.isNotEmpty() || c.remove.isNotEmpty()) { val ids = c.put.mapTo(HashSet()) { it.id } + c.remove; events = events.filter { it.id !in ids } + c.put }
         if (c.memos.isNotEmpty() || c.memosGone.isNotEmpty()) { val ids = c.memos.mapTo(HashSet()) { it.id } + c.memosGone; memos = memos.filter { it.id !in ids } + c.memos }
         if (c.ties.isNotEmpty() || c.tiesGone.isNotEmpty()) { val ids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; links = links.filter { it.id !in ids } + c.ties }
+        if (c.boards.isNotEmpty()) { val ids = c.boards.mapTo(HashSet()) { it.eventId }; boards = boards.filter { it.eventId !in ids } + c.boards }
         change(c)
     }
 }

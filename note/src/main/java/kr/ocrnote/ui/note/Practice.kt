@@ -48,7 +48,11 @@ internal fun PracticeTools(model: NotesModel, sheet: Sheet, taping: Boolean, dia
         val dismiss = { model.tapeMenu = null }
         PracticeDialog("가리개", dismiss) {
             Colors(model.ink, PaperColors.tape, tape.color) {
-                model.changeTape(id, tape, it)
+                model.changeTape(id, tape, tape.copy(color = it))
+                dismiss()
+            }
+            Washis(tape.points.cover, tape.color) {
+                model.changeTape(id, tape, tape.copy(points = tape.points.copy(cover = it)))
                 dismiss()
             }
             ReviewChoice(model, tape.id, dismiss)

@@ -1,5 +1,8 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -61,7 +64,9 @@ private const val TAP_SLOP = 14f
 internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, color: Int, private val softInk: Boolean = false) {
     var interior: Pair<Path, Paint>? = null
     var meshes = emptyList<InkStroke>()
+    var tape: PaperTape? = null
     fun draw(canvas: android.graphics.Canvas, renderer: CanvasStrokeRenderer, matrix: Matrix) {
+        tape?.let { return it.draw(canvas) }
         interior?.let { (area, brush) -> canvas.drawPath(area, brush) }
         if (meshes.isEmpty()) canvas.drawPath(path, paint)
         else if (softInk) {
@@ -76,12 +81,6 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, colo
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         if (tool == InkTool.HIGHLIGHTER) alpha = 105
-        if (tool == InkTool.TAPE) {
-            val light = androidx.core.graphics.ColorUtils.blendARGB(color, android.graphics.Color.WHITE, .25f)
-            shader = android.graphics.LinearGradient(0f, 0f, 4f, 3f,
-                intArrayOf(color, color, light, light), floatArrayOf(0f, .8f, .8f, 1f),
-                android.graphics.Shader.TileMode.REPEAT)
-        }
     }
 
     fun outline(corners: List<InkPoint>) {
@@ -128,7 +127,7 @@ internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sen
         interior = Path(path) to Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = argb }
         path.rewind()
     }
-    if (tool == InkTool.TAPE) outline(points.tapeOutline(width))
+    if (tool == InkTool.TAPE) { outline(points.tornTape(width)); tape = PaperTape(this@trace, path) }
     else if (points.nib == Nib.CALLIGRAPHY) chiselOutline().forEach(path::addPolygon)
     else if (points.nib != null) {
         meshes = inkStrokes(finished)
@@ -174,7 +173,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
     }
 
     private fun points() = snapped ?: InkPoints(samples, brush.sensitivity, nib = brush.activeNib.takeUnless { brush.tool == InkTool.TAPE },
-        smoothing = brush.smoothing, angle = brush.angle)
+        smoothing = brush.smoothing, angle = brush.angle, cover = brush.cover)
 
     // 형광펜 글자 맞춤·직선·밑줄은 칠하는 동안에도 최종 결과(줄마다 한 칸)만 보여 준다.
     // 임시 자유 획을 따로 그리면 맞춤 결과와 겹쳐 진하게 보인다.
@@ -199,7 +198,10 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         return cachedTraces
     }
 
-    val trace get() = previewStroke.copy(points = points().copy(style = brush.style), width = brush.drawWidth,
+    // 네모 가리개는 끄는 동안에도 끈 만큼의 높이로 보인다
+    private val boxed get() = brush.tool == InkTool.TAPE && brush.mode == MarkerMode.BOX && samples.isNotEmpty()
+    val trace get() = previewStroke.copy(points = points().copy(style = brush.style),
+        width = if (boxed) maxOf(8f, kotlin.math.abs(samples.last().y - samples.first().y)) else brush.drawWidth,
         tool = if (snapped == null) brush.tool else InkTool.SHAPE).trace()
 
     private var pen: WetPen? = run {
@@ -331,6 +333,8 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             }
             if (shape != null && (samples.first().let { it.x == tip?.x && it.y == tip?.y } ||
                     snapped?.samples?.distinct()?.size == 1)) return
+            // 네모로 끌지 않고 콕 찍기만 하면 붙이지 않는다
+            if (boxed && kotlin.math.abs(samples.last().x - samples.first().x) < 4f) return
             val stroke = Stroke(layerId = sheet.activeId, z = sheet.nextZ(),
                 tool = if (snapped != null) InkTool.SHAPE else brush.tool,
                 color = brush.color, width = brush.width, points = points())
@@ -744,20 +748,14 @@ internal class PageInk {
             }
         }
         val tapes = sheet.tapes()
-        val (open, closed) = tapes.partition {
-            if (review == null) model.openedTapes[it.id] == true else review.revealed && it.id == review.id
+        // 콕 누르면 오른쪽부터 말려 올라가고 다시 누르면 덮인다. 1이 덮인 상태다
+        val shut = remember(sheet.page.id) { mutableMapOf<String, Animatable<Float, AnimationVector1D>>() }
+        for (tape in tapes) key(tape.id) {
+            val open = if (review == null) model.openedTapes[tape.id] == true else review.revealed && tape.id == review.id
+            val roll = remember { shut.getOrPut(tape.id) { Animatable(if (open) 0f else 1f) } }
+            LaunchedEffect(open) { roll.animateTo(if (open) 0f else 1f, tween(300)) }
         }
-        if (open.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
-            val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                color = PaperColors.ink.copy(alpha = .23f).toArgb()
-                strokeWidth = scale.points(1.dp.toPx())
-            }
-            scale(scale.pixelsPerPoint, pivot = Offset.Zero) {
-                for (line in open) drawContext.canvas.nativeCanvas.drawPath(cache.get(line).path, border)
-            }
-        }
-        Vectors(closed, cache, surface, chisel, scale, dims, current?.takeIf { !it.erase && !it.selecting && it.brush.tool == InkTool.TAPE })
+        Vectors(tapes, cache, surface, chisel, scale, dims, current?.takeIf { !it.erase && !it.selecting && it.brush.tool == InkTool.TAPE }) { shut[it]?.value ?: 1f }
         // 같은 쪽의 다른 가리개는 닫아 두고 이번 문제만 표시한다.
         review?.let { target -> tapes.find { it.id == target.id } }?.let { target ->
             Canvas(Modifier.matchParentSize()) {
@@ -826,7 +824,7 @@ internal class PageInk {
 @Composable
 private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: PenSurface?, chisel: ChiselSurface?,
     transform: PageScale,
-    dims: ((Stroke) -> Boolean)?, live: Session? = null) {
+    dims: ((Stroke) -> Boolean)?, live: Session? = null, shut: (String) -> Float = { 1f }) {
     // Robolectric's recording canvas cannot compile Ink's mesh shader.
     val softwarePreview = !LocalFrontBuffer.current
     val renderer = remember(softwarePreview) {
@@ -844,7 +842,9 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
                 // 재생 중에는 아직 쓰지 않은 시점의 획을 흐리게 한다.
                 val faded = dims?.invoke(line) == true
                 if (faded) canvas.saveLayerAlpha(null, DIM_ALPHA)
-                if (surface == null) cache.get(line).draw(canvas, renderer, matrix)
+                val covered = if (line.tool == InkTool.TAPE) shut(line.id) else 1f
+                if (covered < 1f) cache.get(line).tape?.draw(canvas, covered)
+                else if (surface == null) cache.get(line).draw(canvas, renderer, matrix)
                 else surface.draw(line) { cache.get(line, it).draw(canvas, renderer, matrix) }
                 if (Build.VERSION.SDK_INT >= 29) chisel?.drawn(line.id)
                 if (faded) canvas.restore()

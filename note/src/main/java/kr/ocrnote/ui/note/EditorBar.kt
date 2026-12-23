@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +60,7 @@ import kr.ocrnote.core.note.ShapeKind
 import kr.ocrnote.data.Document
 import kr.ocrnote.data.InkTool
 import kr.ocrnote.data.Paper
+import kr.ocrnote.data.tapes
 import kr.ocrnote.ui.Muted
 import kr.ocrnote.ui.popupGuard
 import kr.ocrnote.ui.softCard
@@ -94,6 +96,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     var textbook by remember { mutableStateOf(false) }
     var rename by rememberSaveable { mutableStateOf(false) }
     var letters by remember { mutableStateOf(false) }
+    var arranging by remember { mutableStateOf(false) }
+    val photo = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::photo) }
     var practice by remember(sheet.page.id) { mutableStateOf("") }
     val settings = BackupMenu(root, listOf(doc.note), editing = true)
     val drawing = !ink.text && model.selected == null && !ink.erasing && !ink.shapes && !ink.lasso && model.editing == null
@@ -151,6 +155,13 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     }
 
     val outside = LocalOutside.current
+    val r = root.reader
+    val inPane = LocalPane.current != null
+    var pieces by remember { mutableStateOf(false) }
+    val besides = r.beside && roomyBook(phone, isBook, root.paired, inPane)
+    if (pieces) PiecePicker(root) { b -> pieces = false; if (b != null) { r.useNote(doc.note.id, b); outside?.read?.invoke(b, null, null) } }
+    if (arranging) ToolsSheet(root.ink, phone) { arranging = false }
+    val drops = remember { DropPages() }
     // 옆줄: 그날 일정과 함께 볼 공책
     val screen = LocalConfiguration.current.screenWidthDp
     val roomy = screen >= 840
@@ -222,6 +233,32 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             ink.closePanel(); ink.anchor = caseAt; ink.popup = if (open) Popup.CASE else null
         }
     }
+    // 꺼내 둔 도구. 휴대폰은 펜과 같은 줄에서 밀어 본다
+    @Composable
+    fun picked() {
+        for (t in ink.tools(phone)) {
+            val on = when (t) { BarTool.SHAPE -> ink.shapes; BarTool.PIECE -> r.beside; else -> false }
+            val ready = when (t) {
+                BarTool.LAYER -> sheet.page.retryFrom == null
+                BarTool.PIECE -> !isBook && !root.paired && !inPane
+                else -> true
+            }
+            var at by remember(t) { mutableStateOf(Rect.Zero) }
+            BarTap(t.icon, t.label, Modifier.anchors { at = it }, on, enabled && ready, if (phone) 40.dp else 44.dp) { when (t) {
+                BarTool.LAYER -> openLayers()
+                BarTool.SHAPE -> { val open = ink.shapePanel; focus.clearFocus(); model.clearSelection(); model.picked = null; ink.drawShapes(); ink.anchor = at; ink.shapePanel = !open }
+                BarTool.PICTURE -> { leave(); if (model.writable()) photo.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+                BarTool.PIECE -> { ink.closePanel(); if (phone) pieces = true else if (r.beside) r.beside = false else r.showBeside() }
+                BarTool.PAGE -> { leave(); model.addPage() }
+                BarTool.PAGES -> { ink.closePanel(); browse = true }
+                BarTool.COVERS -> {
+                    val tapes = sheet.tapes(); val open = tapes.any { model.openedTapes[it.id] != true }
+                    for (x in tapes) if (open) model.openedTapes[x.id] = true else model.openedTapes.remove(x.id)
+                    outside?.say?.invoke(if (tapes.isEmpty()) "이 쪽에는 가리개가 없어요" else if (open) "가리개를 모두 걷었어요" else "가리개로 모두 가렸어요", null, null)
+                }
+            } }
+        }
+    }
     val tools: @Composable () -> Unit = {
         BarTap(Glyph.ERASER, "지우개", Modifier.anchors { eraserAt = it }, ink.erasing && model.selected == null, enabled, if (phone) 40.dp else 44.dp) {
             val again = ink.erasing && model.selected == null
@@ -232,7 +269,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             ink.panel = again && !open
         }
         BarTap(Glyph.LASSO, "올가미", on = ink.lasso, enabled = enabled, box = if (phone) 40.dp else 44.dp) { leave(); ink.erasing = false; ink.lasso = true }
-        if (!phone) BarTap(Glyph.LAYER, "층", enabled = enabled && sheet.page.retryFrom == null) { openLayers() }
+        if (!phone) picked()
         addTap()
     }
     val dock = root.ink.bar.dock
@@ -257,8 +294,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 }
                 if (dock == Dock.TOP) {
                     case()
-                    PenRow(model, enabled, drawing, false, Modifier.weight(1f, fill = !colors && !phone || phone))
-                } else Spacer(Modifier.weight(1f))
+                    PenRow(model, enabled, drawing, false, Modifier.weight(1f, fill = !colors && !phone || phone)) { if (phone) picked() }
+                } else if (phone) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.End) { picked() } else Spacer(Modifier.weight(1f))
                 tools()
                 if (!phone) {
                     if (colors && dock == Dock.TOP) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 30.dp).background(p.ln)); QuickColors(ink, enabled) }
@@ -291,10 +328,11 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         val lines = if (ink.text && !(rail && roomy)) outside?.lines?.invoke(pageText) ?: 0 else 0
         if (lines > 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(p.noteB).tap { focus.clearFocus(); outside?.addLines?.invoke(pageText) }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Icon(Glyph.CALENDAR, 19.dp, p.note); T("시간을 쓴 줄 ${lines}개", 14.sp, Modifier.weight(1f), p.note); T("일정으로", 14.sp, color = p.note, weight = FontWeight.Bold)
-        } else PagePill(model, doc, { browse = true }, Modifier.align(Alignment.BottomCenter)) }, pages = pages)
+        } else PagePill(model, doc, { browse = true }, Modifier.align(if (besides) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (besides) 14.dp else 0.dp))
+        if (besides && !model.full) BesideBook(r, drops) }, pages = { if (besides) CompositionLocalProvider(LocalDropPages provides drops) { pages() } else pages() })
 
     if (more) MoreSheet(doc, model, root, { more = false }, layers = ::openLayers, browse = { browse = true }, side = { show(Side.BOTH) }, rename = { rename = true },
-        bundle = menu, settings = { root.prepareBackup(settings) }, practice = { practice = it })
+        bundle = menu, settings = { root.prepareBackup(settings) }, arrange = { arranging = true }, practice = { practice = it })
 }
 
 /** 글과 펜 */
@@ -311,7 +349,7 @@ private fun WriteMode(text: Boolean, enabled: Boolean, pick: (Boolean) -> Unit) 
 
 /** 필통에서 솟은 내 펜. 쥔 펜은 올라오고, 한 번 더 누르면 고치는 창이 열린다 */
 @Composable
-private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical: Boolean, modifier: Modifier) {
+private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical: Boolean, modifier: Modifier, extra: @Composable () -> Unit = {}) {
     val ink = model.ink
     val focus = LocalFocusManager.current
     val width = if (LocalConfiguration.current.screenWidthDp < 600) 37.dp else 44.dp
@@ -331,7 +369,7 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
             Box(Modifier.padding(top = if (vertical) lift / 2 else lift + 5.dp)) { PenPicture(pen, pen.tint(ink)) }
         }
     }
-    if (vertical) Column(modifier) { pens() } else Row(modifier.horizontalScroll(rememberScrollState())) { pens() }
+    if (vertical) Column(modifier) { pens() } else Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { pens(); extra() }
 }
 
 @Composable
@@ -434,7 +472,7 @@ internal fun AddPanel(model: NotesModel) {
         if (model.micDenied) T("녹음하려면 휴대폰 설정에서 마이크를 허용해 주세요.", 12.sp, Modifier.padding(6.dp), p.mut)
         Line()
         T("도형", 13.sp, Modifier.padding(4.dp), p.mut)
-        fun draw() { val kind = ink.shape; model.clearSelection(); ink.exitSpecial(); ink.choose(InkTool.PEN); ink.panel = false; ink.erasing = false; ink.shape = kind; ink.shapes = true }
+        fun draw() { model.clearSelection(); ink.drawShapes() }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             for (kind in (ink.favoriteShapes + listOf(ShapeKind.LINE, ShapeKind.ARROW, ShapeKind.RECTANGLE, ShapeKind.OVAL, ShapeKind.TRIANGLE, ShapeKind.STAR)).distinct().take(6)) ShapeChoice(ink, kind, p.ink, ::draw)
         }
@@ -458,7 +496,7 @@ private class Doing(val icon: Glyph, val label: String, val enabled: Boolean = t
 /** ⋯: 보기, 넣기, 내보내기, 이 쪽 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close: () -> Unit, layers: () -> Unit, browse: () -> Unit, side: () -> Unit, rename: () -> Unit, bundle: () -> Unit, settings: () -> Unit, practice: (String) -> Unit) {
+private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close: () -> Unit, layers: () -> Unit, browse: () -> Unit, side: () -> Unit, rename: () -> Unit, bundle: () -> Unit, settings: () -> Unit, arrange: () -> Unit, practice: (String) -> Unit) {
     val p = LocalPalette.current
     val book = bookPicker(model)
     val enabled = !model.busy
@@ -508,11 +546,55 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
             group("공책", listOf(
                 Doing(Glyph.PEN, "이름 바꾸기", enabled, action = rename),
                 if (root.document?.sheets?.any { it.page.pdfId != null } == true) Doing(Glyph.BOOK, if (links.exists) "묶음 관리" else "묶음 만들기", enabled, action = bundle) else null,
+                Doing(Glyph.WRENCH, "도구 줄 고치기", action = arrange),
                 Doing(Glyph.GEAR, "설정", enabled, action = settings)))
             T("공책을 열면", 13.sp, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp), p.mut)
             Segments(WriteFirst.entries.map { it to it.label }, model.ink.opening, Modifier.fillMaxWidth(), fill = true) { model.ink.openWith(it) }
         }
     }
+}
+
+private fun roomyBook(phone: Boolean, book: Boolean, paired: Boolean, pane: Boolean) = !phone && !book && !paired && !pane
+
+/** 도구 줄에 무엇을 꺼내 둘지 고른다 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ToolsSheet(ink: InkSettings, phone: Boolean, close: () -> Unit) {
+    val p = LocalPalette.current
+    val now = ink.tools(phone)
+    var full by remember { mutableStateOf(false) }
+    ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
+        Column(popupGuard(close, sheet = true).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
+            T("도구 줄 고치기", 20.sp, weight = FontWeight.Bold)
+            T(if (full) "넷까지 꺼낼 수 있어요. 하나를 먼저 빼 주세요." else "지우개, 올가미, 넣기는 늘 있어요. 나머지는 넷까지 꺼내 둘 수 있어요.", 13.sp, Modifier.padding(top = 6.dp, bottom = 8.dp), if (full) p.sun else p.mut)
+            for (t in now + (BarTool.entries - now.toSet())) Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+                val on = t in now; val at = now.indexOf(t)
+                Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.noteB else p.s2).toggleable(on, role = Role.Checkbox) {
+                    full = !on && now.size >= MAX_TOOLS
+                    if (on) ink.putTools(now - t) else if (!full) ink.putTools(now + t)
+                }.padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                    Icon(t.icon, 21.dp, if (on) p.note else p.ink); T(t.label, 15.sp, Modifier.weight(1f), if (on) p.note else p.ink, if (on) FontWeight.Bold else FontWeight.Normal)
+                    if (on) Icon(Glyph.OK, 18.dp, p.note)
+                }
+                BarTap(Glyph.UP, "${t.label} 앞으로", Modifier.padding(start = 6.dp), enabled = at > 0) { ink.putTools(now.toMutableList().apply { add(at - 1, removeAt(at)) }) }
+            }
+            T("필통 자리", 13.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp), p.mut)
+            DockChoice(ink) {}
+        }
+    }
+}
+
+/** 휴대폰에서는 교재를 골라 Viewer로 간다. 고른 부분은 지금 공책에 붙는다 */
+@Composable
+private fun PiecePicker(root: NotesModel, pick: (String?) -> Unit) {
+    val p = LocalPalette.current
+    val books by root.books.collectAsState(emptyList())
+    val pdfs by root.textbooks.collectAsState(null)
+    val list = books.filter { it.id in pdfs.orEmpty() && !it.trashed && it.formId == null }
+    kr.ocrnote.ui.GuardedAlert({ pick(null) }, { T("어느 교재에서 가져올까요", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp)) { pick(null) } }, text = {
+        if (list.isEmpty()) T("서재에 PDF 교재가 없어요. Viewer에서 PDF를 먼저 가져와 주세요.", 14.sp, color = p.mut)
+        else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { for (b in list) BookRow(b, false) { pick(b.id) } }
+    })
 }
 
 /** 이 공책과 함께 볼 교재를 고른다 */
