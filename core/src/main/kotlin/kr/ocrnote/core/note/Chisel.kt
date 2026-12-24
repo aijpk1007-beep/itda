@@ -39,8 +39,12 @@ object Chisel {
      * 저장된 획([outline])도 같은 계산을 쓴다.
      */
     class Stream(private val width: Float, private val sensitivity: Int, private val smoothing: Int,
-        private val angle: Int) {
+        private val angle: Int, private val kind: Nib = Nib.CALLIGRAPHY) {
+        private val round = kind == Nib.PENCIL
         private val shapes = ArrayList<List<InkPoint>>()
+        private val shades = ArrayList<Int>()
+        /** 다각형마다의 진하기(0~[TONES]-1). 연필만 힘에 따라 달라진다. */
+        val tones: List<Int> get() = shades
         val polygons: List<List<InkPoint>> get() = shapes
 
         // 더는 바뀌지 않는 펜촉 수와 그 마지막 펜촉의 상태.
@@ -48,6 +52,7 @@ object Chisel {
         private var fixedNib = emptyList<InkPoint>()
         private var fixedScale = 0f
         private var fixedTurn = 0f
+        private var fixedForce = 0f
 
         /**
          * [samples]는 지난번 점들 뒤에 점을 더한 것이어야 한다. [count]개까지가 실제 점이고
@@ -55,35 +60,48 @@ object Chisel {
          */
         fun update(samples: List<InkPoint>, count: Int = samples.size): Int {
             val changed = maxOf(0, fixed - 1)
-            while (shapes.size > changed) shapes.removeAt(shapes.lastIndex)
+            while (shapes.size > changed) { shapes.removeAt(shapes.lastIndex); shades.removeAt(shades.lastIndex) }
             var previous = fixedNib
             var scale = fixedScale
             var turn = fixedTurn
+            var force = fixedForce
             if (fixed == 0 && samples.isNotEmpty()) {
-                scale = pressureScale(samples[0].pressure, sensitivity)
+                scale = scaleOf(samples[0])
+                force = samples[0].pressure
                 turn = turn(samples[0].tilt)
             }
             // 마지막 세 점은 잉크 머금음 때문에, 그 앞 점은 떨림 보정이 다음 점을 보기 때문에 아직 바뀔 수 있다.
             val settled = count - pool.size
             for (i in fixed until samples.size) {
                 val p = smooth(samples, i)
-                scale += (pressureScale(p.pressure, sensitivity) - scale) * BLEND
+                scale += (scaleOf(p) - scale) * BLEND
+                force += (p.pressure - force) * BLEND
                 turn += (turn(p.tilt) - turn) * BLEND
                 val end = minOf(i, samples.lastIndex - i)
-                val nib = nib(p, width * scale * pool.getOrElse(end) { 1f }, width * THICKNESS,
-                    (angle + turn) * PI.toFloat() / 180f)
-                if (i > 0) shapes.add(hull(previous + nib))
+                val nib = if (round) disc(p, width * scale / 2) else
+                    nib(p, width * scale * pool.getOrElse(end) { 1f }, width * THICKNESS,
+                        (angle + turn) * PI.toFloat() / 180f)
+                if (i > 0) add(hull(previous + nib), force)
                 previous = nib
                 if (i < settled) {
                     fixed = i + 1
                     fixedNib = nib
                     fixedScale = scale
                     fixedTurn = turn
+                    fixedForce = force
                 }
             }
-            if (samples.size == 1) shapes.add(hull(previous))
+            if (samples.size == 1) add(hull(previous), force)
             return changed
         }
+
+        private fun add(shape: List<InkPoint>, force: Float) {
+            shapes.add(shape)
+            shades.add(if (round) tone(force, sensitivity) else 0)
+        }
+
+        private fun scaleOf(p: InkPoint) = if (round) kind.response(p.pressure, sensitivity) * kind.spread(p.tilt)
+            else pressureScale(p.pressure, sensitivity)
 
         // 손떨림 보정. 양 끝 점과 꺾이는 점은 그대로 두어 끝과 모서리가 뭉개지지 않는다.
         private fun smooth(samples: List<InkPoint>, i: Int): InkPoint {
@@ -96,6 +114,16 @@ object Chisel {
             else p.copy(x = p.x + ((a.x + b.x) / 2 - p.x) * weight, y = p.y + ((a.y + b.y) / 2 - p.y) * weight)
         }
     }
+
+    /** 연필 진하기 단계. 감도 0이면 늘 같다. */
+    const val TONES = 4
+    fun tone(pressure: Float, sensitivity: Int): Int {
+        val force = .42f + (pressure - .42f) * (sensitivity / 30f).coerceIn(0f, 1f)
+        return when { force < .3f -> 0; force < .5f -> 1; force < .7f -> 2; else -> 3 }
+    }
+
+    private val ring = List(12) { val a = it * PI.toFloat() / 6; cos(a) to sin(a) }
+    private fun disc(p: InkPoint, r: Float) = ring.map { (x, y) -> InkPoint(p.x + x * r, p.y + y * r) }
 
     private fun turn(tilt: Float) = (tilt - TILT_FROM).coerceIn(0f, .75f) * TILT_TURN
 

@@ -88,6 +88,35 @@ class PenToolTest {
         dir.listFiles()!!.first().let { f -> android.graphics.BitmapFactory.decodeFile(f.path).let { b -> File("build/outputs/roborazzi/tp-part.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; assertTrue("${b.width}x${b.height} ${tie.area}", b.width > 200) } }
     }
 
+    private fun myPen(i: Int) = c.onNodeWithContentDescription("내 펜 $i ", substring = true)
+
+    @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi")
+    fun `휴대폰에서 펜 줄을 밀어 모든 종류를 꺼낸다`() {
+        open(); if (c.onAllNodesWithContentDescription("펜으로 쓰기").fetchSemanticsNodes().isNotEmpty()) tap("펜으로 쓰기")
+        shot("tp-row"); myPen(12).assertIsNotDisplayed()
+        val row = myPen(2).fetchSemanticsNode().boundsInRoot
+        c.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(Offset(row.right, row.center.y), Offset(row.right - 900f, row.center.y), 300) }; settle()
+        c.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(Offset(row.right, row.center.y), Offset(row.right - 900f, row.center.y), 300) }; settle()
+        shot("tp-row-end"); myPen(12).assertIsDisplayed().performClick(); settle()
+myPen(12).assertIsDisplayed(); shot("tp-row-marker")
+    }
+
+    @Test fun `태블릿에서는 모든 펜이 한 줄에 보인다`() {
+        open(); for (i in 1..12) myPen(i).assertIsDisplayed()
+        shot("tp-row-tablet")
+    }
+
+    @Test fun `지우개로 가리개만 지우고 펜으로 돌아온다`() {
+        open(); val k = (line(1).top - line(0).top) / 48f; val o = line(0).topLeft - Offset(40f, 40f) * k
+        fun rub(y: Float) = pen((0..6).map { o + Offset(200f + it * 6, y) * k })
+        tap("지우개"); rub(54f); assertEquals(6, strokes().size)
+        tap("지우개"); text("가리개만"); tap("지운 뒤 펜으로"); shot("tp-eraser"); tap("지우개")
+        rub(54f); assertEquals(5, strokes().size)
+        // 펜으로 돌아왔으니 지우개를 한 번 누르면 창 없이 지우개만 쥔다
+        tap("지우개"); c.onNodeWithText("지울 것").assertDoesNotExist()
+        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(6, strokes().size)
+    }
+
     private fun tap(label: String) { c.onNodeWithContentDescription(label).performClick(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     private fun arrange(vararg names: String) { tap("더보기"); c.onNodeWithText("도구 줄 고치기").performScrollTo().performClick(); settle(); for (n in names) { c.onAllNodesWithText(n).onLast().performScrollTo().performClick(); settle() } }

@@ -63,11 +63,14 @@ class InkTest {
     @Test fun penResponseAndTransientPrediction() {
         for (nib in Nib.entries) {
             assertEquals(nib.response(0f, 0), nib.response(1f, 0))
-            assertTrue(nib.response(.2f, 50) < nib.response(.8f, 50))
+            // The ball pen alone never changes its width.
+            if (nib == Nib.BALL) assertEquals(1f, nib.response(.2f, 50)) else assertTrue(nib.response(.2f, 50) < nib.response(.8f, 50))
             assertTrue(nib.response(0f, 100) > 0f)
             assertTrue(nib.normalized(InkPoint(0f, 0f, 1f, 8, 1.55f), 100, 10) in 0f..1f)
         }
         assertTrue(Nib.FOUNTAIN.response(1f, 50) > 1.7f)
+        // 스타노트에서 잰 만년필: 감도 70에서 살살(.15)과 꾹(.9)이 약 다섯 배.
+        assertTrue(Nib.FOUNTAIN.response(.9f, 70) / Nib.FOUNTAIN.response(.15f, 70) in 4.5f..6f)
         assertTrue(Nib.PENCIL.spread(1f) > Nib.PENCIL.spread(0f))
         val origin = InkPoint(0f, 0f)
         assertNull(origin.predictFrom(origin))

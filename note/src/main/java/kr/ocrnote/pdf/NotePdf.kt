@@ -1,6 +1,7 @@
 package kr.ocrnote.pdf
 
 import android.content.Context
+import kr.ocrnote.Lead
 import kr.ocrnote.outlines
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -37,10 +38,8 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
             nonStrokingAlphaConstant = 105 / 255f
             strokingAlphaConstant = 105 / 255f
         }
-        val pencil = PDExtendedGraphicsState().apply {
-            nonStrokingAlphaConstant = 155 / 255f
-            strokingAlphaConstant = 155 / 255f
-        }
+        val states = mutableMapOf<Float, PDExtendedGraphicsState>()
+        fun tint(value: Float) = states.getOrPut(value) { PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = value } }
         val importer = com.tom_roush.pdfbox.multipdf.LayerUtility(pdf)
         var source: PDDocument? = null
         var last: String? = null
@@ -71,7 +70,7 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
                         marks(sheet)
                         fun draw(stroke: Stroke) {
                             checkpoint(index)
-                            ink(stroke, alpha, pencil) { checkpoint(index) }
+                            ink(stroke, alpha, ::tint) { checkpoint(index) }
                         }
                         for (layer in sheet.layers) {
                             if (!layer.visible && !options.hidden) continue
@@ -179,7 +178,7 @@ private fun PDPageContentStream.ruling(page: Page, font: () -> PDType0Font) {
 }
 
 private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState,
-    pencil: PDExtendedGraphicsState, check: () -> Unit) {
+    tint: (Float) -> PDExtendedGraphicsState, check: () -> Unit) {
     if (line.points.samples.isEmpty()) return
     saveGraphicsState()
     line.points.interior(line.color)?.let { (polygon, argb) ->
@@ -200,13 +199,24 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
     val paths by lazy { line.points.paths(line.width) }
     val samples = line.points.samples
     if (line.tool != InkTool.TAPE && line.points.nib != null) {
-        if (line.points.nib == Nib.PENCIL) setGraphicsStateParameters(pencil)
+        val nib = line.points.nib!!
         var vertex = 0
-        line.outlines(::moveTo, { x, y ->
+        var drawn = false
+        fun trace(tone: Int) = line.outlines({ x, y -> drawn = true; moveTo(x, y) }, { x, y ->
             if (vertex++ % 256 == 0) check()
             lineTo(x, y)
-        }, ::closePath)
-        fill()
+        }, ::closePath, tone)
+        // PDF에는 연필 결을 넣지 않고 진하기 겹만 옮긴다.
+        if (nib == Nib.PENCIL) for (tone in Lead.layers.indices) {
+            drawn = false
+            setGraphicsStateParameters(tint(Lead.flat(tone)))
+            trace(tone)
+            if (drawn) fill()
+        } else {
+            if (nib.alpha != 255) setGraphicsStateParameters(tint(nib.alpha / 255f))
+            trace(0)
+            fill()
+        }
     } else if (line.tool == InkTool.TAPE) {
         fun trace(shape: List<InkPoint>) { shape.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; closePath() }
         val torn = line.points.tornTape(line.width)

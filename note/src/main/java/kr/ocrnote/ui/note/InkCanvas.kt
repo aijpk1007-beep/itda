@@ -15,7 +15,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.ink.authoring.InProgressStrokesView
 import kr.ocrnote.HIGHLIGHT_ALPHA
 import kr.ocrnote.LivePen
-import kr.ocrnote.addPolygon
+import kr.ocrnote.Lead
 import kr.ocrnote.PenSurface
 import kr.ocrnote.ChiselPen
 import kr.ocrnote.ChiselSurface
@@ -65,10 +65,12 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, colo
     var interior: Pair<Path, Paint>? = null
     var meshes = emptyList<InkStroke>()
     var tape: PaperTape? = null
+    var sheets = emptyList<Pair<Path, Paint>>()
     fun draw(canvas: android.graphics.Canvas, renderer: CanvasStrokeRenderer, matrix: Matrix) {
         tape?.let { return it.draw(canvas) }
         interior?.let { (area, brush) -> canvas.drawPath(area, brush) }
-        if (meshes.isEmpty()) canvas.drawPath(path, paint)
+        if (sheets.isNotEmpty()) for ((area, ink) in sheets) canvas.drawPath(area, ink)
+        else if (meshes.isEmpty()) canvas.drawPath(path, paint)
         else if (softInk) {
             // 불투명하게 그린 획을 한 겹으로 합쳐 한 번만 반투명 처리한다. 한 획 안의 겹침은 진해지지 않는다.
             val layer = canvas.saveLayerAlpha(null, HIGHLIGHT_ALPHA)
@@ -128,7 +130,10 @@ internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sen
         path.rewind()
     }
     if (tool == InkTool.TAPE) { outline(points.tornTape(width)); tape = PaperTape(this@trace, path) }
-    else if (points.nib == Nib.CALLIGRAPHY) chiselOutline().forEach(path::addPolygon)
+    else if (points.nib?.outlined == true) {
+        sheets = Lead.sheets(points.nib!!, color, chiselOutline())
+        sheets.firstOrNull()?.let { path.set(it.first) }
+    }
     else if (points.nib != null) {
         meshes = inkStrokes(finished)
     } else if (points.band && points.style == LineStyle.SOLID) outline(points.bandOutline(width))
@@ -211,9 +216,9 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         when {
             // 형광펜은 앞 버퍼 대신 일반 그리기로 보여 줘서 젖은 획도 저장된 획과 똑같이 그린다.
             !wet || brush.activeNib == Nib.HIGHLIGHT -> null
-            // 서예펜은 Ink 붓이 아니라 윤곽선을 앞 버퍼에 그린다(안드로이드 10 이상).
-            brush.activeNib == Nib.CALLIGRAPHY -> if (Build.VERSION.SDK_INT >= 29)
-                chisel?.takeIf { it.ready }?.let { ChiselPen(it, brush.sensitivity, brush.angle, origin) } else null
+            // 서예펜과 연필은 Ink 붓이 아니라 윤곽선을 앞 버퍼에 그린다(안드로이드 10 이상).
+            brush.activeNib.outlined -> if (Build.VERSION.SDK_INT >= 29)
+                chisel?.takeIf { it.ready }?.let { ChiselPen(it, brush.sensitivity, brush.angle, origin, brush.activeNib) } else null
             else -> view?.let { LivePen(it, brush.activeNib, brush.sensitivity, origin) }
         }
     }
@@ -234,6 +239,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
     val brush = settings.brush
     val radius = settings.radius
     val whole = settings.whole
+    private val eraseOnly = settings.eraseOnly
     val samples = ArrayList<InkPoint>()
     var changed by mutableStateOf<List<Stroke>?>(null)
     var tip by mutableStateOf<InkPoint?>(null)
@@ -297,8 +303,8 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         val current = changed ?: sheet.strokes
         var edits: MutableList<Stroke>? = null
         for ((index, stroke) in current.withIndex()) {
-            val pieces = if (stroke.layerId != sheet.activeId || stroke.tool == InkTool.TAPE) null else
-                eraseInk(stroke.points, stroke.width, previous ?: raw, raw, radius, whole)
+            val pieces = if (stroke.layerId != sheet.activeId || !eraseOnly.takes(stroke.tool)) null else
+                eraseInk(stroke.points, stroke.width, previous ?: raw, raw, radius, whole || stroke.tool == InkTool.TAPE)
             if (pieces == null) {
                 edits?.add(stroke)
             } else {
@@ -365,6 +371,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             val original = sheet.strokes.mapTo(hashSetOf()) { it.id }
             model.commitInk(sheet.page.id, sheet.activeId,
                 sheet.strokes.filterNot { it.id in ids }, after.filterNot { it.id in original })
+            if (model.ink.backToPen) model.ink.erasing = false
         }
     }
 }
@@ -770,7 +777,7 @@ internal class PageInk {
             }
         }
         if (interactive && LocalFrontBuffer.current && LocalView.current.isHardwareAccelerated) {
-            FrontBuffer(model.ink.brush.activeNib == Nib.CALLIGRAPHY)
+            FrontBuffer(model.ink.brush.activeNib.outlined)
         }
         if (picked != null || current?.selecting == true) Canvas(Modifier.matchParentSize()) {
             val color = PaperColors.selection

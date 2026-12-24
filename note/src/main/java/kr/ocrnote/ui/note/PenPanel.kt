@@ -224,6 +224,9 @@ private fun EraserPanel(settings: InkSettings, modifier: Modifier) {
                 Box(Modifier.size((10 + i * 8).dp).border(2.dp, if (settings.eraserSize == i) p.note else p.ink, CircleShape))
             }
         }
+        T("지울 것", 13.sp, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp), weight = FontWeight.Bold)
+        Segments(EraseOnly.entries.map { it to it.label }, settings.eraseOnly, Modifier.fillMaxWidth(), fill = true) { settings.erase(only = it) }
+        Toggle("지운 뒤 펜으로", "한 번 지우면 쓰던 펜으로 돌아가요", settings.backToPen) { settings.erase(back = it) }
         T("펜을 바꾸지 않고 지우기", 13.sp, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp), weight = FontWeight.Bold)
         Toggle("문질러 지우기", "글씨 위를 여러 번 문지르면 지워져요", settings.scrub, settings::useScrub)
         T("S펜 단추를 누르면", 13.sp, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp), p.mut)

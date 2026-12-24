@@ -21,7 +21,7 @@ private const val PRESSURE_BLEND = .5f
 
 internal fun Nib.inkColor(color: Int) =
     when (this) {
-        Nib.PENCIL -> (color and 0xffffff) or (155 shl 24)
+        Nib.SIGN, Nib.PAINT -> (color and 0xffffff) or (alpha shl 24)
         // 형광펜은 불투명으로 그린 뒤 한 획 단위로 한 번만 반투명 처리한다(HIGHLIGHT_ALPHA).
         Nib.HIGHLIGHT -> color or (255 shl 24)
         else -> color
@@ -41,9 +41,10 @@ private fun Nib.family(smoothing: Int): BrushFamily {
         if (taper < 1f) size(Source.DISTANCE_REMAINING_IN_MULTIPLES_OF_BRUSH_SIZE, endLength, taper, 1f)
     }
     val tip = when (this) {
-        Nib.FOUNTAIN -> BrushTip(scaleY = .62f, rotationDegrees = -35f, cornerRounding = .65f, behaviors = effects)
+        Nib.FOUNTAIN -> BrushTip(scaleY = .55f, rotationDegrees = -35f, cornerRounding = .65f, behaviors = effects)
         Nib.HIGHLIGHT -> BrushTip(scaleX = .58f, cornerRounding = .5f, behaviors = effects)
-        Nib.MARKER -> BrushTip(scaleX = .48f, cornerRounding = .18f, rotationDegrees = 20f, behaviors = effects)
+        Nib.MARKER -> BrushTip(scaleX = .38f, cornerRounding = .1f, rotationDegrees = 25f, behaviors = effects)
+        Nib.SIGN -> BrushTip(cornerRounding = .6f, behaviors = effects)
         else -> BrushTip(behaviors = effects)
     }
     // Ink 1.0.0 uses the outline renderer for DISCARD on both live and finished ink.
@@ -207,13 +208,16 @@ private fun InkStroke.matches(points: InkPoints, brush: Brush): Boolean {
     }
 }
 
-// 서예펜은 Ink 붓 대신 우리가 계산한 윤곽선으로 그린다. 젖은 획·저장된 획·PDF가 함께 쓴다.
-internal fun Stroke.chiselOutline(): List<List<InkPoint>> = points.paths(width).flatMap {
-    Chisel.outline(it, width * Nib.CALLIGRAPHY.scale, points.sensitivity, points.smoothing, points.angle)
+// 서예펜과 연필은 Ink 붓 대신 우리가 계산한 윤곽선으로 그린다. 젖은 획·저장된 획·PDF가 함께 쓴다.
+internal fun Stroke.chiselOutline(): List<Chisel.Stream> {
+    val nib = checkNotNull(points.nib)
+    return points.paths(width).map { path ->
+        Chisel.Stream(width * nib.scale, points.sensitivity, points.smoothing, points.angle, nib).apply { update(path) }
+    }
 }
 
 internal fun Stroke.inkStrokes(finished: InkStroke? = null): List<InkStroke> {
-    val nib = points.nib?.takeUnless { it == Nib.CALLIGRAPHY } ?: return emptyList()
+    val nib = points.nib?.takeUnless { it.outlined } ?: return emptyList()
     val brush = nib.pen(width, color, points.smoothing)
     if (finished != null && finished.matches(points, brush)) return listOf(finished)
     return points.paths(width).mapNotNull { path ->
@@ -225,11 +229,12 @@ internal fun Stroke.inkStrokes(finished: InkStroke? = null): List<InkStroke> {
     }
 }
 
-internal fun Stroke.outlines(move: (Float, Float) -> Unit, line: (Float, Float) -> Unit, close: () -> Unit) {
-    if (points.nib == Nib.CALLIGRAPHY) {
-        for (polygon in chiselOutline()) {
-            polygon.forEachIndexed { i, p -> if (i == 0) move(p.x, p.y) else line(p.x, p.y) }
-            close()
+/** [tone]보다 옅은 연필 자리는 뺀다. 연필은 진하기만큼 겹쳐 칠한다. */
+internal fun Stroke.outlines(move: (Float, Float) -> Unit, line: (Float, Float) -> Unit, close: () -> Unit, tone: Int = 0) {
+    if (points.nib?.outlined == true) {
+        for (stream in chiselOutline()) stream.polygons.forEachIndexed { at, polygon ->
+            if (stream.tones[at] >= tone) polygon.forEachIndexed { i, p -> if (i == 0) move(p.x, p.y) else line(p.x, p.y) }
+            if (stream.tones[at] >= tone) close()
         }
         return
     }

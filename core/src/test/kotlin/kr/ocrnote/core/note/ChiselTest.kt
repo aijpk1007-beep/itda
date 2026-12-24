@@ -62,6 +62,9 @@ class ChiselTest {
         assertEquals(.7f, Chisel.pressureScale(0f, 30), 1e-4f)
         assertEquals(1.15f, Chisel.pressureScale(1f, 100), 1e-4f)
         assertEquals(1f, Chisel.pressureScale(1f, 0), 1e-4f)
+        // 연필은 세게 누를수록 진하고, 감도 0이면 한 가지다.
+        assertEquals(listOf(0, 1, 2, 3), listOf(.1f, .4f, .6f, .95f).map { Chisel.tone(it, 30) })
+        assertEquals(1, listOf(0f, .5f, 1f).map { Chisel.tone(it, 0) }.distinct().size)
     }
 
     @Test fun growingStrokeGivesTheSameOutlineAsTheWholeStroke() {

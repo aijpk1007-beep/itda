@@ -26,6 +26,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -292,6 +294,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                     if (!phone && LocalPane.current == null) history()
                     return@Row
                 }
+                // 되돌리기만 오른쪽 끝에 두고, 펜 줄은 남는 자리를 다 쓴다.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 if (dock == Dock.TOP) {
                     case()
                     PenRow(model, enabled, drawing, false, Modifier.weight(1f, fill = !colors && !phone || phone)) { if (phone) picked() }
@@ -299,9 +303,9 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 tools()
                 if (!phone) {
                     if (colors && dock == Dock.TOP) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 30.dp).background(p.ln)); QuickColors(ink, enabled) }
-                    if (dock == Dock.TOP) Spacer(Modifier.weight(if (colors) 1f else .001f))
-                    if (LocalPane.current == null) history()
                 }
+                }
+                if (!phone && LocalPane.current == null) history()
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
@@ -369,7 +373,23 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
             Box(Modifier.padding(top = if (vertical) lift / 2 else lift + 5.dp)) { PenPicture(pen, pen.tint(ink)) }
         }
     }
-    if (vertical) Column(modifier) { pens() } else Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) { pens(); extra() }
+    if (vertical) return Column(modifier) { pens() }
+    val scroll = rememberScrollState()
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { width.roundToPx() }
+    // 쥔 펜이 가려져 있으면 보이는 자리로 민다
+    LaunchedEffect(ink.penAt, ink.caseAt, scroll.viewportSize, scroll.maxValue) {
+        if (ink.penAt < 0 || scroll.viewportSize == 0 || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+        val left = ink.penAt * step
+        if (left < scroll.value) scroll.animateScrollTo(maxOf(0, left - step / 2))
+        else if (left + step > scroll.value + scroll.viewportSize) scroll.animateScrollTo(left + step * 3 / 2 - scroll.viewportSize)
+    }
+    // 더 있는 쪽 끝을 흐리게 해서 밀 수 있다는 것을 알린다
+    Row(modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val fade = 20.dp.toPx()
+        if (scroll.canScrollBackward) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (scroll.canScrollForward) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+    }.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) { pens(); extra() }
 }
 
 @Composable

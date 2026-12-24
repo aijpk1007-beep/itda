@@ -3,37 +3,50 @@ package kr.ocrnote.core.note
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 // startSize/endSize are the width factors at the two ends; the lengths are in brush sizes.
 enum class Nib(val label: String, val scale: Float, private val gain: Float, private val exponent: Float,
     val taper: Float = 1f, val startSize: Float = taper, val startLength: Float = 1.2f,
-    val endLength: Float = 2f) {
-    // Subtle pressure, a soft entry and a short exit.
-    FOUNTAIN("만년필", 1.15f, .75f, .8f, .45f, startSize = .78f, startLength = .8f),
+    val endLength: Float = 2f, val alpha: Int = 255) {
+    // Hairline when light, broad when pressed (about five times at 70%), and a thinning exit.
+    FOUNTAIN("만년필", 1.25f, 1f, .8f, .4f, startSize = 1f, endLength = 2f),
     // A flat nib swept along the points; see [Chisel].
-    CALLIGRAPHY("서예펜", 1.6f, .25f, 1f),
-    BALL("볼펜", 1f, .05f, 1f),
-    SIGN("싸인펜", 1.45f, .24f, .85f),
-    // A slightly heavy head and a long, thin tail.
-    BRUSH("붓펜", 1.48f, .97f, 1.3f, .18f, startSize = 1.15f, startLength = 1f, endLength = 3.5f),
-    // A big round brush for drawing: pressure and speed change the width.
-    PAINT("브러시", 3.2f, .8f, 1.1f, .6f),
-    PENCIL("연필", .85f, .55f, .75f, .78f),
-    MARKER("마커", 1.7f, .14f, 1f),
+    CALLIGRAPHY("서예펜", 2.2f, .25f, 1f),
+    // Always the same width.
+    BALL("볼펜", 1f, 0f, 1f),
+    // A felt tip: even and blunt, darker where two strokes cross.
+    SIGN("싸인펜", 1.9f, .08f, .85f, alpha = 200),
+    // Pointed at both ends with the strongest swell.
+    BRUSH("붓펜", 2.2f, 1.25f, 1.2f, .15f, startSize = .5f, startLength = 1.5f, endLength = 4f),
+    // A big translucent brush for drawing: pressure and speed change the width.
+    PAINT("브러시", 2.8f, 1.2f, 1.1f, .4f, startSize = .6f, startLength = .6f, endLength = 1.2f, alpha = 130),
+    // Grainy and darker when pressed; see [Chisel.Stream.tones].
+    PENCIL("연필", 1f, .6f, 1f),
+    // A wide, square felt edge.
+    MARKER("마커", 2.4f, .05f, 1f),
     HIGHLIGHT("형광펜", 1f, .1f, 1f);
 
+    /** Drawn from our own outline ([Chisel.Stream]) instead of an Ink brush. */
+    val outlined get() = this == CALLIGRAPHY || this == PENCIL
+
     companion object {
+        private const val LIMIT = .693f // ln 2
         const val MIN_DIRECTION = 1.5f
         val pens = entries.filterNot { it == HIGHLIGHT }
     }
 
     fun response(pressure: Float, sensitivity: Int): Float {
         val p = pressure.coerceIn(0f, 1f)
-        return (1 + gain * (2 * p.pow(exponent) - 1) * sensitivity.coerceIn(0, 100) / 50f)
-            .coerceIn(.08f, 2.45f)
+        // Ratios, not sums: light strokes keep thinning without vanishing.
+        val strength = gain * sqrt(sensitivity.coerceIn(0, 100) / 50f)
+        // Ink stops growing at twice the size, so a full press lands there instead of being cut flat.
+        return exp(strength * (2 * p.pow(exponent) - 1) - maxOf(0f, strength - LIMIT))
+            .coerceIn(.08f, 2f)
     }
 
     /**
@@ -66,11 +79,10 @@ enum class Nib(val label: String, val scale: Float, private val gain: Float, pri
     }
 
     fun normalized(p: InkPoint, sensitivity: Int, time: Long, dynamics: Float = 1f): Float {
-        val grain = if (this == PENCIL) .92f + (time * 37 % 17) / 100f else 1f
         val pressure = response(p.pressure, sensitivity)
         // The first point is tapered at both ends until the pen moves.
         val size = if (time == 1L && taper < 1f) maxOf(.86f, pressure) else pressure
-        return (size * spread(p.tilt) * grain * dynamics.coerceIn(0f, 1.1f) / 2.5f).coerceIn(0f, 1f)
+        return (size * spread(p.tilt) * dynamics.coerceIn(0f, 1.1f) / 2.5f).coerceIn(0f, 1f)
     }
 
     fun spread(tilt: Float) = if (this == PENCIL) 1f + tilt.coerceIn(0f, 1.5f) else 1f

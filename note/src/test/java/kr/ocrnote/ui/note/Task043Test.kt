@@ -47,7 +47,7 @@ class Task043Test {
     }
 
     @Test fun zigzagHasOneColorWhereItCoversItself() {
-        for (nib in Nib.entries) {
+        for (nib in Nib.entries - Nib.PENCIL) {
             val color = if (nib == Nib.HIGHLIGHT) 0xffffcc00.toInt() else ink
             val bitmap = render(stroke(zigzag, nib, 14f, color))
             // 겹침이 두껍게 쌓이는 가운데 부분의 불투명한 안쪽 픽셀은 모두 같은 색이어야 한다.
@@ -63,15 +63,15 @@ class Task043Test {
         val zoom = 2.5f
         val origin = IntOffset(13, 7)
         val wave = (0..90).map { InkPoint(12f + it, 40f + 20 * sin(it / 6f), .3f + it % 5 * .15f, 4) }
-        for (path in listOf(zigzag, wave, circle(80, 50, 30), listOf(InkPoint(40f, 40f)))) {
-            val wet = ChiselWet(30, 45, origin)
+        for (nib in listOf(Nib.CALLIGRAPHY, Nib.PENCIL)) for (path in listOf(zigzag, wave, circle(80, 50, 30), listOf(InkPoint(40f, 40f)))) {
+            val wet = ChiselWet(30, 45, origin, nib)
             val front = Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888)
             val samples = ArrayList<InkPoint>()
             fun patch(predicted: InkPoint?, whole: Boolean = false) {
                 wet.patch(samples, predicted, 10f, ink, 30, zoom, whole)?.draw(Canvas(front))
             }
             fun saved(): Bitmap {
-                val line = stroke(samples.toList(), Nib.CALLIGRAPHY, 10f)
+                val line = stroke(samples.toList(), nib, 10f)
                 val kept = line.copy(points = decodeInk(encodeInk(line.points.copy(angle = 45))))
                 return Bitmap.createBitmap(600, 300, Bitmap.Config.ARGB_8888).also {
                     Canvas(it).apply {
@@ -180,6 +180,39 @@ class Task043Test {
             line.trace().draw(this, renderer, android.graphics.Matrix().apply { setScale(scale, scale) })
         }
         restore()
+    }
+
+    // 태블릿의 다른 노트앱에 가상 펜으로 쓴 견본 줄과 같은 점들. 나란히 놓고 견준다.
+    private fun sample(): List<List<InkPoint>> {
+        val out = mutableListOf<List<InkPoint>>()
+        fun seg(ax: Float, ay: Float, bx: Float, by: Float, n: Int, dt: Int = 6, press: (Float) -> Float) =
+            (0..n).map { i -> InkPoint(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, press(i / n.toFloat()), dt) }
+        listOf(.15f, .45f, .9f).forEachIndexed { k, p -> out += seg(0f, 15f + k * 40, 190f, 15f + k * 40, 40) { p } }
+        out += seg(220f, 55f, 470f, 55f, 60) { .05f + .95f * sin(PI.toFloat() * it) }
+        out += (0..120).map { val a = it / 120f * 8 * PI.toFloat(); InkPoint(520 + it * 1.7f + 26 * sin(a), 55 - 40 * cos(a), .45f + .35f * sin(a), 6) }
+        fun pw(t: Float) = .3f + .45f * sin(PI.toFloat() * minOf(1f, t + .08f))
+        out += (0..30).map { val a = -1.7f - it * 6.5f / 30; InkPoint(825 + 22 * cos(a), 30 + 20 * sin(a), pw(it / 30f), 6) }
+        fun poly(vararg c: Float) {
+            val n = c.size / 2 - 1
+            out += (0 until n).flatMap { j -> seg(780 + c[j * 2], c[j * 2 + 1], 780 + c[j * 2 + 2], c[j * 2 + 3], 12) { pw((j + it) / n) }.drop(if (j > 0) 1 else 0) }
+        }
+        poly(92f, 5f, 90f, 64f); poly(62f, 78f, 54f, 94f, 32f, 112f); poly(60f, 88f, 74f, 100f, 92f, 110f)
+        poly(156f, 20f, 124f, 22f, 121f, 80f, 160f, 75f); poly(184f, 4f, 185f, 116f); poly(185f, 54f, 206f, 52f)
+        out += seg(1010f, 100f, 1080f, 10f, 9, 5) { .75f * (1 - it) + .04f }
+        return out
+    }
+
+    @Test fun samplePhoto() {
+        val photo = Bitmap.createBitmap(1160, Nib.pens.size * 150, Bitmap.Config.ARGB_8888)
+        val zoom = 3f
+        Canvas(photo).apply {
+            drawColor(Color.WHITE)
+            Nib.pens.forEachIndexed { i, nib ->
+                val mm = if (nib == Nib.PAINT || nib == Nib.MARKER) .8f else .6f
+                write(nib, sample().map { l -> l.map { it.copy(x = it.x / zoom, y = it.y / zoom) } }, mm * 72 / 25.4f, zoom, 40 / zoom, (i * 150 + 16) / zoom)
+            }
+        }
+        save(photo, "sample-rows")
     }
 
     @Test fun comparisonPhotos() {
