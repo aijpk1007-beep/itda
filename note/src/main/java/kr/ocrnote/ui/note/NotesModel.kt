@@ -15,6 +15,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -242,7 +243,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.let(store::readSheet) ?: store.firstSheet(id)
     }
 
-    internal suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }
+    suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }
     internal suspend fun pagesIn(id: String) = readFromScreen { db.notes().pages(id) }
     internal suspend fun sheetOf(id: String, page: String) = readFromScreen { db.notes().page(page)?.takeIf { it.noteId == id }?.let(store::readSheet) }
 
@@ -252,7 +253,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     fun keepNew() { untouched = null }
     /** 일정 이름으로 새 공책을 열고 그 번호를 돌려준다 */
     fun startBook(title: String): String {
-        val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED)
+        val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED, cover = freshCover())
         if (document == null) { open(newBook = Document(note, listOf(firstPage(note)))); untouched = note.id }
         else perform("노트를 만들 수 없습니다.") {
             withContext(Dispatchers.IO) { withCover(note) { store.save(Document(it, listOf(firstPage(it)))) } }
@@ -272,9 +273,9 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
     private fun putMemo(text: String, into: String?, done: (Material, () -> Unit) -> Unit) = perform("메모를 옮길 수 없습니다.") {
         val items = listOf(kr.ocrnote.core.note.Content(text))
-        val now = document?.takeIf { if (into != null) it.note.id == into else it.note.title == MEMO_BOOK }
-        val old = now ?: withContext(Dispatchers.IO) { (into ?: db.notes().titled(MEMO_BOOK))?.let(store::load) }
-        val base = old ?: Document(Note(title = MEMO_BOOK, paper = kr.ocrnote.data.Paper.LINED))
+        val now = document?.takeIf { if (into != null) it.note.id == into else kr.itda.core.withoutEmoji(it.note.title) == MEMO_BOOK }
+        val old = now ?: withContext(Dispatchers.IO) { (into ?: db.notes().endingWith(MEMO_BOOK).firstOrNull { kr.itda.core.withoutEmoji(it.title) == MEMO_BOOK }?.id)?.let(store::load) }
+        val base = old ?: Document(Note(title = MEMO_BOOK, cover = freshCover(), paper = kr.ocrnote.data.Paper.LINED))
         val next = base.insert(base.sheets.lastIndex, items).first
         val note = base.note.id
         if (now != null) change(next) else withContext(Dispatchers.IO) { if (old == null) withCover(next.note) { store.save(next.copy(note = it)) } else store.save(next.copy(note = next.note.copy(updatedAt = System.currentTimeMillis()))) }
@@ -356,7 +357,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         viewModelScope.launch { while (busy) delay(16); switchTo(book) }
     }
 
-    fun quickNote() = Note(folderId = folder, paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
+    fun quickNote() = Note(folderId = folder, cover = freshCover(), paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
     /** 휴대폰에서는 글씨가 작아지지 않게 폭이 좁은 쪽으로 만든다 */
     private val phone get() = getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
     private fun firstPage(note: Note) = Sheet(if (phone) Page(noteId = note.id, position = 0, paper = note.paper, width = PHONE_WIDTH, height = PHONE_HEIGHT) else Page(noteId = note.id, position = 0, paper = note.paper))
@@ -403,6 +404,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             history.record(edit)
             replaceSheet(doc, edit.apply(sheet, false))
         }
+
+    /** 새 노트의 표지. 만들 때마다 다음 색이다 */
+    internal fun freshCover(): String { val i = views.getInt("coverTurn", 0); views.edit().putInt("coverTurn", i + 1).apply(); return Cover.turns[i % Cover.turns.size].key }
+    /** 이름 없는 노트에 대신 보일 첫 줄 */
+    internal val firstWords = db.notes().firstWords().map { l -> l.mapNotNull { w -> w.title?.lines()?.firstOrNull(String::isNotBlank)?.trim()?.let { w.id to it } }.toMap() }.inModel()
 
     fun enter(id: String?) {
         folder = id
@@ -555,7 +561,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                             ensureActive()
                             if (i > 0 && i % 50 == 0) importing = ImportStep.Progress("PDF 쪽 읽는 중 $i/$count")
                         }
-                        val doc = original ?: Document(draft ?: Note(title = "PDF 문서", folderId = folder), emptyList())
+                        val doc = original ?: Document(draft ?: Note(title = "PDF 문서", folderId = folder, cover = "none"), emptyList())
                         doc.insertPdf(if (original == null) -1 else after, pages)
                             .copy(note = doc.note.copy(updatedAt = System.currentTimeMillis()))
                     }
@@ -815,6 +821,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 여러 권을 한꺼번에 바꾼다. 차례(고친 때)는 그대로 둔다 */
     internal fun updateAll(notes: List<Note>) = perform("노트를 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.runInTransaction { notes.forEach(store::update) } } }
     internal fun nameFolder(id: String, name: String) = perform("폴더 이름을 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().nameFolder(id, name) } }
+    internal fun change(value: Folder) = perform("폴더를 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().update(value) } }
     /** 폴더만 지운다. 안의 공책은 폴더 없이 남는다 */
     internal fun dropFolder(value: Folder) = perform("폴더를 지우지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().dropFolder(value.id) } }
     internal fun restoreFolder(value: Folder, notes: List<String>) = perform("폴더를 되돌리지 못했습니다.") {

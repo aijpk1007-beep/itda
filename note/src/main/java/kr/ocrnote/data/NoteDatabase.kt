@@ -227,7 +227,12 @@ interface NoteDao {
     @Query("SELECT DISTINCT pdfId FROM Page WHERE noteId=:id AND pdfId IS NOT NULL") fun sources(id: String): List<String>
     @Query("SELECT EXISTS(SELECT 1 FROM Page WHERE pdfId=:id)") fun referencesPdf(id: String): Boolean
     @Query("SELECT * FROM Folder ORDER BY position, createdAt") fun folders(): Flow<List<Folder>>
-    @Query("SELECT id FROM Note WHERE title = :title AND NOT trashed AND id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC LIMIT 1") fun titled(title: String): String?
+    /** 이모지를 붙인 이름도 찾도록 끝이 같은 것을 모두 준다 */
+    @Query("SELECT id, title FROM Note WHERE title LIKE '%' || :title AND NOT trashed AND id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC") fun endingWith(title: String): List<Named>
+    /** 이름 없는 노트에 대신 보일 첫 글 */
+    @Query("""SELECT n.id AS id, (SELECT substr(s.text,1,60) FROM SearchEntry s JOIN Page p ON p.id=s.pageId WHERE s.noteId=n.id AND s.kind IN ('TEXT','PAGE','OCR') ORDER BY p.position, s.y, s.id LIMIT 1) AS title
+        FROM Note n WHERE length(n.title)<12 AND n.id NOT IN (SELECT snapshotId FROM Excerpt)""") fun firstWords(): Flow<List<FirstWords>>
+    @Update fun update(folder: Folder)
     @Query("SELECT DISTINCT noteId FROM Page WHERE pdfId IS NOT NULL") fun textbooks(): Flow<List<String>>
     @Query("SELECT * FROM Note WHERE id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC") fun books(): Flow<List<Note>>
     @Insert fun insert(folder: Folder)
@@ -318,6 +323,8 @@ data class SourceLink(
 
 data class TabInfo(@Embedded val member: Member, val title: String, val total: Int)
 
+data class Named(val id: String, val title: String)
+data class FirstWords(val id: String, val title: String?)
 data class PageCount(val noteId: String, val count: Int)
 data class StudyPage(val noteId: String, val id: String, val position: Int)
 data class ClipRow(val id: String, val noteId: String, val title: String, val destination: String, @Embedded(prefix = "src_") val link: SourceLink)

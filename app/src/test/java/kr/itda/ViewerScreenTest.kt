@@ -146,13 +146,15 @@ class ViewerScreenTest {
 
     @Test fun `첫 화면에서 고르고 돌아온다`() {
         val s = open(null); c.runOnIdle { s.links = s.links + Tie("t2", "pump", "pump-0", 0, "펌프 매뉴얼", true, 2, day = s.today); s.tab = 3 }; settle(); settle(); shot("vh-first")
-        c.onNodeWithText("오늘 쓸 문서").assertExists(); c.onNodeWithText("전체 문서").assertExists(); c.onNodeWithText("이어 읽기").assertDoesNotExist()
+        c.onNodeWithText("오늘 쓸 문서").assertExists(); c.onNodeWithContentDescription("보기 방식, 지금은 표지").assertExists(); c.onNodeWithText("이어 읽기").assertDoesNotExist()
         c.onNodeWithText("오늘 날짜에 이음").performClick(); ready(); assertEquals("pump", notes.reader.bookId); assertFalse(notes.reader.home)
         // 다른 탭에 다녀와도 보던 쪽 그대로다
         c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 3 }; ready(); assertFalse(notes.reader.home)
         c.runOnIdle { trail.restart() }; tap("뒤로"); assertTrue(notes.reader.home); c.onNodeWithText("이어 읽기").assertExists()
         tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("소방"); settle(); shot("vh-find"); text("소방설비기사 문서"); ready(); assertEquals("book", notes.reader.bookId)
-        back(); assertTrue(notes.reader.home); settle(); shot("vh-more"); c.onNodeWithText("최근 문서").assertExists()
+        back(); assertTrue(notes.reader.home); settle(); shot("vh-more"); c.onNodeWithText("오늘 날짜에 이음").assertExists()
+        tap("보기 방식, 지금은 표지"); text("목록"); shot("vh-list"); tap("보기 방식, 지금은 목록"); text("표지"); text("거르기"); shot("vh-filter"); text("안 읽음"); settle(); shot("vh-new")
+        c.onNodeWithText("이어 읽기").assertDoesNotExist(); back(); c.onNodeWithText("이어 읽기").assertExists(); tap("정렬, 최근 읽은 순"); text("이름순"); shot("vh-order"); c.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle()
         // 일정에서 열면 일정으로 돌아간다
         c.runOnIdle { s.tab = 0 }; settle(); c.runOnIdle { s.tab = 3; notes.reader.open("book") }; ready(); c.onNodeWithText("소방설비기사 문서").performClick(); settle(); shot("vh-recent"); text("전체 문서"); assertTrue(notes.reader.home)
     }

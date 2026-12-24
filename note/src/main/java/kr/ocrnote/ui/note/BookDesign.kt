@@ -52,7 +52,11 @@ import kr.ocrnote.core.note.SetKind
 import kr.ocrnote.core.note.SetOptions
 import kr.ocrnote.ui.*
 
-val Note.displayTitle get() = title.ifBlank { "제목 없음" }
+/** 이모지까지 붙은 이름 */
+val Note.displayTitle get() = if (plainTitle.isBlank()) kr.itda.core.withEmoji(emoji, "제목 없음") else title
+/** 이모지를 뺀 이름. 없으면 빈 글이다 */
+internal val Note.plainTitle get() = kr.itda.core.withoutEmoji(title)
+internal val Note.emoji get() = kr.itda.core.emojiOf(title)
 
 internal enum class Cover(val key: String, val label: String, val color: Color) {
     SEA("plain", "바다", Color(0xFF8FB0D6)),
@@ -71,7 +75,12 @@ internal enum class Cover(val key: String, val label: String, val color: Color) 
     val spine get() = androidx.compose.ui.graphics.lerp(color, Color.Black, .06f)
 
     companion object {
-        fun find(key: String?) = entries.firstOrNull { it.key == key } ?: SEA
+        /** 문서에서 일부러 고른 표지는 뒤에 느낌표가 붙는다([picked]) */
+        fun find(key: String?) = entries.firstOrNull { it.key == key?.removeSuffix("!") } ?: SEA
+        val turns = listOf(STRIPE, MOSS, SUNSET, GRID, ORANGE, ROSE, SAND, BAND, SEA)
+        /** 예전에 가져온 문서는 모두 이 두 표지였다. 고른 적이 없는 것으로 보고 첫 쪽을 표지로 쓴다 */
+        fun paged(key: String, book: Boolean) = key == "none" || book && (key == "plain" || key == "stripe")
+        fun picked(key: String, book: Boolean) = if (key != "none" && paged(key, book)) "$key!" else key
     }
 }
 
@@ -141,7 +150,7 @@ private fun DrawScope.pattern(style: Cover) {
 }
 
 @Composable
-internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifier) {
+internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifier, emoji: String = "") {
     val style = Cover.find(key)
     val photo = key.startsWith("photo:") || key.startsWith("pending:")
     // 책등 쪽은 조금만, 펼치는 쪽은 많이 둥글다
@@ -162,6 +171,10 @@ internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifie
             Canvas(Modifier.matchParentSize()) {
                 if (!photo) pattern(style)
                 drawRect(PaperColors.ink.copy(.15f), size = Size(size.width * .075f, size.height))
+            }
+            if (emoji.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxSize()) {
+                val size = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth * .22f).toSp() }
+                kr.itda.ui.T(emoji, size, Modifier.padding(start = maxWidth * .13f, top = maxHeight * .06f), lines = 1)
             }
             if (title != null) BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 val compact = maxWidth < 86.dp
@@ -197,10 +210,10 @@ internal fun Covers(title: String?, key: String, grid: Boolean = false, choose: 
             }
         } else {
             val cover = options[index - 1]
-            PreviewChoice(cover.key == key, { choose(cover.key) }) {
+            PreviewChoice(cover.key == key.removeSuffix("!"), { choose(cover.key) }) {
                 Box {
                     BookCover(cover.key, title, Modifier.fillMaxWidth())
-                    if (cover.key == key) PreviewCheck()
+                    if (cover.key == key.removeSuffix("!")) PreviewCheck()
                 }
                 Muted(cover.label)
             }
@@ -362,7 +375,7 @@ internal fun android.content.Context.screenPaperHeight(): Float {
 internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
     val prefs = LocalContext.current.getSharedPreferences("book_defaults", 0)
     var title by rememberSaveable { mutableStateOf("") }
-    var cover by rememberSaveable { mutableStateOf(Cover.find(prefs.getString("cover", null)).key) }
+    var cover by rememberSaveable { mutableStateOf(model.freshCover()) }
     var paper by rememberSaveable { mutableStateOf(Paper.entries.find { it.name == prefs.getString("paper", null) } ?: Paper.BLANK) }
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     // 태블릿은 예전 "format" 기억(A4가 기본이던 값)을 쓰지 않아 처음에 화면 맞춤이 선택된다.
@@ -408,7 +421,6 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
             SectionTitle("새 노트")
             SmallAction("만들기", !model.busy && model.importing == null) {
                 val defaults = prefs.edit()
-                if (!cover.startsWith("pending:")) defaults.putString("cover", cover)
                 defaults.putString("paper", paper.name).putString("size", format.name)
                     .putBoolean("landscape", landscape).apply()
                 val chosen = set.takeIf { custom == null }

@@ -42,9 +42,9 @@ class ShelfTest {
         val s = open(); shot("sf-phone"); text("거르기"); text("문서"); shot("sf-filter"); dismiss(); c.onNodeWithText("전기 공부").assertDoesNotExist(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().assertExists(); first("문서")
         tap("추가"); shot("sf-make"); dismiss()
         tap("책장 더보기"); shot("sf-more"); dismiss()
-        tap("보기 방식, 지금은 큰 표지"); shot("sf-view"); text("목록"); shot("sf-list"); tap("보기 방식, 지금은 목록"); text("작은 표지"); shot("sf-small"); tap("보기 방식, 지금은 작은 표지"); text("큰 표지")
-        text("최신순"); shot("sf-sort"); text("이름순"); dismiss(); shot("sf-name"); tap("정렬, 이름순"); text("최신순"); dismiss()
-        tap("폴더 공부, 1권"); tap("전기 공부 메뉴"); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
+        tap("보기 방식, 지금은 표지"); shot("sf-view"); text("목록"); shot("sf-list"); tap("보기 방식, 지금은 목록"); text("크게"); shot("sf-big"); tap("보기 방식, 지금은 크게"); text("표지")
+        tap("정렬, 최신순"); shot("sf-sort"); text("이름순"); dismiss(); shot("sf-name"); tap("정렬, 이름순"); text("최신순"); dismiss()
+        tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
         c.runOnIdle { s.sheet = null }; settle(); tap("뒤로")
         // 휴지통으로 옮기고 되돌린다
         tap("책장 더보기"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("삭제")
@@ -55,7 +55,20 @@ class ShelfTest {
 
     @Test fun `표지를 꾹 눌렀다 떼면 메뉴만 열린다`() {
         open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long")
-        c.onNodeWithText("맨 위에 고정").assertExists(); c.onNodeWithText("인쇄").assertExists()
+        c.onNodeWithText("고정").assertExists(); c.onNodeWithText("인쇄").assertExists()
+    }
+
+    @Test fun `이모지를 붙이고 떼고 폴더 색을 바꾼다`() {
+        open(); fun menu() { c.onAllNodesWithText("펌프 점검표", substring = true).onFirst().performTouchInput { longClick() }; settle() }
+        fun title() = kotlinx.coroutines.runBlocking { notes.nameOf("form") }
+        menu(); text("이모지"); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodes(hasText("🧯")).fetchSemanticsNodes().isNotEmpty() }; shot("em-pick")
+        c.onNode(hasSetTextAction()).performTextInput("소화기"); settle(); shot("em-find"); text("🧯"); c.waitUntil(15000) { c.waitForIdle(); title() == "🧯 펌프 점검표" }; settle(); shot("em-shelf")
+        // 이름을 바꿔도 이모지는 남고, 떼면 이름만 남는다
+        menu(); text("이름"); c.onNode(hasSetTextAction()).performTextReplacement("순찰표"); text("확인"); c.waitUntil(15000) { c.waitForIdle(); title() == "🧯 순찰표" }; settle()
+        c.onAllNodesWithText("순찰표", substring = true).onFirst().performTouchInput { longClick() }; settle(); text("이모지"); text("떼기"); c.waitUntil(15000) { c.waitForIdle(); title() == "순찰표" }; settle()
+        fun folder() = c.onNodeWithContentDescription("폴더 공부, 1권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick).also { settle() }
+        folder(); tap("폴더 색 3"); c.onNodeWithContentDescription("폴더 색 3").assertIsSelected(); text("이모지"); text("📚"); settle(); shot("em-folder"); c.onAllNodesWithText("📚").onFirst().assertExists()
+        c.onNodeWithContentDescription("폴더 공부, 1권").assertExists()
     }
 
     @Test fun `폴더를 만들고 끌어다 넣고 이름을 바꾼다`() {

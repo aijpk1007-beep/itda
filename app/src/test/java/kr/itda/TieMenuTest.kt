@@ -57,7 +57,7 @@ class TieMenuTest {
     @Test fun `빈 날 문구는 한 번만 나온다`() {
         val s = Sample.state(ViewPrefs()); s.events = emptyList(); s.memos = emptyList(); open(s)
         c.onNodeWithText("아직 적은 일정이 없어요.").assertDoesNotExist(); c.onNodeWithText("오늘은 적어 둔 일정이 없어요.", substring = true).assertExists()
-        c.onAllNodesWithText("1월").onFirst().assertExists()
+        c.onAllNodesWithText("크리스마스 연휴", substring = true).onFirst().assertExists()
         s.select(LocalDate.of(2026, 12, 23)); c.waitForIdle(); c.onNodeWithText("아직 적은 일정이 없어요.").assertExists()
     }
 

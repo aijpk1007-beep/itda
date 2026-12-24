@@ -76,6 +76,7 @@ private val KeyText = Color(0xFFC9CFD7)
 private val Picked = Color(0xFFA6DCC1)
 private val PickedText = Color(0xFF173426)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) {
     val p = LocalPalette.current; val e = d.event; val focus = LocalFocusManager.current
@@ -91,15 +92,22 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
             Box(Modifier.size(50.dp).shadow(4.dp, CircleShape).background(p.cal).tap { save() }.semantics { contentDescription = if (d.isNew) "넣기" else "고치기" }, Alignment.Center) { Icon(Glyph.OK, 24.dp, p.bg, 2.3f) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+            val face = kr.itda.core.emojiOf(e.name); var choosing by remember(e.id) { mutableStateOf(false) }
+            if (choosing) androidx.compose.material3.ModalBottomSheet({ choosing = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(true), containerColor = p.bg) {
+                kr.itda.ui.EmojiPicker(face, Modifier.padding(horizontal = 18.dp).padding(bottom = 20.dp)) { x -> s.change { it.copy(name = kr.itda.core.withEmoji(x, it.name)) }; choosing = false }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp, 48.dp).tap { focus.clearFocus(); choosing = true }.semantics { contentDescription = if (face.isEmpty()) "이모지 붙이기" else "이모지 바꾸기" }, Alignment.CenterStart) { if (face.isEmpty()) Icon(Glyph.FACE, 24.dp, p.mut) else T(face, 25.sp, lines = 1) }
             BasicTextField(
-                e.name, { v -> s.change { it.copy(name = v.replace("\n", "").take(40)) } }, Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "일정 이름" },
+                kr.itda.core.withoutEmoji(e.name), { v -> s.change { it.copy(name = kr.itda.core.withEmoji(kr.itda.core.emojiOf(v).ifEmpty { face }, v.replace("\n", "").take(40))) } }, Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "일정 이름" },
                 textStyle = TextStyle(p.ink, 22.sp, FontWeight.Bold), cursorBrush = SolidColor(p.cal), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { focus.clearFocus() },
             ) { inner ->
                 Box(Modifier.heightIn(min = 48.dp).drawBehind { drawLine(if (focused) p.cal else p.ln, Offset(0f, size.height), Offset(size.width, size.height), 1.5.dp.toPx()) }, Alignment.CenterStart) {
-                    if (e.name.isEmpty()) T("무슨 일정인가요?", 22.sp, color = p.mut, weight = FontWeight.Bold)
+                    if (e.name.length == face.length) T("무슨 일정인가요?", 22.sp, color = p.mut, weight = FontWeight.Bold)
                     inner()
                 }
+            }
             }
             d.problem?.let { T(it, 14.sp, Modifier.padding(top = 6.dp), p.sun, FontWeight.Medium) }
             Big("${dateText(e.day)} ${nameOf(e.day)}요일", d.field == Field.DAY, Modifier.padding(top = 10.dp)) { field(Field.DAY) }

@@ -270,7 +270,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         if (uri == null) return
         val name = runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
         leaveBook(); importing = true
-        book.bookPdf(uri, Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "stripe"), fresh = true)
+        book.bookPdf(uri, Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "none"), fresh = true)
     }
 
     // ---- 도구

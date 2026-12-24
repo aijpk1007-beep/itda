@@ -326,10 +326,11 @@ internal fun QuickMenu(model: NotesModel) {
             }
         })
         // 펜 부채
-        repeat(size()) { i -> key(mine, i) {
+        val own = mine // 늦게 도는 부분이 바뀐 값을 읽지 않게 잡아 둔다
+        repeat(size()) { i -> key(own, i) {
             val grow by androidx.compose.animation.core.animateFloatAsState(if (hot == Hot(Of.PEN, i)) 1f else 0f, tween(110), label = "pen")
             val out = if (i == held()) 6f else 0f
-            val kind = if (mine) settings.pens[i] else MyPen(brush.copy(tool = if (Nib.entries[i] == Nib.HIGHLIGHT) InkTool.HIGHLIGHTER else InkTool.PEN, nib = Nib.entries[i]))
+            val kind = if (own) settings.pens[i] else MyPen(brush.copy(tool = if (Nib.entries[i] == Nib.HIGHLIGHT) InkTool.HIGHLIGHTER else InkTool.PEN, nib = Nib.entries[i]))
             Box(Modifier.put(0f, -48f, 34f, PEN_LONG).graphicsLayer {
                 val k = i - roll; val far = kotlin.math.abs(k)
                 alpha = (3.1f - far).coerceIn(0f, 1f) * rise.value
@@ -338,10 +339,10 @@ internal fun QuickMenu(model: NotesModel) {
                 val r = (PEN_IN + out + (12f - out) * grow) * density * (.8f + .2f * rise.value); val a = Math.toRadians(rotationZ.toDouble())
                 translationX = kotlin.math.sin(a).toFloat() * r; translationY = -kotlin.math.cos(a).toFloat() * r
                 scaleX = 1f + .12f * grow; scaleY = scaleX
-            }.semantics { contentDescription = if (mine) "내 펜 ${i + 1}" else "펜 ${Nib.entries[i].label}"; role = Role.Button; onClick { act(Hot(Of.PEN, i)); true } }) {
+            }.semantics { contentDescription = if (own) "내 펜 ${i + 1}" else "펜 ${Nib.entries[i].label}"; role = Role.Button; onClick { act(Hot(Of.PEN, i)); true } }) {
                 // 종이 위에 놓인 그림자
                 Box(Modifier.offset(1.dp, 4.dp).size(34.dp, PEN_LONG.dp).graphicsLayer { alpha = .16f }) { PenPicture(kind, Color.Black, 34.dp, PEN_LONG.dp) }
-                PenPicture(kind, if (mine) kind.tint(settings) else Color(brush.color), 34.dp, PEN_LONG.dp)
+                PenPicture(kind, if (own) kind.tint(settings) else Color(brush.color), 34.dp, PEN_LONG.dp)
             }
         } }
         // 굵기와 색

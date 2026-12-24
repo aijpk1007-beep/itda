@@ -220,7 +220,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun save(): Boolean {
         val d = draft ?: return false
         val name = d.event.name.trim()
-        if (name.isEmpty()) { draft = d.copy(problem = "일정 이름을 적어 주세요"); return false }
+        if (kr.itda.core.withoutEmoji(name).isEmpty()) { draft = d.copy(problem = "일정 이름을 적어 주세요"); return false }
         val e = d.event.let { it.copy(name = name, start = if (it.allDay) 0 else it.start, end = if (it.allDay) DAY_MINUTES else it.end, lastDay = if (it.allDay) maxOf(it.day, it.lastDay) else it.day) }
         val days = if (d.isNew) repeatDays(e.day, d.repeat, book) else listOf(e.day)
         if (days.isEmpty()) { draft = d.copy(problem = "먼저 보기 설정의 근무에서 형태를 골라 주세요"); return false }

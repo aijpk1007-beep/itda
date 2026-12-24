@@ -1648,13 +1648,13 @@ class ScreenPhotoTest {
         photos("notes", "내 노트")
         fun view(label: String) {
             ui.onNode(hasContentDescription("보기 방식, 지금은", substring = true)).performClick()
-            if (label == "첫 쪽") photos("view", "보기 방식")
-            ui.onNodeWithText(label).performClick()
+            if (label == "크게") photos("view", "보기")
+            ui.onAllNodesWithText(label).onLast().performClick()
             ui.waitForIdle()
         }
-        view("첫 쪽")
+        view("크게")
         // 첫 쪽 조회와 그림 디코딩이 끝나야 한다.
-        val previews = ui.onAllNodes(hasText(note.title) and hasContentDescription("사진"))
+        val previews = ui.onAllNodes(hasContentDescription("사진"))
         val mainLooper = shadowOf(android.os.Looper.getMainLooper())
         ui.waitUntil(10000) {
             // IO 결과를 메인 스레드에 반영하고 다음 프레임에서 재구성한다.
@@ -1666,7 +1666,7 @@ class ScreenPhotoTest {
         photos("pages", "내 노트")
         view("목록")
         photos("list", "내 노트")
-        view("큰 표지")
+        view("표지")
         runBlocking(Dispatchers.IO) {
             val file = model.store.image("note-images/illustration")
             val app = model.getApplication<android.app.Application>()
@@ -1698,7 +1698,7 @@ class ScreenPhotoTest {
         ui.waitUntil(10000) { ui.runOnIdle { model.folder == "trip" } && ui.onAllNodesWithText(note.title)[0].isDisplayed() }
         photos("folder", "거르기")
         ui.onAllNodesWithText(note.title)[0].performTouchInput { longClick() }
-        photos("actions", "내보내기")
+        photos("actions", "인쇄")
         ui.onNodeWithText("표지").performClick()
         ui.onNodeWithText("사진으로").assertIsDisplayed()
         ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)

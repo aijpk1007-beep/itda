@@ -63,7 +63,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
     val used = remember(books, needs) {
         needs.mapNotNull { n ->
             val tied = books.filter { it.id in n.books }
-            val named = books.filter { it.title.isNotBlank() && it.title == n.name && it !in tied }
+            val named = books.filter { kr.itda.core.withoutEmoji(it.title).let { t -> t.isNotBlank() && t == kr.itda.core.withoutEmoji(n.name) } && it !in tied }
             (tied + named).take(3).takeIf { it.isNotEmpty() }?.let { n to it }
         }
     }
