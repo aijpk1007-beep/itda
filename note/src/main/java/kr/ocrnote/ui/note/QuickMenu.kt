@@ -132,29 +132,34 @@ class HoverButton {
     }
 }
 
-private enum class Page { MAIN, PENS, COLORS, WHEEL, WIDTH, FAVORITES }
+/** 메뉴에서 가리킨 것. 펜, 색, 굵기는 [i]째, 가운데 동그라미는 HUB */
+private enum class Of { HUB, PEN, COLOR, WIDTH }
+private data class Hot(val of: Of, val i: Int = 0)
 
-// 자리는 어느 쪽을 펼쳐도 바뀌지 않는다 (가운데에서 dp)
-private const val DISC = 84f
-private const val SLOT = 58f
-private const val RING = 112f
-private const val REACH = 138f
-private const val FAN = 150f
-private const val FAN_R = 270f
-private const val STEP = 15f
-private const val SHOWN = 5
-private const val ARC = 1.08
-
-/** 메뉴의 한 칸. x, y는 가운데에서 잰 dp. [opens]면 펜을 올려 두기만 해도 펼쳐진다 */
-private class Spot(val key: String, val label: String, val x: Float, val y: Float, val r: Float, val opens: Boolean = false,
-                   val tall: Float = r, val act: () -> Unit)
+// 자리(가운데에서 dp, 각도는 오른쪽이 0이고 아래로 돈다)
+private const val HUB = 46f
+private const val PEN_IN = 52f
+private const val PEN_LONG = 86f
+private const val FAN_STEP = 24f
+private const val COLOR_AT = 102f
+private const val WIDTH_AT = 88f
+/** 펜이 화면 인식 밖으로 잠깐 나가도 이만큼은 닫지 않고 굴러간다 */
+private const val WAIT = 700L
 
 private fun turn(angle: Float, r: Float) = Offset(kotlin.math.cos(Math.toRadians(angle.toDouble())).toFloat() * r,
     kotlin.math.sin(Math.toRadians(angle.toDouble())).toFloat() * r)
+/** 위쪽이 0도, 오른쪽이 양수 */
+private fun Offset.lean() = Math.toDegrees(kotlin.math.atan2(x.toDouble(), -y.toDouble())).toFloat()
+
+/** 부채 끝에서 펜이 굴러가는 빠르기(1초에 몇 자루). 가운데에서는 멈추고 끝으로 갈수록 빠르다 */
+internal fun rollSpeed(p: Offset): Float {
+    val a = p.lean(); val d = p.getDistance(); val far = kotlin.math.abs(a) - 34f
+    return if (d !in 48f..190f || p.y >= 30f || far <= 0f) 0f else kotlin.math.sign(a) * (1.5f + (far / 36f).coerceAtMost(1f) * 7f)
+}
 
 /**
- * S펜 단추로 여는 둥근 메뉴. 처음 자리에서 움직이지 않고, 색과 굵기는 둘레에 고리로, 펜은 부채로 펼쳐진다.
- * 펜이 조금이라도 움직이기 전에는 아무 칸도 반응하지 않는다.
+ * S펜 단추로 여는 메뉴. 위는 펜 부채, 왼쪽 아래는 굵기, 오른쪽 아래는 색이고 가운데에 지금 써질 획이 보인다.
+ * 펜을 부채 끝으로 가져가면 나머지 펜이 굴러 나온다. 펜이 조금이라도 움직이기 전에는 아무것도 반응하지 않는다.
  */
 @Composable
 internal fun QuickMenu(model: NotesModel) {
@@ -166,31 +171,25 @@ internal fun QuickMenu(model: NotesModel) {
     val scheme = MaterialTheme.colorScheme
     var anchor by remember(model) { mutableStateOf<Offset?>(null) }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    var page by remember { mutableStateOf(Page.MAIN) }
-    var hot by remember { mutableStateOf<String?>(null) }
+    var area by remember { mutableStateOf(IntSize.Zero) }
+    var mine by remember { mutableStateOf(false) }
+    var hot by remember { mutableStateOf<Hot?>(null) }
+    /** 부채 가운데에 온 펜. 구르는 동안은 소수다 */
     var roll by remember { mutableFloatStateOf(0f) }
-    var edge by remember { mutableIntStateOf(0) }
+    var speed by remember { mutableFloatStateOf(0f) }
     var leaving by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf(false) }
+    var colors by remember { mutableStateOf(emptyList<Int>()) }
     val state = remember { RadialMenuState() }
     // 펜이 마지막으로 있던 자리와, 움직였는지를 재는 기준 자리 (가운데에서 dp)
     val pen = remember { arrayOf(Offset.Zero, Offset.Zero) }
     val live = remember { booleanArrayOf(false) }
 
-    fun close() { state.close(); anchor = null; leaving = false; hint = false; hot = null; edge = 0 }
-    fun go(to: Page) {
-        page = to
-        hot = null
-        edge = 0
-        live[0] = false
-        pen[1] = pen[0]
-        if (to == Page.PENS || to == Page.FAVORITES) {
-            val at = if (to == Page.PENS) Nib.entries.indexOf(settings.brush.activeNib) else settings.penAt ?: 0
-            val size = if (to == Page.PENS) Nib.entries.size else settings.pens.size
-            roll = (at - 2f).coerceIn(0f, (size - SHOWN).coerceAtLeast(0).toFloat())
-        }
-    }
+    fun close() { state.close(); anchor = null; leaving = false; hint = false; hot = null; speed = 0f }
+    fun size() = if (mine) settings.pens.size else Nib.entries.size
+    fun held() = if (settings.erasing) -1 else if (mine) settings.penAt else Nib.entries.indexOf(settings.brush.activeNib)
+    fun sizes() = settings.presets(settings.brush.kind).take(5)
+    fun center() { roll = held().coerceAtLeast(0).coerceAtMost(size() - 1).toFloat(); hot = null; speed = 0f; live[0] = false; pen[1] = pen[0] }
     fun apply(change: () -> Unit) {
         focus.clearFocus()
         model.clearSelection()
@@ -207,100 +206,62 @@ internal fun QuickMenu(model: NotesModel) {
         val local = (point - origin) / density
         val w = area.width / density
         val h = area.height / density
-        fun fit(v: Float, all: Float) = if (all < 2 * REACH) all / 2 else v.coerceIn(REACH, all - REACH)
-        val at = Offset(fit(local.x, w), fit(local.y, h))
+        fun fit(v: Float, before: Float, after: Float, all: Float) = if (all < before + after) (all - after + before) / 2 else v.coerceIn(before, all - after)
+        val at = Offset(fit(local.x, 146f, 146f, w), fit(local.y, 156f, 126f, h))
         anchor = at
         pen[0] = local - at
-        go(Page.MAIN)
+        mine = false
+        colors = (settings.recent + settings.custom + PaperColors.palette).distinct().take(7).let { if (settings.brush.color in it) it else listOf(settings.brush.color) + it.dropLast(1) }
+        center()
         leaving = false
-        state.open(0f, 0f, DISC)
+        state.open(0f, 0f, HUB)
         hint = !settings.menuHintSeen
         if (hint) settings.seeMenuHint()
     }
-    fun up() = (anchor?.y ?: 0f) >= FAN + 58f
-    /** 부채 위의 자리. 가운데 다섯만 또렷하다 */
-    fun fan(i: Int, size: Int): Offset {
-        val k = if (size <= SHOWN) i - (size - 1) / 2f else i - roll - 2f
-        val a = Math.toRadians((k * STEP).toDouble())
-        val y = FAN - (1 - kotlin.math.cos(a).toFloat()) * FAN_R * .55f
-        return Offset(kotlin.math.sin(a).toFloat() * FAN_R, if (up()) -y else y)
+    fun dot(h: Hot) = if (h.of == Of.COLOR) turn(68f - h.i * 15f, COLOR_AT) else turn(180f - h.i * 21f, WIDTH_AT)
+    fun dots() = if (mine) emptyList() else sizes().indices.map { Hot(Of.WIDTH, it) } + colors.indices.map { Hot(Of.COLOR, it) }
+    fun at(p: Offset): Hot? {
+        val d = p.getDistance()
+        if (d < HUB - 2) return Hot(Of.HUB)
+        if (p.y < 10f && d in 48f..172f && kotlin.math.abs(p.lean()) < 70f) (p.lean() / FAN_STEP + roll).roundToInt().let { if (it in 0 until size()) return Hot(Of.PEN, it) }
+        return dots().minByOrNull { (p - dot(it)).getDistance() }?.takeIf { (p - dot(it)).getDistance() < 22f }
     }
-    fun shown(i: Int, size: Int) = size <= SHOWN || i - roll in -.6f..(SHOWN - .4f)
-    fun ring() = (settings.recent + settings.custom + PaperColors.palette).distinct().take(10)
-    fun spots(): List<Spot> {
-        fun slot(key: String, label: String, angle: Float, to: Page? = null, act: () -> Unit = { go(if (page == to) Page.MAIN else to!!) }) =
-            turn(angle, SLOT).let { Spot(key, label, it.x, it.y, 22f, to != null, act = act) }
-        val base = listOf(
-            Spot("mid", "펜 종류 펼치기", 0f, 0f, 32f) { go(if (page == Page.PENS) Page.MAIN else Page.PENS) },
-            slot("undo", "실행 취소", -135f) { model.replay(true) },
-            slot("redo", "다시 실행", -45f) { model.replay(false) },
-            slot("color", "색 고르기", 0f, Page.COLORS),
-            slot("eraser", "빠른 지우개", 45f) { apply { settings.erasing = true }; close() },
-            slot("pens", "펜 종류", 90f, Page.PENS),
-            slot("star", "내 펜", 135f, Page.FAVORITES),
-            slot("width", "굵기 고르기", 180f, Page.WIDTH))
-        return base + when (page) {
-            Page.COLORS -> ring().let { all ->
-                val gap = 360f / (all.size + 1)
-                all.mapIndexed { i, c -> turn(-90 + i * gap, RING).let { Spot("c$i", "고리 색 ${i + 1}", it.x, it.y, 22f) {
-                    apply { settings.applyBrush(settings.brush.copy(color = c)) }; close() } } } +
-                    turn(-90 + all.size * gap, RING).let { Spot("wheel", "무지개 색 고르기", it.x, it.y, 22f) { go(Page.WHEEL) } }
-            }
-            Page.PENS -> Nib.entries.mapIndexedNotNull { i, nib -> if (!shown(i, Nib.entries.size)) null else fan(i, Nib.entries.size).let {
-                Spot("p$i", "펜 ${nib.label}", it.x, it.y, 32f, tall = 56f) {
-                    apply {
-                        if (nib == Nib.HIGHLIGHT) settings.choose(InkTool.HIGHLIGHTER)
-                        else settings.take(nib)
-                    }
-                    close()
-                } } }
-            Page.FAVORITES -> settings.pens.indices.mapNotNull { i -> if (!shown(i, settings.pens.size)) null else fan(i, settings.pens.size).let {
-                Spot("f$i", "내 펜 ${i + 1}", it.x, it.y, 32f, tall = 56f) { apply { settings.press(i, false) }; close() } } }
-            else -> emptyList()
+    fun inside(p: Offset) = at(p) != null || p.getDistance() < 150f && p.y < 20f || p.getDistance() < 124f
+    fun tick(end: Boolean = false) { view.performHapticFeedback(if (end) android.view.HapticFeedbackConstants.CONTEXT_CLICK else android.view.HapticFeedbackConstants.CLOCK_TICK) }
+    fun point(to: Hot?) {
+        if (hot == to) return
+        // 구를 때는 부채가 스스로 울린다
+        if (to != null && speed == 0f) tick()
+        hot = to
+    }
+    fun aim(p: Offset) { point(at(p)); speed = rollSpeed(p) }
+    fun act(h: Hot?) {
+        when (h?.of) {
+            null -> close()
+            Of.HUB -> { mine = !mine; center() }
+            Of.PEN -> { apply { if (mine) settings.press(h.i, false) else Nib.entries[h.i].let { if (it == Nib.HIGHLIGHT) settings.choose(InkTool.HIGHLIGHTER) else settings.take(it) } }; tick(true); close() }
+            Of.COLOR -> { colors.getOrNull(h.i)?.let { c -> apply { settings.applyBrush(settings.brush.copy(color = c)) } }; tick(true); close() }
+            Of.WIDTH -> { sizes().getOrNull(h.i)?.let { mm -> apply { settings.applyBrush(settings.brush.withMm(mm)) } }; tick(true); close() }
         }
-    }
-    fun at(p: Offset) = spots().filter { kotlin.math.abs(p.x - it.x) <= it.r && kotlin.math.abs(p.y - it.y) <= it.tall }
-        .minByOrNull { Offset(p.x - it.x, p.y - it.y).getDistance() }
-    fun onFan(p: Offset) = (page == Page.PENS || page == Page.FAVORITES) && kotlin.math.abs(p.x) <= 172f && kotlin.math.abs(p.y - (if (up()) -FAN else FAN) * .94f) <= 72f
-    /** 무지개 판의 가운데 높이 */
-    fun wheelY(): Float {
-        val h = area.height / density
-        val c = anchor?.y ?: 0f
-        val want = if (c - DISC - 8 - 250 >= 0) -DISC - 8 - 125 else DISC + 8 + 125
-        return if (h < 250) h / 2 - c else (c + want).coerceIn(125f, h - 125f) - c
-    }
-    fun inside(p: Offset) = p.getDistance() <= DISC || onFan(p) || (page == Page.COLORS || page == Page.WIDTH) && p.getDistance() <= REACH ||
-        page == Page.WHEEL && kotlin.math.abs(p.x) <= 112f && kotlin.math.abs(p.y - wheelY()) <= 125f
-    fun point(key: String?) {
-        if (hot == key) return
-        hot = key
-        if (key != null) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
     }
 
     LaunchedEffect(leaving) {
         // The pen leaving the screen also ends a tap on the menu with a hover exit, so wait a moment for a contact.
-        if (leaving) { delay(450); close() }
+        if (leaving) { delay(WAIT); close() }
     }
-    LaunchedEffect(hot, page) {
-        val spot = spots().firstOrNull { it.key == hot && it.opens } ?: return@LaunchedEffect
-        delay(260)
-        val to = page
-        if (anchor != null) when (spot.key) {
-            "color" -> if (to != Page.COLORS) go(Page.COLORS)
-            "width" -> if (to != Page.WIDTH) go(Page.WIDTH)
-            "star" -> if (to != Page.FAVORITES) go(Page.FAVORITES)
-            "pens" -> if (to != Page.PENS) go(Page.PENS)
-        }
-    }
-    // 부채 끝에 펜을 대고 있으면 나머지 펜이 따라 나온다
-    LaunchedEffect(edge) {
-        val last = ((if (page == Page.PENS) Nib.entries.size else settings.pens.size) - SHOWN).coerceAtLeast(0).toFloat()
-        var before = 0L
-        while (edge != 0 && (if (edge > 0) roll < last else roll > 0f)) withFrameNanos { now ->
-            if (before != 0L) roll = (roll + edge * (now - before) / 1e9f * 3.2f).coerceIn(0f, last)
+    // 끝에 대고 있으면 주르륵 굴러가고, 돌아오면 가까운 펜에 부드럽게 선다. 한 자루마다 울리고 끝에서는 묵직하게 울린다
+    LaunchedEffect(anchor != null, speed == 0f, mine) {
+        if (anchor == null) return@LaunchedEffect
+        var before = 0L; val last = (size() - 1).toFloat()
+        while (if (speed != 0f) (if (speed > 0) roll < last else roll > 0f) else kotlin.math.abs(roll - roll.roundToInt()) > .004f) withFrameNanos { now ->
+            val dt = if (before == 0L) 0f else ((now - before) / 1e9f).coerceAtMost(.05f)
             before = now
-            point(at(pen[0])?.key)
+            val was = roll.roundToInt()
+            roll = if (speed != 0f) (roll + speed * dt).coerceIn(0f, last) else roll + (roll.roundToInt() - roll) * (dt * 14).coerceAtMost(1f)
+            if (roll.roundToInt() != was) tick(roll.roundToInt() == 0 || roll.roundToInt() == last.toInt())
+            if (live[0]) hot = at(pen[0])
         }
+        if (speed == 0f) roll = roll.roundToInt().toFloat()
     }
     DisposableEffect(model, button) {
         button.palm = 96 * density
@@ -308,7 +269,7 @@ internal fun QuickMenu(model: NotesModel) {
         // 메뉴가 열린 채 단추를 누르면 가리킨 것을 고른다. 가리킨 것이 없으면 닫는다
         button.dismiss = {
             val open = anchor != null
-            if (open) spots().firstOrNull { it.key == hot }?.act?.invoke() ?: close()
+            if (open) act(hot)
             open
         }
         // Starting to write outside closes the menu; the stroke itself still reaches the page.
@@ -324,291 +285,102 @@ internal fun QuickMenu(model: NotesModel) {
                     val q = (p - origin) / density - c
                     pen[0] = q
                     if (!live[0] && (q - pen[1]).getDistance() > 8f) live[0] = true
-                    val far = when (page) { Page.MAIN -> 140f; Page.WHEEL -> 380f; Page.PENS, Page.FAVORITES -> 270f; else -> 190f }
                     // 화면 가장자리에서 열면 펜이 가운데에서 떨어져 있다
-                    state.resize(maxOf(far, pen[1].getDistance() + 40f) / MENU_CLOSE_FACTOR)
+                    state.resize(maxOf(230f, pen[1].getDistance() + 60f) / MENU_CLOSE_FACTOR)
                     if (state.hover(q.x, q.y)) close()
-                    else if (live[0]) {
-                        point(at(q)?.key)
-                        edge = if (onFan(q) && kotlin.math.abs(q.x) > 100f) (if (q.x > 0) 1 else -1) else 0
-                    }
+                    else if (live[0]) aim(q)
                 }
             }
         }
         onDispose { button.shortcut = null; button.dismiss = null; button.penDown = null; button.hover = null }
     }
     val brush = settings.brush
-    fun width(p: Offset) {
-        val kind = settings.brush.kind
-        val max = ((kind.maxMm - kind.minMm) / MM_STEP).roundToInt() + 1
-        val units = arcValue(kotlin.math.atan2(-p.y.toDouble(), -p.x.toDouble()), -ARC, ARC, max)
-        settings.applyBrush(settings.brush.withMm(kind.minMm + (units - 1) * MM_STEP))
-    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
         val c = anchor ?: return@Box
         BackHandler { close() }
         fun Modifier.put(x: Float, y: Float, w: Float, h: Float = w) = offset { IntOffset(((c.x + x - w / 2) * density).roundToInt(), ((c.y + y - h / 2) * density).roundToInt()) }.size(w.dp, h.dp)
-        /** 손가락과 펜이 닿는 자리 */
-        fun Modifier.touch(x: Float, y: Float, w: Float, h: Float = w) = pointerInput(page) {
+        val rise = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { rise.animateTo(1f, tween(150)) }
+        // 손가락과 펜이 닿는 자리. 닿으면 구르던 것이 멈추고, 끌어서 가리키다 떼면 골라진다
+        Box(Modifier.put(0f, -15f, 292f, 282f).semantics { contentDescription = "빠른 메뉴" }.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown()
+                fun local(p: Offset) = p / density + Offset(-146f, -156f)
+                val from = local(down.position)
+                if (!inside(from)) return@awaitEachGesture
                 val ignore = down.type == PointerType.Touch && button.penNear()
                 down.consume()
-                fun local(p: Offset) = p / density + Offset(x - w / 2, y - h / 2)
-                val from = local(down.position)
-                val first = roll
-                val arc = page == Page.WIDTH && from.getDistance() > DISC && from.x < 0 && !ignore
-                if (arc) width(from) else if (!ignore) point(at(from)?.key)
-                var slid = false
+                live[0] = true; pen[0] = from
+                val stopped = speed != 0f
+                speed = 0f
+                if (!ignore) point(at(from))
+                var moved = false
                 while (true) {
                     val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                     val now = local(change.position)
-                    if (!change.pressed) {
-                        change.consume()
-                        val spot = at(now)
-                        hot = null
-                        if (!arc && !slid && !ignore && spot != null && spot.key == at(from)?.key) spot.act()
-                        break
-                    }
-                    if (arc) width(now)
-                    else if (!ignore && onFan(from) && (slid || kotlin.math.abs(now.x - from.x) > 8f)) {
-                        slid = true
-                        val size = if (page == Page.PENS) Nib.entries.size else settings.pens.size
-                        roll = (first - (now.x - from.x) / 68f).coerceIn(0f, (size - SHOWN).coerceAtLeast(0).toFloat())
-                    }
                     change.consume()
+                    if (!change.pressed) { val pick = if (moved) hot else at(from) ?: hot; speed = 0f; if (!ignore) { if (moved || !stopped || pick != null) act(pick) }; break }
+                    if ((now - from).getDistance() > 10f) moved = true
+                    if (moved && !ignore) { pen[0] = now; aim(now) }
+                }
+            }
+        })
+        // 펜 부채
+        repeat(size()) { i -> key(mine, i) {
+            val grow by androidx.compose.animation.core.animateFloatAsState(if (hot == Hot(Of.PEN, i)) 1f else 0f, tween(110), label = "pen")
+            val out = if (i == held()) 6f else 0f
+            val kind = if (mine) settings.pens[i] else MyPen(brush.copy(tool = if (Nib.entries[i] == Nib.HIGHLIGHT) InkTool.HIGHLIGHTER else InkTool.PEN, nib = Nib.entries[i]))
+            Box(Modifier.put(0f, -48f, 34f, PEN_LONG).graphicsLayer {
+                val k = i - roll; val far = kotlin.math.abs(k)
+                alpha = (3.1f - far).coerceIn(0f, 1f) * rise.value
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f)
+                rotationZ = k * FAN_STEP
+                val r = (PEN_IN + out + (12f - out) * grow) * density * (.8f + .2f * rise.value); val a = Math.toRadians(rotationZ.toDouble())
+                translationX = kotlin.math.sin(a).toFloat() * r; translationY = -kotlin.math.cos(a).toFloat() * r
+                scaleX = 1f + .12f * grow; scaleY = scaleX
+            }.semantics { contentDescription = if (mine) "내 펜 ${i + 1}" else "펜 ${Nib.entries[i].label}"; role = Role.Button; onClick { act(Hot(Of.PEN, i)); true } }) {
+                // 종이 위에 놓인 그림자
+                Box(Modifier.offset(1.dp, 4.dp).size(34.dp, PEN_LONG.dp).graphicsLayer { alpha = .16f }) { PenPicture(kind, Color.Black, 34.dp, PEN_LONG.dp) }
+                PenPicture(kind, if (mine) kind.tint(settings) else Color(brush.color), 34.dp, PEN_LONG.dp)
+            }
+        } }
+        // 굵기와 색
+        for (h in dots()) key(h) {
+            val on = hot == h; val at = dot(h)
+            Box(Modifier.put(at.x, at.y, 44f).graphicsLayer { alpha = rise.value }.semantics {
+                contentDescription = if (h.of == Of.COLOR) "고리 색 ${h.i + 1}" else "굵기 %.1fmm".format(sizes()[h.i]); role = Role.Button; onClick { act(h); true }
+            }, Alignment.Center) {
+                if (h.of == Of.COLOR) {
+                    val color = colors[h.i]; val now = color == brush.color
+                    val s by androidx.compose.animation.core.animateDpAsState(if (on) 30.dp else if (now) 26.dp else 20.dp, tween(110), label = "dot")
+                    if (now) Box(Modifier.size(s + 8.dp).border(2.dp, Color(color), CircleShape))
+                    Box(Modifier.size(s).background(Color(color), CircleShape).border(1.dp, scheme.outline.copy(alpha = .25f), CircleShape))
+                } else {
+                    val mm = sizes()[h.i]; val now = kotlin.math.abs(mm - brush.mm) < .05f
+                    val s by androidx.compose.animation.core.animateDpAsState((5 + h.i * 3).dp + if (on) 5.dp else 0.dp, tween(110), label = "dot")
+                    // 흰 종이와 어두운 책상 어디서나 보이는 색
+                    Box(Modifier.size(s + 3.dp).background(Color.White.copy(alpha = if (now || on) 1f else .5f), CircleShape), Alignment.Center) { Box(Modifier.size(s).background(Color(if (now || on) 0xff292e36 else 0xffa4abb4), CircleShape)) }
                 }
             }
         }
-        val bloom = remember(page) { Animatable(0f) }
-        LaunchedEffect(page) { bloom.animateTo(1f, tween(170)) }
-        val rise = remember { Animatable(0f) }
-        LaunchedEffect(Unit) { rise.animateTo(1f, tween(130)) }
-        val spots = spots()
-
-        if (page == Page.COLORS || page == Page.WIDTH) Box(Modifier.put(0f, 0f, REACH * 2).clip(CircleShape).touch(0f, 0f, REACH * 2))
-        if (page == Page.WIDTH) {
-            val kind = brush.kind
-            val ink = scheme.onSurface
-            val rest = androidx.compose.ui.graphics.lerp(scheme.surface, ink, .22f)
-            Canvas(Modifier.put(0f, 0f, REACH * 2).semantics { contentDescription = "굵기 호" }.graphicsLayer { alpha = bloom.value; scaleX = .8f + .2f * bloom.value; scaleY = scaleX }) {
-                val r = RING.dp.toPx()
-                fun spot(a: Double) = center - Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat()) * r
-                val fraction = kind.fraction(brush.mm)
-                val steps = 48
-                for (i in 0 until steps) {
-                    val t = i / (steps - 1f)
-                    drawLine(scheme.surface, spot(-ARC + 2 * ARC * t), spot(-ARC + 2 * ARC * (i + 1) / (steps - 1f)), (10f + 12f * t).dp.toPx(), StrokeCap.Round)
-                }
-                for (i in 0 until steps - 1) {
-                    val t = i / (steps - 1f)
-                    drawLine(if (t <= fraction) ink else rest, spot(-ARC + 2 * ARC * t), spot(-ARC + 2 * ARC * (i + 1) / (steps - 1f)), (2f + 12f * t).dp.toPx(), StrokeCap.Round)
-                }
-                val knob = spot(-ARC + 2 * ARC * fraction)
-                drawCircle(scheme.surface, 12.dp.toPx(), knob)
-                drawCircle(Color(brush.color), 9.dp.toPx(), knob)
-            }
-            Text("%.2f".format(brush.mm) + "mm", Modifier.put(0f, -RING, 84f, 28f).background(scheme.surface, CircleShape).padding(top = 5.dp),
-                style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        Box(Modifier.put(0f, 0f, DISC * 2).graphicsLayer { alpha = rise.value; scaleX = .75f + .25f * rise.value; scaleY = scaleX }
-            .shadow(10.dp, CircleShape).background(scheme.surface, CircleShape).border(1.dp, scheme.outline.copy(alpha = .3f), CircleShape)
-            .semantics { contentDescription = "빠른 메뉴" }.clip(CircleShape).touch(0f, 0f, DISC * 2))
-        if (page == Page.PENS || page == Page.FAVORITES) {
-            val y = (if (up()) -FAN else FAN) * .94f
-            Box(Modifier.put(0f, y, 344f, 144f).touch(0f, y, 344f, 144f))
-        }
-        for (s in spots) key(s.key) {
-            val fanned = s.tall != s.r
-            val outer = fanned || s.key == "wheel" || s.key[0] == 'c' && s.key != "color"
-            val grow by androidx.compose.animation.core.animateFloatAsState(if (hot == s.key) 1.14f else 1f, tween(90), label = "hot")
-            val on = when (s.key) {
-                "eraser" -> settings.erasing
-                "color" -> page == Page.COLORS || page == Page.WHEEL
-                "width" -> page == Page.WIDTH
-                "pens" -> page == Page.PENS
-                "star" -> page == Page.FAVORITES
-                else -> false
-            }
-            Box((if (fanned) Modifier.put(s.x, s.y, 60f, 112f) else Modifier.put(s.x, s.y, s.r * 2))
-                .semantics { contentDescription = s.label; role = Role.Button; onClick(s.label) { s.act(); true } }
-                .graphicsLayer {
-                    val b = if (outer) bloom.value else rise.value
-                    val edge = if (fanned) (1f - (kotlin.math.abs(s.x) - 150f).coerceAtLeast(0f) / 20f).coerceIn(0f, 1f) else 1f
-                    alpha = b * edge
-                    translationX = -s.x * density * .4f * (1 - b)
-                    translationY = -s.y * density * .4f * (1 - b)
-                    scaleX = grow * (.6f + .4f * b)
-                    scaleY = scaleX
-                }, contentAlignment = Alignment.Center) {
-                if (!fanned) Box(Modifier.matchParentSize().background(if (on || hot == s.key) scheme.primaryContainer else Color.Transparent, CircleShape))
-                when {
-                    s.key == "mid" -> PenArt(brush.activeNib, Color(brush.color), Modifier.size(58.dp))
-                    s.key == "undo" -> Icon(Icons.AutoMirrored.Filled.Undo, null)
-                    s.key == "redo" -> Icon(Icons.AutoMirrored.Filled.Redo, null)
-                    s.key == "eraser" -> Icon(EraserIcon, null)
-                    s.key == "pens" -> Icon(Icons.Default.Edit, null)
-                    s.key == "star" -> Icon(Icons.Default.Star, null)
-                    s.key == "width" -> Box(Modifier.size(mmDp(brush.mm, 3f, 22f)).background(scheme.onSurface, CircleShape))
-                    s.key == "color" -> Box(Modifier.size(23.dp).background(Color(brush.color), CircleShape).border(1.dp, scheme.outline, CircleShape))
-                    s.key == "wheel" -> Box(Modifier.size(28.dp).background(Gradient.sweepGradient((0..6).map { Color.hsv(it * 60f, 1f, 1f) }), CircleShape))
-                    fanned -> {
-                        val i = s.key.drop(1).toInt()
-                        val mine = if (s.key[0] == 'p') Nib.entries[i] == brush.activeNib && !settings.erasing else i == settings.penAt
-                        val shape = RoundedCornerShape(20.dp)
-                        Column(Modifier.fillMaxSize().shadow(5.dp, shape).background(if (hot == s.key) scheme.primaryContainer else scheme.surface, shape)
-                            .border(if (mine) 2.5.dp else 1.dp, if (mine) scheme.primary else scheme.outline.copy(alpha = .3f), shape).padding(top = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally) {
-                            // 펜 그림은 비스듬히 그려져 있어 세워서 쓴다
-                            Box(Modifier.height(78.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                if (s.key[0] == 'p') PenArt(Nib.entries[i], Color(brush.color), Modifier.requiredSize(74.dp).rotate(-45f))
-                                else settings.pens[i].let { PenPicture(it, it.tint(settings), 44.dp, 72.dp) }
-                            }
-                            Text(if (s.key[0] == 'p') Nib.entries[i].label else "${i + 1}", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
-                        }
-                    }
-                    else -> ring().getOrNull(s.key.drop(1).toInt())?.let { color ->
-                        if (color == brush.color) Box(Modifier.size(38.dp).border(2.5.dp, scheme.primary, CircleShape))
-                        Box(Modifier.size(28.dp).shadow(2.dp, CircleShape).background(Color(color), CircleShape).border(1.dp, scheme.outline.copy(alpha = .3f), CircleShape))
-                    }
-                }
+        // 가운데: 지금 써질 획. 누르면 펜 종류와 내 펜이 바뀐다
+        val aimed = hot?.takeIf { it.of == Of.PEN && it.i < size() }?.i
+        val look = when { aimed == null -> brush; mine -> settings.pens[aimed].takeIf { !it.laser }?.brush; else -> brush.copy(nib = Nib.entries[aimed], tool = if (Nib.entries[aimed] == Nib.HIGHLIGHT) InkTool.HIGHLIGHTER else InkTool.PEN) }
+        val ink = when { hot?.of == Of.COLOR -> Color(colors.getOrElse(hot!!.i) { brush.color }); mine && aimed != null -> settings.pens[aimed].tint(settings); else -> Color((look ?: brush).color) }
+        val thick = mmDp(if (hot?.of == Of.WIDTH) sizes().getOrElse(hot!!.i) { brush.mm } else (look ?: brush).mm, 1.6f, 13f)
+        Box(Modifier.put(0f, 0f, HUB * 2).graphicsLayer { alpha = rise.value; scaleX = .86f + .14f * rise.value; scaleY = scaleX }.shadow(14.dp, CircleShape).background(scheme.surface, CircleShape)
+            .semantics { contentDescription = if (mine) "펜 종류 보기" else "내 펜 보기"; role = Role.Button; onClick { act(Hot(Of.HUB)); true } }, Alignment.Center) {
+            Canvas(Modifier.size(70.dp, 50.dp)) {
+                val u = size.width / 70f
+                val line = Path().apply { moveTo(8 * u, 30 * u); cubicTo(16 * u, 10 * u, 24 * u, 10 * u, 28 * u, 24 * u); cubicTo(32 * u, 38 * u, 40 * u, 42 * u, 46 * u, 26 * u); cubicTo(52 * u, 10 * u, 56 * u, 14 * u, 62 * u, 20 * u) }
+                drawPath(line, ink.copy(alpha = if (look?.tool == InkTool.HIGHLIGHTER) .55f else 1f), style = Stroke(thick.toPx(), cap = StrokeCap.Round))
             }
         }
-        if (page == Page.WHEEL) Column(Modifier.put(0f, wheelY(), 216f, 250f).shadow(8.dp, RoundedCornerShape(28.dp)).background(scheme.surface, RoundedCornerShape(28.dp))
-            .pointerInput(Unit) { detectTapGestures {} }.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            var hs by remember { mutableStateOf(0f to 1f) }
-            var value by remember { mutableFloatStateOf(1f) }
-            val color = Color.hsv(hs.first, hs.second, value)
-            Canvas(Modifier.size(128.dp).pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val radius = size.width / 2f
-                    fun pick(p: Offset) { hs = wheelHS(p.x / radius - 1, p.y / radius - 1) }
-                    down.consume()
-                    pick(down.position)
-                    drag(down.id) { it.consume(); pick(it.position) }
-                }
-            }) {
-                drawCircle(Gradient.sweepGradient((0..6).map { Color.hsv(it * 60f, 1f, 1f) }))
-                drawCircle(Gradient.radialGradient(listOf(Color.White, Color.White.copy(alpha = 0f)), radius = size.width / 2))
-                drawCircle(Color.Black.copy(alpha = 1 - value))
-                val angle = Math.toRadians(hs.first.toDouble())
-                val at = center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * (hs.second * size.width / 2)
-                drawCircle(Color.Black, 6.dp.toPx(), at)
-                drawCircle(Color.White, 4.dp.toPx(), at)
-            }
-            Slider(value, { value = it }, Modifier.height(44.dp))
-            Button({ apply { settings.addColor(color.toArgb()) }; close() }, Modifier.semantics { contentDescription = "무지개 색 적용" }) {
-                Box(Modifier.size(20.dp).background(color, CircleShape).border(1.dp, scheme.surface, CircleShape))
-                Text("이 색 쓰기", Modifier.padding(start = 8.dp))
-            }
-        }
-        if (hint && page == Page.MAIN) Text("펜을 올려 두면 펼쳐지고, 멀어지면 닫혀요. 단추를 누른 채 가리키고 떼도 골라져요",
-            Modifier.offset { IntOffset(((c.x - 120) * density).roundToInt(), ((c.y + DISC + 8) * density).roundToInt()) }
-                .width(240.dp).background(scheme.surface.copy(alpha = .9f), RoundedCornerShape(12.dp)).padding(8.dp),
+        val name = when { hot?.of == Of.HUB -> if (mine) "펜 종류 보기" else "내 펜 보기"; mine -> (aimed ?: held()).let { i -> settings.pens.getOrNull(i)?.let { if (it.laser) "레이저" else it.brush.activeNib.label } ?: "내 펜" }; hot?.of == Of.WIDTH -> "%.1fmm".format(sizes().getOrElse(hot!!.i) { brush.mm }); else -> (look ?: brush).activeNib.label }
+        Text(name, Modifier.put(0f, 63f, 90f, 22f).background(scheme.surface.copy(alpha = .88f), CircleShape).padding(top = 2.dp), color = scheme.onSurface, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (hint) Text("부채 끝으로 가져가면 펜이 주르륵 넘어가요. 종이에 닿거나 단추를 누르면 골라져요",
+            Modifier.offset { IntOffset(((c.x - 120) * density).roundToInt(), ((c.y + 128) * density).roundToInt()) }
+                .width(240.dp).background(scheme.surface.copy(alpha = .92f), RoundedCornerShape(12.dp)).padding(8.dp),
             style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-// A small vector pen: each nib has its own tip and body shape; the body is painted in the current colour.
-@Composable
-internal fun PenArt(nib: Nib, color: Color, modifier: Modifier = Modifier) {
-    val steel = Color(0xff9aa1ad)
-    val gold = Color(0xffd4a93a)
-    val dark = Color(0xff2b2b30)
-    val outline = MaterialTheme.colorScheme.onSurface.copy(alpha = .6f)
-    Canvas(modifier) {
-        val u = size.minDimension / 40f
-        rotate(45f, center) {
-            fun p(vararg xy: Float) = Path().apply {
-                moveTo(xy[0] * u, xy[1] * u)
-                for (k in 2 until xy.size step 2) lineTo(xy[k] * u, xy[k + 1] * u)
-                close()
-            }
-            fun fill(path: Path, c: Color) { drawPath(path, c); drawPath(path, outline, style = Stroke(1f * u)) }
-            fun body(half: Float, top: Float, bottom: Float, c: Color = color) {
-                val at = Offset((20 - half) * u, top * u)
-                val box = androidx.compose.ui.geometry.Size(2 * half * u, (bottom - top) * u)
-                val r = androidx.compose.ui.geometry.CornerRadius(2.5f * u)
-                drawRoundRect(c, at, box, r)
-                drawRoundRect(outline, at, box, r, style = Stroke(1.1f * u))
-            }
-            when (nib) {
-                Nib.FOUNTAIN -> {
-                    body(4f, 1f, 22f)
-                    drawRect(gold, Offset(15.5f * u, 20f * u), androidx.compose.ui.geometry.Size(9f * u, 2.5f * u))
-                    // A split metal nib with a breather hole.
-                    val tip = Path().apply {
-                        moveTo(15.5f * u, 22.5f * u); lineTo(24.5f * u, 22.5f * u)
-                        quadraticBezierTo(24f * u, 31f * u, 20f * u, 39f * u)
-                        quadraticBezierTo(16f * u, 31f * u, 15.5f * u, 22.5f * u); close()
-                    }
-                    fill(tip, gold)
-                    drawCircle(outline, 1.3f * u, Offset(20 * u, 28f * u))
-                    drawLine(outline, Offset(20 * u, 29.5f * u), Offset(20 * u, 38.5f * u), 1f * u)
-                }
-                Nib.CALLIGRAPHY -> {
-                    body(4f, 1f, 22f)
-                    drawRect(gold, Offset(15.5f * u, 20f * u), androidx.compose.ui.geometry.Size(9f * u, 2.5f * u))
-                    // A flat, slanted chisel nib.
-                    fill(p(15.5f, 22.5f, 24.5f, 22.5f, 24.5f, 31f, 15.5f, 39f), gold)
-                }
-                Nib.PAINT -> {
-                    body(4.5f, 1f, 21f)
-                    fill(p(15f, 21f, 25f, 21f, 24f, 25f, 16f, 25f), steel)
-                    val tip = Path().apply {
-                        moveTo(15.5f * u, 25f * u); lineTo(24.5f * u, 25f * u)
-                        quadraticBezierTo(28f * u, 33f * u, 20f * u, 40f * u)
-                        quadraticBezierTo(12f * u, 33f * u, 15.5f * u, 25f * u); close()
-                    }
-                    fill(tip, dark)
-                }
-                Nib.BALL -> {
-                    body(3f, 1f, 24f)
-                    drawRect(steel, Offset(18.2f * u, 3f * u), androidx.compose.ui.geometry.Size(1.4f * u, 8f * u))
-                    fill(p(17f, 24f, 23f, 24f, 20.9f, 35f, 19.1f, 35f), steel)
-                    drawCircle(dark, 1.5f * u, Offset(20 * u, 36.2f * u))
-                }
-                Nib.SIGN -> {
-                    body(4.5f, 1f, 25f)
-                    drawRect(Color.White.copy(alpha = .5f), Offset(15.5f * u, 22f * u),
-                        androidx.compose.ui.geometry.Size(9f * u, 3f * u))
-                    fill(p(16.5f, 25f, 23.5f, 25f, 22f, 31f, 18f, 31f), dark)
-                    // Round felt tip.
-                    drawCircle(color, 3.4f * u, Offset(20 * u, 34.5f * u))
-                    drawCircle(outline, 3.4f * u, Offset(20 * u, 34.5f * u), style = Stroke(1f * u))
-                }
-                Nib.BRUSH -> {
-                    body(3f, 1f, 22f)
-                    fill(p(16.5f, 22f, 23.5f, 22f, 22.5f, 26f, 17.5f, 26f), steel)
-                    val tip = Path().apply {
-                        moveTo(17f * u, 26f * u); lineTo(23f * u, 26f * u)
-                        quadraticBezierTo(25.5f * u, 33f * u, 20.5f * u, 40f * u)
-                        quadraticBezierTo(15f * u, 33f * u, 17f * u, 26f * u); close()
-                    }
-                    fill(tip, dark)
-                }
-                Nib.PENCIL -> {
-                    body(4.2f, 1f, 24f)
-                    // Metal band and an eraser end.
-                    drawRect(steel, Offset(15.8f * u, 4f * u), androidx.compose.ui.geometry.Size(8.4f * u, 3f * u))
-                    fill(p(15.8f, 24f, 24.2f, 24f, 20f, 36f), Color(0xffe6c48f))
-                    drawPath(p(18.2f, 31f, 21.8f, 31f, 20f, 36f), dark)
-                }
-                Nib.MARKER -> {
-                    body(6f, 1f, 22f)
-                    fill(p(14f, 22f, 26f, 22f, 26f, 28f, 14f, 28f), dark)
-                    // Wide square tip.
-                    val tip = p(14.5f, 28f, 25.5f, 28f, 25.5f, 38f, 14.5f, 38f)
-                    fill(tip, color)
-                }
-                Nib.HIGHLIGHT -> {
-                    body(6f, 1f, 22f)
-                    fill(p(14f, 22f, 26f, 22f, 26f, 27f, 14f, 27f), dark)
-                    // Slanted chisel tip in a see-through colour.
-                    fill(p(14f, 27f, 26f, 27f, 26f, 32f, 18f, 39f, 14f, 39f), color.copy(alpha = .6f))
-                }
-            }
-        }
     }
 }
