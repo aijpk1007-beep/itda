@@ -35,6 +35,7 @@ import org.robolectric.annotation.GraphicsMode
 class PenToolTest {
     @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
     private lateinit var notes: NotesModel
+    private val hover = kr.ocrnote.ui.note.HoverButton()
     private val colors = listOf(0xffefc4b8, 0xffb7d3c0, 0xffb5cbe6, 0xffefd9a0, 0xffcfc2e6, 0xffc9b79f).map { it.toInt() }
     private fun settle() { repeat(12) { Thread.sleep(40); c.waitForIdle() } }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
@@ -49,7 +50,7 @@ class PenToolTest {
         runBlocking(Dispatchers.IO) { notes.store.save(Document(note, listOf(base.copy(elements = Washi.entries.mapIndexed { i, w -> text(i, "${i + 1}번 답은 ${w.label}") }, strokes = Washi.entries.mapIndexed { i, w -> tape(i, w) } +
             // 물방울 가리개 아래에서 밖까지 이어지는 획
             listOfNotNull(Stroke(id = "under", layerId = l, z = 60, tool = InkTool.PEN, color = 0xff222222.toInt(), width = 2f, points = InkPoints(listOf(InkPoint(160f, 150f), InkPoint(380f, 150f)))).takeIf { under }))))) }
-        c.setContent { ItdaTheme { App(s, notes) { s.now } } }
+        c.setContent { ItdaTheme { androidx.compose.runtime.CompositionLocalProvider(kr.ocrnote.ui.note.LocalHover provides hover) { App(s, notes) { s.now } } } }
         settle(); c.runOnIdle { s.tab = 2; notes.openBook("tape") }; c.waitUntil(10000) { c.waitForIdle(); notes.editingBook && !notes.busy }; settle(); return s
     }
     private fun pen(at: List<Offset>) { c.runOnIdle {
@@ -117,9 +118,9 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         open(); if (c.onAllNodesWithContentDescription("펜으로 쓰기").fetchSemanticsNodes().isNotEmpty()) tap("펜으로 쓰기")
         val d = 420 / 160f; val top = grip().center
         carry(top, Offset(180 * d, 500 * d), "bar-carry"); shot("bar-pill")
-        // 떠 있을 때는 지금 펜 하나만 있는 알약이다
+        // 떠 있을 때는 지금 펜과 색, 바로 전 펜만 있는 알약이다
         val pill = c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        assertTrue("${pill.width / d}", pill.width < 110 * d); myPen(6).assertDoesNotExist()
+        assertTrue("${pill.width / d}", pill.width < 160 * d); myPen(6).assertDoesNotExist()
         c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).performClick(); settle(); shot("bar-open")
         myPen(6).assertIsDisplayed().performClick(); settle(); myPen(6).assertDoesNotExist(); c.onNodeWithContentDescription("펜 줄 펼치기, 지금은 가리개").assertIsDisplayed()
         // 옆에 붙이면 좁고, 화면 높이를 다 차지하지 않는다
@@ -133,6 +134,31 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         open(); carry(grip().center, Offset(10f, 900f), "bar-t-zone"); shot("bar-t-side"); myPen(1).assertIsDisplayed(); myPen(12).assertIsNotDisplayed(); assertTrue(grip().left < 20f)
         carry(grip().center, Offset(1000f, 900f)); shot("bar-t-float"); myPen(1).assertIsDisplayed(); c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).assertDoesNotExist()
         carry(grip().center, Offset(1000f, 60f)); for (i in 1..12) myPen(i).assertIsDisplayed()
+    }
+
+    @Test fun `태블릿에서 펜 줄을 접고 편다`() {
+        open(); c.onNodeWithContentDescription("펜 줄 접기").performClick(); settle(); shot("bar-t-few")
+        myPen(1).assertDoesNotExist(); c.onNodeWithContentDescription("지우개").assertIsDisplayed()
+        // 바로 전 펜으로 갈아탄다
+        c.onNodeWithContentDescription("바로 전 펜", substring = true).performClick(); settle(); c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).assertIsDisplayed().performClick(); settle(); myPen(1).assertIsDisplayed()
+        c.onNodeWithContentDescription("펜 줄 옮기기").performTouchInput { doubleClick() }; settle(); myPen(1).assertDoesNotExist()
+        // 떠 있는 줄은 쓰기 시작하면 접힌다
+        c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).performClick(); settle()
+        carry(grip().center, Offset(1000f, 900f)); myPen(1).assertIsDisplayed(); myPen(6).performClick(); settle(); val at = paper(); pen(listOf(at(60f, 330f), at(100f, 330f), at(140f, 335f))); shot("bar-t-float-few"); myPen(1).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi")
+    fun `마지막 쪽에서 위로 당겨 새 쪽을 만들고 펜 옆 손바닥은 무시한다`() {
+        open(); tap("펜으로 쓰기"); val root = c.onRoot(); fun pages() = notes.document!!.sheets.size
+        fun drag(from: Float, to: Float, name: String? = null) { root.performTouchInput { val x = width * .5f; down(Offset(x, height * from)); repeat(12) { moveTo(Offset(x, height * (from + (to - from) * (it + 1) / 12))) } }; if (name != null) shot(name); root.performTouchInput { up() }; settle() }
+        fun hover(action: Int) = c.runOnIdle { val e = MotionEvent.obtain(0, SystemClock.uptimeMillis(), action, 1, arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_STYLUS }), arrayOf(MotionEvent.PointerCoords().apply { x = 9f; y = 900f }), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0); hover.observe(e); e.recycle() }
+        shot("new-foot")
+        hover(MotionEvent.ACTION_HOVER_MOVE); drag(.8f, .25f); assertEquals(1, pages())
+        hover(MotionEvent.ACTION_HOVER_EXIT); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(800))
+        drag(.8f, .25f, "new-pull"); assertEquals(2, pages())
+        // 빈 쪽이 끝에 있으면 더 만들지 않는다
+        repeat(3) { drag(.8f, .25f) }; assertEquals(2, pages()); shot("new-page")
+        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(1, pages())
     }
 
     @Test fun `태블릿에서는 모든 펜이 한 줄에 보인다`() {

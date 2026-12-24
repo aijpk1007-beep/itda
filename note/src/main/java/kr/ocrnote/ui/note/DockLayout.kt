@@ -70,7 +70,7 @@ internal fun Modifier.barHandle(settings: InkSettings): Modifier {
 @Composable
 internal fun BarGrip(settings: InkSettings, vertical: Boolean, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    Canvas(modifier.then(if (vertical) Modifier.size(48.dp, 26.dp) else Modifier.size(24.dp, 48.dp)).barHandle(settings).semantics { contentDescription = "펜 줄 옮기기" }) {
+    Canvas(modifier.then(if (vertical) Modifier.size(48.dp, 26.dp) else Modifier.size(24.dp, 48.dp)).barHandle(settings).pointerInput(settings) { detectTapGestures(onDoubleTap = { settings.fold(!settings.folded) }) }.semantics { contentDescription = "펜 줄 옮기기" }) {
         dots(p.mut, vertical)
     }
 }
@@ -99,7 +99,7 @@ private fun CarriedBar(settings: InkSettings, few: Boolean) {
 @Composable
 internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Composable () -> Unit,
     horizontal: @Composable () -> Unit, verticalTools: @Composable ColumnScope.() -> Unit, side: @Composable () -> Unit = {}, pill: @Composable BoxScope.() -> Unit,
-    small: (@Composable () -> Unit)? = null, pages: @Composable () -> Unit) {
+    small: @Composable () -> Unit, few: Boolean, pages: @Composable () -> Unit) {
     val drag = remember { BarDrag() }
     val bar = settings.bar
     val p = LocalPalette.current
@@ -134,8 +134,8 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
             }
             if (!model.full && bar.dock == Dock.FLOAT) {
                 BoxWithConstraints(Modifier.matchParentSize()) {
-                    val closed = small != null && !settings.barOpen
-                    val width = minOf(maxWidth - 16.dp, if (small != null) 344.dp else 560.dp)
+                    val closed = settings.folded
+                    val width = minOf(maxWidth - 16.dp, if (few) 344.dp else 600.dp)
                     Box((if (closed) Modifier else Modifier.widthIn(max = width)).layout { measurable, bounds ->
                         val tools = measurable.measure(bounds)
                         layout(tools.width, tools.height) {
@@ -146,7 +146,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                                     .coerceIn(0, maxOf(0, constraints.maxHeight - tools.height))
                             )
                         }
-                    }.alpha(if (drag.pointer != null) 0f else 1f).softCard(16.dp).background(p.sf, RoundedCornerShape(16.dp)).pointerInput(Unit) { detectTapGestures {} }) { if (closed) small!!() else horizontal() }
+                    }.alpha(if (drag.pointer != null) 0f else 1f).softCard(16.dp).background(p.sf, RoundedCornerShape(16.dp)).pointerInput(Unit) { detectTapGestures {} }) { androidx.compose.animation.AnimatedContent(closed, label = "bar") { if (it) small() else horizontal() } }
                 }
             }
             drag.pointer?.let { at ->
@@ -166,7 +166,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                     val it = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
                     // 놓으면 바로 그 자리에 남도록 잡는 자리를 손끝에 맞춘다
                     layout(limits.maxWidth, limits.maxHeight) { it.place((at.x - 16.dp.toPx()).roundToInt().coerceIn(0, maxOf(0, limits.maxWidth - it.width)), (at.y - 24.dp.toPx()).roundToInt().coerceIn(0, maxOf(0, limits.maxHeight - it.height))) }
-                }) { CarriedBar(settings, small != null) }
+                }) { CarriedBar(settings, few || settings.folded) }
             }
             val ink = model.ink
             if (ink.panel || ink.shapePanel || ink.popup != null) {

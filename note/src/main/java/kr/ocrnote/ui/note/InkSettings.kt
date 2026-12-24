@@ -115,6 +115,7 @@ enum class WriteFirst(val label: String) { AUTO("기기에 맞게"), TEXT("글")
 
 internal class InkSettings(context: Context) {
     private val prefs = context.getSharedPreferences("ink", Context.MODE_PRIVATE)
+    private val wide = context.resources.configuration.smallestScreenWidthDp >= 600
     // 예전 "한 번 누르기" 값: 둥근 메뉴는 새 기본값, 지우개 전환·없음은 누른 채 지우기만 남긴다.
     var penButton by mutableStateOf(PenButtonMode.entries.find { it.name == prefs.getString("penButton", null) }
         ?: if (prefs.getString("singlePress", null) in listOf("ERASE", "NONE")) PenButtonMode.ERASE
@@ -199,11 +200,12 @@ internal class InkSettings(context: Context) {
         erasing = false
         hold(index)
         panel = again && !open
-        if (!again) barOpen = false
+        if (!again && !wide) barOpen = false
     }
 
     private fun hold(index: Int) {
         val next = pens.getOrNull(index) ?: return
+        if (index != penAt) beforeAt = penAt
         penAt = index
         prefs.edit { putInt("penAt", index) }
         laser = next.laser
@@ -253,11 +255,22 @@ internal class InkSettings(context: Context) {
     var custom by mutableStateOf(prefs.getString("custom", "")!!.split(',').mapNotNull { it.toIntOrNull() })
         private set
 
-    /** 휴대폰에서 떠 있는 펜 줄을 펼쳤는가. 펜을 고르거나 쓰기 시작하면 접힌다 */
-    var barOpen by mutableStateOf(false)
+    /** 떠 있는 펜 줄을 펼쳤는가. 쓰기 시작하면 접힌다. 휴대폰은 펜을 골라도 접힌다 */
+    var barOpen by mutableStateOf(wide)
+    /** 붙여 둔 펜 줄을 접었는가. 기기마다 기억한다 */
+    var barFolded by mutableStateOf(prefs.getBoolean("barFolded", false))
+        private set
+    val folded get() = if (bar.dock == Dock.FLOAT) !barOpen else barFolded
+    fun fold(value: Boolean) {
+        closePanel()
+        if (bar.dock == Dock.FLOAT) barOpen = !value else { barFolded = value; prefs.edit { putBoolean("barFolded", value) } }
+    }
+    /** 바로 전에 쓰던 펜의 자리 */
+    private var beforeAt by mutableIntStateOf(-1)
+    val lastPen: Int? get() = beforeAt.takeIf { it in pens.indices && it != penAt } ?: pens.indices.firstOrNull { it != penAt }
     fun moveBar(position: BarPosition) {
         bar = position
-        barOpen = false
+        barOpen = wide
         prefs.edit { putString("dock", bar.dock.name).putFloat("x", bar.x).putFloat("y", bar.y) }
     }
 

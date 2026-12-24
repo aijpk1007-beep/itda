@@ -173,17 +173,19 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     var rail by remember { mutableStateOf(root.views.getBoolean("rail", screen >= 1000)) }
     val pageText = PageText(Material(doc.note.id, null, 0, doc.note.displayTitle, false), sheet.page.id,
         sheet.elements.filter { it.type == kr.ocrnote.data.BlockType.TEXT }.sortedBy { it.y }.joinToString("\n") { it.text }, dayOf(doc.note.updatedAt))
+    // 짝지은 문서가 없으면 '문서 / 노트'를 숨기고, 날짜와 잇기를 제목 줄로 올린다
+    val single = !isBook && bookOf == null && !root.paired
     @Composable
-    fun dayChip() {
+    fun dayChip(low: Boolean = false) {
         val d = outside?.day(doc.note.id, dayOf(doc.note.updatedAt)) ?: return
-        Row(Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(p.noteB).tap { focus.clearFocus(); ink.closePanel(); outside.calendar(d) }.semantics(mergeDescendants = true) { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일, 달력에서 노트 찾기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(if (low) 32.dp else 44.dp).clip(RoundedCornerShape(if (low) 10.dp else 13.dp)).background(p.noteB).tap { focus.clearFocus(); ink.closePanel(); outside.calendar(d) }.semantics(mergeDescendants = true) { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일, 달력에서 노트 찾기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(Glyph.CALENDAR, 19.dp, p.note)
             T(if (!phone) "${d.monthValue}월 ${d.dayOfMonth}일" else if (d.month == LocalDate.now().month) "${d.dayOfMonth}일" else "${d.monthValue}/${d.dayOfMonth}", 14.sp, color = p.note, weight = FontWeight.Bold, lines = 1)
         }
     }
     @Composable
-    fun tieChip() {
-        if (outside != null) Row(Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(p.calB).tap { if (enabled) { ink.closePanel(); outside.tie(root.materials()) } }.semantics(mergeDescendants = true) { contentDescription = "일정에 잇기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    fun tieChip(low: Boolean = false) {
+        if (outside != null) Row(Modifier.height(if (low) 32.dp else 44.dp).clip(RoundedCornerShape(13.dp)).background(p.calB).tap { if (enabled) { ink.closePanel(); outside.tie(root.materials()) } }.semantics(mergeDescendants = true) { contentDescription = "일정에 잇기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(Glyph.TIE, 19.dp, p.cal); T("잇기", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1)
         }
     }
@@ -204,20 +206,23 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             // 휴대폰에서 메인탭을 펼치면 그 자리를 비운다
             if (LocalBarOpen.current) return@Row
             BarTap(Glyph.LEFT, "뒤로", enabled = enabled, box = 42.dp, action = root::close)
-            Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = 6.dp)) {
+            Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = if (phone && single) 0.dp else 6.dp)) {
                 T(doc.note.displayTitle, 16.sp, weight = FontWeight.Bold, lines = 1)
                 val day = dayName(dayOf(doc.note.updatedAt), LocalDate.now())
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (phone && single && outside != null) Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                    dayChip(true); tieChip(true)
+                    outside.tied(doc.note.id, sheet.page.id)?.let { T(it.text, 12.sp, Modifier.weight(1f, false).tap(onClick = it.go).padding(vertical = 6.dp), p.cal, FontWeight.Bold, 1) }
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                     T((if (model.isSaved) day else "저장 중") + ", ${model.current + 1}/${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
                     // 이 공책이 이어진 곳. 누르면 그 일정이나 날로 간다
                     outside?.tied?.invoke(doc.note.id, sheet.page.id)?.let { T("${it.text}에 이음", 12.sp, Modifier.weight(1f, false).tap(onClick = it.go).padding(start = 8.dp), p.cal, FontWeight.Bold, 1) }
                 }
             }
             RecordingBadge()
-            if (phone) history() else { if (!isBook) dayChip(); sides(Modifier.padding(horizontal = 6.dp)); tieChip(); if (roomy && !isBook && !root.paired && outside != null) BarTap(Glyph.SIDE, "옆줄", on = rail) { rail = !rail; root.views.edit().putBoolean("rail", rail).apply() } }
+            if (phone) history() else { if (!isBook) dayChip(); if (!single) sides(Modifier.padding(horizontal = 6.dp)) else Spacer(Modifier.width(6.dp)); tieChip(); if (roomy && !isBook && !root.paired && outside != null) BarTap(Glyph.SIDE, "옆줄", on = rail) { rail = !rail; root.views.edit().putBoolean("rail", rail).apply() } }
             BarTap(Glyph.MORE, "더보기") { ink.closePanel(); more = true }
         }
-        if (phone) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); if (!isBook) dayChip(); tieChip() }
+        if (phone && !(single && outside != null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); if (!isBook) dayChip(); tieChip() }
         if (!phone && root.opened.size > 1) BookTabs(root)
     })
 
@@ -278,6 +283,24 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         addTap()
     }
     val dock = root.ink.bar.dock
+    /** 접힌 펜 줄: 지금 펜, 지금 색, 바로 전 펜. 펜을 누르면 펼쳐진다 */
+    @Composable
+    fun few(vertical: Boolean) {
+        val pen = ink.pen ?: MyPen(ink.brush)
+        @Composable
+        fun one(it: MyPen, modifier: Modifier) = Box(modifier.size(if (vertical) 48.dp else 38.dp, if (vertical) 42.dp else 48.dp).clipToBounds(), Alignment.TopCenter) { Box(Modifier.padding(top = 7.dp)) { PenPicture(it, it.tint(ink)) } }
+        val body = @Composable {
+            one(pen, Modifier.semantics(mergeDescendants = true) { contentDescription = "펜 줄 펼치기, 지금은 ${pen.label}" }.tap { focus.clearFocus(); ink.fold(false) })
+            var at by remember { mutableStateOf(Rect.Zero) }
+            Box(Modifier.anchors { at = it }.size(if (vertical) 48.dp else 38.dp, if (vertical) 38.dp else 48.dp).semantics { contentDescription = "지금 펜 고치기" }.tap { val open = ink.panel; ink.closePanel(); ink.anchor = at; ink.erasing = false; ink.panel = !open }, Alignment.Center) {
+                Box(Modifier.size(20.dp).background(pen.tint(ink), CircleShape).border(1.dp, Color.Black.copy(alpha = .12f), CircleShape))
+            }
+            ink.lastPen?.let { i -> val old = ink.pens[i]; one(old, Modifier.alpha(.62f).semantics(mergeDescendants = true) { contentDescription = "바로 전 펜 ${old.label}" }.tap { focus.clearFocus(); model.clearSelection(); ink.text = false; ink.press(i, false) }) }
+        }
+        if (vertical) Column(horizontalAlignment = Alignment.CenterHorizontally) { body() } else Row(verticalAlignment = Alignment.CenterVertically) { body() }
+    }
+    @Composable
+    fun foldTap(vertical: Boolean) = BarTap(if (vertical) Glyph.UP else Glyph.LEFT, "펜 줄 접기", box = if (vertical) 48.dp else 34.dp, tint = p.mut) { ink.fold(true) }
     val toolRow: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
             val colors = maxWidth >= 860.dp
@@ -301,12 +324,16 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 if (dock == Dock.TOP) {
                     BarGrip(root.ink, false)
-                    case()
-                    PenRow(model, enabled, drawing, false, Modifier.weight(1f, fill = !colors && !phone || phone)) { if (phone) picked() }
+                    if (ink.folded) { few(false); if (phone) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) { picked() } }
+                    else {
+                        case()
+                        PenRow(model, enabled, drawing, false, Modifier.weight(1f, fill = !colors && !phone || phone)) { if (phone) { picked(); foldTap(false) } }
+                        if (!phone) foldTap(false)
+                    }
                 } else if (phone) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.End) { picked() } else Spacer(Modifier.weight(1f))
                 tools()
                 if (!phone) {
-                    if (colors && dock == Dock.TOP) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 30.dp).background(p.ln)); QuickColors(ink, enabled) }
+                    if (colors && dock == Dock.TOP && !ink.folded) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 30.dp).background(p.ln)); QuickColors(ink, enabled) }
                 }
                 }
                 if (!phone && LocalPane.current == null) history()
@@ -337,25 +364,22 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         // 휴대폰에서 띄워 두면 색은 아래 줄에 놓는다
         Column {
             Row(Modifier.height(54.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarGrip(root.ink, false); case(); PenRow(model, enabled, drawing, false, Modifier.weight(1f, false)); if (!phone) QuickColors(ink, enabled)
+                BarGrip(root.ink, false)
+                if (ink.folded) few(false) else { case(); PenRow(model, enabled, drawing, false, Modifier.weight(1f, false)); if (!phone) QuickColors(ink, enabled); foldTap(false) }
             }
             if (phone && float) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.Center) { QuickColors(ink, enabled) }
         }
-    }, small = if (!phone) null else ({
-        // 지금 펜과 색만 있는 알약. 누르면 펼쳐진다
-        val pen = ink.pen ?: MyPen(ink.brush)
-        Row(Modifier.height(48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarGrip(root.ink, false)
-            Row(Modifier.height(48.dp).tap { focus.clearFocus(); ink.barOpen = true }.semantics(mergeDescendants = true) { contentDescription = "펜 줄 펼치기, 지금은 ${pen.label}" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp, 48.dp).clipToBounds(), Alignment.TopCenter) { Box(Modifier.padding(top = 7.dp)) { PenPicture(pen, pen.tint(ink)) } }
-                Box(Modifier.size(20.dp).background(pen.tint(ink), CircleShape).border(1.dp, Color.Black.copy(alpha = .12f), CircleShape))
-            }
-        }
-    }), verticalTools = {
-        BarGrip(root.ink, true); case()
+    }, few = phone, small = {
+        Row(Modifier.height(48.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) { BarGrip(root.ink, false); few(false) }
+    }, verticalTools = {
+        BarGrip(root.ink, true)
+        if (ink.folded) few(true) else {
+        case()
         PenRow(model, enabled, drawing, true, Modifier.weight(1f, false).heightIn(max = 224.dp))
         Box(Modifier.padding(vertical = 4.dp).size(28.dp, 1.dp).background(p.ln))
         Column(Modifier.weight(.8f, false).verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) { QuickColors(ink, enabled, vertical = true) }
+        foldTap(true)
+        }
     }, side = { if (rail && roomy && !isBook && !root.paired && outside != null) outside.side(pageText) }, pill = {
         // 나란히 볼 때는 지금 쓰는 칸 안에 둔다
         if (!root.paired) pill()
@@ -481,6 +505,7 @@ private fun PagePill(model: NotesModel, doc: Document, browse: () -> Unit, modif
             T("${model.current + 1}/${doc.sheets.size}쪽", 14.sp, weight = FontWeight.Bold); Icon(Glyph.UP, 14.dp, p.mut)
         }
         BarTap(Glyph.RIGHT, "다음 쪽", enabled = model.current < doc.sheets.lastIndex) { model.scrollTo = model.current + 1 }
+        if (model.pinned) BarTap(Glyph.HAND, "쪽 고정 풀기", tint = p.note, fill = p.noteB) { model.pinned = false }
         if (LocalPane.current != null) return@Row
         Box(Modifier.size(1.dp, 24.dp).background(p.ln))
         BarTap(Glyph.FULL, if (model.full) "도구 보이기" else "쪽만 크게 보기", on = model.full) { model.ink.closePanel(); model.full = !model.full }
@@ -567,7 +592,8 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 Doing(Glyph.PAGES, "쪽 보기", action = browse),
                 Doing(Glyph.FIND, "찾기") { model.finder.open = true },
                 Doing(Glyph.LAYER, "층", enabled && page.retryFrom == null, action = layers),
-                Doing(Glyph.SIDE, "나란히", enabled, root.paired) { if (root.paired) links.toggle(root) else side() }))
+                Doing(Glyph.SIDE, "나란히", enabled, root.paired) { if (root.paired) links.toggle(root) else side() },
+                Doing(Glyph.HAND, if (model.pinned) "쪽 고정 풀기" else "쪽 고정", on = model.pinned) { model.pinned = !model.pinned }))
             Segments(PageView.entries.map { it to it.label }, model.pageView, Modifier.fillMaxWidth().padding(top = 4.dp), fill = true) {
                 model.pageView = it; model.wholePage = it == PageView.SINGLE; model.zoom = 1f; model.scrollTo = model.current
             }

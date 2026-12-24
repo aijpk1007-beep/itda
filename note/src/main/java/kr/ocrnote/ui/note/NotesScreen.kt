@@ -1,5 +1,6 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.text.BasicTextField
@@ -153,8 +154,13 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { saveView() }
     DisposableEffect(id) { onDispose { saveView() } }
     val fit = remember { mutableFloatStateOf(1f) }
+    val pull = rememberPullPage()
+    val growing = !model.busy && doc.growable() && columns == 1
+    SideEffect { pull.on = growing && !model.pinned; pull.atEnd = { !list.canScrollForward }; pull.add = { model.addPage() } }
     LaunchedEffect(model.scrollTo) {
         model.scrollTo?.let {
+            // 한 쪽씩 넘긴 것이 아니면 돌아갈 자리를 남긴다. 방금 만든 쪽으로 가는 것은 넘긴 것으로 친다
+            if (kotlin.math.abs(it - model.current) > 1 && it in sheets.indices) model.cameFrom = model.current
             list.scrollToItem(it / columns)
             if (columns == 2 && it in sheets.indices) model.current = it
         }
@@ -171,7 +177,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 model.current = row * columns
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer)
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).palmGuard().nestedScroll(pull)
         .pointerInput(Unit) {
             val taps = TwoFingerTaps()
             awaitEachGesture {
@@ -195,7 +201,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                     last = event.changes.maxOf { it.uptimeMillis }
                     if (event.changes.any { it.isPen() }) {
                         event.changes.filterNot { it.isPen() }.forEach { it.consume() }
-                    } else if (event.changes.count { it.pressed } >= 2) {
+                    } else if (event.changes.count { it.pressed } >= 2 && !model.pinned) {
                         val old = if (model.wholePage) fit.floatValue else model.zoom
                         model.wholePage = false
                         model.zoom = (old * event.calculateZoom()).coerceIn(if (old < 1f) minOf(old, fit.floatValue) else 1f, 5f)
@@ -269,10 +275,10 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 }
             }
         }
-        Box(Modifier.horizontalScroll(horizontal)) {
+        Box(Modifier.horizontalScroll(horizontal, enabled = !model.pinned)) {
             val paged = mode != PageView.CONTINUOUS && model.wholePage
             val viewport = this@BoxWithConstraints.maxHeight - (PAGE_GUTTER * 2).dp
-            LazyColumn(Modifier.width(rowWidth + margin * 2), state = list,
+            LazyColumn(Modifier.width(rowWidth + margin * 2), state = list, userScrollEnabled = !model.pinned,
                 flingBehavior = if (paged) androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list)
                     else ScrollableDefaults.flingBehavior(),
                 horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(vertical = PAGE_GUTTER.dp),
@@ -295,9 +301,11 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                         }
                     }
                 }
+                if (growing) item(key = "new-page") { NewPageFoot(model, pull) }
             }
         }
         shield()
+        BackChip(model.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), { model.cameFrom = null }) { model.scrollTo = it }
         val lasso = model.ink.lasso
         val selection = model.picked.takeIf { lasso }
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }

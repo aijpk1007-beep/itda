@@ -83,10 +83,23 @@ class HoverButton {
         holding = false
     }
 
+    /** 손바닥처럼 넓게 닿은 것이 있다. [palm]은 그 너비(px)다 */
+    var wide = false
+        private set
+    var palm = Float.MAX_VALUE
+    private var inRange = false
+    private var seen = Long.MIN_VALUE / 2
+    /** 펜이 닿아 있거나 떠 있거나 뗀 지 얼마 안 됐다. 이때 손가락은 쪽을 움직이지 못한다 */
+    fun guarding(now: Long = SystemClock.uptimeMillis()) = now - seen < (if (inRange) 2000L else 700L)
+
     fun observe(event: MotionEvent) {
         val i = event.actionIndex
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) wide = false
+        if (!wide) for (k in 0 until event.pointerCount) if (event.getToolType(k) == MotionEvent.TOOL_TYPE_FINGER && event.getTouchMajor(k) > palm) wide = true
         if (event.getToolType(i) != MotionEvent.TOOL_TYPE_STYLUS) return
         val action = event.actionMasked
+        seen = SystemClock.uptimeMillis()
+        inRange = action != MotionEvent.ACTION_HOVER_EXIT && action != MotionEvent.ACTION_CANCEL && action != MotionEvent.ACTION_UP
         lastPen = SystemClock.uptimeMillis()
         point = Offset(event.getX(i), event.getY(i))
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) penDown?.invoke(point)
@@ -304,6 +317,7 @@ internal fun QuickMenu(model: NotesModel) {
     }
     DisposableEffect(model, button) {
         button.slop = 10 * density
+        button.palm = 96 * density
         button.shortcut = { open(it, false) }
         button.hold = { if (settings.penButton.opens && anchor == null) open(it, true) }
         button.drop = {

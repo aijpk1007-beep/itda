@@ -492,6 +492,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     var zoom by mutableFloatStateOf(1f)
     var scrollTo by mutableStateOf<Int?>(null)
+    /** 멀리 건너뛰기 전에 보던 쪽 */
+    var cameFrom by mutableStateOf<Int?>(null)
+    /** 쪽 고정: 손가락으로 움직이거나 키우지 않는다 */
+    var pinned by mutableStateOf(false)
     // 지금 화면 가운데가 닿은 쪽 번호와 쪽 안 비율(가로, 세로). 그림을 화면 가운데에 놓는 데 쓴다.
     internal var viewCenter: Pair<Int, Pair<Float, Float>>? = null
     internal var importing by mutableStateOf<ImportStep?>(null)
@@ -1276,11 +1280,15 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }))
     }
 
-    fun addPage() {
+    fun addPage(paper: Paper? = null) {
         val doc = document ?: return
         selected = null
         scrollTo = doc.sheets.size
-        change(doc.copy(sheets = doc.sheets + doc.newSheet(doc.sheets.size)))
+        val made = doc.newSheet(doc.sheets.size)
+        val page = if (paper == null) made else made.copy(page = made.page.copy(paper = paper, paperData = null))
+        // 되돌리면 비어 있는 동안에만 다시 빠진다
+        doc.sheets.lastOrNull()?.let { history.record(Edit.Body(it.page.id, it.activeId, "", 0, emptyMap(), listOf(page))) }
+        change(doc.copy(sheets = doc.sheets + page))
     }
 
     private fun add(content: Content) {
@@ -1428,7 +1436,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         ink.exitSpecial()
         full = false
         picked = null
-        document = null
+        document = null; cameFrom = null; pinned = false
         recognized.evictAll()
         viewModelScope.launch(renderer.worker) { renderer.release() }
         current = 0
