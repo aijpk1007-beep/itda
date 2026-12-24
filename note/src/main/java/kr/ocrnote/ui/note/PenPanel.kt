@@ -298,7 +298,7 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
                 LaserShape.SCRIBBLE -> "쓰는 동안 남아 있다가 손을 멈추면 함께 사라져요."
                 LaserShape.TRAIL -> "지나간 자리가 꼬리처럼 뒤에서부터 사라져요."
                 LaserShape.DOT -> "누르고 있는 자리만 빛나요."
-            } + " 공책에는 저장하지 않아요.", 12.sp, Modifier.padding(6.dp), p.mut)
+            } + " 노트에는 저장하지 않아요.", 12.sp, Modifier.padding(6.dp), p.mut)
         } else {
             val kind = brush.kind
             if (!low || more) WidthDots(settings, brush, ::save)

@@ -47,8 +47,8 @@ private fun SearchKind.label() = when (this) {
     SearchKind.TITLE -> "제목"
     SearchKind.TEXT -> "글"
     SearchKind.OCR -> "그림 글자"
-    SearchKind.LINK -> "연결"
-    SearchKind.PDF -> "교재"
+    SearchKind.LINK -> "이음"
+    SearchKind.PDF -> "문서"
 }
 
 @Composable
@@ -78,7 +78,7 @@ internal fun SearchScreen(model: NotesModel, back: () -> Unit) {
     }
     AppBar("검색", back = back)
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        EditField(query, "공책·글·그림 글자·교재 검색 (초성 가능)", true, true) { query = it }
+        EditField(query, "노트·글·그림 글자·문서 검색 (초성 가능)", true, true) { query = it }
     }
     Spacer(Modifier.height(8.dp))
     val groups = remember(hits) { hits.groupBy { it.entry.noteId }.values.toList() }
@@ -129,7 +129,7 @@ internal fun NoteFindBar(model: NotesModel, noteId: String) {
     }
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { EditField(finder.query, "이 공책에서 찾기", true, true) { finder.query = it } }
+            Box(Modifier.weight(1f)) { EditField(finder.query, "이 노트에서 찾기", true, true) { finder.query = it } }
             Muted(if (finder.hits.isEmpty()) (if (finder.query.isBlank()) "" else "없음") else "${finder.index + 1}/${finder.hits.size}",
                 Modifier.testTag("찾은 개수"))
             IconAction(Icons.Default.KeyboardArrowUp, "이전 결과", finder.hits.isNotEmpty()) { step(-1) }

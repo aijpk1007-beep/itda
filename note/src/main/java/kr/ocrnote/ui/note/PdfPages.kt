@@ -43,12 +43,22 @@ internal fun bookPicker(model: NotesModel): () -> Unit {
 internal interface PdfImages : AutoCloseable {
     val count: Int
     fun render(index: Int, edge: Int): Bitmap
+    /** 한 부분만 크게. 자리는 쪽에 대한 비율이다 */
+    fun part(index: Int, x: Float, y: Float, w: Float, h: Float, px: Int): Bitmap {
+        val all = render(index, 3072)
+        val l = (x * all.width).toInt().coerceIn(0, all.width - 1); val t = (y * all.height).toInt().coerceIn(0, all.height - 1)
+        return Bitmap.createBitmap(all, l, t, (w * all.width).toInt().coerceIn(1, all.width - l), (h * all.height).toInt().coerceIn(1, all.height - t))
+    }
 }
+
+/** 카드에 보이는 부분(쪽 좌표). 있으면 작은 그림 위에 그 부분만 선명하게 다시 그린다 */
+internal val LocalSharp = androidx.compose.runtime.staticCompositionLocalOf<kr.ocrnote.core.note.PaperBox?> { null }
 
 private class SystemImages(file: File) : PdfImages {
     private val pages = AndroidPages(file)
     override val count = pages.count
     override fun render(index: Int, edge: Int) = pages.render(index, edge)
+    override fun part(index: Int, x: Float, y: Float, w: Float, h: Float, px: Int) = pages.part(index, x, y, w, h, px)
     override fun close() = pages.close()
 }
 
@@ -84,6 +94,15 @@ internal class BookRenderer {
             file = source
         }
         return checkNotNull(renderer).render(index, edge)
+    }
+
+    fun renderPart(source: File, index: Int, x: Float, y: Float, w: Float, h: Float, px: Int): Bitmap {
+        if (file != source) {
+            close()
+            renderer = open(source)
+            file = source
+        }
+        return checkNotNull(renderer).part(index, x, y, w, h, px)
     }
 
     // 본문이나 이전 열 배치에서 이미 그린 쪽은 단일 PDF 작업 큐를 기다리지 않는다.
@@ -143,6 +162,18 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
             contentScale = ContentScale.FillBounds)
     }
         ?: Muted(if (failed) "PDF를 열 수 없어요" else "불러오는 중")
+    val sharp = LocalSharp.current
+    if (preview && sharp != null && edge > 768) {
+        val at = sharp.let { b -> val x = b.x.coerceIn(0f, originalWidth - 1); val y = b.y.coerceIn(0f, originalHeight - 1); kr.ocrnote.core.note.PaperBox(x, y, minOf(b.w, originalWidth - x), minOf(b.h, originalHeight - y)) }
+        val px = with(LocalDensity.current) { (width * (at.w / page.width)).roundToPx() }.coerceIn(1, 2600)
+        // 크기를 바꾸는 동안에는 앞의 것을 늘려 보이고, 멈추면 다시 그린다
+        val part by produceState<Bitmap?>(null, page.id, at, px) {
+            delay(200)
+            try { value = withContext(renderer.worker) { renderer.renderPart(pdfFile(context.filesDir, page.pdfId!!), page.pdfPage!!, at.x / originalWidth, at.y / originalHeight, at.w / originalWidth, at.h / originalHeight, px) } }
+            catch (e: CancellationException) { throw e } catch (_: Exception) {}
+        }
+        part?.let { Image(it.asImageBitmap(), null, Modifier.offset(width * (at.x / page.width), width * (at.y / page.width)).size(width * (at.w / page.width), width * (at.h / page.width)), contentScale = ContentScale.FillBounds) }
+    }
     if (!preview) {
         val fitting = model.ink.needsRows
         val text by produceState<Boolean?>(null, page.id, fitting) {

@@ -30,6 +30,8 @@ import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.core.note.encodeArea
 import kr.ocrnote.data.Highlight
 import kr.ocrnote.data.MarkStyle
+import kr.ocrnote.data.Strength
+import kr.ocrnote.data.Tint
 import kr.ocrnote.data.Note
 import kr.ocrnote.data.Page
 import kr.ocrnote.data.Sheet
@@ -40,7 +42,9 @@ internal enum class ReadTool(val label: String) { HAND("이동"), PEN("펜"), HI
 internal enum class ReadLayout(val label: String) { SCROLL("이어서"), PAGE("한 쪽씩"), SPREAD("두 쪽") }
 internal enum class Tone(val label: String) { LIGHT("밝게"), SEPIA("미색"), DARK("어둡게") }
 internal enum class ReadTab(val label: String) { INDEX("목차"), PAGES("쪽"), MARKS("표시") }
-internal enum class MarkFilter(val label: String) { ALL("전체"), INK("형광펜"), MEMO("메모"), CLIP("발췌") }
+/** 형광펜으로 칠하는 방식 */
+internal enum class MarkWay(val label: String) { FIT("줄 맞춤"), FREE("자유롭게"), LINE("곧은 선"), UNDER("밑줄") }
+internal enum class MarkFilter(val label: String) { ALL("전체"), INK("형광펜"), MEMO("스티커메모"), CLIP("발췌") }
 enum class ReadMode { BOOK, BOTH }
 
 /** 고른 자리. [mark]가 있으면 이미 있는 표시를 고른 것이다 */
@@ -103,8 +107,22 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal var tool by mutableStateOf(ReadTool.HAND)
         private set
     internal var panel by mutableStateOf(false)
-    internal var tint by mutableIntStateOf(prefs.getInt("tint", 0).coerceIn(0, 3))
+    internal var tint by mutableIntStateOf(prefs.getInt("tint", 0).let { if (it > 7) 0 else it })
         private set
+    internal var strength by mutableStateOf(Strength.entries.getOrElse(prefs.getInt("strength", 0)) { Strength.LIGHT })
+        private set
+    internal var way by mutableStateOf(MarkWay.entries.getOrElse(prefs.getInt("way", 0)) { MarkWay.FIT })
+        private set
+    /** 직접 만든 형광펜 색. 최근 것이 앞이다 */
+    internal var ownTints by mutableStateOf(prefs.getString("ownTints", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() })
+        private set
+    internal val shade get() = Tint.of(tint, strength)
+    internal fun thicken(value: Strength) { strength = value; prefs.edit { putInt("strength", value.ordinal) } }
+    internal fun sweep(value: MarkWay) { way = value; prefs.edit { putInt("way", value.ordinal) } }
+    internal fun ownTint(color: Int) { ownTints = (listOf(color) + ownTints.filter { it != color }).take(4); prefs.edit { putString("ownTints", ownTints.joinToString(",")) }; paint(color) }
+    /** 칠하는 법은 처음 한 번만 알려 준다 */
+    internal val markHint: Boolean get() = !prefs.getBoolean("markHint", false)
+    internal fun hinted() = prefs.edit { putBoolean("markHint", true) }
     internal var layout by mutableStateOf(ReadLayout.entries.getOrElse(prefs.getInt("layout", 0)) { ReadLayout.SCROLL })
         private set
     internal var tone by mutableStateOf(Tone.entries.getOrElse(prefs.getInt("tone", 0)) { Tone.LIGHT })
@@ -202,7 +220,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         if (uri == null) return
         val name = runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
         leaveBook()
-        book.bookPdf(uri, Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 교재", cover = "stripe"), fresh = true)
+        book.bookPdf(uri, Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "stripe"), fresh = true)
     }
 
     // ---- 도구
@@ -241,8 +259,8 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal fun marked(p: Pick?) = p?.mark?.let { id -> sheetOf(p.pageId)?.marks?.find { it.id == id } }
 
     internal fun mark(p: Pick, style: MarkStyle, memo: String = ""): Highlight {
-        val made = Highlight(pageId = p.pageId, style = style, tint = tint, area = p.boxes.encodeArea(), quote = p.text, memo = memo)
-        book.mark(p.pageId) { it + made }
+        val made = Highlight(pageId = p.pageId, style = style, tint = shade, area = p.boxes.encodeArea(), quote = p.text, memo = memo)
+        book.mark(p.pageId) { l -> (if (style == MarkStyle.FILL) l.mapNotNull { it.under(made) } else l) + made }
         return made
     }
     /** 고른 표시의 색이나 모양을 바꾸고, 아니면 새로 남긴다 */
@@ -250,7 +268,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         val p = pick ?: return
         paint(value)
         val old = marked(p)
-        if (old != null) change(old) { it.copy(style = MarkStyle.FILL, tint = value) } else { mark(p, MarkStyle.FILL); pick = null }
+        if (old != null) change(old) { it.copy(style = MarkStyle.FILL, tint = shade) } else { mark(p, MarkStyle.FILL); pick = null }
     }
     internal fun underline() {
         val p = pick ?: return
@@ -339,3 +357,18 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
 /** 일정용 사본이 쓰일 곳 */
 class UseFor(val key: String, val eventId: String?, val day: LocalDate, val name: String, val label: String, val time: String)
+
+/** 새 형광펜이 지나간 자리의 예전 색은 걷어 낸다. 스티커메모가 붙은 것은 남긴다. 다 덮였으면 null */
+internal fun Highlight.under(top: Highlight): Highlight? {
+    if (style != MarkStyle.FILL || memo.isNotEmpty()) return this
+    val left = boxes.flatMap { b ->
+        var parts = listOf(b)
+        for (t in top.boxes) {
+            val tall = minOf(b.y + b.h, t.y + t.h) - maxOf(b.y, t.y)
+            if (tall < minOf(b.h, t.h) * .5f) continue
+            parts = parts.flatMap { q -> if (t.x >= q.x + q.w || t.x + t.w <= q.x) listOf(q) else listOf(q.copy(w = t.x - q.x), q.copy(x = t.x + t.w, w = q.x + q.w - t.x - t.w)).filter { it.w > 2f } }
+        }
+        parts
+    }
+    return if (left == boxes) this else if (left.isEmpty()) null else copy(area = left.encodeArea())
+}

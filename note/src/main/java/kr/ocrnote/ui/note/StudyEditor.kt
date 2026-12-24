@@ -228,7 +228,7 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (other != null) partner.flush() }
     if (root.paired) {
         partner.error?.let { Muted(it) }
-        if (partner.busy) Muted("공책 작업 중")
+        if (partner.busy) Muted("노트 작업 중")
         ImportDialog(partner)
         ExportDialog(partner.export,partner.store)
         BackHandler { if (!root.busy && !partner.busy) root.close() }
@@ -279,7 +279,7 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         NotebookDot(color)
-                                        Text("${tab.title.ifBlank { "제목 없음" }}  연결 ${tab.total}곳",
+                                        Text("${tab.title.ifBlank { "제목 없음" }}  이음 ${tab.total}곳",
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
                                     }
                                 }
@@ -363,11 +363,11 @@ private fun ManageBundle(root: NotesModel, dismiss: () -> Unit) {
         root.manage(Member(id,note.id,colors[members.size % colors.size],
             (members.maxOfOrNull { it.member.position } ?: -1) + 1), new = note.takeIf { new })
     }
-    if (create) NameDialog("새 공책 추가","",{ create = false }) { add(Note(title=it.ifBlank { "새 공책" }),true) }
+    if (create) NameDialog("새 노트 추가","",{ create = false }) { add(Note(title=it.ifBlank { "새 노트" }),true) }
     var palette by remember { mutableStateOf<String?>(null) }
     StudyCard(dismiss, dim = false) {
         Panel(Modifier.verticalScroll(rememberScrollState())) {
-            SectionTitle(if (members.isEmpty()) "같이 볼 공책 고르기" else "묶음 관리")
+            SectionTitle(if (members.isEmpty()) "같이 볼 노트 고르기" else "나란히 볼 노트")
             for (tab in members) {
                 val m = tab.member
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -392,13 +392,13 @@ private fun ManageBundle(root: NotesModel, dismiss: () -> Unit) {
                     }
                 }
             }
-            SmallAction("새 공책 추가",!root.busy) { create = true }
+            SmallAction("새 노트 추가",!root.busy) { create = true }
             if (members.isNotEmpty()) PrimaryButton("나란히 보기",enabled = !root.partner.busy) {
                 root.views.edit().putBoolean("$id.paired", true).apply()
                 root.links.pair(root,true)
                 dismiss()
             }
-            SectionTitle("기존 공책 추가")
+            SectionTitle("기존 노트 추가")
             for (book in books.filter { it.id != id && members.none { tab -> tab.member.noteId == it.id } }) {
                 SmallAction(book.displayTitle,!root.busy) { add(book,false) }
             }

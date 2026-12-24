@@ -156,7 +156,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     /** [from]이 보는 교재 쪽의 [r]을 그림으로 떠서 공책에 붙인다. 공책이 없으면 [draft]로 만든다 */
     internal fun excerpt(from: NotesModel, sheet: Sheet, r: Region, label: String, noteId: String?, draft: Note, at: DropTarget?,
-        done: (id: String, title: String, page: String, undo: () -> Unit) -> Unit) = perform("공책에 붙이지 못했습니다.") {
+        done: (id: String, title: String, page: String, undo: () -> Unit) -> Unit) = perform("노트에 붙이지 못했습니다.") {
         val app = getApplication<Application>()
         val bitmap = from.crop(sheet, r, false)
         val path = withContext(Dispatchers.IO) {
@@ -204,7 +204,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal suspend fun rowOf(id: String) = readFromScreen { db.notes().note(id) }
 
     internal fun manage(member: Member? = null, remove: Boolean = false, new: Note? = null) =
-        perform("묶음을 저장할 수 없습니다.") {
+        perform("나란히 볼 노트를 저장할 수 없습니다.") {
             val id = document!!.note.id
             withContext(Dispatchers.IO) {
                 db.runInTransaction {
@@ -217,7 +217,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             }
         }
 
-    internal fun switchTo(id: String?, page: String? = null) = perform("공책을 열 수 없습니다.") {
+    internal fun switchTo(id: String?, page: String? = null) = perform("노트를 열 수 없습니다.") {
         timer?.cancel()
         persist()
         val next = withContext(Dispatchers.IO) { id?.let(store::load) }
@@ -252,7 +252,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     fun startBook(title: String): String {
         val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED)
         if (document == null) { open(newBook = Document(note, listOf(firstPage(note)))); untouched = note.id }
-        else perform("공책을 만들 수 없습니다.") {
+        else perform("노트를 만들 수 없습니다.") {
             withContext(Dispatchers.IO) { withCover(note) { store.save(Document(it, listOf(firstPage(it)))) } }
             switchLater(note.id)
         }
@@ -309,7 +309,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal fun alone(id: String) {
         if (!paired) return switchTo(id)
         if (partner.busy) return
-        perform("공책을 열 수 없습니다.") {
+        perform("노트를 열 수 없습니다.") {
             partner.timer?.cancel()
             partner.persist()
             persist()
@@ -328,7 +328,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 이 공책을 교재와 묶고 나란히 연다 */
     internal fun joinBook(book: String, color: Int) {
         val id = document?.note?.id ?: return
-        perform("묶음을 저장할 수 없습니다.") {
+        perform("나란히 볼 노트를 저장할 수 없습니다.") {
             withContext(Dispatchers.IO) {
                 db.runInTransaction {
                     db.notes().create(StudyBundle(book))
@@ -353,7 +353,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     internal fun connect(target: DropTarget, link: SourceLink, bitmap: Bitmap?, read: Boolean) =
-        perform("연결을 만들 수 없습니다.") {
+        perform("이음을 만들 수 없습니다.") {
             val doc = document ?: return@perform
             val sheet = doc.sheets.first { it.page.id == target.page }
             if (!writable(sheet)) return@perform
@@ -382,7 +382,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             val element = Element(layerId = sheet.activeId, z = sheet.nextZ(),
                 type = if (path == null) BlockType.TEXT else BlockType.IMAGE,
                 x = box.x, y = box.y, w = box.w, h = box.h, text = text, imagePath = path,
-                link = link.copy(label = link.label.ifBlank { text.take(18).ifBlank { "연결" } }))
+                link = link.copy(label = link.label.ifBlank { text.take(18).ifBlank { "이음" } }))
             val edit = Edit.Group(sheet.page.id, sheet.activeId, Picked(), Picked(elements = listOf(element)), sheet.activeId)
             history.record(edit)
             replaceSheet(doc, edit.apply(sheet, false))
@@ -408,7 +408,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }
     }
 
-    fun update(note: Note) = perform("공책을 변경할 수 없습니다.") {
+    fun update(note: Note) = perform("노트를 변경할 수 없습니다.") {
         withContext(Dispatchers.IO) { withCover(note) { store.update(it.copy(updatedAt = System.currentTimeMillis())) } }
     }
 
@@ -476,6 +476,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         comparing.clear()
         tapeMenu = null
         val id = doc?.note?.id
+        // 책장의 "최근에 연 순"
+        if (id != null) views.edit().putLong("$id.opened", System.currentTimeMillis()).apply()
         val page = target ?: views.getString("$id.page", null)
         current = doc?.sheets?.indexOfFirst { it.page.id == page }?.coerceAtLeast(0) ?: 0
         zoom = views.getFloat("$id.zoom", 1f)
@@ -533,7 +535,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                             ensureActive()
                             if (i > 0 && i % 50 == 0) importing = ImportStep.Progress("PDF 쪽 읽는 중 $i/$count")
                         }
-                        val doc = original ?: Document(draft ?: Note(title = "PDF 교재", folderId = folder), emptyList())
+                        val doc = original ?: Document(draft ?: Note(title = "PDF 문서", folderId = folder), emptyList())
                         doc.insertPdf(if (original == null) -1 else after, pages)
                             .copy(note = doc.note.copy(updatedAt = System.currentTimeMillis()))
                     }
@@ -786,12 +788,13 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }
     }
 
-    fun copyBook(id: String) = perform("공책을 복제할 수 없습니다.") {
+    fun copyBook(id: String) = perform("노트를 복제할 수 없습니다.") {
         withContext(Dispatchers.IO) { store.copyBook(id) }
     }
 
     /** 여러 권을 한꺼번에 바꾼다. 차례(고친 때)는 그대로 둔다 */
-    internal fun updateAll(notes: List<Note>) = perform("공책을 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.runInTransaction { notes.forEach(store::update) } } }
+    internal fun updateAll(notes: List<Note>) = perform("노트를 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.runInTransaction { notes.forEach(store::update) } } }
+    internal fun nameFolder(id: String, name: String) = perform("폴더 이름을 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().nameFolder(id, name) } }
     /** 폴더만 지운다. 안의 공책은 폴더 없이 남는다 */
     internal fun dropFolder(value: Folder) = perform("폴더를 지우지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().dropFolder(value.id) } }
     internal fun restoreFolder(value: Folder, notes: List<String>) = perform("폴더를 되돌리지 못했습니다.") {

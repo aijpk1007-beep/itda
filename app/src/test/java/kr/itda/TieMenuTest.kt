@@ -73,7 +73,7 @@ class TieMenuTest {
     }
 
     @Test fun `꾹 눌러 다른 날로 옮긴다`() {
-        val s = open(); s.links = listOf(Tie("t1", "없는공책", null, 0, "설비 정리", false, 1, day = s.today)); c.waitForIdle()
+        val s = open(); s.links = listOf(Tie("t1", "없는노트", null, 0, "설비 정리", false, 1, day = s.today)); c.waitForIdle()
         hold(hasText("설비 정리") and hasClickAction()); tapText("다른 날이나 일정으로 옮기기"); c.onNodeWithText("어디로 옮길까요").assertExists()
         c.onAllNodes(hasText("내일") and hasClickAction()).onLast().performClick(); c.waitForIdle()
         assertEquals(listOf(s.today.plusDays(1)), s.links.map { it.day }); tapText("되돌리기"); assertEquals(listOf(s.today), s.links.map { it.day })

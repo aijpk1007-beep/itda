@@ -39,18 +39,36 @@ class ShelfTest {
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
 
     @Test fun `서재에서 고르고 바꾸고 잇는다`() {
-        val s = open(); shot("sf-phone"); first("교재"); c.onNodeWithText("전기 공부").assertDoesNotExist(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().assertExists(); first("전체")
+        val s = open(); shot("sf-phone"); text("거르기"); text("문서"); shot("sf-filter"); dismiss(); c.onNodeWithText("전기 공부").assertDoesNotExist(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().assertExists(); text("문서")
         tap("추가"); shot("sf-make"); dismiss()
-        tap("서재 더보기"); shot("sf-more"); dismiss()
-        tap("보기와 정렬"); text("목록"); shot("sf-view"); dismiss(); shot("sf-list"); tap("보기와 정렬"); text("표지"); dismiss()
+        tap("책장 더보기"); shot("sf-more"); dismiss()
+        tap("보기 방식, 지금은 큰 표지"); shot("sf-view"); text("목록"); shot("sf-list"); tap("보기 방식, 지금은 목록"); text("작은 표지"); shot("sf-small"); tap("보기 방식, 지금은 작은 표지"); text("큰 표지")
+        text("최신순"); shot("sf-sort"); text("이름순"); dismiss(); shot("sf-name"); tap("정렬, 이름순"); text("최신순"); dismiss()
         tap("전기 공부 메뉴"); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
         c.runOnIdle { s.sheet = null }; settle()
         // 휴지통으로 옮기고 되돌린다
-        tap("보기와 정렬"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("삭제")
+        tap("책장 더보기"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("삭제")
         c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "1권을 휴지통으로 옮겼어요" && !notes.busy }; settle(); c.onNodeWithText("펌프 점검표").assertDoesNotExist()
         c.runOnIdle { s.notice!!.undo!!.invoke() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("펌프 점검표").fetchSemanticsNodes().isNotEmpty() }
     }
     private fun dismiss() { c.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle() }
+
+    @Test fun `폴더를 만들고 끌어다 넣고 이름을 바꾼다`() {
+        open(); tap("추가"); text("새 폴더"); c.onNode(hasSetTextAction()).performTextInput("점검"); text("확인")
+        c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("폴더 점검, 0권").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("sf-folder-new")
+        val to = c.onNodeWithContentDescription("폴더 점검, 0권").fetchSemanticsNode().boundsInRoot.center
+        val from = c.onAllNodesWithText("전기 공부").onFirst().fetchSemanticsNode().boundsInRoot.center
+        c.mainClock.autoAdvance = false
+        c.onRoot().performTouchInput { down(from) }; c.mainClock.advanceTimeBy(700)
+        c.onRoot().performTouchInput { for (i in 1..10) { advanceEventTime(16); moveTo(from + (to - from) * (i / 10f)) } }; c.mainClock.advanceTimeBy(100)
+        c.onAllNodes(isRoot()).onFirst().captureRoboImage("build/outputs/roborazzi/sf-drag.png")
+        c.onRoot().performTouchInput { up() }; c.mainClock.autoAdvance = true
+        c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("폴더 점검, 1권").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("sf-folder")
+        c.onNodeWithText("전기 공부").assertDoesNotExist(); tap("폴더 점검, 1권"); c.onAllNodesWithText("전기 공부").onFirst().assertExists(); shot("sf-inside"); tap("내 노트로")
+        c.onNodeWithContentDescription("폴더 점검, 1권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); settle(); shot("sf-folder-menu"); text("이름 바꾸기")
+        c.onNode(hasSetTextAction()).performTextReplacement("소방 점검"); text("확인")
+        c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("폴더 소방 점검, 1권").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 서재`() {
         val s = open(); shot("sf-tablet"); text("펌프 매뉴얼"); c.waitUntil(15000) { c.waitForIdle(); s.tab == 3 && notes.reader.isOpen }

@@ -130,7 +130,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Lines -> s.page?.let { kr.itda.ui.cal.LinesSheet(s, it) }
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
-        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("공책이나 교재 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) }; Photos(Target(x.eventId)) }
+        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("노트나 문서 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) }; Photos(Target(x.eventId)) }
         is Sheet.Photo -> {
             Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)
             Next("사진 빼기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) }
@@ -298,7 +298,7 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
     if (s.free(m) && m.day == null) Suggest(s, fresh(), Modifier.padding(bottom = 10.dp))
     Next(if (s.free(m)) "잇기" else "다른 곳에 잇기", Glyph.TIE) { store(); s.sheet = Sheet.Place(m.id) }
     Next("새 일정으로 만들기") { store(); s.memo(m.id)?.let { s.eventFrom(it, false) } }
-    LocalBooks.current?.let { b -> Next("메모 공책에 옮기기") { store(); s.memo(m.id)?.let { x -> b.model.keepMemo(MemoText.toScreen(x.text)) { undo -> s.moved(x, undo) } } } }
+    LocalBooks.current?.let { b -> Next("메모 노트에 옮기기") { store(); s.memo(m.id)?.let { x -> b.model.keepMemo(MemoText.toScreen(x.text)) { undo -> s.moved(x, undo) } } } }
     Wide("다 했어요, 떼기", Glyph.OK, false, Modifier.padding(top = 10.dp), true) { s.memo(m.id)?.let { s.dropMemo(it) } }
 }
 
@@ -321,7 +321,7 @@ private fun Place(s: CalState, options: List<Tied>) {
             val on = i == picked && options.size > 1
             Column(Modifier.width(120.dp).tap { picked = i }.semantics { selected = i == picked }, horizontalAlignment = Alignment.CenterHorizontally) {
                 TieCard(x, Modifier.fillMaxWidth().height(76.dp).then(if (on) Modifier.border(2.5.dp, p.cal, RoundedCornerShape(8.dp)) else Modifier))
-                if (x is Tie) T(if (x.pageId == null) "공책 전체" else if (x.area != null) "고른 부분, ${x.page + 1}쪽" else "이 쪽, ${x.page + 1}쪽", 12.sp, Modifier.padding(top = 4.dp), if (on) p.cal else p.mut, if (on) FontWeight.Bold else FontWeight.Normal, 1)
+                if (x is Tie) T(if (x.pageId == null) "노트 전체" else if (x.area != null) "고른 부분, ${x.page + 1}쪽" else "이 쪽, ${x.page + 1}쪽", 12.sp, Modifier.padding(top = 4.dp), if (on) p.cal else p.mut, if (on) FontWeight.Bold else FontWeight.Normal, 1)
             }
         }
     }
@@ -404,8 +404,8 @@ private fun Attach(s: CalState, t: Target) {
     val free = s.memos.filter { m -> s.free(m) && (t.day == null || m.day != t.day) && had.none { it.id == m.id } }.sortedByDescending { it.order }
     if (free.isNotEmpty()) { Sub("메모"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { free.take(30).forEach { m -> Choice(m.title.take(24), Glyph.ADD) { s.tie(m, t) } } } }
     val books = LocalBooks.current?.takeIf { it.live.isNotEmpty() }
-    if (books == null) { if (free.isEmpty()) Help("아직 이을 자료가 없어요. Home에 메모를 적거나 Note에서 공책을 만들면 여기에 나와요."); return }
-    Sub("공책과 교재")
+    if (books == null) { if (free.isEmpty()) Help("아직 이을 자료가 없어요. Home에 메모를 적거나 Note에서 노트를 만들면 여기에 나와요."); return }
+    Sub("내 노트")
     var all by remember { mutableStateOf(false) }
     val p = LocalPalette.current
     (if (all) books.live else books.live.take(8)).forEach { b ->
@@ -420,8 +420,8 @@ private fun Attach(s: CalState, t: Target) {
             if (on) Icon(Glyph.OK, 20.dp, p.cal) else Icon(Glyph.TIE, 19.dp, p.mut)
         }
     }
-    if (!all && books.live.size > 8) Next("공책 ${books.live.size}권 모두 보기", Glyph.DOWN) { all = true }
-    Help("한 쪽만 이으려면 공책을 열고 잇기를 누르세요.")
+    if (!all && books.live.size > 8) Next("노트 ${books.live.size}권 모두 보기", Glyph.DOWN) { all = true }
+    Help("한 쪽만 이으려면 노트를 열고 잇기를 누르세요.")
     Wide("완료", Glyph.OK, false, Modifier.padding(top = 4.dp), true) { s.sheet = null }
 }
 

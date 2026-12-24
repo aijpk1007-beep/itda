@@ -68,7 +68,7 @@ internal const val MARKER_YELLOW = 0xffffd94d.toInt()
 /** 도구 줄에 꺼내 둘 수 있는 것. 지우개, 올가미, 넣기는 늘 있다 */
 internal enum class BarTool(val label: String, val icon: kr.itda.ui.Glyph) {
     LAYER("층", kr.itda.ui.Glyph.LAYER), SHAPE("도형", kr.itda.ui.Glyph.SHAPE), PICTURE("사진", kr.itda.ui.Glyph.PICTURE),
-    PIECE("교재 조각", kr.itda.ui.Glyph.CUT), PAGE("새 쪽", kr.itda.ui.Glyph.NEW_PAGE), PAGES("쪽 보기", kr.itda.ui.Glyph.PAGES), COVERS("가리개 모두", kr.itda.ui.Glyph.EYE)
+    PIECE("문서 조각", kr.itda.ui.Glyph.CUT), PAGE("새 쪽", kr.itda.ui.Glyph.NEW_PAGE), PAGES("쪽 보기", kr.itda.ui.Glyph.PAGES), COVERS("가리개 모두", kr.itda.ui.Glyph.EYE)
 }
 internal const val MAX_TOOLS = 4
 

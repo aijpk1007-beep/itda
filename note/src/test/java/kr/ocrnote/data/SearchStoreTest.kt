@@ -66,7 +66,7 @@ class SearchStoreTest {
             val store = NoteStore(db, context.filesDir)
             val a = doc("벡터와 방향", "두 점을 연결하고 방향을 표시해 보세요.")
             store.save(a)
-            store.save(doc("다른 공책", "두 점을 연결하고"))
+            store.save(doc("다른 노트", "두 점을 연결하고"))
             val hit = store.find("ㄷㅈㅇㅇㄱ", a.note.id).single()
             assertEquals(a.note.id, hit.entry.noteId)
             assertEquals(SearchKind.TEXT, hit.entry.kind)
@@ -113,7 +113,7 @@ class SearchStoreTest {
         val db = memory()
         try {
             val store = NoteStore(db, context.filesDir)
-            val note = Note(title = "교재")
+            val note = Note(title = "문서")
             val page = Page(noteId = note.id, position = 0, paper = Paper.BLANK, pdfId = "f".repeat(64), pdfPage = 2)
             store.save(Document(note, listOf(Sheet(page))))
             val file = java.io.File(context.filesDir, "pdfs/${page.pdfId}/2.v2.boxes")
@@ -142,7 +142,7 @@ class SearchStoreTest {
         val db = memory()
         try {
             val store = NoteStore(db, context.filesDir)
-            val source = doc("공책", "복습")
+            val source = doc("노트", "복습")
             store.save(source)
             val sheet = source.sheets.single()
             val id = store.createExcerpt(source.note, sheet.page, emptyList(), sheet.elements,
@@ -173,7 +173,7 @@ class SearchStoreTest {
         val db = memory()
         try {
             val store = NoteStore(db, context.filesDir)
-            val source = doc("오답 공책", "틀린 문제")
+            val source = doc("오답 노트", "틀린 문제")
             store.save(source)
             val sheet = source.sheets.single()
             val points = InkPoints(listOf(InkPoint(50f, 60f), InkPoint(80f, 90f)))
@@ -204,7 +204,7 @@ class SearchStoreTest {
             val gone = runBlocking { db.search().excerpts().first() }.single()
             assertFalse(gone.alive)
             assertNull(gone.excerpt.noteId)
-            assertEquals("오답 공책", gone.excerpt.noteTitle)
+            assertEquals("오답 노트", gone.excerpt.noteTitle)
             assertEquals("틀린 문제", store.load(gone.excerpt.snapshotId)!!.sheets.single().elements.single().text)
             store.deleteExcerpt(excerpt.id)
             assertTrue(runBlocking { db.search().excerpts().first() }.isEmpty())

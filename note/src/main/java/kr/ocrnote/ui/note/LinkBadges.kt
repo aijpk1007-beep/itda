@@ -43,7 +43,7 @@ internal fun LinkSession.complete(target: DropTarget) {
             }.getOrDefault("")
         }
         val cached = root.recognized.get("pdf:${page.pdfId}:${page.pdfPage}")
-        val label = text.ifBlank { r.text(cached.orEmpty(), 1f, 1f) }.take(18).ifBlank { "교재 p.${page.position + 1}" }
+        val label = text.ifBlank { r.text(cached.orEmpty(), 1f, 1f) }.take(18).ifBlank { "문서 p.${page.position + 1}" }
         val link = SourceLink(page.noteId, page.id, page.position + 1, r.left, r.top, r.right, r.bottom, label)
         val old = relink
         if (old != null) {
@@ -98,7 +98,7 @@ internal fun BadgeMenu(session: LinkSession) {
     val target = session.menu ?: return
     var rename by remember(target) { mutableStateOf(false) }
     if (rename) {
-        NameDialog("연결 이름", target.link.label, { rename = false; session.menu = null }) { name ->
+        NameDialog("이음 이름", target.link.label, { rename = false; session.menu = null }) { name ->
             session.modelFor(target.elementId)?.edit(target.elementId) {
                 it.copy(link = it.link?.copy(label = name.ifBlank { it.link.label }))
             }
@@ -112,9 +112,9 @@ internal fun BadgeMenu(session: LinkSession) {
         Panel {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Badge(target.number, target.color)
-                SectionTitle(target.link.label.ifBlank { "연결" }, 1)
+                SectionTitle(target.link.label.ifBlank { "이음" }, 1)
             }
-            SmallAction(if (target.fromBook) "공책에서 열기" else "교재에서 열기") {
+            SmallAction(if (target.fromBook) "노트에서 열기" else "문서에서 열기") {
                 session.menu = null
                 session.openCounterpart(target)
             }
@@ -126,7 +126,7 @@ internal fun BadgeMenu(session: LinkSession) {
                 session.activeNote = false
             }
             SmallAction("이름 바꾸기", live != null) { rename = true }
-            SmallAction("연결 끊기", live != null) {
+            SmallAction("이음 풀기", live != null) {
                 session.menu = null
                 session.disconnect(target.elementId)
             }
@@ -190,8 +190,8 @@ internal fun LinkList(session: LinkSession) {
     val rows = session.rows.sortedWith(compareBy({ order[it.link.pageId] ?: Int.MAX_VALUE }, { it.link.top }))
     StudyCard({ session.listing = false }, dim = false) {
         Panel(Modifier.verticalScroll(rememberScrollState())) {
-            SectionTitle("연결 목록")
-            if (rows.isEmpty()) Muted("아직 이은 곳이 없어요. 잇기를 눌러 교재와 공책을 차례로 누르세요.")
+            SectionTitle("이음 목록")
+            if (rows.isEmpty()) Muted("아직 이은 곳이 없어요. 잇기를 눌러 문서와 노트를 차례로 누르세요.")
             for (row in rows) {
                 val tint = tabs[row.noteId]?.member?.color?.let { Color(it) } ?: PaperColors.selection
                 val number = session.numbers[row.id] ?: 0
@@ -199,7 +199,7 @@ internal fun LinkList(session: LinkSession) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Badge(number, tint)
                     Column(Modifier.weight(1f)) {
-                        Text("교재 p.${(order[row.link.pageId] ?: row.link.number - 1) + 1} · ${row.link.label}", maxLines = 1)
+                        Text("문서 p.${(order[row.link.pageId] ?: row.link.number - 1) + 1} · ${row.link.label}", maxLines = 1)
                         Muted(tabs[row.noteId]?.title.orEmpty().ifBlank { "제목 없음" }, lines = 1)
                     }
                     SmallAction("열기", !session.root.partner.busy && !session.root.busy) {
@@ -224,7 +224,7 @@ internal fun BoxScope.UndoBar(session: LinkSession) {
     }
     Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp).softCard(), shape = MaterialTheme.shapes.medium) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("연결을 끊었어요")
+            Text("이음을 풀었어요")
             SmallAction("되돌리기") {
                 model.replay(true)
                 session.undoable = null

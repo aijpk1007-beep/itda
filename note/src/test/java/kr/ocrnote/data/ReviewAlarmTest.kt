@@ -28,7 +28,7 @@ class ReviewAlarmTest {
             val db = app.notesDatabase()
             try {
                 val store = NoteStore(db, app.filesDir)
-                val source = Document(Note(title = "개인 공책")).insert(0, listOf(Content("개인 내용"))).first
+                val source = Document(Note(title = "개인 노트")).insert(0, listOf(Content("개인 내용"))).first
                 store.save(source)
                 val sheet = source.sheets.first()
                 store.createExcerpt(source.note, sheet.page, emptyList(), sheet.elements,

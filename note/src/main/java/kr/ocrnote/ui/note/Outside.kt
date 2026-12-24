@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -21,6 +22,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.withContext
 import kr.ocrnote.pdf.PdfOptions
 import kr.ocrnote.pdf.writeNotePdf
+import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.around
 import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.data.Document
@@ -101,6 +103,9 @@ fun NotesModel.written(): Material? = listOfNotNull(partner.takeIf { paired }, t
 /** 열어 둔 교재나 공책의 번호. 나란히 편 공책도 넣는다 */
 fun NotesModel.openIds(): Set<String> = setOfNotNull(document?.note?.id, partner.document?.note?.id?.takeIf { paired })
 
+/** 이은 부분의 가로세로 비율. 카드를 이 모양에 맞춘다 */
+fun areaRatio(area: String?): Float? = area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around()?.let { val pad = it.w * .08f; ((it.w + pad) / (it.h + pad)).coerceIn(.55f, 3.2f) }
+
 /** 쪽의 한 부분을 그림으로 저장한다. 내보내기와 똑같이 그려서 필기와 표시도 함께 남는다. 그 쪽이 없으면 하지 않는다 */
 suspend fun NotesModel.savePart(noteId: String, pageId: String, area: String, to: File) {
     val sheet = sheetOf(noteId, pageId) ?: return
@@ -112,11 +117,11 @@ suspend fun NotesModel.savePart(noteId: String, pageId: String, area: String, to
             val pdf = File.createTempFile("part", ".pdf", app.cacheDir); val temp = File.createTempFile("part", null, to.parentFile)
             try {
                 pdf.outputStream().use { writeNotePdf(app, listOf(sheet), PdfOptions(), store::image, it) }
-                val page = renderer.open(pdf).use { it.render(0, 1920) }
-                val k = page.width / sheet.page.width; val pad = 4f
-                val l = ((box.x - pad) * k).toInt().coerceIn(0, page.width - 2); val t = ((box.y - pad) * k).toInt().coerceIn(0, page.height - 2)
-                val r = ((box.x + box.w + pad) * k).toInt().coerceIn(l + 1, page.width); val b = ((box.y + box.h + pad) * k).toInt().coerceIn(t + 1, page.height)
-                val part = Bitmap.createBitmap(page, l, t, r - l, b - t)
+                // 고른 부분만 또렷하게 그린다. 쪽 전체를 크게 그린 뒤 자르면 작은 부분이 거칠다
+                val pw = sheet.page.width; val ph = sheet.page.height; val pad = 4f
+                val l = (box.x - pad).coerceIn(0f, pw - 2); val t = (box.y - pad).coerceIn(0f, ph - 2)
+                val w = (box.w + 2 * pad).coerceIn(1f, pw - l); val h = (box.h + 2 * pad).coerceIn(1f, ph - t)
+                val part = renderer.open(pdf).use { it.part(0, l / pw, t / ph, w / pw, h / ph, (w * 4).toInt().coerceIn(600, 1800).let { px -> if (px * h / w > 2600) (2600 * w / h).toInt().coerceAtLeast(1) else px }) }
                 @Suppress("DEPRECATION") temp.outputStream().use { check(part.compress(Bitmap.CompressFormat.WEBP, 90, it)) }
                 check(temp.renameTo(to))
             } finally { pdf.delete(); temp.delete() }
@@ -132,13 +137,13 @@ fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any
     OcrNoteTheme(LocalPalette.current.dark) {
         BoxWithConstraints(modifier.clipToBounds(), Alignment.TopStart) {
             val part = remember(area) { area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around() }
-            val room = maxWidth * 1.45f // 글씨가 보이도록 왼쪽 위를 키워 보인다
+            val shape = maxHeight / maxWidth; val room = maxWidth * 1.45f // 글씨가 보이도록 왼쪽 위를 키워 보인다
             val sheet = seen?.sheet
             // 한 부분만 이었으면 그 부분이 칸에 다 들어오게 키운다
             if (sheet != null && part != null) {
                 val pad = part.w * .04f; val scale = minOf(maxWidth / (part.w + 2 * pad), maxHeight / (part.h + 2 * pad)); val w = scale * sheet.page.width
-                Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset((maxWidth - scale * part.w) / 2 - scale * part.x, (maxHeight - scale * part.h) / 2 - scale * part.y)) { PaperSheet(sheet, model, w, preview = true) }
-            } else seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { PaperSheet(s.sheet, model, room, preview = true) } }
+                Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset((maxWidth - scale * part.w) / 2 - scale * part.x, (maxHeight - scale * part.h) / 2 - scale * part.y)) { CompositionLocalProvider(LocalSharp provides PaperBox(part.x - pad, part.y - pad, part.w + 2 * pad, part.h + 2 * pad)) { PaperSheet(sheet, model, w, preview = true) } }
+            } else seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { CompositionLocalProvider(LocalSharp provides PaperBox(0f, 0f, s.sheet.page.width / 1.45f, s.sheet.page.width / 1.45f * shape)) { PaperSheet(s.sheet, model, room, preview = true) } } }
         }
     }
 }

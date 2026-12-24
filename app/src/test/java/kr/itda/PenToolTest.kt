@@ -192,24 +192,24 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     private fun back() { c.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle() }
 
     @Test fun `도구 줄을 고치고 가리개를 한 번에 걷는다`() {
-        open(); arrange("가리개 모두", "새 쪽", "교재 조각"); shot("tp-tools")
+        open(); arrange("가리개 모두", "새 쪽", "문서 조각"); shot("tp-tools")
         text("사진"); c.onNodeWithText("넷까지 꺼낼 수 있어요", substring = true).assertExists()
         tap("가리개 모두 앞으로"); back(); shot("tp-bar")
-        val x = listOf("가리개 모두", "층", "새 쪽", "교재 조각").map { c.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }; assertEquals(x.sorted(), x)
+        val x = listOf("가리개 모두", "층", "새 쪽", "문서 조각").map { c.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }; assertEquals(x.sorted(), x)
         tap("가리개 모두"); c.onNodeWithText("가리개를 모두 걷었어요").assertExists(); shot("tp-peel"); tap("가리개 모두"); c.onNodeWithText("가리개로 모두 가렸어요").assertExists()
         tap("새 쪽"); assertEquals(2, notes.document!!.sheets.size)
     }
 
     @Test fun `공책 위에 뜬 교재에서 조각을 가져온다`() {
-        val s = open(); arrange("교재 조각"); back(); tap("교재 조각")
-        c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("어떤 교재를 열까요").fetchSemanticsNodes().isNotEmpty() || notes.reader.isOpen }
-        if (!notes.reader.isOpen) text("소방설비기사 교재")
+        val s = open(); arrange("문서 조각"); back(); tap("문서 조각")
+        c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("어떤 문서를 열까요").fetchSemanticsNodes().isNotEmpty() || notes.reader.isOpen }
+        if (!notes.reader.isOpen) text("소방설비기사 문서")
         c.waitUntil(15000) { c.waitForIdle(); notes.reader.isOpen && !notes.reader.busy }; settle(); shot("tp-book")
         c.runOnIdle { notes.reader.open("book", "book-1") }; settle(); tap("네모로 고르기")
         fun TouchInjectionScope.at(x: Int, y: Int) = Offset(x * width / 360f, y * width / 360f)
         fun around() { c.onNodeWithTag("book-1").performTouchInput { down(at(26, 118)); for (i in 1..8) { advanceEventTime(16); moveTo(at(26 + 308 * i / 8, 118 + 66 * i / 8)) }; up() }; settle() }
-        around(); shot("tp-book-pick"); assertEquals(6, strokes().size); text("공책에")
-        c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "외우기 공책에 붙였어요" }; settle(); shot("tp-book-put")
+        around(); shot("tp-book-pick"); assertEquals(6, strokes().size); text("노트에")
+        c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "외우기 노트에 붙였어요" }; settle(); shot("tp-book-put")
         fun pieces() = notes.document!!.sheets.flatMap { it.elements }.filter { it.link != null }
         assertEquals("book-1", pieces().single().link!!.pageId)
         // 끌어다 놓으면 놓은 자리에 붙는다
@@ -218,12 +218,12 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         fun saved() = runBlocking(Dispatchers.IO) { notes.store.load("tape") }!!.sheets.flatMap { it.elements }.count { it.link != null }
         c.runOnIdle { notes.flush() }
         c.waitUntil(15000) { c.waitForIdle(); Thread.sleep(40); saved() == 2 }
-        tap("교재 닫기"); c.onAllNodesWithTag("book-1").assertCountEquals(0); assertFalse(notes.reader.showsNote)
+        tap("문서 닫기"); c.onAllNodesWithTag("book-1").assertCountEquals(0); assertFalse(notes.reader.showsNote)
     }
 
     @Test @Config(qualifiers = "ko-rKR-w390dp-h800dp-port-420dpi") fun `휴대폰은 교재를 골라 Viewer로 간다`() {
-        val s = open(); arrange("교재 조각", "가리개 모두", "층", "도형"); shot("tp-tools-phone"); back(); text("펜"); shot("tp-bar-phone"); c.onNodeWithContentDescription("교재 조각").performScrollTo(); tap("교재 조각"); shot("tp-pick-phone"); text("소방설비기사 교재")
+        val s = open(); arrange("문서 조각", "가리개 모두", "층", "도형"); shot("tp-tools-phone"); back(); text("펜"); shot("tp-bar-phone"); c.onNodeWithContentDescription("문서 조각").performScrollTo(); tap("문서 조각"); shot("tp-pick-phone"); text("소방설비기사 문서")
         c.waitUntil(15000) { c.waitForIdle(); s.tab == 3 && notes.reader.isOpen && !notes.reader.busy }; settle(); assertEquals("book", notes.reader.bookId)
-        text("공책"); c.waitUntil(15000) { c.waitForIdle(); s.tab == 2 && notes.editingBook && !notes.busy }; assertEquals("tape", notes.document!!.note.id)
+        text("노트"); c.waitUntil(15000) { c.waitForIdle(); s.tab == 2 && notes.editingBook && !notes.busy }; assertEquals("tape", notes.document!!.note.id)
     }
 }

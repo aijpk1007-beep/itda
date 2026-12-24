@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,12 +64,7 @@ fun DayPanel(s: CalState, d: LocalDate) {
 /** 하루 시간표. 화면 전체를 쓴다 */
 @Composable
 fun Timeline(s: CalState) {
-    val p = LocalPalette.current; val d = s.day; val scroll = rememberScrollState(); val density = LocalDensity.current
-    LaunchedEffect(d) {
-        val first = s.shown(d).firstOrNull { !it.allDay }?.start ?: 540
-        val at = (if (d == s.today) s.minute else first) - 90
-        scroll.scrollTo(with(density) { (at.coerceAtLeast(0) / 60f * 64).dp.roundToPx() })
-    }
+    val p = LocalPalette.current; val d = s.day
     var pane by remember(d) { mutableStateOf(false) }
     val tied = LocalConfiguration.current.screenWidthDp < 600 && s.shown(d).any { !it.allDay && s.ties(Target(it.id)).isNotEmpty() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
@@ -85,6 +79,15 @@ fun Timeline(s: CalState) {
             IconTap(Glyph.RIGHT, "다음 날", size = 18.dp, color = p.mut) { s.select(d.plusDays(1)) }
             IconTap(Glyph.ADD, "일정 넣기", color = p.cal) { s.create(d) }
         }
+        Turning(d, { it.toEpochDay().toInt() }, { LocalDate.ofEpochDay(it.toLong()) }, Modifier.weight(1f).fillMaxWidth(), onTurn = s::select) { Hours(s, it, pane) }
+    }
+}
+
+@Composable
+private fun Hours(s: CalState, d: LocalDate, pane: Boolean) {
+    val p = LocalPalette.current; val density = LocalDensity.current
+    val scroll = rememberScrollState(with(density) { val first = s.shown(d).firstOrNull { !it.allDay }?.start ?: 540; ((((if (d == s.today) s.minute else first) - 90).coerceAtLeast(0)) / 60f * 64).dp.roundToPx() })
+    Column(Modifier.fillMaxSize()) {
         s.shown(d).filter { it.allDay }.forEach { e: Event ->
             Row(Modifier.fillMaxWidth().padding(start = 50.dp, end = 12.dp, bottom = 4.dp).clip(RoundedCornerShape(9.dp)).background(p.soft(e)).tap { if (e.holiday) s.edit(e) else s.sheet = Sheet.Card(e.id) }.padding(horizontal = 10.dp, vertical = 8.dp)) {
                 T(e.name, 14.sp, Modifier.weight(1f), p.of(e), FontWeight.Bold); T(if (e.holiday) "공휴일" else "종일", 13.sp, color = p.of(e))
@@ -94,6 +97,6 @@ fun Timeline(s: CalState) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { T("이 날", 12.5.sp, Modifier.width(38.dp), p.mut); TieStrip(s, Target(day = d), l) }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
-        HourGrid(s, listOf(d), scroll, 64.dp, 48.dp, pane, { s.select(d.plusDays(it.toLong())) }) { s.sheet = Sheet.Card(it.id) }
+        HourGrid(s, listOf(d), scroll, 64.dp, 48.dp, pane) { s.sheet = Sheet.Card(it.id) }
     }
 }

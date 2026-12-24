@@ -110,7 +110,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         val source = checkNotNull(load(id))
         fun fresh() = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
-        val note = source.note.copy(id = fresh(), title = source.note.title.ifBlank { "공책" } + " 복사본",
+        val note = source.note.copy(id = fresh(), title = source.note.title.ifBlank { "노트" } + " 복사본",
             createdAt = now, updatedAt = now)
         val recordings = dao.recordings(id).associate { it.id to it.copy(id = fresh(), noteId = note.id) }
         val pageIds = source.sheets.associate { it.page.id to fresh() }

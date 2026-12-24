@@ -114,7 +114,7 @@ class PerfTest {
         val retained = usedHeap() - base
         assertEquals(pages, doc.sheets.size)
         assertEquals(pages * strokes, doc.sheets.sumOf { it.strokes.size })
-        report.ms("열기: 공책 전체 읽기", loadMs)
+        report.ms("열기: 노트 전체 읽기", loadMs)
         report.bytes("읽은 뒤 남는 힙", retained)
         report.bytes("읽는 중 힙 최대 증가", peak)
         // 고칠 때의 효과를 가늠하는 참고값(지금 앱의 열기는 위의 전체 읽기다).
@@ -179,7 +179,7 @@ class PerfTest {
         doc = added
         val grown = doc.copy(sheets = doc.sheets + doc.newSheet(doc.sheets.size))
         val (ms, savePeak) = peakHeap { timed { store.save(grown, previous = doc) }.second }
-        report.ms("저장: 쪽 하나 추가(공책 전체 다시 쓰기)", ms)
+        report.ms("저장: 쪽 하나 추가(노트 전체 다시 쓰기)", ms)
         report.bytes("전체 다시 쓰는 중 힙 최대 증가", savePeak)
         assertEquals(pages + 1, store.load(id)!!.sheets.size)
         screen.recycle()
@@ -189,11 +189,11 @@ class PerfTest {
     @Test fun densePage() = if (full) notebook("dense", "빽빽한 쪽", 1, 5000, 200)
         else notebook("dense", "빽빽한 쪽", 1, 100, 40)
 
-    @Test fun thickNotebook100() = if (full) notebook("thick100", "두꺼운 공책(비교용)", 100, 300, 40)
-        else notebook("thick100", "두꺼운 공책(비교용)", 3, 20, 20)
+    @Test fun thickNotebook100() = if (full) notebook("thick100", "두꺼운 노트(비교용)", 100, 300, 40)
+        else notebook("thick100", "두꺼운 노트(비교용)", 3, 20, 20)
 
-    @Test fun thickNotebook500() = if (full) notebook("thick500", "두꺼운 공책", 500, 300, 40)
-        else notebook("thick500", "두꺼운 공책", 6, 20, 20)
+    @Test fun thickNotebook500() = if (full) notebook("thick500", "두꺼운 노트", 500, 300, 40)
+        else notebook("thick500", "두꺼운 노트", 6, 20, 20)
 
     @Test fun largeTextbook() {
         val pages = if (full) 1000 else 5
@@ -201,7 +201,7 @@ class PerfTest {
         val height = if (full) 1754 else 170
         // 실제 300dpi 흑백 스캔처럼 쪽당 약 0.5MB가 되도록 잡티를 넣는다.
         val jpeg = PerfFixtures.scanJpeg(width, height, noise = 40, quality = 72)
-        pdfBook("textbook", "큰 교재", pages, jpeg, width, height, 595f, 842f)
+        pdfBook("textbook", "큰 문서", pages, jpeg, width, height, 595f, 842f)
     }
 
     @Test fun largeScanPage() {
@@ -246,12 +246,12 @@ class PerfTest {
         report.bytes("가져오기: 쪽 정보 읽는 중 힙 최대 증가", readPeak)
         val target = pdfFile(context.filesDir, pdfId).apply { parentFile!!.mkdirs() }
         assertTrue(temp.renameTo(target))
-        report.ms("가져오기: 공책 저장", timed { store.save(doc) }.second)
+        report.ms("가져오기: 노트 저장", timed { store.save(doc) }.second)
 
         val reopened = openStore()
         val base = usedHeap()
         var loaded: Document? = null
-        report.ms("열기: 공책 읽기(PDF 그리기 제외)", timed { loaded = reopened.load(doc.note.id) }.second)
+        report.ms("열기: 노트 읽기(PDF 그리기 제외)", timed { loaded = reopened.load(doc.note.id) }.second)
         report.bytes("읽은 뒤 남는 힙", usedHeap() - base)
         val open = loaded!!
         assertEquals(pages, open.sheets.size)
@@ -282,7 +282,7 @@ class PerfTest {
         val written = open.copy(sheets = listOf(open.sheets.first().copy(strokes = listOf(extra))) + open.sheets.drop(1))
         report.ms("저장: 획 하나 추가", timed { reopened.save(written, previous = open) }.second)
         val grown = written.copy(sheets = written.sheets + written.newSheet(written.sheets.size))
-        report.ms("저장: 쪽 하나 추가(공책 전체 다시 쓰기)", timed { reopened.save(grown, previous = written) }.second)
+        report.ms("저장: 쪽 하나 추가(노트 전체 다시 쓰기)", timed { reopened.save(grown, previous = written) }.second)
         report.write()
         return report
     }

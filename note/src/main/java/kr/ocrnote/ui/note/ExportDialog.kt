@@ -42,7 +42,7 @@ internal class NoteExport(private val app: Context, private val scope: Coroutine
     fun open(id: String, print: Boolean, doc: Document? = null, page: Int = 0) {
         printing = print
         current = page
-        run("공책 여는 중") { book = doc ?: withContext(Dispatchers.IO) { checkNotNull(store.load(id)) } }
+        run("노트 여는 중") { book = doc ?: withContext(Dispatchers.IO) { checkNotNull(store.load(id)) } }
     }
 
     private fun run(label: String, block: suspend () -> Unit) {
@@ -53,7 +53,7 @@ internal class NoteExport(private val app: Context, private val scope: Coroutine
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                failure = "공책과 저장 공간을 확인한 뒤 다시 시도해 주세요."
+                failure = "노트와 저장 공간을 확인한 뒤 다시 시도해 주세요."
             } finally {
                 progress = null
             }
@@ -181,7 +181,7 @@ internal fun ExportDialog(export: NoteExport, store: NoteStore) {
                                 export.book = null
                             } else {
                                 export.prepare(doc, pages!!, options)
-                                launcher.launch("공책.pdf")
+                                launcher.launch("노트.pdf")
                             }
                         } catch (_: Exception) {
                             export.book = null

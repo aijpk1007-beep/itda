@@ -99,7 +99,7 @@ internal fun ReviewSettings(model: NotesModel) {
             }.show()
         }
     }
-    if (!enabled || manager?.areNotificationsEnabled() != true) Muted("서재에만 복습 개수를 표시합니다.")
+    if (!enabled || manager?.areNotificationsEnabled() != true) Muted("책장에만 복습 개수를 표시합니다.")
 }
 
 @Composable

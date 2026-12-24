@@ -33,7 +33,7 @@ class ViewerScreenTest {
         val s = Sample.state()
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]
         NoteSample.fill(notes); BookSample.drawWithBox(notes); BookSample.fill(c.activity, notes)
-        s.links = listOf(Tie("t1", "book", "book-1", 1, "소방설비기사 교재", true, 1, eventId = "d"))
+        s.links = listOf(Tie("t1", "book", "book-1", 1, "소방설비기사 문서", true, 1, eventId = "d"))
         c.setContent { ItdaTheme { App(s, notes) { s.now } } }
         if (book != null) { c.runOnIdle { s.tab = 3; notes.reader.open(book, page) }; ready() }
         return s
@@ -65,29 +65,29 @@ class ViewerScreenTest {
     }
     @Test fun `길게 눌러 글을 고르고 칠한다`() {
         open(); hold(30, 97, 140, 97); shot("v-pick")
-        c.onNodeWithText("붙일 공책").assertExists(); tap("형광펜 초록")
+        c.onNodeWithText("붙일 노트").assertExists(); tap("형광펜 초록")
         waitFor { marks().size == 3 }
-        val m = marks().last(); assertEquals(MarkStyle.FILL, m.style); assertEquals(1, m.tint); assertEquals("이 관계를 옴의 법칙이라고", m.quote)
+        val m = marks().last(); assertEquals(MarkStyle.FILL, m.style); assertEquals(17, m.tint); assertEquals("이 관계를 옴의 법칙이라고", m.quote)
         tap("되돌리기"); waitFor { marks().size == 2 }
         tap("다시 하기"); waitFor { marks().size == 3 }
     }
     @Test fun `둘러싸서 공책에 붙이고 원문으로 돌아온다`() {
-        val s = open(); text("발췌"); drag(26, 118, 334, 184); shot("v-clip"); text("공책에")
-        waitFor { s.notice?.text == "전기 공부 공책에 붙였어요" }
+        val s = open(); text("발췌"); drag(26, 118, 334, 184); shot("v-clip"); text("노트에")
+        waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }
         val e = saved("study")!!.sheets.flatMap { it.elements }.single { it.link != null }
         assertEquals("book-1", e.link!!.pageId); assertNotNull(e.imagePath); assertEquals(.072f, e.link!!.left, .02f)
         waitFor { settle(); true }; shot("v-clipped")
         text("보기"); waitFor { s.tab == 2 && notes.editingBook && !notes.busy }; settle(); shot("v-clip-note")
-        c.onNodeWithText("교재 p.2", substring = true).performClick(); waitFor { s.tab == 3 }; ready(); assertEquals("book", notes.reader.bookId)
+        c.onNodeWithText("문서 p.2", substring = true).performClick(); waitFor { s.tab == 3 }; ready(); assertEquals("book", notes.reader.bookId)
     }
     @Test fun `일부분만 일정에 잇는다`() {
         val s = open(); text("발췌"); drag(26, 118, 334, 184); c.onAllNodesWithText("잇기").onLast().performClick(); settle()
         val x = (s.sheet as Sheet.PlaceBook).options.single(); assertEquals("book-1", x.pageId); assertNotNull(x.area); shot("v-tie")
         c.runOnIdle { s.tie(x, kr.itda.ui.cal.Target("d")) }; settle(); shot("v-tied")
-        assertEquals(1, s.parts("book", "book-1").size); assertEquals("소방설비기사 교재 2쪽 일부", s.links.last().title)
+        assertEquals(1, s.parts("book", "book-1").size); assertEquals("소방설비기사 문서 2쪽 일부", s.links.last().title)
     }
     @Test fun `원본을 지워도 이은 부분의 그림은 남는다`() {
-        val s = open(); val x = Tie("p", "book", "book-1", 1, "소방설비기사 교재", true, 9, eventId = "d", area = "28,120,304,62")
+        val s = open(); val x = Tie("p", "book", "book-1", 1, "소방설비기사 문서", true, 9, eventId = "d", area = "28,120,304,62")
         c.runOnIdle { s.links = s.links + x }
         val f = x.picture(c.activity); waitFor { f.exists() }
         val b = android.graphics.BitmapFactory.decodeFile(f.path); assertEquals(312f / 70, b.width.toFloat() / b.height, .1f)
@@ -99,15 +99,15 @@ class ViewerScreenTest {
         c.onNodeWithTag("book-1").performTouchInput { down(at(30, 405)); for (i in 1..8) { advanceEventTime(16); moveTo(at(30 + i * 20, 405)) }; up() }; settle()
         // 손가락은 넘기는 데 쓰므로 칠해지지 않는다
         assertEquals(2, marks().size)
-        hold(30, 405, 190, 405); waitFor { marks().size == 3 }; assertEquals(3, marks().last().tint)
+        hold(30, 405, 190, 405); waitFor { marks().size == 3 }; assertEquals(19, marks().last().tint)
         tap("지우개"); tap("펜"); tap("펜"); shot("v-pen")
     }
     @Test fun `메모를 남긴다`() {
-        open(); hold(30, 97, 60, 97); text("메모"); c.onNodeWithContentDescription("이 부분에 남길 말").performTextInput("외울 것"); shot("v-memo"); text("저장")
+        open(); hold(30, 97, 60, 97); text("스티커"); c.onNodeWithContentDescription("이 부분에 남길 말").performTextInput("외울 것"); shot("v-memo"); text("저장")
         waitFor { marks().any { it.memo == "외울 것" } }; shot("v-memo-on")
     }
     @Test fun `교재에서 찾는다`() {
-        open(); tap("목차와 쪽 보기"); c.onNodeWithContentDescription("이 교재에서 찾기").performTextInput("전체 저항")
+        open(); tap("목차와 쪽 보기"); c.onNodeWithContentDescription("이 문서에서 찾기").performTextInput("전체 저항")
         waitFor { c.onAllNodesWithText("2곳").fetchSemanticsNodes().isNotEmpty() }; shot("v-find")
         text("나란히 이으면 전체 저항은 작아진다."); c.onAllNodesWithText("3쪽").onFirst().assertExists(); shot("v-found")
     }
@@ -125,13 +125,13 @@ class ViewerScreenTest {
     }
 
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 읽는다`() {
-        open(); shot("vt-read"); text("표시"); shot("vt-marks"); tap("공책 작은 창"); waitFor { notes.editingBook && !notes.busy }; shot("vt-window")
+        open(); shot("vt-read"); text("표시"); shot("vt-marks"); tap("노트 작은 창"); waitFor { notes.editingBook && !notes.busy }; shot("vt-window")
         tap("나란히 보기"); shot("vt-both")
     }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 발췌를 끌어다 놓는다`() {
         val s = open(); text("나란히"); waitFor { notes.editingBook && !notes.busy }; settle()
         text("발췌"); drag(26, 118, 334, 184); shot("vt-pick")
-        c.onNodeWithTag("book-1").performTouchInput { down(at(180, 150)); for (i in 1..6) { advanceEventTime(16); moveBy(Offset(150f, 10f)) }; up() }; waitFor { s.notice?.text == "전기 공부 공책에 붙였어요" }
+        c.onNodeWithTag("book-1").performTouchInput { down(at(180, 150)); for (i in 1..6) { advanceEventTime(16); moveBy(Offset(150f, 10f)) }; up() }; waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }
         shot("vt-dropped")
     }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `두 쪽 펼침`() { open(); tap("더보기"); text("두 쪽"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; shot("vt-spread") }

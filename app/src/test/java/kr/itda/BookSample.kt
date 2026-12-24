@@ -25,7 +25,7 @@ import kr.ocrnote.ui.note.NotesModel
 /** 시안과 같은 예시 교재. 시험에서 직접 만든 PDF이고 실제 교재가 아니다 */
 object BookSample {
     private const val W = 360f; private const val H = 480f
-    val book = Note(id = "book", title = "소방설비기사 교재", cover = "stripe")
+    val book = Note(id = "book", title = "소방설비기사 문서", cover = "stripe")
     val pump = Note(id = "pump", title = "펌프 매뉴얼", cover = "sand")
     val form = Note(id = "form", title = "펌프 점검표", cover = "moss", asForm = true)
 

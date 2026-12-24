@@ -80,8 +80,8 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
     fun go(i: Int, y: Float? = null) { r.sheet = null; r.pick = null; r.go(i, y) }
     Row(Modifier.fillMaxWidth().padding(top = if (side) 4.dp else 0.dp).height(48.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(Glyph.FIND, 19.dp, p.mut)
-        BasicTextField(r.query, { r.query = it.take(60) }, Modifier.weight(1f).semantics { contentDescription = "이 교재에서 찾기" }, textStyle = TextStyle(p.ink, 15.sp), singleLine = true, cursorBrush = SolidColor(p.view)) { inner ->
-            Box { if (r.query.isEmpty()) T("이 교재에서 찾기", 15.sp, color = p.mut); inner() }
+        BasicTextField(r.query, { r.query = it.take(60) }, Modifier.weight(1f).semantics { contentDescription = "이 문서에서 찾기" }, textStyle = TextStyle(p.ink, 15.sp), singleLine = true, cursorBrush = SolidColor(p.view)) { inner ->
+            Box { if (r.query.isEmpty()) T("이 문서에서 찾기", 15.sp, color = p.mut); inner() }
         }
         if (r.query.isNotEmpty()) IconTap(Glyph.CLOSE, "찾는 말 지우기", size = 16.dp, color = p.mut) { r.query = "" }
     }
@@ -93,7 +93,7 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
                     val b = h.boxes.around(); val page = doc.sheets[h.index].page
                     go(h.index, b.y / page.height - .3f); r.flash = Flash(page.id, b.x, b.y, b.w, b.h)
                 }.padding(horizontal = 6.dp, vertical = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    T(found(h.text, r.query), 15.sp, Modifier.weight(1f), lines = 3); T((if (h.memo) "메모, " else "") + "${h.index + 1}쪽", 13.sp, color = p.mut)
+                    T(found(h.text, r.query), 15.sp, Modifier.weight(1f), lines = 3); T((if (h.memo) "스티커메모, " else "") + "${h.index + 1}쪽", 13.sp, color = p.mut)
                 }
             }
         }
@@ -141,7 +141,7 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
                             Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (x is kr.ocrnote.data.Highlight) Color(x.color) else Ribbon))
                             if (x is kr.ocrnote.data.Highlight) Column(Modifier.weight(1f).heightIn(min = 34.dp), Arrangement.Center) {
                                 T(x.quote.ifBlank { "그림" }, 15.sp, lines = 4); if (x.memo.isNotEmpty()) T(x.memo, 14.sp, color = p.note, lines = 4)
-                            } else if (x is Clip) Column(Modifier.weight(1f)) { ClipPicture(r, x, page.id); T("${x.noteTitle} 공책에 붙임", 14.sp, color = p.mut, lines = 1) }
+                            } else if (x is Clip) Column(Modifier.weight(1f)) { ClipPicture(r, x, page.id); T("${x.noteTitle} 노트에 붙임", 14.sp, color = p.mut, lines = 1) }
                         }
                     }
                 }
@@ -192,9 +192,9 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
             Spacer(Modifier.width(8.dp)); Chip("돌리기", false, icon = Glyph.LOOP) { r.rotate() }
         }
         if (!wide) {
-            Head("열어 둔 교재")
+            Head("열어 둔 문서")
             for (b in r.opened.mapNotNull { id -> shelf.find { it.id == id } }) BookRow(b, b.id == doc.note.id) { r.sheet = null; if (b.id != doc.note.id) r.open(b.id) }
-            Wide("다른 교재 열기", Glyph.ADD) { r.sheet = ReadSheet.Books }
+            Wide("다른 문서 열기", Glyph.ADD) { r.sheet = ReadSheet.Books }
         }
         Head("내보내기")
         Row {
@@ -219,16 +219,16 @@ private fun Wide(t: String, g: Glyph, go: () -> Unit) {
 
 @Composable
 internal fun ColumnScope.BooksSheet(r: Reader, shelf: List<Note>, import: () -> Unit) {
-    T("교재 열기", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
+    T("문서 열기", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
     LazyColumn(Modifier.weight(1f, false)) { items(shelf.filter { it.formId == null }, key = { it.id }) { b -> BookRow(b, b.id == r.bookId) { r.sheet = null; if (b.id != r.bookId) r.open(b.id) } } }
     Wide("PDF 가져오기", Glyph.PDF, import); Spacer(Modifier.height(16.dp))
 }
 
 @Composable
 internal fun ColumnScope.NotesSheet(x: ReadSheet.Notes, books: List<Note>, now: String?) {
-    T(if (x.open) "함께 볼 공책" else "어느 공책에 붙일까요", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
+    T(if (x.open) "함께 볼 노트" else "어느 노트에 붙일까요", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
     LazyColumn(Modifier.weight(1f, false)) { items(books, key = { it.id }) { b -> BookRow(b, b.id == now) { x.chosen(b.id) } } }
-    Wide("새 공책", Glyph.ADD) { x.chosen(null) }; Spacer(Modifier.height(16.dp))
+    Wide("새 노트", Glyph.ADD) { x.chosen(null) }; Spacer(Modifier.height(16.dp))
 }
 
 @Composable
@@ -236,7 +236,7 @@ internal fun MemoSheet(r: Reader, pick: Pick) {
     val p = LocalPalette.current; val focus = remember { FocusRequester() }
     var text by remember { mutableStateOf(r.marked(pick)?.memo.orEmpty()) }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    T("메모", 20.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold)
+    T("스티커메모", 20.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold)
     if (pick.text.isNotBlank()) T(pick.text, 14.sp, Modifier.padding(start = 4.dp, bottom = 10.dp), p.mut, lines = 2)
     BasicTextField(text, { text = it.take(200) }, Modifier.fillMaxWidth().heightIn(min = 110.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).padding(14.dp).focusRequester(focus).semantics { contentDescription = "이 부분에 남길 말" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.view)) { inner ->
         Box { if (text.isEmpty()) T("이 부분에 남길 말", 16.sp, color = p.mut); inner() }

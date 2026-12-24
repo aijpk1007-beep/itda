@@ -207,7 +207,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             if (x.photo) { s.sheet = Sheet.Photo(x); return@Books }
             val gone = all?.get(x.noteId).let { it == null || it.trashed }
             if (gone && x.area != null && x.picture(context).exists()) s.sheet = Sheet.Kept(x)
-            else if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "서재 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
+            else if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "책장 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
             else if (x.noteId in pdfs) toViewer(x.noteId, x.pageId, x.area, x.eventId)
             else toNotes(x.eventId, x.noteId) { notes.openBook(x.noteId, x.pageId) }
         }) { e ->

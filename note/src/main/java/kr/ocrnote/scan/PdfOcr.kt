@@ -53,6 +53,15 @@ internal class AndroidPages(input: File) : PageRenderer {
 
     override fun render(index: Int): Bitmap = render(index, 2400)
 
+    /** 쪽의 한 부분만 너비 [px]로 그린다. 자리는 쪽에 대한 비율이다 */
+    @Synchronized fun part(index: Int, x: Float, y: Float, w: Float, h: Float, px: Int): Bitmap = renderer.openPage(index).use { page ->
+        val k = px / (w * page.width)
+        val bitmap = Bitmap.createBitmap(px.coerceAtLeast(1), (h * page.height * k).roundToInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(Color.WHITE)
+        page.render(bitmap, null, android.graphics.Matrix().apply { setScale(k, k); postTranslate(-x * page.width * k, -y * page.height * k) }, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+        bitmap
+    }
+
     @Synchronized fun render(index: Int, longEdge: Int): Bitmap = renderer.openPage(index).use { page ->
         val scale = longEdge.toDouble() / maxOf(page.width, page.height)
         val bitmap = Bitmap.createBitmap(

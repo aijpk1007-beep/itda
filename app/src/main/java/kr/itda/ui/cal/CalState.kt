@@ -109,6 +109,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     var band by mutableStateOf(true)
     var dayOpen by mutableStateOf(false)
     var settingsOpen by mutableStateOf(false)
+    /** 일정을 들고 있는 동안에는 달이 넘어가지 않는다 */
+    var carrying by mutableStateOf(false)
     var timeline by mutableStateOf(false)
     var heatDuty by mutableStateOf(false)
     var draft by mutableStateOf<Draft?>(null)
@@ -251,7 +253,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         if (text.isBlank()) dropMemo(m, "빈 메모를 지웠어요") else if (text != m.text) apply(Change(memos = listOf(m.copy(text = text))))
     }
     /** 메모 공책으로 옮긴 뒤 쪽지를 뗀다 */
-    fun moved(m: Memo, undo: () -> Unit) { dropMemo(m, "메모 공책에 옮겼어요"); val back = notice?.undo; notice = Notice("메모 공책에 옮겼어요") { undo(); back?.invoke() } }
+    fun moved(m: Memo, undo: () -> Unit) { dropMemo(m, "메모 노트에 옮겼어요"); val back = notice?.undo; notice = Notice("메모 노트에 옮겼어요") { undo(); back?.invoke() } }
     fun dropMemo(m: Memo, say: String = "메모를 뗐어요") { sheet = null; doing(say, Change(memosGone = listOf(m.id))) }
     fun tie(x: Tied, t: Target) {
         sheet = null

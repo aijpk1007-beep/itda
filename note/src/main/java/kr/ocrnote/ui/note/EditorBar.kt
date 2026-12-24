@@ -149,7 +149,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         }
     }
     val sides: @Composable (Modifier) -> Unit = { m ->
-        Pill(if (phone) listOf(Side.BOOK to "교재", Side.NOTE to "공책") else listOf(Side.BOOK to "교재", Side.BOTH to "나란히", Side.NOTE to "공책"),
+        Pill(if (phone) listOf(Side.BOOK to "문서", Side.NOTE to "노트") else listOf(Side.BOOK to "문서", Side.BOTH to "나란히", Side.NOTE to "노트"),
             side, p.note, m, fill = phone) { show(it) }
     }
 
@@ -176,7 +176,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     @Composable
     fun dayChip() {
         val d = outside?.day(doc.note.id, dayOf(doc.note.updatedAt)) ?: return
-        Row(Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(p.noteB).tap { focus.clearFocus(); ink.closePanel(); outside.calendar(d) }.semantics(mergeDescendants = true) { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일, 달력에서 공책 찾기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.height(44.dp).clip(RoundedCornerShape(13.dp)).background(p.noteB).tap { focus.clearFocus(); ink.closePanel(); outside.calendar(d) }.semantics(mergeDescendants = true) { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일, 달력에서 노트 찾기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(Glyph.CALENDAR, 19.dp, p.note)
             T(if (!phone) "${d.monthValue}월 ${d.dayOfMonth}일" else if (d.month == LocalDate.now().month) "${d.dayOfMonth}일" else "${d.monthValue}/${d.dayOfMonth}", 14.sp, color = p.note, weight = FontWeight.Bold, lines = 1)
         }
@@ -191,12 +191,12 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     val pane = LocalPane.current
     val header: @Composable () -> Unit = if (pane != null) ({
         Row(Modifier.fillMaxWidth().height(48.dp).background(if (p.dark) Color(0xff343b46) else Color(0xffe4e8ef)).then(pane.drag).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).height(48.dp).tap("다른 공책 고르기", onClick = pane.choose), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).height(48.dp).tap("다른 노트 고르기", onClick = pane.choose), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 T(doc.note.displayTitle, 15.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1); Icon(Glyph.DOWN, 13.dp, p.mut)
             }
             history()
             pane.expand?.let { BarTap(Glyph.FULL, "나란히 보기", action = it) }
-            BarTap(Glyph.CLOSE, "공책 닫기", action = pane.close)
+            BarTap(Glyph.CLOSE, "노트 닫기", action = pane.close)
         }
     }) else ({
         val room = LocalBarRoom.current
@@ -466,7 +466,7 @@ private fun BookTabs(root: NotesModel) {
                 }
             }
         }
-        BarTap(Glyph.ADD, "다른 공책 열기", enabled = !root.busy, action = root::close)
+        BarTap(Glyph.ADD, "다른 노트 열기", enabled = !root.busy, action = root::close)
     }
 }
 
@@ -572,11 +572,11 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 model.pageView = it; model.wholePage = it == PageView.SINGLE; model.zoom = 1f; model.scrollTo = model.current
             }
             Segments(listOf(false to "너비 맞춤", true to "쪽 전체 보기"), model.wholePage, Modifier.fillMaxWidth().padding(top = 6.dp), fill = true) { model.wholePage = it; model.zoom = 1f; model.scrollTo = model.current }
-            if (root.paired) group("교재와 공책 잇기", listOf(
+            if (root.paired) group("문서와 노트 잇기", listOf(
                 Doing(Glyph.TIE, if (links.selecting) "잇기 끝" else "잇기", on = links.selecting) { links.selecting = !links.selecting; links.area = null; links.noteSpot = null; links.relink = null },
                 Doing(Glyph.LASSO, if (links.freehand) "올가미로" else "사각형으로", links.selecting) { links.freehand = !links.freehand },
-                Doing(Glyph.NUMBERS, "연결 목록") { links.listing = true },
-                Doing(Glyph.FLOW, "연결 선 보기", on = links.visible) { links.threads = !links.visible }))
+                Doing(Glyph.NUMBERS, "이음 목록") { links.listing = true },
+                Doing(Glyph.FLOW, "이음 선 보기", on = links.visible) { links.threads = !links.visible }))
             group("이 쪽", listOf(
                 Doing(Glyph.LOOP, "다시 풀기", enabled && page.retryFrom == null) { practice("retry") },
                 Doing(Glyph.NEW_PAGE, "빈 쪽 끼우기", enabled) { practice("blank") },
@@ -592,12 +592,12 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 Doing(Glyph.PRINT, PRINT, enabled) { model.export.open(doc.note.id, true, doc, model.current) },
                 Doing(Glyph.SHARE, "공유", enabled) { root.prepareBackup { root.shareBook = doc.note.id } },
                 Doing(Glyph.SAVE, "백업", enabled) { root.prepareBackup { root.backups.page = BackupPage.MENU } }))
-            group("공책", listOf(
+            group("노트", listOf(
                 Doing(Glyph.PEN, "이름 바꾸기", enabled, action = rename),
-                if (root.document?.sheets?.any { it.page.pdfId != null } == true) Doing(Glyph.BOOK, if (links.exists) "묶음 관리" else "묶음 만들기", enabled, action = bundle) else null,
+                if (root.document?.sheets?.any { it.page.pdfId != null } == true) Doing(Glyph.BOOK, if (links.exists) "나란히 볼 노트" else "나란히 볼 노트 정하기", enabled, action = bundle) else null,
                 Doing(Glyph.WRENCH, "도구 줄 고치기", action = arrange),
                 Doing(Glyph.GEAR, "설정", enabled, action = settings)))
-            T("공책을 열면", 13.sp, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp), p.mut)
+            T("노트를 열면", 13.sp, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp), p.mut)
             Segments(WriteFirst.entries.map { it to it.label }, model.ink.opening, Modifier.fillMaxWidth(), fill = true) { model.ink.openWith(it) }
         }
     }
@@ -640,8 +640,8 @@ private fun PiecePicker(root: NotesModel, pick: (String?) -> Unit) {
     val books by root.books.collectAsState(emptyList())
     val pdfs by root.textbooks.collectAsState(null)
     val list = books.filter { it.id in pdfs.orEmpty() && !it.trashed && it.formId == null }
-    kr.ocrnote.ui.GuardedAlert({ pick(null) }, { T("어느 교재에서 가져올까요", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp)) { pick(null) } }, text = {
-        if (list.isEmpty()) T("서재에 PDF 교재가 없어요. Viewer에서 PDF를 먼저 가져와 주세요.", 14.sp, color = p.mut)
+    kr.ocrnote.ui.GuardedAlert({ pick(null) }, { T("어느 문서에서 가져올까요", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp)) { pick(null) } }, text = {
+        if (list.isEmpty()) T("책장에 PDF 문서가 없어요. Viewer에서 PDF를 먼저 가져와 주세요.", 14.sp, color = p.mut)
         else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { for (b in list) BookRow(b, false) { pick(b.id) } }
     })
 }
@@ -653,9 +653,9 @@ private fun TextbookPicker(root: NotesModel, close: () -> Unit) {
     val books by root.books.collectAsState(emptyList())
     val pdfs by root.textbooks.collectAsState(null)
     val now = root.document?.note?.id
-    kr.ocrnote.ui.GuardedAlert(close, { T("함께 볼 교재", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp), action = close) }, text = {
+    kr.ocrnote.ui.GuardedAlert(close, { T("함께 볼 문서", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp), action = close) }, text = {
         val list = books.filter { it.id in pdfs.orEmpty() && it.id != now && !it.trashed && it.formId == null }
-        if (list.isEmpty()) T("서재에 PDF 교재가 없어요. 서재의 만들기에서 PDF를 먼저 넣어 주세요.", 14.sp, color = p.mut)
+        if (list.isEmpty()) T("책장에 PDF 문서가 없어요. 책장의 만들기에서 PDF를 먼저 넣어 주세요.", 14.sp, color = p.mut)
         else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
             for (b in list) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap { close(); root.joinBook(b.id, notebookColors.values.first()) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Icon(Glyph.BOOK, 22.dp, p.view); T(b.displayTitle, 15.sp, lines = 1)

@@ -109,7 +109,7 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
             val cy = page.top + page.height*(region.top+region.bottom)/2
             if (cy !in bounds.top..bounds.bottom) continue
             Box(Modifier.offset { location(rail-touch*.5f,cy) }.width(22.dp).height(44.dp)
-                .semantics { contentDescription = "교재 여백 ${index+1}" }
+                .semantics { contentDescription = "문서 여백 ${index+1}" }
                 .clickable { session.reverse = group },contentAlignment=Alignment.Center) {
                 Column {
                     for (pair in group.distinctBy { it.noteId }.chunked(2)) {
@@ -124,7 +124,7 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
     if (!session.phone) for (cluster in railGroups(byIndex.keys,indices.size,bounds.height,touch)) {
         val index = cluster.first()
         Box(Modifier.offset { location(rail,y(index)) }.size(44.dp)
-            .semantics { contentDescription = "공부 지도 ${index+1}" }
+            .semantics { contentDescription = "이음 지도 ${index+1}" }
             .clickable { session.reverse = cluster.flatMap { byIndex.getValue(it) } }, contentAlignment=Alignment.Center) {
             Text(if (cluster.size == 1) "${index+1}" else "${index+1}+",
                 modifier=Modifier.offset(y=(-10).dp).background(MaterialTheme.colorScheme.surface),
@@ -135,7 +135,7 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
     if (session.reverse.isNotEmpty()) StudyCard({ session.reverse = emptyList() }, dim = false) {
         Panel(Modifier.verticalScroll(rememberScrollState())) {
             for ((id,group) in session.reverse.groupBy { it.link.pageId }) {
-                SectionTitle("교재 p.${(indices[id] ?: continue)+1}을 쓴 공책 ${group.size}곳")
+                SectionTitle("문서 p.${(indices[id] ?: continue)+1}을 쓴 노트 ${group.size}곳")
                 for (row in group) Row(verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     Spacer(Modifier.size(4.dp,40.dp).background(color(row)))

@@ -246,7 +246,7 @@ internal fun PlaybackBar(model: NotesModel) {
             }
             player.error?.let { Muted(it) }
             if (list || player.recordings.isEmpty()) {
-                if (player.recordings.isEmpty()) Muted("이 공책에 녹음이 없습니다. 마이크 단추로 녹음을 시작하세요.")
+                if (player.recordings.isEmpty()) Muted("이 노트에 녹음이 없습니다. 마이크 단추로 녹음을 시작하세요.")
                 for ((index, recording) in player.recordings.withIndex()) Row(verticalAlignment = Alignment.CenterVertically) {
                     val live = Recorder.live?.id == recording.id
                     val doc = model.document

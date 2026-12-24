@@ -76,7 +76,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item("recent") {
                     Heading("이어 보기", "새로 쓰기", Glyph.PEN, quick)
-                    if (books.isEmpty()) T("쓰던 공책과 교재가 여기에 모여요.", 14.sp, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), p.mut)
+                    if (books.isEmpty()) T("쓰던 노트와 문서가 여기에 모여요.", 14.sp, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), p.mut)
                     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(13.dp)) {
                         books.take(7).forEachIndexed { i, note -> key(note.id) { Recent(note, model, i == 0, wide, note.id in texts, today) { open(note.id) } } }
                     }
@@ -94,7 +94,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                     Spacer(Modifier.height(26.dp))
                 }
                 item("shelf") {
-                    Heading("책장", "서재 ${books.size}권", Glyph.RIGHT, library, after = true)
+                    Heading("책장", "책장 ${books.size}권", Glyph.RIGHT, library, after = true)
                     if (folders.isNotEmpty()) Folders(folders, folder) { folder = it }
                 }
                 items((listOf<Note?>(null) + shown).chunked(columns), key = { it.first()?.id ?: "new" }) { row ->
@@ -157,7 +157,7 @@ private fun Used(need: Need, books: List<Note>, texts: Set<String>, modifier: Mo
         Column(Modifier.weight(1f)) {
             T(need.name, 16.sp, weight = FontWeight.Medium, lines = 1)
             val text = books.firstOrNull { it.id in texts }; val note = books.any { it.id !in texts }
-            T("${need.time}, " + listOfNotNull(text?.displayTitle, if (note) (if (text != null) "공책" else "지난 공책") else null).joinToString("과 "), 12.sp, color = p.mut, lines = 1)
+            T("${need.time}, " + listOfNotNull(text?.displayTitle, if (note) (if (text != null) "노트" else "지난 노트") else null).joinToString("과 "), 12.sp, color = p.mut, lines = 1)
         }
     }
 }
@@ -182,7 +182,7 @@ private fun New(modifier: Modifier, create: () -> Unit) {
     val p = LocalPalette.current; val shape = RoundedCornerShape(4.dp, 10.dp, 10.dp, 4.dp)
     Column(modifier.tap(onClick = create), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().aspectRatio(.77f).clip(shape).background(p.sf.copy(alpha = .5f)).border(1.5.dp, p.ln, shape), Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.ink) }
-        T("새 공책", 13.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Medium, lines = 1)
+        T("새 노트", 13.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Medium, lines = 1)
     }
 }
 
@@ -201,5 +201,5 @@ private fun Book(note: Note, textbook: Boolean, modifier: Modifier, open: () -> 
 /** 표지 오른쪽 아래의 "교재" */
 @Composable
 internal fun TextbookMark(modifier: Modifier = Modifier) = Box(modifier.clip(RoundedCornerShape(7.dp)).background(androidx.compose.ui.graphics.Color(0xF2FFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp)) {
-    T("교재", 12.sp, color = kr.itda.ui.Light.view, weight = FontWeight.Medium, lines = 1)
+    T("문서", 12.sp, color = kr.itda.ui.Light.view, weight = FontWeight.Medium, lines = 1)
 }

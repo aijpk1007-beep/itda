@@ -109,7 +109,7 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val byTag = remember(links) { links.groupBy { it.excerptId } }
     val bundles = remember(rows, books) {
-        rows.mapNotNull { it.bundleId }.distinct().map { id -> id to (books.find { it.id == id }?.displayTitle ?: "묶음") }
+        rows.mapNotNull { it.bundleId }.distinct().map { id -> id to (books.find { it.id == id }?.displayTitle ?: "지운 문서") }
     }
     val shown = remember(rows, tagFilter, bundleFilter, byTag) {
         rows.filter { row ->
@@ -130,9 +130,9 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
             tagFilter = it?.id
         }
         if (bundles.isNotEmpty()) ChoiceRow(listOf<Pair<String, String>?>(null) + bundles, bundles.find { it.first == bundleFilter },
-            true, { it?.second ?: "모든 교재 묶음" }, true) { bundleFilter = it?.first }
+            true, { it?.second ?: "모든 문서" }, true) { bundleFilter = it?.first }
     }
-    if (shown.isEmpty()) Muted(if (rows.isEmpty()) "아직 발췌가 없습니다. 공책에서 올가미로 고른 뒤 '발췌'를 누르세요." else "이 조건에 맞는 발췌가 없습니다.",
+    if (shown.isEmpty()) Muted(if (rows.isEmpty()) "아직 발췌가 없습니다. 노트에서 올가미로 고른 뒤 '발췌'를 누르세요." else "이 조건에 맞는 발췌가 없습니다.",
         Modifier.padding(16.dp))
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val cells = if (maxWidth >= 840.dp) GridCells.Fixed((maxWidth / 220.dp).toInt().coerceIn(3, 5)) else GridCells.Adaptive(150.dp)
@@ -166,7 +166,7 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
     rows.find { it.excerpt.id == target }?.let { row ->
         GuardedAlert(onDismissRequest = { target = null }, title = { SectionTitle("발췌", 1) }, text = {
             Column {
-                if (!row.alive) Muted("원본 없음 — 원래 공책이나 쪽이 지워졌습니다.")
+                if (!row.alive) Muted("원본 없음 — 원래 노트나 쪽이 지워졌습니다.")
                 ReviewChoice(model, row.excerpt.id) { target = null }
                 SmallAction("태그 고르기") { retag = row.excerpt.id; target = null }
                 SmallAction("삭제") { deleting = row.excerpt.id; target = null }
@@ -184,7 +184,7 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
         }
     }
     deleting?.let { id ->
-        ConfirmDelete("발췌를 삭제할까요? 원래 공책은 그대로 둡니다.", { deleting = null }) {
+        ConfirmDelete("발췌를 삭제할까요? 원래 노트는 그대로 둡니다.", { deleting = null }) {
             deleting = null
             model.excerptAction { it.deleteExcerpt(id) }
         }

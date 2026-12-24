@@ -61,7 +61,7 @@ class NoteScreenTest {
         c.onNodeWithText("책장").assertExists()
     }
     @Test fun `어두운 노트 쪽`() { open(true); shot("n-home-dark") }
-    @Test fun `서재`() { val s = open(); c.onNodeWithText("서재 6권").performClick(); assertEquals(2, s.tab); shot("n-library") }
+    @Test fun `서재`() { val s = open(); c.onNodeWithText("책장 6권").performClick(); assertEquals(2, s.tab); shot("n-library") }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿`() {
         open(); shot("nt-home"); c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); shot("nt-edit"); assertTrue(notes.editingBook)
     }
@@ -97,7 +97,7 @@ class NoteScreenTest {
         s.sheet = Sheet.Ties(today); shot("t-ties"); s.sheet = Sheet.Card("d"); settle()
         c.onAllNodesWithText("전기 공부").onLast().performScrollTo().performClick(); ready(); settle()
         assertEquals("d" to "study", s.watching); assertNull(s.sheet); c.onNodeWithText("전기설비 점검에 이음", substring = true).assertExists(); shot("t-edit")
-        tap("일정에 잇기"); shot("t-place"); text("공책 전체"); c.onAllNodesWithText("내일").onLast().performScrollTo().performClick(); settle()
+        tap("일정에 잇기"); shot("t-place"); text("노트 전체"); c.onAllNodesWithText("내일").onLast().performScrollTo().performClick(); settle()
         assertEquals(2, s.links.size); c.onNodeWithText("2곳에 이음").performClick(); settle(); shot("t-where"); text("내일")
         assertEquals(0, s.tab); assertEquals(s.today.plusDays(1), s.home); shot("t-day")
     }
@@ -114,7 +114,7 @@ class NoteScreenTest {
 
     @Test fun `일정에서 연 공책에 쓰면 저절로 이어지고 되돌리면 다시 묻지 않는다`() {
         val s = open(); s.sheet = Sheet.Card("d"); settle()
-        c.onNodeWithText("공책에 쓰기").performScrollTo().performClick(); ready(); settle()
+        c.onNodeWithText("노트에 쓰기").performScrollTo().performClick(); ready(); settle()
         // 같은 이름의 공책이 있으면 그것을 연다
         assertEquals("b3", s.watching!!.second); assertTrue(s.links.isEmpty())
         c.runOnIdle { notes.title("전기설비 점검") }; waitFor { s.links.isNotEmpty() }
@@ -124,15 +124,15 @@ class NoteScreenTest {
 
     @Test fun `이름이 같은 공책이 없으면 새로 만들고 쓰지 않으면 남기지 않는다`() {
         val s = open(); s.sheet = Sheet.Card("h"); settle()
-        c.onNodeWithText("공책에 쓰기").performScrollTo().performClick(); waitFor { s.watching != null }; ready(); settle()
+        c.onNodeWithText("노트에 쓰기").performScrollTo().performClick(); waitFor { s.watching != null }; ready(); settle()
         c.onAllNodesWithText("펌프실 순회").onFirst().assertExists(); shot("t-new")
         c.onNodeWithContentDescription("뒤로").performClick(); waitFor { !notes.editingBook }; settle(); assertNull(s.watching)
-        c.onNodeWithText("서재 6권").assertExists()
+        c.onNodeWithText("책장 6권").assertExists()
     }
 
     @Test fun `원본이 없어지면 알려 주고 되돌리면 돌아온다`() {
         val s = open(); s.set(s.prefs.copy(homeNotes = false))
-        s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "none", null, 0, "버린 공책", false, 2, "d"))
+        s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "none", null, 0, "버린 노트", false, 2, "d"))
         notes.update(NoteSample.study.copy(trashed = true)); settle()
         s.sheet = Sheet.Card("d"); settle(); c.onAllNodesWithText("휴지통에 있음").onLast().assertExists(); c.onAllNodesWithText("원본 없음").onLast().assertExists(); shot("t-lost")
         notes.update(NoteSample.study); settle(); c.onAllNodesWithText("휴지통에 있음").assertCountEquals(0)
@@ -141,7 +141,7 @@ class NoteScreenTest {
 
     @Test fun `메모를 메모 공책으로 옮기고 되돌린다`() {
         val s = open(); val n = s.memos.size; s.sheet = Sheet.MemoEdit("n1"); settle()
-        c.onNodeWithText("메모 공책에 옮기기").performScrollTo().performClick(); waitFor { s.memos.size == n - 1 }; settle()
+        c.onNodeWithText("메모 노트에 옮기기").performScrollTo().performClick(); waitFor { s.memos.size == n - 1 }; settle()
         val before = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { notes.store.load("b0")!!.sheets.sumOf { it.elements.size } }
         assertEquals(2, before); text("되돌리기"); assertEquals(n, s.memos.size)
         waitFor { kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { notes.store.load("b0")!!.sheets.sumOf { it.elements.size } } == 1 }
@@ -209,9 +209,9 @@ class NoteScreenTest {
     }
 
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 옆줄과 글쓰기`() {
-        val s = open(); edit2(); assertFalse(notes.writing); c.onNodeWithText("최근 고친 공책").assertExists(); shot("wt-side")
-        c.onNodeWithContentDescription("다음 날").performClick(); settle(); shot("wt-next"); tap("옆줄"); c.onAllNodesWithText("최근 고친 공책").assertCountEquals(0); tap("옆줄")
-        c.runOnIdle { notes.quickNote() }; settle(); c.runOnIdle { notes.startBook("새 공책") }; settle(); waitFor { notes.document?.note?.title == "새 공책" }; settle()
+        val s = open(); edit2(); assertFalse(notes.writing); c.onNodeWithText("최근 고친 노트").assertExists(); shot("wt-side")
+        c.onNodeWithContentDescription("다음 날").performClick(); settle(); shot("wt-next"); tap("옆줄"); c.onAllNodesWithText("최근 고친 노트").assertCountEquals(0); tap("옆줄")
+        c.runOnIdle { notes.quickNote() }; settle(); c.runOnIdle { notes.startBook("새 노트") }; settle(); waitFor { notes.document?.note?.title == "새 노트" }; settle()
         text("글"); assertTrue(notes.writing)
         field.performTextReplacement("오늘 할 일\n10:00 - 11:30 배관 점검\n• 14:00 - 15:00 회의"); settle(); shot("wt-lines")
         val n = s.events.size; text("일정 2개 넣기"); assertEquals(n + 2, s.events.size); shot("wt-put"); c.onNodeWithText("모두 일정에 있어요").assertExists()
@@ -220,11 +220,11 @@ class NoteScreenTest {
 
     @Test fun `공책 속 달력에서 공책을 찾고 새로 만든다`() {
         val s = open(); edit2(); s.links = listOf(Tie("b", "b1", null, 0, "업무 회의", false, 2, null, s.today.plusDays(1))); settle()
-        c.onNodeWithContentDescription("달력에서 공책 찾기", substring = true).performClick(); settle(); shot("w-cal")
+        c.onNodeWithContentDescription("달력에서 노트 찾기", substring = true).performClick(); settle(); shot("w-cal")
         c.runOnIdle { s.finder = s.today.plusDays(1) }; settle(); c.onNodeWithText("이 날에 이음").performClick(); waitFor { notes.document?.note?.id == "b1" }; settle(); assertNull(s.finder)
-        c.onNodeWithContentDescription("달력에서 공책 찾기", substring = true).performClick(); settle(); assertEquals(s.today.plusDays(1), s.finder)
-        c.onNodeWithText("이 날 새 공책").performScrollTo().performClick(); settle(); waitFor { notes.document?.note?.title?.endsWith("일") == true }; settle(); shot("w-new")
+        c.onNodeWithContentDescription("달력에서 노트 찾기", substring = true).performClick(); settle(); assertEquals(s.today.plusDays(1), s.finder)
+        c.onNodeWithText("이 날 새 노트").performScrollTo().performClick(); settle(); waitFor { notes.document?.note?.title?.endsWith("일") == true }; settle(); shot("w-new")
         assertTrue(s.links.any { it.noteId == notes.document!!.note.id && it.day == s.today.plusDays(1) })
     }
-    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 공책 속 달력`() { val s = open(); edit2(); c.onNodeWithContentDescription("달력에서 공책 찾기", substring = true).performClick(); shot("wt-cal"); assertTrue(s.finder != null) }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 공책 속 달력`() { val s = open(); edit2(); c.onNodeWithContentDescription("달력에서 노트 찾기", substring = true).performClick(); shot("wt-cal"); assertTrue(s.finder != null) }
 }

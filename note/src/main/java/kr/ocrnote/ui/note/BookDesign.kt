@@ -405,7 +405,7 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween) {
             SmallAction("취소", action = cancel)
-            SectionTitle("새 공책")
+            SectionTitle("새 노트")
             SmallAction("만들기", !model.busy && model.importing == null) {
                 val defaults = prefs.edit()
                 if (!cover.startsWith("pending:")) defaults.putString("cover", cover)

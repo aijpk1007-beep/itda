@@ -75,7 +75,7 @@ fun EventBody(s: CalState, e: Event) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
             if (e.steps.isNotEmpty()) Small("flow 고치기") { s.sheet = Sheet.FlowEdit(e.id) }
             Small("일정 수정") { s.sheet = null; s.edit(e) }
-            LocalBooks.current?.let { b -> Small("공책에 쓰기") { b.write(e) } }
+            LocalBooks.current?.let { b -> Small("노트에 쓰기") { b.write(e) } }
             if (ties.isEmpty()) Small("자료 잇기") { s.sheet = Sheet.Attach(Target(e.id)) }
         }
         if (ties.isNotEmpty()) {
@@ -154,7 +154,7 @@ fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
         ties.forEach { m ->
             TieSpot(s, m, Modifier.width(if (small) 80.dp else 88.dp)) {
                 TieCard(m, Modifier.fillMaxWidth().height(h))
-                T(if (m is Memo) (if (m.written == s.today) "오늘" else "${m.written.dayOfMonth}일") + " 메모" else tiedTitle(m).let { if (it == s.event(t.eventId)?.name) "공책" else it }, 12.sp, Modifier.padding(top = 4.dp).fillMaxWidth(), p.mut, lines = 1, align = TextAlign.Center)
+                T(if (m is Memo) (if (m.written == s.today) "오늘" else "${m.written.dayOfMonth}일") + " 메모" else tiedTitle(m).let { if (it == s.event(t.eventId)?.name) "노트" else it }, 12.sp, Modifier.padding(top = 4.dp).fillMaxWidth(), p.mut, lines = 1, align = TextAlign.Center)
             }
         }
         Box(Modifier.size(if (small) 44.dp else 52.dp, h).clip(RoundedCornerShape(8.dp)).border(1.5.dp, p.ln, RoundedCornerShape(8.dp)).tap { s.sheet = Sheet.Attach(t) }.semantics { contentDescription = "자료 잇기" }, Alignment.Center) { Icon(Glyph.ADD, 19.dp, p.mut) }

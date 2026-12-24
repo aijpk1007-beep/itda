@@ -26,7 +26,7 @@ import java.util.Date
 import java.util.zip.ZipFile
 
 internal enum class BackupPage(val label: String) {
-    SETTINGS("설정"), MENU("백업"), NOTE("공책 하나"), GROUP("교재 묶음 하나"), AUTO("자동 백업"),
+    SETTINGS("설정"), MENU("백업"), NOTE("노트 하나"), GROUP("문서와 노트 한 벌"), AUTO("자동 백업"),
     BUSY("진행 중"), PREVIEW("복원 미리보기"), FIRST("전부 바꾸기"), LAST("마지막 확인"),
     DONE("완료"), ERROR("작업 실패")
 }
@@ -88,7 +88,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
         val info = ZipFile(file).use { it.preview() }
         val date = DateFormat.getDateTimeInstance().format(Date(info.date))
         return@runTask {
-            state.message = "공책 ${info.count}권\n$date"
+            state.message = "노트 ${info.count}권\n$date"
             state.page = BackupPage.PREVIEW
         }
     }
@@ -96,7 +96,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
         model.db.restore(app.filesDir, checkNotNull(state.staged), replace, tick)
         return@runTask {
             if (replace) model.enter(null)
-            done("공책을 복원했습니다.")
+            done("노트를 복원했습니다.")
         }
     }
     val open = rememberLauncherForActivityResult(OpenDocument()) { it?.let(::preview) }
@@ -149,7 +149,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
             return@runTask {
                 val send = Intent(Intent.ACTION_SEND).setType(BACKUP_MIME).putExtra(Intent.EXTRA_STREAM, uri)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                app.startActivity(Intent.createChooser(send, "공책 공유").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                app.startActivity(Intent.createChooser(send, "노트 공유").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 state.close()
             }
         }
@@ -169,7 +169,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
                             ReviewSettings(model)
                         }
                         BackupPage.MENU -> {
-                            if (editing) SmallAction("이 공책 백업") { save(BackupScope(books.single().id)) }
+                            if (editing) SmallAction("이 노트 백업") { save(BackupScope(books.single().id)) }
                             else {
                                 SmallAction("전체 백업") { save(BackupScope()) }
                                 for (next in listOf(BackupPage.NOTE, BackupPage.GROUP, BackupPage.AUTO))
@@ -201,11 +201,11 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
                         BackupPage.PREVIEW -> {
                             Muted(state.message)
                             Spacer(Modifier.height(16.dp))
-                            PrimaryButton("새 공책으로 더하기", Modifier.widthIn(max = 240.dp)) { restore(false) }
+                            PrimaryButton("새 노트로 더하기", Modifier.widthIn(max = 240.dp)) { restore(false) }
                             if (!state.incoming) SmallAction("전부 바꾸기") { state.page = BackupPage.FIRST }
                         }
                         BackupPage.FIRST -> {
-                            Muted("기존 공책과 발췌를 모두 지우고 이 백업만 남길까요?")
+                            Muted("기존 노트와 발췌를 모두 지우고 이 백업만 남길까요?")
                             SmallAction("계속") { state.page = BackupPage.LAST }
                         }
                         BackupPage.LAST -> {

@@ -36,7 +36,7 @@ class ShortcutStoreTest {
 
     @Test fun migrationKeepsPagesAndAddsShortcutTable() {
         helper.createDatabase("up", 13).apply {
-            execSQL("INSERT INTO Note(id,title,createdAt,updatedAt,cover,paper) VALUES ('n','공책',1,2,'plain','GRID')")
+            execSQL("INSERT INTO Note(id,title,createdAt,updatedAt,cover,paper) VALUES ('n','노트',1,2,'plain','GRID')")
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
             close()
         }
@@ -59,7 +59,7 @@ class ShortcutStoreTest {
         val db = open("marks")
         try {
             val store = NoteStore(db, context.filesDir)
-            val first = Document(Note("n", "교재"), listOf(Sheet(Page("p", "n", 0, Paper.BLANK))))
+            val first = Document(Note("n", "문서"), listOf(Sheet(Page("p", "n", 0, Paper.BLANK))))
             store.save(first)
             val mark = Highlight("h", "p", MarkStyle.FILL, 3, "10,20,30,12;10,40,50,12", "전류", "외우기")
             val marked = first.copy(sheets = listOf(first.sheets[0].copy(marks = listOf(mark))))
@@ -104,7 +104,7 @@ class ShortcutStoreTest {
         val db = open("user")
         try {
             val store = NoteStore(db, context.filesDir)
-            val note = Note(id = "n", title = "공책")
+            val note = Note(id = "n", title = "노트")
             val doc = Document(note, List(4) { Sheet(Page(noteId = "n", position = it, paper = Paper.LINED)) })
             val target = doc.sheets[2].page.id
             val link = Shortcut(pageId = doc.sheets[0].page.id, x = 10f, y = 10f, w = 80f, h = 30f, targetPageId = target)
@@ -128,7 +128,7 @@ class ShortcutStoreTest {
         val db = open("copy")
         try {
             val store = NoteStore(db, context.filesDir)
-            val note = Note(id = "n", title = "공책")
+            val note = Note(id = "n", title = "노트")
             val doc = Document(note, List(3) { Sheet(Page(noteId = "n", position = it, paper = Paper.LINED)) })
             val link = Shortcut(pageId = doc.sheets[0].page.id, x = 0f, y = 0f, w = 50f, h = 50f, targetPageId = doc.sheets[2].page.id)
             store.save(doc.copy(sheets = listOf(doc.sheets[0].copy(shortcuts = listOf(link))) + doc.sheets.drop(1)))

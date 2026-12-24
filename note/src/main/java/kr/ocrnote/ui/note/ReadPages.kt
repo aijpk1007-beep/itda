@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -76,7 +77,7 @@ import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.data.Document
 import kr.ocrnote.data.Highlight
 import kr.ocrnote.data.InkTool
-import kr.ocrnote.data.MARK_FILL
+import kr.ocrnote.data.Tint
 import kr.ocrnote.data.MarkStyle
 import kr.ocrnote.data.Page
 import kr.ocrnote.data.Sheet
@@ -243,7 +244,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
                     ink.Content(this, book, sheet, scale, null, drawing) { e -> PaperElement(e, page, scale, book, true, ink) }
                     if (live.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
                         val path = Path().apply { live.forEachIndexed { i, p -> if (i == 0) moveTo(p.x * scale.pixelsPerPoint, p.y * scale.pixelsPerPoint) else lineTo(p.x * scale.pixelsPerPoint, p.y * scale.pixelsPerPoint) } }
-                        drawPath(path, Color(MARK_FILL[r.tint]).copy(alpha = .42f), style = Outline(scale.screen(14 * page.unit), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                        drawPath(path, Color(if (r.way == MarkWay.UNDER) Tint.line(r.shade) else Tint.fill(r.shade)), blendMode = androidx.compose.ui.graphics.BlendMode.Darken, style = Outline(scale.screen((if (r.way == MarkWay.UNDER) 2f else 14f) * page.unit), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     }
                 }
             }
@@ -403,7 +404,8 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 return@awaitEachGesture
             }
             if (down.isConsumed) return@awaitEachGesture
-            if (r.panel) { r.panel = false; down.consume(); return@awaitEachGesture }
+            // 색을 고르는 창은 칠하기 시작하면 접힌다
+            if (r.panel) { r.panel = false; if (tool != ReadTool.HIGHLIGHT) { down.consume(); return@awaitEachGesture } }
             val p = at(down.position); val u = sheet.page.unit
             val pick = r.pick?.takeIf { it.pageId == id && it.mark == null }
             val slop = if (direct) 4.dp.toPx() else viewConfiguration.touchSlop
@@ -438,17 +440,17 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 ReadTool.HIGHLIGHT -> {
                     if (!held && !wait(down, slop)) return@awaitEachGesture
                     r.pick = null
-                    val text = r.texts[id]; val from = if (text?.on(p) == true) text.near(p) else null
+                    val way = r.way; val text = r.texts[id]; val from = if ((way == MarkWay.FIT || way == MarkWay.UNDER) && text?.on(p) == true) text.near(p) else null
                     if (from != null) {
-                        if (text(down, from)) r.pick?.let { r.mark(it, MarkStyle.FILL) }
+                        if (text(down, from)) r.pick?.let { r.mark(it, if (way == MarkWay.UNDER) MarkStyle.LINE else MarkStyle.FILL) }
                         r.pick = null
                     } else {
                         var last = down.uptimeMillis
-                        fun add(o: Offset) { val q = at(o); live += InkPoint(q.x, q.y, .5f, if (live.isEmpty()) 0 else 8) }
+                        fun add(o: Offset) { val q = at(o); if (way == MarkWay.LINE || way == MarkWay.UNDER) { if (live.size > 1) live.removeAt(live.lastIndex); val a = live.firstOrNull(); live += InkPoint(q.x, if (a != null && abs(q.y - a.y) < abs(q.x - a.x) * .18f) a.y else q.y, .5f, if (a == null) 0 else 8) } else live += InkPoint(q.x, q.y, .5f, if (live.isEmpty()) 0 else 8) }
                         add(down.position)
                         try {
-                            if (follow(down, ::add) != null && live.size > 1) r.book.commitInk(id, sheet.activeId, emptyList(), listOf(Stroke(layerId = sheet.activeId, z = sheet.nextZ(), tool = InkTool.HIGHLIGHTER,
-                                color = MARK_FILL[r.tint], width = 14 * u, points = InkPoints(live.toList(), 0, nib = Nib.HIGHLIGHT, smoothing = 30))))
+                            if (follow(down, ::add) != null && live.size > 1) r.book.commitInk(id, sheet.activeId, emptyList(), listOf(Stroke(layerId = sheet.activeId, z = sheet.nextZ(), tool = if (way == MarkWay.UNDER) InkTool.PEN else InkTool.HIGHLIGHTER,
+                                color = if (way == MarkWay.UNDER) Tint.line(r.shade) else Tint.ink(r.shade), width = (if (way == MarkWay.UNDER) 2 else 14) * u, points = InkPoints(live.toList(), 0, nib = if (way == MarkWay.UNDER) Nib.BALL else Nib.HIGHLIGHT, smoothing = 30))))
                         } finally { live.clear() }
                     }
                 }

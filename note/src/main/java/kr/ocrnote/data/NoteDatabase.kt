@@ -230,6 +230,7 @@ interface NoteDao {
     @Query("SELECT * FROM Note WHERE id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC") fun books(): Flow<List<Note>>
     @Insert fun insert(folder: Folder)
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: String)
+    @Query("UPDATE Folder SET name=:name WHERE id=:id") fun nameFolder(id: String, name: String)
     @Update fun update(note: Note)
 
     @Query("""

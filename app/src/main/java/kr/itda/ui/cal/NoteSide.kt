@@ -164,9 +164,9 @@ fun NoteSide(s: CalState, x: PageText) {
         fun row(b: Note, why: String) = Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(10.dp)).tap { s.side = null; books.model.openBook(b.id) }.padding(4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             CoverPicture(b.cover, Modifier.size(24.dp, 31.dp)); Column(Modifier.weight(1f)) { T(b.displayTitle, 15.sp, lines = 1); T(why, 12.sp, color = p.mut, lines = 1) }
         }
-        if (near.isNotEmpty()) { Head("함께 볼 공책"); near.forEach { b -> row(b, tags(b).firstOrNull { now != null && it in tags(now) }?.let { "#$it" } ?: "같은 폴더") } }
+        if (near.isNotEmpty()) { Head("함께 볼 노트"); near.forEach { b -> row(b, tags(b).firstOrNull { now != null && it in tags(now) }?.let { "#$it" } ?: "같은 폴더") } }
         val last = rest.filter { it !in near }.take(3)
-        if (last.isNotEmpty()) { Head("최근 고친 공책"); last.forEach { row(it, nearDay(dayOf(it.updatedAt), s.today)) } }
+        if (last.isNotEmpty()) { Head("최근 고친 노트"); last.forEach { row(it, nearDay(dayOf(it.updatedAt), s.today)) } }
     }
     // 시간표가 길어도 넣기 단추는 늘 보인다
     if (timed) Box(Modifier.padding(start = 14.dp, end = 10.dp, bottom = 10.dp)) { PutLines(s, x, d) }
@@ -266,7 +266,7 @@ fun BoxScope.BookFinder(s: CalState, wide: Boolean, onNew: (LocalDate) -> Unit) 
                     Column(Modifier.weight(1f)) { T(f.note?.displayTitle ?: f.memo!!.title, 15.sp, weight = FontWeight.Medium, lines = 1); T(f.why, 12.sp, color = p.mut, lines = 1) }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.noteB).tap { onNew(d) }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.ADD, 18.dp, p.note); T("이 날 새 공책", 15.sp, color = p.note, weight = FontWeight.Bold) }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.noteB).tap { onNew(d) }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.ADD, 18.dp, p.note); T("이 날 새 노트", 15.sp, color = p.note, weight = FontWeight.Bold) }
         }
     }
 }

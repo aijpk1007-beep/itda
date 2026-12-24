@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -96,7 +95,7 @@ private suspend fun PointerInputScope.follow(start: (Offset) -> Unit, end: (canc
  * 길게 누르면 일정이 들리고, 빈 칸은 한 번 눌러 고르고 한 번 더 누르면 새 일정이 된다.
  */
 @Composable
-fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, minHeight: Dp, tiesOnly: Boolean = false, onDay: (Int) -> Unit = {}, onEvent: (Event) -> Unit) {
+fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, minHeight: Dp, tiesOnly: Boolean = false, onEvent: (Event) -> Unit) {
     val p = LocalPalette.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -186,7 +185,6 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             val beginNow by rememberUpdatedState(::begin)
             val endNow by rememberUpdatedState(::end)
             val onEventNow by rememberUpdatedState(onEvent)
-            val onDayNow by rememberUpdatedState(onDay)
             val axisNow by rememberUpdatedState(axis)
             val colNow by rememberUpdatedState(col)
             val startNow by rememberUpdatedState(gutter + duty)
@@ -197,10 +195,6 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                     for (h in 0..24) drawLine(if (single) p.mut.copy(alpha = .26f) else p.ln, Offset(g, axis.y(h * 60) * px), Offset(size.width, axis.y(h * 60) * px), 1.dp.toPx())
                     if (single) for (h in 0..23) drawLine(p.mut.copy(alpha = .1f), Offset((gutter + duty).toPx(), axis.y(h * 60 + 30) * px), Offset(size.width, axis.y(h * 60 + 30) * px), 1.dp.toPx())
                     else days.indices.forEach { drawLine(p.ln, Offset(left(it).toPx(), 0f), Offset(left(it).toPx(), size.height), 1.dp.toPx()) }
-                }.pointerInput(days) {
-                    // 하루 시간표의 빈 곳을 옆으로 밀면 어제와 내일
-                    var sum = 0f
-                    if (single) detectHorizontalDragGestures({ sum = 0f }, { if (grip == null && abs(sum) > 70.dp.toPx()) onDayNow(if (sum < 0) 1 else -1) }) { c, d -> if (grip == null) { c.consume(); sum += d } }
                 }.pointerInput(days) {
                     detectTapGestures { o ->
                         if (lift != null) { lift = null; return@detectTapGestures }

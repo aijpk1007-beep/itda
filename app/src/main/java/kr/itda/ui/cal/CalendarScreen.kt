@@ -1,15 +1,11 @@
 package kr.itda.ui.cal
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,13 +106,10 @@ private fun Main(s: CalState, wide: Boolean, modifier: Modifier) = Box(modifier)
         when (s.mode) {
             Mode.MONTH -> {
                 WeekdayHeader(s.prefs.mondayFirst)
-                AnimatedContent(s.month, Modifier.weight(1f).clipToBoundsX(), {
-                    val k = s.direction
-                    (slideInHorizontally(tween(280, easing = Ease)) { it * k } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(tween(280, easing = Ease)) { -it * k } + fadeOut(tween(200)))
-                }, label = "month") { MonthView(s, it, wide) }
+                Months(s, Modifier.weight(1f)) { MonthView(s, it, wide) }
             }
             Mode.WEEK -> WeekView(s, wide)
-            Mode.LIST -> AnimatedContent(s.month, Modifier.weight(1f), { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) }, label = "list") { ListView(s, it, wide) }
+            Mode.LIST -> Months(s, Modifier.weight(1f)) { ListView(s, it, wide) }
             Mode.YEAR -> YearView(s, wide)
         }
     }
@@ -126,7 +119,9 @@ private fun Main(s: CalState, wide: Boolean, modifier: Modifier) = Box(modifier)
     ) { T("${s.prefs.show.label} 보는 중", 14.sp, color = p.cal, weight = FontWeight.Bold); Icon(Glyph.CLOSE, 16.dp, p.cal) }
 }
 
-private fun Modifier.clipToBoundsX() = this.clip(androidx.compose.ui.graphics.RectangleShape)
+@Composable
+private fun Months(s: CalState, modifier: Modifier, content: @Composable (YearMonth) -> Unit) =
+    Turning(s.month, { it.year * 12 + it.monthValue }, { YearMonth.of((it - 1).floorDiv(12), (it - 1).mod(12) + 1) }, modifier.fillMaxWidth(), !s.carrying, s::go, content)
 
 @Composable
 private fun Settings(s: CalState) {

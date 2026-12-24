@@ -9,7 +9,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -131,7 +131,8 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
     /** 들었다 놓은 손가락이 칸을 누른 것으로 세지지 않게 한다 */
     var lifted by remember { mutableStateOf(false) }
     var view by remember { mutableFloatStateOf(0f) }
-    val go by rememberUpdatedState { n: Long -> s.go(month.plusMonths(n)) }
+    LaunchedEffect(carry != null) { s.carrying = carry != null }
+    DisposableEffect(Unit) { onDispose { s.carrying = false } }
 
     fun place(c: LayoutCoordinates): Rect? = root?.takeIf { it.isAttached && c.isAttached }?.localBoundingBoxOf(c, false)
     fun cellAt(o: Offset) = cells.entries.firstOrNull { it.value.contains(o) }?.key
@@ -166,10 +167,6 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
     Box(Modifier.fillMaxSize().onSizeChanged { view = it.height.toFloat() }.verticalScroll(scroll)) {
         Column(
             Modifier.fillMaxWidth().onGloballyPositioned { root = it }
-                .pointerInput(month) {
-                    var sum = 0f
-                    detectHorizontalDragGestures({ sum = 0f }, { if (abs(sum) > 70.dp.toPx()) go(if (sum < 0) 1 else -1) }) { c, d -> if (carry == null) { c.consume(); sum += d } }
-                }
                 .pointerInput(month) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { o ->

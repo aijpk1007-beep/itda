@@ -152,7 +152,7 @@ internal fun BoxScope.LinkChips(sheet: Sheet, model: NotesModel, session: LinkSe
             val partner = session.root != model
             DisposableEffect(element.id) { onDispose { if (partner) session.chips.remove(element.id) } }
             var chip by remember { mutableStateOf(Rect.Zero) }
-            Text((if (badge != null) badgeLabel(badge) + " " else "") + "교재 p.$number · ${link.label}", color = PaperColors.ink, maxLines=1,
+            Text((if (badge != null) badgeLabel(badge) + " " else "") + "문서 p.$number · ${link.label}", color = PaperColors.ink, maxLines=1,
                 style=MaterialTheme.typography.labelMedium,
                 modifier=Modifier.onSizeChanged { measured=it }.offset {
                     val y = if (element.text.isEmpty() && element.imagePath == null) element.y else element.y+element.h
@@ -169,7 +169,7 @@ internal fun BoxScope.LinkChips(sheet: Sheet, model: NotesModel, session: LinkSe
                         if (session.root.paired && session.root.current == index) session.flash = link
                         else if (outside?.read != null) going.launch {
                             val from = session.root.source(link)?.page
-                            if (from == null) outside.say("원본이 서재에 없어요. 붙인 그림은 남아 있어요", null, null)
+                            if (from == null) outside.say("원본이 책장에 없어요. 붙인 그림은 남아 있어요", null, null)
                             else outside.read.invoke(link.bookId, link.pageId, listOf(PaperBox(link.left * from.width, link.top * from.height, (link.right - link.left) * from.width, (link.bottom - link.top) * from.height)).encodeArea())
                         }
                         else session.peek = Peek(link, number, color, chip)
@@ -243,9 +243,9 @@ internal fun LinkDialogs(session: LinkSession) {
         }
         StudyCard({ session.drop=null }) {
             Panel(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                SectionTitle("공책에 넣기")
-                EditField(label.orEmpty(),"연결 이름",true,true) { label=it }
-                if (failed) Muted("교재 그림을 열지 못했습니다.")
+                SectionTitle("노트에 넣기")
+                EditField(label.orEmpty(),"이음 이름",true,true) { label=it }
+                if (failed) Muted("문서 그림을 열지 못했습니다.")
                 SmallAction("그림으로",bitmap != null) { place(ImportMode.IMAGE) }
                 SmallAction("글자로(OCR)",bitmap != null) { place(ImportMode.TEXT) }
                 SmallAction("링크만",label != null) { place(null) }
@@ -287,16 +287,16 @@ internal fun LinkDialogs(session: LinkSession) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     NotebookDot(peek.color)
-                    SectionTitle("교재 p.${peek.number}")
+                    SectionTitle("문서 p.${peek.number}")
                     Muted("엿보기")
                 }
                 bitmap?.let {
-                    Image(it.asImageBitmap(), "교재 원문", Modifier.weight(1f, fill = false)
+                    Image(it.asImageBitmap(), "문서 원문", Modifier.weight(1f, fill = false)
                         .fillMaxWidth().heightIn(max = 320.dp))
                 } ?: Muted(if (failed) "원문을 찾을 수 없습니다." else "불러오는 중")
                 Muted("위로 밀면 그 쪽으로, 아래로 밀면 닫혀요")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PrimaryButton("교재 그 쪽으로", Modifier.weight(1f), bitmap != null) { open() }
+                    PrimaryButton("문서 그 쪽으로", Modifier.weight(1f), bitmap != null) { open() }
                     SmallAction("닫기") { session.peek = null }
                 }
             }

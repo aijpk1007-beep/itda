@@ -30,7 +30,7 @@ class BoardTest {
         val s = Sample.state(); notes = ViewModelProvider(c.activity)[NotesModel::class.java]
         NoteSample.fill(notes); BookSample.drawWithBox(notes); BookSample.fill(c.activity, notes)
         val e = s.events.first { it.id == "h" }
-        s.links = listOf(Tie("t1", "book", "book-1", 1, "소방설비기사 교재", true, 1, eventId = e.id), Tie("t2", "study", null, 0, "전기 공부", false, 2, eventId = e.id), Tie("t3", "book", "book-3", 3, "소방설비기사 교재", true, 3, eventId = e.id, area = "28,98,304,62"))
+        s.links = listOf(Tie("t1", "book", "book-1", 1, "소방설비기사 문서", true, 1, eventId = e.id), Tie("t2", "study", null, 0, "전기 공부", false, 2, eventId = e.id), Tie("t3", "book", "book-3", 3, "소방설비기사 문서", true, 3, eventId = e.id, area = "28,98,304,62"))
         s.memos = s.memos.mapIndexed { i, m -> if (i == 0) m.copy(eventId = e.id, day = null) else m }
         c.setContent { ItdaTheme { App(s, notes) { s.now } } }
         c.runOnIdle { s.openBoard(e.id) }; settle(); settle(); return s
@@ -49,7 +49,7 @@ class BoardTest {
         val at = s.boardOf("h")!!.spots.getValue("t2"); assertTrue("$at", at.y > b.spots.getValue("t2").y + 50); assertEquals(b.spots.getValue("t2").w, at.w)
         c.onAllNodesWithContentDescription("카드 크기 바꾸기")[0].performTouchInput { swipe(center, center + Offset(120f, 0f), 200) }; settle()
         assertTrue(s.boardOf("h")!!.spots.values.any { it.w > 240 })
-        c.onNodeWithText("선 긋기").performClick(); settle(); card("소방설비기사 교재 2쪽").performClick(); card("할 일").performClick(); settle(); shot("bt-line")
+        c.onNodeWithText("선 긋기").performClick(); settle(); card("소방설비기사 문서 2쪽").performClick(); card("할 일").performClick(); settle(); shot("bt-line")
         assertEquals(listOf("t1" to Board.FLOW), s.boardOf("h")!!.lines)
         c.onNodeWithText("선 긋기").performClick(); c.onNodeWithText("가지런히").performClick(); settle(); assertEquals(listOf("t1" to Board.FLOW), s.boardOf("h")!!.lines)
         // 나중에 이은 것은 옆에 모였다가 누르면 놓인다

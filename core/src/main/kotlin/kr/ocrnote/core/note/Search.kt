@@ -57,8 +57,26 @@ private fun String.lineStart(index: Int) = lastIndexOf('\n', index - 1).let { if
 // SQL LIKE 와일드카드를 글자 그대로 찾도록 막는다. ESCAPE '\' 와 함께 쓴다.
 fun likeEscape(value: String) = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
-val DEFAULT_TAGS = listOf("오답" to 0xFFD94F4F.toInt(), "중요" to 0xFFE0A526.toInt(),
-    "암기" to 0xFF3B8F5A.toInt(), "질문" to 0xFF28559B.toInt())
+val DEFAULT_TAGS = listOf("중요" to 0xFFE0A526.toInt())
+
+/** 이름 차례. 숫자는 크기대로라서 "2장"이 "10장"보다 앞이다 */
+val naturalNames: Comparator<String> = Comparator { a, b ->
+    var i = 0; var j = 0
+    while (i < a.length && j < b.length) {
+        if (a[i].isDigit() && b[j].isDigit()) {
+            val x = a.drop(i).takeWhile(Char::isDigit); val y = b.drop(j).takeWhile(Char::isDigit)
+            val m = x.trimStart('0'); val n = y.trimStart('0')
+            val c = compareValues(m.length, n.length).takeIf { it != 0 } ?: m.compareTo(n)
+            if (c != 0) return@Comparator c
+            i += x.length; j += y.length
+        } else {
+            val c = a[i].lowercaseChar().compareTo(b[j].lowercaseChar())
+            if (c != 0) return@Comparator c
+            i++; j++
+        }
+    }
+    (a.length - i).compareTo(b.length - j)
+}
 
 // 선택 영역을 발췌 카드에 담을 때 여백을 둔 쪽 크기.
 const val EXCERPT_MARGIN = 12f

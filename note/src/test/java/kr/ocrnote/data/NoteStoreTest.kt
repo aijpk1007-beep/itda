@@ -19,14 +19,14 @@ import org.robolectric.annotation.Config
 class NoteStoreTest {
     @Test fun existingLibraryKeepsPaperAndTitle() {
         helper.createDatabase("library", 12).apply {
-            execSQL("INSERT INTO Note VALUES ('n','공책',1,2,'plain','GRID',NULL)")
+            execSQL("INSERT INTO Note VALUES ('n','노트',1,2,'plain','GRID',NULL)")
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
             close()
         }
         helper.runMigrationsAndValidate("library", 13, true, LibraryMigration).use { db ->
             db.query("SELECT title,Page.paper FROM Note JOIN Page ON Note.id=noteId WHERE trashed=0 AND paperColor=-1").use {
                 assertTrue(it.moveToFirst())
-                assertEquals("공책", it.getString(0))
+                assertEquals("노트", it.getString(0))
                 assertEquals("GRID", it.getString(1))
             }
         }
@@ -34,7 +34,7 @@ class NoteStoreTest {
 
     @Test fun existingTextSurvivesFormattingMigration() {
         helper.createDatabase("format", 11).apply {
-            execSQL("INSERT INTO Note VALUES ('n','공책',1,2,'plain','GRID',NULL)")
+            execSQL("INSERT INTO Note VALUES ('n','노트',1,2,'plain','GRID',NULL)")
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
             execSQL("INSERT INTO Layer VALUES ('l','p',0,'필기',1,0)")
             execSQL("INSERT INTO Element(id,layerId,z,type,x,y,w,h,text,textScale) VALUES ('e','l',0,'TEXT',0,0,200,60,'기존 글상자',1.5)")
@@ -52,7 +52,7 @@ class NoteStoreTest {
 
     @Test fun practiceMigrationAndResume() {
         helper.createDatabase("practice", 8).apply {
-            execSQL("INSERT INTO Note VALUES ('n','공책',1,2,'plain','GRID',NULL)")
+            execSQL("INSERT INTO Note VALUES ('n','노트',1,2,'plain','GRID',NULL)")
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
             execSQL("INSERT INTO Layer VALUES ('l','p',0,'필기',1)")
             close()
@@ -85,7 +85,7 @@ class NoteStoreTest {
 
     @Test fun recordingMigrationAndForgettingStamps() {
         helper.createDatabase("lecture", 10).apply {
-            execSQL("INSERT INTO Note VALUES ('n','공책',1,2,'plain','GRID',NULL)")
+            execSQL("INSERT INTO Note VALUES ('n','노트',1,2,'plain','GRID',NULL)")
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
             execSQL("INSERT INTO Layer VALUES ('l','p',0,'필기',1,0)")
             close()
@@ -225,7 +225,7 @@ class NoteStoreTest {
             val store = NoteStore(db, context.filesDir, context.cacheDir) { keep }
             val bytes = byteArrayOf(1, 2, 3)
             val path = bytes.inputStream().use(store::copyImage)
-            val blank = Document(Note(title = "공책"))
+            val blank = Document(Note(title = "노트"))
             val picture = blank.insert(0, listOf(Content(path = path))).first
             store.save(picture)
             store.save(blank, previous = picture)
@@ -441,7 +441,7 @@ class NoteStoreTest {
 
             val path = byteArrayOf(1).inputStream().use(store::copyImage)
             val link = SourceLink("form", form.sheets[0].page.id, 1, 0f, .25f, 1f, .5f, "옴의 법칙")
-            val doc = Document(Note(id = "n", title = "공책"))
+            val doc = Document(Note(id = "n", title = "노트"))
             val first = doc.place(0, link, path, .5f, .8f)
             val second = first.doc.place(first.index, link, path, .5f, .8f)
             val a = first.element; val b = second.element
