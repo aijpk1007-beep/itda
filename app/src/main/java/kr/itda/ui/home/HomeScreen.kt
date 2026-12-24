@@ -1,5 +1,16 @@
 package kr.itda.ui.home
 
+import java.time.YearMonth
+import kr.itda.core.Shift
+import kotlinx.coroutines.flow.drop
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -128,7 +139,7 @@ private fun TodaySide(s: CalState, one: Boolean) = BoxWithConstraints(Modifier.f
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 40.dp)) { Beside(s) { top() } }
     } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 40.dp)) {
-        Today(s); Spacer(Modifier.height(26.dp)); Beside(s) { top() }
+        Today(s); Spacer(Modifier.height(12.dp)); Beside(s) { top() }
     }
 }
 
@@ -154,7 +165,7 @@ private fun Today(s: CalState) {
                 }
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
-                DayRows(s, day, s.on(day), s.prefs.cycle?.spans(day).orEmpty(), p.home)
+                DayRows(s, day, s.on(day), s.prefs.cycle?.spans(day).orEmpty(), p.home, said = day == s.today)
             }
         }
     }
@@ -169,11 +180,11 @@ private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
     }
 }
 
-/** 크게 찍힌 날짜와 그 주의 다섯 날 */
+/** 크게 찍힌 날짜와 그 주의 일곱 날 */
 @Composable
 private fun Head(s: CalState, d: LocalDate) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         T("${d.dayOfMonth}", 74.sp, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             T("${d.monthValue}월 ${nameOf(d)}요일", 13.sp, color = p.mut, lines = 1)
@@ -182,19 +193,49 @@ private fun Head(s: CalState, d: LocalDate) {
                 if (d != s.today) Box(Modifier.tap { s.select(s.today) }.padding(vertical = 4.dp)) { T("오늘로", 13.sp, color = p.home, weight = FontWeight.Bold, lines = 1) }
             }
         }
-        // 월요일부터 금요일까지. 주말을 보고 있으면 그날이 들어오게 옮긴다
-        val sunday = d.minusDays((d.dayOfWeek.value % 7).toLong())
-        val from = when (d.dayOfWeek) { DayOfWeek.SUNDAY -> sunday; DayOfWeek.SATURDAY -> sunday.plusDays(2); else -> sunday.plusDays(1) }
-        repeat(5) { i ->
-            val x = from.plusDays(i.toLong()); val on = x == d; val c = p.dateColor(x)
-            Column(
-                Modifier.width(33.dp).height(56.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.homeB else Color.Transparent).tap { s.select(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기"; selected = on },
-                Arrangement.Center, Alignment.CenterHorizontally,
-            ) {
-                val text = if (c == p.sun) p.sun else if (on || x == s.today) p.home else p.mut
-                T(nameOf(x), 12.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
-                T("${x.dayOfMonth}", 14.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
-                Row(Modifier.height(5.dp), Arrangement.spacedBy(2.dp)) { s.on(x).map { p.of(it) }.distinct().take(4).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(it)) } }
+    }
+    WeekStrip(s, d)
+}
+
+/** 날짜 줄의 한 쪽은 월요일부터 한 주다 */
+internal fun weekPage(d: LocalDate) = ((d.toEpochDay() + 3) / 7).toInt()
+internal fun weekMonday(page: Int): LocalDate = LocalDate.ofEpochDay(page * 7L - 3)
+/** 넘긴 주에서 고를 날. 이번 주로 돌아오면 오늘, 다른 주는 보던 요일이다 */
+internal fun dayOnPage(page: Int, from: LocalDate, today: LocalDate): LocalDate = if (page == weekPage(today)) today else weekMonday(page).plusDays(from.dayOfWeek.value - 1L)
+
+/** 한 주씩 밀리는 날짜 줄. 주가 바뀔 때와 날짜를 누를 때 짧게 울린다 */
+@Composable
+private fun WeekStrip(s: CalState, d: LocalDate) {
+    val p = LocalPalette.current; val view = LocalView.current
+    // 휴대폰의 터치 진동을 꺼 두면 울리지 않는다
+    fun tick() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+    val pager = rememberPagerState(weekPage(d)) { 7000 }
+    val held by pager.interactionSource.collectIsDraggedAsState()
+    /** 손으로 민 것만 울린다 */
+    var mine by remember { mutableStateOf(false) }
+    if (held) mine = true
+    LaunchedEffect(d) { if (weekPage(d) != pager.currentPage && !held) { mine = false; pager.animateScrollToPage(weekPage(d)) } }
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { if (mine) tick() } }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { if (mine && it != weekPage(s.home)) s.select(dayOnPage(it, s.home, s.today)); mine = false } }
+    val cycle = s.prefs.cycle
+    HorizontalPager(pager, Modifier.fillMaxWidth().height(if (cycle != null) 88.dp else 68.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = 12.dp), pageSpacing = 12.dp) { page ->
+        val monday = weekMonday(page)
+        Row(Modifier.fillMaxWidth()) {
+            repeat(7) { i ->
+                val x = monday.plusDays(i.toLong()); val on = x == d; val c = p.dateColor(x)
+                Column(
+                    Modifier.weight(1f).height(if (cycle != null) 80.dp else 60.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.homeB else Color.Transparent).tap { if (!on) tick(); s.select(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기"; selected = on },
+                    Arrangement.Center, Alignment.CenterHorizontally,
+                ) {
+                    val text = if (c == p.sun) p.sun else if (on) p.home else p.mut
+                    T(nameOf(x), 12.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
+                    // 오늘은 진한 동그라미, 고른 날은 옅은 칸
+                    Box(Modifier.padding(vertical = 1.dp).size(26.dp).clip(CircleShape).background(if (x == s.today) p.home else Color.Transparent), Alignment.Center) {
+                        T("${x.dayOfMonth}", 15.sp, color = if (x == s.today) p.bg else if (c == p.sun) p.sun else if (on) p.home else p.ink, weight = if (on || x == s.today) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
+                    }
+                    if (cycle != null) { val shift = cycle.on(x); T(if (shift.works) shift.label.take(1) else "", 12.sp, Modifier.height(17.dp), if (shift == Shift.DAY) p.dayText else p.nightText, lines = 1, tight = true) }
+                    Row(Modifier.height(5.dp), Arrangement.spacedBy(2.dp)) { s.on(x).map { p.of(it) }.distinct().take(4).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(it)) } }
+                }
             }
         }
     }
@@ -204,7 +245,7 @@ private fun Head(s: CalState, d: LocalDate) {
 @Composable
 private fun Beside(s: CalState, toTop: () -> Unit) {
     val p = LocalPalette.current; val line = Modifier.drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(26.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
         val left = Flow.leftovers(s.events, s.today)
         if (left.isNotEmpty()) Column {
             Title("못 끝낸 것")
@@ -236,7 +277,7 @@ private fun Beside(s: CalState, toTop: () -> Unit) {
             Title("다가오는 일정")
             next.forEach { e ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).then(line).tap { s.select(e.day); if (!e.holiday) s.open(e); toTop() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    DateMark(e.day)
+                    DateMark(e.day, s.today)
                     val more = listOfNotNull(if (e.holiday) "공휴일" else if (e.allDay) "종일" else clock(e.start), s.prefs.cycle?.on(e.day)?.label, e.steps.size.takeIf { it > 0 }?.let { "flow $it" }, s.ties(Target(e.id)).size.takeIf { it > 0 }?.let { "이음 $it" })
                     Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.Medium, lines = 1); T(more.joinToString(", "), 12.sp, color = p.mut, lines = 1) }
                     T(howFar(e.day, s.today), 13.sp, color = p.mut, lines = 1)
@@ -247,9 +288,11 @@ private fun Beside(s: CalState, toTop: () -> Unit) {
 }
 
 @Composable
-fun DateMark(d: LocalDate) {
+fun DateMark(d: LocalDate, today: LocalDate) {
     val p = LocalPalette.current; val c = if (p.dateColor(d) == p.sun) p.sun else null
     Column(Modifier.width(34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // 이번 달이 아니면 몇 월인지 적는다
+        if (YearMonth.from(d) != YearMonth.from(today)) T("${d.monthValue}월", 12.sp, color = c ?: p.mut, lines = 1, tight = true)
         T("${d.dayOfMonth}", 22.sp, color = c ?: p.ink, weight = FontWeight.Bold, lines = 1, height = 1.15.em, tight = true); T(nameOf(d), 12.sp, color = c ?: p.mut, lines = 1)
     }
 }

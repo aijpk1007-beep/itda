@@ -81,6 +81,9 @@ internal fun BarTap(icon: Glyph, label: String, modifier: Modifier = Modifier, o
 @Composable
 private fun Modifier.anchors(set: (Rect) -> Unit): Modifier = onGloballyPositioned { set(it.boundsInRoot()) }
 
+/** 나란히 볼 때 지금 쓰는 칸에 넣는 쪽 넘김 막대 */
+internal val LocalPagePill = compositionLocalOf<(@Composable BoxScope.() -> Unit)?> { null }
+
 private enum class Side { BOOK, BOTH, NOTE }
 
 @Composable
@@ -230,7 +233,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     var caseAt by remember { mutableStateOf(Rect.Zero) }
     var eraserAt by remember { mutableStateOf(Rect.Zero) }
     val case: @Composable () -> Unit = {
-        BarTap(Glyph.CASE, "필통", Modifier.anchors { caseAt = it }.barHandle(root.ink), ink.popup == Popup.CASE, enabled, 40.dp) {
+        BarTap(Glyph.CASE, "필통", Modifier.anchors { caseAt = it }, ink.popup == Popup.CASE, enabled, if (phone) 36.dp else 40.dp) {
             val open = ink.popup != Popup.CASE
             ink.closePanel(); ink.anchor = caseAt; ink.popup = if (open) Popup.CASE else null
         }
@@ -276,7 +279,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     }
     val dock = root.ink.bar.dock
     val toolRow: @Composable () -> Unit = {
-        BoxWithConstraints(Modifier.fillMaxWidth().height(62.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
             val colors = maxWidth >= 860.dp
             Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 WriteMode(ink.text || model.editing != null, enabled) { text ->
@@ -297,6 +300,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 // 되돌리기만 오른쪽 끝에 두고, 펜 줄은 남는 자리를 다 쓴다.
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                 if (dock == Dock.TOP) {
+                    BarGrip(root.ink, false)
                     case()
                     PenRow(model, enabled, drawing, false, Modifier.weight(1f, fill = !colors && !phone || phone)) { if (phone) picked() }
                 } else if (phone) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.End) { picked() } else Spacer(Modifier.weight(1f))
@@ -311,6 +315,13 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
     }
 
+    val pill: @Composable BoxScope.() -> Unit = {
+        // 휴대폰에서는 시간을 쓴 줄을 아래 단추로 일정에 넣는다
+        val lines = if (ink.text && !(rail && roomy)) outside?.lines?.invoke(pageText) ?: 0 else 0
+        if (lines > 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(p.noteB).tap { focus.clearFocus(); outside?.addLines?.invoke(pageText) }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Icon(Glyph.CALENDAR, 19.dp, p.note); T("시간을 쓴 줄 ${lines}개", 14.sp, Modifier.weight(1f), p.note); T("일정으로", 14.sp, color = p.note, weight = FontWeight.Bold)
+        } else PagePill(model, doc, { browse = true }, Modifier.align(if (besides) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (besides) 14.dp else 0.dp))
+    }
     DockLayout(root.ink, model, header = {
         header()
         toolRow()
@@ -322,18 +333,33 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         if (model.player.open) PlaybackBar(model)
         if (model.finder.open) NoteFindBar(model, doc.note.id)
     }, horizontal = {
-        Row(Modifier.height(62.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            case(); PenRow(model, enabled, drawing, false, Modifier.weight(1f, false)); if (dock == Dock.BOTTOM && !phone) QuickColors(ink, enabled)
+        val float = dock == Dock.FLOAT
+        // 휴대폰에서 띄워 두면 색은 아래 줄에 놓는다
+        Column {
+            Row(Modifier.height(54.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                BarGrip(root.ink, false); case(); PenRow(model, enabled, drawing, false, Modifier.weight(1f, false)); if (!phone) QuickColors(ink, enabled)
+            }
+            if (phone && float) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), Arrangement.Center) { QuickColors(ink, enabled) }
         }
-    }, verticalTools = {
-        case(); PenRow(model, enabled, drawing, true, Modifier); QuickColors(ink, enabled, vertical = true)
+    }, small = if (!phone) null else ({
+        // 지금 펜과 색만 있는 알약. 누르면 펼쳐진다
+        val pen = ink.pen ?: MyPen(ink.brush)
+        Row(Modifier.height(48.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarGrip(root.ink, false)
+            Row(Modifier.height(48.dp).tap { focus.clearFocus(); ink.barOpen = true }.semantics(mergeDescendants = true) { contentDescription = "펜 줄 펼치기, 지금은 ${pen.label}" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp, 48.dp).clipToBounds(), Alignment.TopCenter) { Box(Modifier.padding(top = 7.dp)) { PenPicture(pen, pen.tint(ink)) } }
+                Box(Modifier.size(20.dp).background(pen.tint(ink), CircleShape).border(1.dp, Color.Black.copy(alpha = .12f), CircleShape))
+            }
+        }
+    }), verticalTools = {
+        BarGrip(root.ink, true); case()
+        PenRow(model, enabled, drawing, true, Modifier.weight(1f, false).heightIn(max = 224.dp))
+        Box(Modifier.padding(vertical = 4.dp).size(28.dp, 1.dp).background(p.ln))
+        Column(Modifier.weight(.8f, false).verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) { QuickColors(ink, enabled, vertical = true) }
     }, side = { if (rail && roomy && !isBook && !root.paired && outside != null) outside.side(pageText) }, pill = {
-        // 휴대폰에서는 시간을 쓴 줄을 아래 단추로 일정에 넣는다
-        val lines = if (ink.text && !(rail && roomy)) outside?.lines?.invoke(pageText) ?: 0 else 0
-        if (lines > 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(p.noteB).tap { focus.clearFocus(); outside?.addLines?.invoke(pageText) }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Icon(Glyph.CALENDAR, 19.dp, p.note); T("시간을 쓴 줄 ${lines}개", 14.sp, Modifier.weight(1f), p.note); T("일정으로", 14.sp, color = p.note, weight = FontWeight.Bold)
-        } else PagePill(model, doc, { browse = true }, Modifier.align(if (besides) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (besides) 14.dp else 0.dp))
-        if (besides && !model.full) BesideBook(r, drops) }, pages = { if (besides) CompositionLocalProvider(LocalDropPages provides drops) { pages() } else pages() })
+        // 나란히 볼 때는 지금 쓰는 칸 안에 둔다
+        if (!root.paired) pill()
+        if (besides && !model.full) BesideBook(r, drops) }, pages = { CompositionLocalProvider(LocalDropPages provides if (besides) drops else LocalDropPages.current, LocalPagePill provides pill) { pages() } })
 
     if (more) MoreSheet(doc, model, root, { more = false }, layers = ::openLayers, browse = { browse = true }, side = { show(Side.BOTH) }, rename = { rename = true },
         bundle = menu, settings = { root.prepareBackup(settings) }, arrange = { arranging = true }, practice = { practice = it })
@@ -361,8 +387,8 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
     fun pens() = ink.pens.forEachIndexed { i, pen ->
         val on = drawing && i == ink.penAt
         var at by remember { mutableStateOf(Rect.Zero) }
-        val lift by androidx.compose.animation.core.animateDpAsState(if (on) 3.dp else 14.dp, label = "pen")
-        Box((if (vertical) Modifier.size(56.dp, 44.dp) else Modifier.size(width, 62.dp)).anchors { at = it }.clipToBounds()
+        val lift by androidx.compose.animation.core.animateDpAsState(if (on) 2.dp else 11.dp, label = "pen")
+        Box((if (vertical) Modifier.size(48.dp, 40.dp) else Modifier.size(width, 54.dp)).anchors { at = it }.clipToBounds()
             .selectable(on, enabled, Role.RadioButton) {
                 focus.clearFocus()
                 model.clearSelection()
@@ -370,12 +396,11 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
                 ink.anchor = at
                 ink.press(i, drawing)
             }.semantics { contentDescription = "내 펜 ${i + 1} ${pen.label}" }, Alignment.TopCenter) {
-            Box(Modifier.padding(top = if (vertical) lift / 2 else lift + 5.dp)) { PenPicture(pen, pen.tint(ink)) }
+            Box(Modifier.padding(top = if (vertical) lift / 2 else lift + 3.dp)) { PenPicture(pen, pen.tint(ink)) }
         }
     }
-    if (vertical) return Column(modifier) { pens() }
     val scroll = rememberScrollState()
-    val step = with(androidx.compose.ui.platform.LocalDensity.current) { width.roundToPx() }
+    val step = with(androidx.compose.ui.platform.LocalDensity.current) { (if (vertical) 40.dp else width).roundToPx() }
     // 쥔 펜이 가려져 있으면 보이는 자리로 민다
     LaunchedEffect(ink.penAt, ink.caseAt, scroll.viewportSize, scroll.maxValue) {
         if (ink.penAt < 0 || scroll.viewportSize == 0 || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
@@ -384,12 +409,16 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
         else if (left + step > scroll.value + scroll.viewportSize) scroll.animateScrollTo(left + step * 3 / 2 - scroll.viewportSize)
     }
     // 더 있는 쪽 끝을 흐리게 해서 밀 수 있다는 것을 알린다
-    Row(modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+    val row = modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
         drawContent()
         val fade = 20.dp.toPx()
-        if (scroll.canScrollBackward) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-        if (scroll.canScrollForward) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-    }.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) { pens(); extra() }
+        val end = if (vertical) size.height else size.width
+        fun edge(from: Color, to: Color, a: Float, b: Float) = drawRect(if (vertical) androidx.compose.ui.graphics.Brush.verticalGradient(listOf(from, to), a, b) else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(from, to), a, b), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+        if (scroll.canScrollBackward) edge(Color.Transparent, Color.Black, 0f, fade)
+        if (scroll.canScrollForward) edge(Color.Black, Color.Transparent, end - fade, end)
+    }
+    if (vertical) Column(row.verticalScroll(scroll)) { pens() }
+    else Row(row.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) { pens(); extra() }
 }
 
 @Composable

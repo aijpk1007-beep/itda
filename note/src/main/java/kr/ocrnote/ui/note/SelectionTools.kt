@@ -124,7 +124,7 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (items != null && sheet != null) {
                     SelectionAction(Icons.Default.Palette, "색", ink.isNotEmpty()) { toggle(SelectionOption.COLOR) }
-                    SelectionAction(Icons.Default.LineWeight, "굵기", ink.isNotEmpty()) { toggle(SelectionOption.WIDTH) }
+                    SelectionAction(Icons.Default.LineWeight, "굵기", ink.any { it.tool != InkTool.TAPE }) { toggle(SelectionOption.WIDTH) }
                     SelectionAction(Icons.Default.ContentCopy, "복사") { model.copyPicked(false) }
                     SelectionAction(Icons.Default.ContentCut, "잘라내기") { model.copyPicked(true) }
                     outside?.let { o -> SelectionAction(Icons.Default.Link, "잇기") {
@@ -166,15 +166,22 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                 }
             }
             if (items != null && sheet != null) when (option) {
-                SelectionOption.COLOR -> Colors(model.ink, PaperColors.palette, ink.map { it.color }.distinct().singleOrNull()) { color ->
-                    model.replaceSelection(items.copy(strokes = ink.map { it.copy(color = color) }))
+                SelectionOption.COLOR -> {
+                    // 가리개와 펜은 쓰는 색이 다르므로 따로 고른다
+                    val (tapes, lines) = ink.partition { it.tool == InkTool.TAPE }
+                    Column {
+                        for (group in listOf(lines, tapes)) if (group.isNotEmpty()) Colors(model.ink, if (group === tapes) PaperColors.tape else PaperColors.palette, group.map { it.color }.distinct().singleOrNull()) { color ->
+                            val ids = group.mapTo(hashSetOf()) { it.id }
+                            model.replaceSelection(items.copy(strokes = ink.map { if (it.id in ids) it.copy(color = color) else it }))
+                        }
+                    }
                 }
                 SelectionOption.WIDTH -> Row(Modifier.horizontalScroll(rememberScrollState())) {
                     repeat(5) { size ->
                         SmallAction("${size + 1}단계") {
                             model.replaceSelection(items.copy(strokes = ink.map {
                                 val tool = if (it.tool == InkTool.HIGHLIGHTER) it.tool else InkTool.PEN
-                                it.copy(width = Brush(tool = tool, size = size).width)
+                                if (it.tool == InkTool.TAPE) it else it.copy(width = Brush(tool = tool, size = size).width)
                             }))
                         }
                     }

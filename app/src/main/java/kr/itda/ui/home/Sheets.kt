@@ -1,5 +1,6 @@
 package kr.itda.ui.home
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -313,7 +314,8 @@ private fun Place(s: CalState, options: List<Tied>) {
     var all by remember { mutableStateOf(false) }
     var other by remember { mutableStateOf<YearMonth?>(null) }
     val guess = MemoGuess.of(text, s.events, s.today, s.minute)
-    Title("어디에 이을까요")
+    // 이미 이어진 것을 고르면 옮긴다
+    Title(if (m is Tie && s.links.any { it.id == m.id } || m is Memo && !s.free(m)) "어디로 옮길까요" else "어디에 이을까요")
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
         options.forEachIndexed { i, x ->
             val on = i == picked && options.size > 1
@@ -347,7 +349,7 @@ private fun Place(s: CalState, options: List<Tied>) {
     val shown = if (all) s.events.filter { it.lastDay >= s.today.minusDays(7) }.sortedWith(compareBy({ it.day }, { it.start })).take(60).map { it to "" } else picks.take(4)
     shown.forEach { (e, why) ->
         Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).over().tap { if (flow && m is Memo && lines.isNotEmpty()) s.intoFlow(m, e) else s.tie(m, Target(e.id)) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            DateMark(e.day)
+            DateMark(e.day, s.today)
             Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.Medium, lines = 1); T(listOf(if (e.allDay) "종일" else clock(e.start), why).filter { it.isNotEmpty() }.joinToString(", "), 12.sp, color = p.mut) }
             if (if (m is Tie) s.tied(m, Target(e.id)) else m.eventId == e.id) T("이어짐", 13.sp, color = p.mut) else Icon(Glyph.TIE, 19.dp, p.cal)
         }
@@ -385,8 +387,21 @@ private fun Photos(t: Target) {
 @Composable
 private fun Attach(s: CalState, t: Target) {
     Title("${name(s, t)}에 자료 잇기")
+    // 이어 둔 것. 끄면 풀리고 창을 닫기 전에는 다시 켤 수 있다
+    val had = remember(t) { s.ties(t) }
+    if (had.isNotEmpty()) {
+        Sub("이어 둔 것"); val c = LocalPalette.current
+        had.forEach { x ->
+            val now = s.ties(t); val on = now.any { it.id == x.id || it is Tie && x is Tie && it.same(x) }
+            Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).over().tap { s.toggle(x, t) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "${x.title} " + if (on) "이음 풀기" else "다시 잇기" }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                TieCard(x, Modifier.size(62.dp, 44.dp).alpha(if (on) 1f else .45f))
+                T(tiedTitle(x), 15.sp, Modifier.weight(1f), if (on) c.ink else c.mut, FontWeight.Medium, 1)
+                Box(Modifier.size(24.dp).border(1.8.dp, if (on) c.cal else c.mut, RoundedCornerShape(7.dp)).background(if (on) c.cal else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(7.dp)), Alignment.Center) { if (on) Icon(Glyph.OK, 16.dp, c.bg, 2.4f) }
+            }
+        }
+    }
     Photos(t)
-    val free = s.memos.filter { s.free(it) && (t.day == null || it.day != t.day) }.sortedByDescending { it.order }
+    val free = s.memos.filter { m -> s.free(m) && (t.day == null || m.day != t.day) && had.none { it.id == m.id } }.sortedByDescending { it.order }
     if (free.isNotEmpty()) { Sub("메모"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { free.take(30).forEach { m -> Choice(m.title.take(24), Glyph.ADD) { s.tie(m, t) } } } }
     val books = LocalBooks.current?.takeIf { it.live.isNotEmpty() }
     if (books == null) { if (free.isEmpty()) Help("아직 이을 자료가 없어요. Home에 메모를 적거나 Note에서 공책을 만들면 여기에 나와요."); return }

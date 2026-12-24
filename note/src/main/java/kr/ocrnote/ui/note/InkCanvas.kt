@@ -239,7 +239,10 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
     val brush = settings.brush
     val radius = settings.radius
     val whole = settings.whole
-    private val eraseOnly = settings.eraseOnly
+    private val erases = settings.erases
+    /** 덮여 있는 가리개의 처음 자리. 이 획으로 가리개를 뜯어도 덮였던 답은 남는다 */
+    var covers: List<PaperBox> = emptyList()
+    var opened: Set<String> = emptySet()
     val samples = ArrayList<InkPoint>()
     var changed by mutableStateOf<List<Stroke>?>(null)
     var tip by mutableStateOf<InkPoint?>(null)
@@ -303,17 +306,33 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         val current = changed ?: sheet.strokes
         var edits: MutableList<Stroke>? = null
         for ((index, stroke) in current.withIndex()) {
-            val pieces = if (stroke.layerId != sheet.activeId || !eraseOnly.takes(stroke.tool)) null else
-                eraseInk(stroke.points, stroke.width, previous ?: raw, raw, radius, whole || stroke.tool == InkTool.TAPE)
+            val from = previous ?: raw
+            val kind = Erase.of(stroke.tool)
+            val pieces = when {
+                stroke.layerId != sheet.activeId || kind !in erases -> null
+                // 걷어 둔 가리개는 비켜 있는 것으로 본다. 가리개만 지울 때는 걷어 둔 것도 지운다
+                kind == Erase.TAPE -> if (stroke.id in opened && erases.size > 1) null else stroke.points.tearTape(stroke.width, from, raw, radius, whole)
+                covers.isNotEmpty() && !stroke.points.touchedOutside(covers, stroke.width, from, raw, radius) -> null
+                else -> eraseInk(stroke.points, stroke.width, from, raw, radius, whole)
+            }
             if (pieces == null) {
                 edits?.add(stroke)
             } else {
                 if (edits == null) edits = current.subList(0, index).toMutableList()
-                for (part in pieces) edits.add(stroke.copy(id = UUID.randomUUID().toString(), points = part))
+                // 뜯고 남은 가리개는 복습 기록이 이어지도록 가장 긴 조각이 번호를 지닌다
+                val keep = if (kind == Erase.TAPE) pieces.maxByOrNull { it.tapeBox(stroke.width).w } else null
+                for (part in pieces) edits.add(stroke.copy(id = if (part === keep) stroke.id else UUID.randomUUID().toString(), points = part))
             }
         }
         if (edits != null) changed = edits
         tip = raw
+    }
+
+    fun shield(sheet: Sheet, model: NotesModel) {
+        if (!erase) return
+        val tapes = sheet.tapes().filter { it.points.samples.isNotEmpty() }
+        opened = tapes.filter { model.openedTapes[it.id] == true }.mapTo(hashSetOf()) { it.id }
+        covers = tapes.filter { it.id !in opened }.map { it.points.tapeBox(it.width) }
     }
 
     /** Erases along everything [other] has drawn so far. */
@@ -367,10 +386,10 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             pen?.handoff(added, samples)
         } else {
             val after = changed ?: return
-            val ids = after.mapTo(hashSetOf()) { it.id }
-            val original = sheet.strokes.mapTo(hashSetOf()) { it.id }
+            val now = after.associateBy { it.id }
+            val original = sheet.strokes.associateBy { it.id }
             model.commitInk(sheet.page.id, sheet.activeId,
-                sheet.strokes.filterNot { it.id in ids }, after.filterNot { it.id in original })
+                sheet.strokes.filter { now[it.id] !== it }, after.filter { original[it.id] !== it })
             if (model.ink.backToPen) model.ink.erasing = false
         }
     }
@@ -400,6 +419,8 @@ internal class PageInk {
             activeSession?.clear()
             activeSession = value
         }
+    private class Pressed(val pageId: String, val tapeId: String)
+    private var pressed by mutableStateOf<Pressed?>(null)
     private var bufferOrigin = IntOffset.Zero
     private var surface: PenSurface? = null
     private var chisel: ChiselSurface? = null
@@ -467,6 +488,7 @@ internal class PageInk {
                             writing = null
                             moving = null
                             gesture = null
+                            pressed = null
                             continue
                         }
                         if (model.ink.laser) {
@@ -488,6 +510,13 @@ internal class PageInk {
                         val start = pen ?: event.changes.singleOrNull()?.takeIf {
                             it.type == PointerType.Touch && !it.isConsumed &&
                                 !(guard.rejectFinger && (model.selected != null || model.picked != null || model.ink.shapeMenu))
+                        }
+                        if (start != null && start.changedToDownIgnoreConsumed() && model.tapeMenu != null) {
+                            // 가리개를 고치는 중에 다른 곳을 누르면 고치기만 끝낸다
+                            model.tapeMenu = null
+                            start.consume()
+                            writing = null; gesture = null; live = null
+                            continue
                         }
                         if (start != null && start.changedToDownIgnoreConsumed()) {
                             writing = start.id
@@ -531,7 +560,8 @@ internal class PageInk {
                                         }
                                     gesture = ElementGesture(start, sheet.page, target, grip, draw || grip != null || ticks,
                                         selected != null, density)
-                                    if (!erase) gesture.tape = sheet.tapes().lastOrNull { it.points.hitsTape(point, it.width) }
+                                    if (!erase) gesture.tape = sheet.tapes().lastOrNull { it.points.tapeBox(it.width).containsPoint(point) }
+                                    pressed = gesture.tape?.takeIf { start.isPen() || !guard.rejectFinger }?.let { Pressed(pageId, it.id) }
                                 } else model.selected = null
                                 if (!model.ink.text) { focus.clearFocus(); model.editing = null }
                                 if (draw && gesture?.handle == null && model.writable(sheet)) {
@@ -541,6 +571,8 @@ internal class PageInk {
                                     if (handle == null) model.picked = null
                                     live = Session(sheet, model.ink, erase, selection, handle, surface, bufferOrigin, chisel).also {
                                         it.rows = { textRows.values.flatten() }
+                                        it.shield(sheet, model)
+                                        model.ink.barOpen = false
                                         it.selectShape(point,model.ink,transform.points(16.dp.toPx()))
                                         if (model.ink.shapeId == null) model.ink.shapeMenu = false
                                     }
@@ -558,7 +590,7 @@ internal class PageInk {
                             change.isPen() && change.uptimeMillis - downTime <= PEN_LATE_BUTTON_MS &&
                             axes?.let { it.sideButton && it.id == androidPenId && it.time == change.uptimeMillis } == true) {
                             live = Session(drawn.sheet, model.ink, true, null, null, surface, bufferOrigin)
-                                .also { it.takeOver(drawn) }
+                                .also { it.shield(drawn.sheet, model); it.takeOver(drawn) }
                             gesture = null
                             model.picked = null
                         }
@@ -569,6 +601,7 @@ internal class PageInk {
                             action.track(change.position)
                             val target = action.target
                             val tape = action.tape
+                            if (!change.pressed || action.distance > 8f) pressed = null
                             val sheetNow = model.document?.sheets?.find { it.page.id == pageId }
                             if (model.player.open && !change.pressed && target == null && tape == null && sheetNow != null &&
                                 isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)) {
@@ -597,8 +630,8 @@ internal class PageInk {
                                 live = null
                                 val elapsed = change.uptimeMillis - action.down.uptimeMillis
                                 if (change.isPen() || !guard.rejectFinger) {
-                                    if (elapsed >= viewConfiguration.longPressTimeoutMillis)
-                                        model.tapeMenu = pageId to tape
+                                    // 꾹 누른 것은 보통 손을 떼기 전에 이미 고치기를 열었다
+                                    if (elapsed >= viewConfiguration.longPressTimeoutMillis) model.tapeMenu = pageId to tape.id
                                     else if (isElementTap(action.distance, elapsed)) {
                                         val open = model.openedTapes[tape.id] != true
                                         val group = sheetNow?.tapeGroup(tape) ?: setOf(tape.id)
@@ -667,6 +700,7 @@ internal class PageInk {
                 }
             } finally {
                 live = null
+                pressed = null
             }
         }
     }
@@ -710,11 +744,22 @@ internal class PageInk {
                 if (anchor == current.anchor) current.straighten()
             }
         }
+        val holding = pressed
+        val view = LocalView.current
+        val hold = androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis
+        if (holding != null) LaunchedEffect(holding) {
+            delay(hold)
+            live = null
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            model.tapeMenu = holding.pageId to holding.tapeId
+        }
         val preview = current?.preview
         val drag = moving
+        val shaped = model.tapeShown
         val sheet = when {
             drag != null -> original.copy(elements = original.elements.map { if (it.id == drag.id) drag else it })
             preview != null && picked != null -> original.replacePicked(picked, preview)
+            shaped != null && original.strokes.any { it.id == shaped.id } -> original.copy(strokes = original.strokes.map { if (it.id == shaped.id) shaped else it })
             else -> original
         }
         val strokes = current?.changed ?: sheet.strokes

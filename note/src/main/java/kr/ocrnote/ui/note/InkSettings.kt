@@ -72,14 +72,16 @@ internal enum class BarTool(val label: String, val icon: kr.itda.ui.Glyph) {
 }
 internal const val MAX_TOOLS = 4
 
-/** 지우개가 지울 것. 가리개는 따로 골랐을 때만 지운다 */
-internal enum class EraseOnly(val label: String) {
-    ALL("전부"), PEN("글씨만"), MARKER("형광펜만"), TAPE("가리개만");
-    fun takes(tool: InkTool) = when (this) {
-        ALL -> tool != InkTool.TAPE
-        PEN -> tool == InkTool.PEN
-        MARKER -> tool == InkTool.HIGHLIGHTER
-        TAPE -> tool == InkTool.TAPE
+/** 지우개가 지울 것. 하나씩 켜고 끈다 */
+internal enum class Erase(val label: String) {
+    PEN("글씨"), MARKER("형광펜"), TAPE("가리개");
+    companion object {
+        fun of(tool: InkTool) = when (tool) { InkTool.HIGHLIGHTER -> MARKER; InkTool.TAPE -> TAPE; else -> PEN }
+        /** 0.1.7까지는 하나만 골랐다. '전부'는 이제 가리개까지다 */
+        fun read(saved: String?): Set<Erase> = when (saved) {
+            null, "ALL" -> entries.toSet()
+            else -> saved.split(",").mapNotNull { name -> entries.find { it.name == name } }.toSet().ifEmpty { entries.toSet() }
+        }
     }
 }
 
@@ -197,6 +199,7 @@ internal class InkSettings(context: Context) {
         erasing = false
         hold(index)
         panel = again && !open
+        if (!again) barOpen = false
     }
 
     private fun hold(index: Int) {
@@ -250,8 +253,11 @@ internal class InkSettings(context: Context) {
     var custom by mutableStateOf(prefs.getString("custom", "")!!.split(',').mapNotNull { it.toIntOrNull() })
         private set
 
+    /** 휴대폰에서 떠 있는 펜 줄을 펼쳤는가. 펜을 고르거나 쓰기 시작하면 접힌다 */
+    var barOpen by mutableStateOf(false)
     fun moveBar(position: BarPosition) {
         bar = position
+        barOpen = false
         prefs.edit { putString("dock", bar.dock.name).putFloat("x", bar.x).putFloat("y", bar.y) }
     }
 
@@ -293,15 +299,18 @@ internal class InkSettings(context: Context) {
         private set
     var eraserSize by mutableIntStateOf(prefs.getInt("radius", 1))
         private set
-    var eraseOnly by mutableStateOf(EraseOnly.entries.find { it.name == prefs.getString("eraseOnly", null) } ?: EraseOnly.ALL)
+    var erases by mutableStateOf(Erase.read(prefs.getString("eraseOnly", null)))
         private set
     /** 한 번 지우면 쓰던 펜으로 돌아간다 */
     var backToPen by mutableStateOf(prefs.getBoolean("backToPen", false))
         private set
-    fun erase(only: EraseOnly = eraseOnly, back: Boolean = backToPen) {
-        eraseOnly = only
-        backToPen = back
-        prefs.edit { putString("eraseOnly", only.name).putBoolean("backToPen", back) }
+    fun backAfterErase(back: Boolean) { backToPen = back; prefs.edit { putBoolean("backToPen", back) } }
+    /** 다 끄면 지울 것이 없으므로 마지막 하나는 꺼지지 않는다 */
+    fun toggleErase(kind: Erase) {
+        val next = if (kind in erases) erases - kind else erases + kind
+        if (next.isEmpty()) return
+        erases = next
+        prefs.edit { putString("eraseOnly", next.joinToString(",") { it.name }) }
     }
     val radius get() = listOf(5f, 12f, 24f)[eraserSize]
     var erasing by mutableStateOf(false)

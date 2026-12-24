@@ -1,5 +1,8 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kr.itda.ui.LocalPalette
 import android.view.MotionEvent
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -73,23 +76,20 @@ internal class LinkSession(val root: NotesModel) {
     var chosen by mutableStateOf<String?>(null)
     var finger by mutableStateOf(Offset.Zero)
     var marker by mutableStateOf<Area?>(null)
-    var pending by mutableStateOf<Proposal?>(null)
     var reverse by mutableStateOf<List<Backlink>>(emptyList())
     val chips = mutableStateMapOf<String,Rect>()
     val pages = mutableStateMapOf<String,Rect>()
     var bookBounds by mutableStateOf(Rect.Zero)
 
-    fun offer(page: Page, text: String?, item: String, at: Point) {
-        val source = root.document?.sheets?.getOrNull(root.current)?.page ?: return
-        if (!root.paired || source.pdfId == null) return
-        val mark = marker?.takeIf { it.page.id == source.id }
-        pending = Proposal(source,page,item,text,at,mark?.region)
+    /** 휴대폰에서 칸 크기를 정한다. 거의 안 보이게 된 칸은 쓰는 칸이 될 수 없다 */
+    fun settle(value: Float) {
+        ratio = value
+        if (value == 1f) activeNote = false else if (value < .3f) activeNote = true
     }
 
     fun reset() {
         chosen = null
         marker = null
-        pending = null
         reverse = emptyList()
         area = null
         drag = null
@@ -116,6 +116,8 @@ internal class LinkSession(val root: NotesModel) {
         if (show && first == null) return
         reset()
         model.paired = show
+        // 휴대폰에서는 교재를 칸 너비에 맞춰 연다. 전에 키워 둔 크기면 오른쪽이 잘린다
+        if (show && phone) { model.wholePage = false; model.zoom = 1f }
         model.partner.switchTo(if (show) first else null)
     }
 
@@ -243,9 +245,19 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
             CompositionLocalProvider(LocalStudy provides session) {
                 BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { session.origin = it.positionInRoot() }) {
                     val book = @Composable { Pane(root, false, session, input) }
+                    val tall = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+                    /** 손잡이와 공책 이름 줄 어디를 잡아도 칸 크기가 바뀐다 */
+                    fun Modifier.split() = if (landscape) this else pointerInput(tall, phone) {
+                        detectVerticalDragGestures(onDragEnd = {
+                            if (phone) session.settle(listOf(.2f, .5f, 1f).minBy { kotlin.math.abs(it - session.ratio) })
+                        }) { change, dy ->
+                            change.consume()
+                            session.ratio = (session.ratio + dy / tall).coerceIn(.15f, if (phone) 1f else .85f)
+                        }
+                    }
                     val notes = @Composable {
                         Column {
-                            Row(Modifier.horizontalScroll(rememberScrollState()).height(48.dp),
+                            Row(Modifier.fillMaxWidth().split().background(if (phone && session.activeNote) LocalPalette.current.noteB else Color.Transparent).horizontalScroll(rememberScrollState()).height(48.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 for (tab in session.members) {
                                     val member = tab.member
@@ -253,7 +265,6 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
                                     val color = Color(member.color)
                                     Row(Modifier.fillMaxHeight().selectable(selected, enabled = !partner.busy, role = Role.Tab) {
                                             if (!selected) {
-                                                session.pending = null
                                                 session.chosen = null
                                                 partner.switchTo(member.noteId)
                                             }
@@ -282,23 +293,15 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
                         Box(Modifier.weight(1f)) { notes() }
                     } else {
                         val space = (maxHeight - 76.dp).coerceAtLeast(1.dp)
-                        val height = constraints.maxHeight.toFloat().coerceAtLeast(1f)
                         Column {
                             Box(Modifier.height(space * session.ratio)) { book() }
                             Box(Modifier.fillMaxWidth().height(28.dp).clickable {
-                                session.ratio = if (phone) when (session.ratio) {
+                                if (phone) session.settle(when (session.ratio) {
                                     1f -> .5f
                                     .5f -> .2f
                                     else -> 1f
-                                } else if (session.ratio == .5f) .72f else .5f
-                            }.pointerInput(height,phone) {
-                                detectVerticalDragGestures(onDragEnd = {
-                                    if (phone) session.ratio = listOf(.2f,.5f,1f).minBy { kotlin.math.abs(it-session.ratio) }
-                                }) { change, dy ->
-                                    change.consume()
-                                    session.ratio = (session.ratio + dy / height).coerceIn(.15f,if (phone) 1f else .85f)
-                                }
-                            },contentAlignment = Alignment.Center) {
+                                }) else session.ratio = if (session.ratio == .5f) .72f else .5f
+                            }.split().semantics { contentDescription = "나란히 보기 크기" },contentAlignment = Alignment.Center) {
                                 Box(Modifier.size(56.dp,5.dp).background(MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small))
                             }
                             notes()
@@ -325,7 +328,7 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
 @Composable
 private fun Pane(model: NotesModel, note: Boolean, session: LinkSession, input: PanelInput) {
     val doc = model.document ?: return
-    Box(Modifier.fillMaxSize().pointerInput(model) {
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(model) {
         awaitEachGesture {
             awaitFirstDown(false,PointerEventPass.Initial)
             if (!model.ink.panel && !model.ink.shapePanel && model.ink.popup == null && model.ink.selectionOption == null) session.activeNote = note
@@ -335,9 +338,14 @@ private fun Pane(model: NotesModel, note: Boolean, session: LinkSession, input: 
         Box(inset.fillMaxSize().onGloballyPositioned {
             if (!note) session.bookBounds = it.boundsInRoot()
         }) {
-            val margin = if (!note && session.exists && (model.paired || session.members.any { it.total > 0 }))
+            val margin = if (!note && !session.phone && session.exists && (model.paired || session.members.any { it.total > 0 }))
                 66.dp else 0.dp
             Box(Modifier.padding(end=margin)) { key(doc.note.id) { Pages(doc, model) { PanelShield(model.ink, input) } } }
+        }
+        if (session.root.paired && session.activeNote == note) {
+            // 지금 쓰는 칸: 테두리로 알리고 쪽 넘김 막대를 이 칸 안에 둔다
+            if (session.phone) Box(Modifier.matchParentSize().border(2.dp, LocalPalette.current.note.copy(alpha = .75f)))
+            if (maxHeight >= 150.dp) LocalPagePill.current?.invoke(this)
         }
     }
 }

@@ -73,20 +73,20 @@ private val glyphs = listOf(
     Regex("회의|교육|모임|면담") to Glyph.PEOPLE, Regex("공부|시험|강의|복습") to Glyph.BOOK,
 )
 
-/** 차오르는 하루 목록. Home과 Calendar의 하루가 함께 쓴다 */
+/** 차오르는 하루 목록. Home과 Calendar의 하루가 함께 쓴다. [said]면 위에서 이미 비었다고 말했다 */
 @Composable
-fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color) {
+fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color, said: Boolean = false) {
     val p = LocalPalette.current
     val rows = dayRows(list, spans, if (d == s.today) s.minute else null)
     val tied = s.ties(Target(day = d))
     val whole = list.count { it.allDay }
-    if (rows.isEmpty()) T(s.prefs.cycle?.on(d)?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
+    if (rows.isEmpty() && !said) T(s.prefs.cycle?.on(d)?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
     rows.forEachIndexed { i, r ->
         if (i == whole && tied.isNotEmpty()) DayTies(s, d)
         RowOf(s, d, r, accent)
     }
     if (rows.size == whole && tied.isNotEmpty()) DayTies(s, d)
-    Row(Modifier.fillMaxWidth().padding(start = 80.dp), Arrangement.spacedBy(18.dp)) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
         Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }
         Spacer(Modifier.weight(1f))
@@ -95,7 +95,7 @@ fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>
 }
 
 @Composable
-private fun Foot(g: Glyph, t: String, c: Color, onClick: () -> Unit) =
+internal fun Foot(g: Glyph, t: String, c: Color, onClick: () -> Unit) =
     Row(Modifier.height(48.dp).tap(onClick = onClick), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { Icon(g, 17.dp, c); T(t, 14.sp, color = c, weight = FontWeight.Medium, lines = 1) }
 
 @Composable

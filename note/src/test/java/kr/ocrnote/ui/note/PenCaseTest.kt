@@ -5,8 +5,6 @@ import androidx.test.core.app.ApplicationProvider
 import kr.ocrnote.core.note.Nib
 import kr.ocrnote.data.InkTool
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -41,10 +39,19 @@ class PenCaseTest {
         assertEquals(ink.cases.drop(1), old.cases.drop(1))
     }
 
-    @Test fun eraserTakesOnlyWhatWasChosen() {
-        assertFalse(EraseOnly.ALL.takes(InkTool.TAPE))
-        assertTrue(EraseOnly.ALL.takes(InkTool.SHAPE))
-        assertEquals(listOf(InkTool.HIGHLIGHTER), InkTool.entries.filter(EraseOnly.MARKER::takes))
-        assertEquals(listOf(InkTool.TAPE), InkTool.entries.filter(EraseOnly.TAPE::takes))
+    // 0.1.7까지 고른 '전부'는 가리개까지 켜진 것으로, 하나만 고른 것은 그대로 읽는다
+    @Test fun eraserKindsAreToggledOneByOne() {
+        val prefs = app.getSharedPreferences("ink", 0)
+        assertEquals(Erase.entries.toSet(), InkSettings(app).erases)
+        prefs.edit().putString("eraseOnly", "ALL").commit()
+        assertEquals(Erase.entries.toSet(), InkSettings(app).erases)
+        prefs.edit().putString("eraseOnly", "MARKER").commit()
+        val ink = InkSettings(app)
+        assertEquals(setOf(Erase.MARKER), ink.erases)
+        ink.toggleErase(Erase.MARKER)
+        assertEquals(setOf(Erase.MARKER), ink.erases)
+        ink.toggleErase(Erase.TAPE)
+        assertEquals(setOf(Erase.MARKER, Erase.TAPE), InkSettings(app).erases)
+        assertEquals(Erase.PEN, Erase.of(InkTool.SHAPE))
     }
 }

@@ -461,7 +461,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal val views = app.getSharedPreferences("pageViews", 0)
     // Practice state belongs to the page, even after switching notebooks.
     internal val openedTapes = mutableStateMapOf<String, Boolean>()
-    internal var tapeMenu by mutableStateOf<Pair<String, Stroke>?>(null)
+    /** 고치는 가리개: 쪽과 가리개 번호 */
+    internal var tapeMenu by mutableStateOf<Pair<String, String>?>(null)
+    /** 끄는 동안 보이는 모양. 손을 떼면 [changeTape]로 남긴다 */
+    internal var tapeShown by mutableStateOf<Stroke?>(null)
     internal val comparing = mutableStateMapOf<String, Boolean>()
 
     internal var wideScreen = false
@@ -1045,6 +1048,20 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         replaceSheet(doc, edit.apply(sheet, false))
     }
 
+    /** 한 쪽의 가리개를 모두 지우고 지운 수를 돌려준다. 층이 달라도 한 번에 되돌린다 */
+    internal fun clearTapes(pageId: String): Int {
+        val doc = document ?: return 0
+        val sheet = doc.sheets.find { it.page.id == pageId } ?: return 0
+        val gone = sheet.tapes().filter { sheet.page.retryFrom == null || it.layerId == sheet.activeId }
+        if (busy || gone.isEmpty()) return 0
+        val edit = Edit.Ink(pageId, sheet.activeId, gone, emptyList())
+        history.record(edit)
+        for (tape in gone) openedTapes.remove(tape.id)
+        tapeMenu = null
+        replaceSheet(doc, edit.apply(sheet, false))
+        return gone.size
+    }
+
     internal fun retry(hide: Set<String>) {
         val doc = document ?: return
         val sheet = doc.sheets[current]
@@ -1116,8 +1133,6 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             val region = stroke.sourceBounds(sheet.page)
             if (parent == null && paired && stroke.tool == InkTool.HIGHLIGHTER)
                 links.marker = Area(sheet.page, region)
-            if (stroke.tool == InkTool.PEN) study?.offer(sheet.page, null, stroke.id,
-                Point(region.left,region.bottom))
         }
         val edit = Edit.Ink(pageId, layerId, removed, added)
         history.record(edit)
@@ -1177,8 +1192,6 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         if (next == null) history.forget {
             it is Edit.Move && it.before.id == id || it is Edit.Group && (id in it.before.ids || id in it.after.ids)
         }
-        if (next != null && next.text != old.text && next.link == null)
-            study?.offer(sheet.page, next.text, id, Point(next.x/sheet.page.width,next.y/sheet.page.height))
         val front = next?.z == Int.MAX_VALUE
         val back = next?.z == -1
         val elements = sheet.elements.mapNotNull {

@@ -105,3 +105,61 @@ fun Washi.inks(box: PaperBox): List<WashiInk> {
         WashiInk(layer.shapes.filter { s -> s.any { it.x >= box.x - 3 } && s.any { it.x <= right + 3 } }, layer.alpha, layer.dark)
     }
 }
+
+/**
+ * 지우개로 문지른 만큼 가리개를 뜯는다. 남은 조각의 끝은 [tornTape]가 톱니로 그린다.
+ * null이면 닿지 않은 것이고, 빈 목록이면 다 뜯긴 것이다
+ */
+fun InkPoints.tearTape(width: Float, from: InkPoint, to: InkPoint, radius: Float, whole: Boolean): List<InkPoints>? {
+    if (samples.isEmpty()) return null
+    val b = tapeBox(width)
+    // 지나간 선 가운데 띠의 높이에 걸친 부분만 본다
+    val top = b.y - radius
+    val bottom = b.y + b.h + radius
+    var start = 0f
+    var end = 1f
+    val dy = to.y - from.y
+    if (dy == 0f) { if (from.y !in top..bottom) return null } else {
+        val a = (top - from.y) / dy
+        val c = (bottom - from.y) / dy
+        start = max(0f, min(a, c)); end = min(1f, max(a, c))
+        if (start > end) return null
+    }
+    val x1 = from.x + (to.x - from.x) * start
+    val x2 = from.x + (to.x - from.x) * end
+    val left = min(x1, x2) - radius
+    val right = max(x1, x2) + radius
+    if (right < b.x || left > b.x + b.w) return null
+    if (whole) return emptyList()
+    fun piece(x: Float, last: Float) = if (last - x < MIN_TAPE) null else spanTape(x, last, b.y + b.h / 2)
+    return listOfNotNull(piece(b.x, left), piece(right, b.x + b.w))
+}
+
+/** 이보다 짧게 남은 조각은 함께 떨어진다 */
+const val MIN_TAPE = 6f
+
+/** 같은 무늬로 자리만 바꾼 가리개 */
+fun InkPoints.spanTape(left: Float, right: Float, y: Float) = copy(samples = listOf(InkPoint(left, y), InkPoint(right, y)), figure = null)
+
+/** 덮인 자리 [covers] 밖으로 보이는 부분에 지우개가 닿았는지 본다. 덮인 답은 지우지 않는다 */
+fun InkPoints.touchedOutside(covers: List<PaperBox>, width: Float, from: InkPoint, to: InkPoint, radius: Float): Boolean {
+    fun hidden(p: InkPoint) = covers.any { p.x in it.x..it.x + it.w && p.y in it.y..it.y + it.h }
+    val paths = if (figure?.breaks?.isNotEmpty() == true) contours() else listOf(samples)
+    for (path in paths) {
+        var run = ArrayList<InkPoint>()
+        fun hit() = run.isNotEmpty() && eraseInk(copy(samples = run, figure = null), width, from, to, radius, whole = true) != null
+        for (i in path.indices) {
+            val a = path[max(0, i - 1)]
+            val b = path[i]
+            // 형광펜처럼 점이 둘뿐인 획도 가운데가 덮였는지 보도록 잘게 나눈다
+            val steps = max(1, ceil(kotlin.math.hypot(b.x - a.x, b.y - a.y) / 6f).toInt())
+            for (s in 1..steps) {
+                val k = s / steps.toFloat()
+                val p = if (s == steps) b else a.copy(x = a.x + (b.x - a.x) * k, y = a.y + (b.y - a.y) * k)
+                if (!hidden(p)) run.add(p) else { if (hit()) return true; run = ArrayList() }
+            }
+        }
+        if (hit()) return true
+    }
+    return false
+}

@@ -8,12 +8,21 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import kr.itda.ui.LocalPalette
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kr.ocrnote.core.note.*
+import kr.ocrnote.data.tapes
 import kr.ocrnote.ui.softCard
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
@@ -22,6 +31,8 @@ private class BarDrag {
     var origin by mutableStateOf(Offset.Zero)
     var size = IntSize.Zero
     var pointer by mutableStateOf<Offset?>(null)
+    /** 제목과 도구 줄의 아래쪽 */
+    var head by mutableFloatStateOf(0f)
 }
 
 private val LocalDrag = staticCompositionLocalOf<BarDrag> { error("No editor") }
@@ -30,39 +41,78 @@ private val LocalDrag = staticCompositionLocalOf<BarDrag> { error("No editor") }
 @Composable
 internal fun Modifier.barHandle(settings: InkSettings): Modifier {
     val drag = LocalDrag.current
+    val view = LocalView.current
     var start by remember { mutableStateOf(Offset.Zero) }
     return onGloballyPositioned { start = it.positionInRoot() }.pointerInput(settings) {
+        fun spot(at: Offset) = barPosition(at.x, at.y, drag.size.width.toFloat(), drag.size.height.toFloat(), 56.dp.toPx(), drag.head)
+        fun move(at: Offset) {
+            val before = drag.pointer?.let { spot(it).dock }
+            drag.pointer = at
+            // 붙을 자리가 바뀔 때마다 톡 알린다
+            val now = spot(at).dock
+            if (now != (before ?: settings.bar.dock) && now != Dock.FLOAT) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
         detectDragGestures(
-            onDragStart = { drag.pointer = start + it - drag.origin },
+            onDragStart = { settings.closePanel(); move(start + it - drag.origin) },
             onDragCancel = { drag.pointer = null },
             onDragEnd = {
-                drag.pointer?.let {
-                    settings.moveBar(barPosition(it.x, it.y, drag.size.width.toFloat(), drag.size.height.toFloat(), 52.dp.toPx()))
-                }
+                drag.pointer?.let { settings.moveBar(spot(it)) }
                 drag.pointer = null
             }
         ) { change, _ ->
             change.consume()
-            drag.pointer = start + change.position - drag.origin
+            move(start + change.position - drag.origin)
         }
+    }
+}
+
+/** 끌어 옮기는 자리. 어느 방향으로 붙어 있어도 같은 모양이다 */
+@Composable
+internal fun BarGrip(settings: InkSettings, vertical: Boolean, modifier: Modifier = Modifier) {
+    val p = LocalPalette.current
+    Canvas(modifier.then(if (vertical) Modifier.size(48.dp, 26.dp) else Modifier.size(24.dp, 48.dp)).barHandle(settings).semantics { contentDescription = "펜 줄 옮기기" }) {
+        dots(p.mut, vertical)
+    }
+}
+
+private fun DrawScope.dots(color: Color, vertical: Boolean) {
+    val gap = 6.dp.toPx()
+    for (i in -1..1) for (j in 0..1) {
+        val a = i * gap; val b = (j - .5f) * gap
+        drawCircle(color, 1.7.dp.toPx(), center + if (vertical) Offset(a, b) else Offset(b, a))
+    }
+}
+
+/** 끄는 동안 손을 따라오는 펜 줄 */
+@Composable
+private fun CarriedBar(settings: InkSettings, few: Boolean) {
+    val p = LocalPalette.current
+    val at = settings.penAt.coerceAtLeast(0)
+    val pens = if (few) listOfNotNull(settings.pens.getOrNull(at)) else settings.pens.drop(at.coerceAtMost(maxOf(0, settings.pens.size - 6))).take(6)
+    Row(Modifier.softCard(16.dp).background(p.sf, RoundedCornerShape(16.dp)).height(48.dp).padding(end = 12.dp).clipToBounds(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Canvas(Modifier.size(24.dp, 48.dp)) { dots(p.note, false) }
+        for (pen in pens) Box(Modifier.padding(top = 8.dp)) { PenPicture(pen, pen.tint(settings), 30.dp, 45.dp) }
+        if (few) Box(Modifier.size(20.dp).background(Color(settings.brush.color), CircleShape))
     }
 }
 
 @Composable
 internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Composable () -> Unit,
-    horizontal: @Composable () -> Unit, verticalTools: @Composable () -> Unit, side: @Composable () -> Unit = {}, pill: @Composable BoxScope.() -> Unit, pages: @Composable () -> Unit) {
+    horizontal: @Composable () -> Unit, verticalTools: @Composable ColumnScope.() -> Unit, side: @Composable () -> Unit = {}, pill: @Composable BoxScope.() -> Unit,
+    small: (@Composable () -> Unit)? = null, pages: @Composable () -> Unit) {
     val drag = remember { BarDrag() }
     val bar = settings.bar
+    val p = LocalPalette.current
     CompositionLocalProvider(LocalDrag provides drag) {
         Box(Modifier.fillMaxSize().onGloballyPositioned {
             drag.origin = it.positionInRoot()
             drag.size = it.size
         }) {
             Column {
-                if (!model.full) Column(Modifier.fillMaxWidth().zIndex(1f).background(MaterialTheme.colorScheme.background)) { header() }
+                if (!model.full) Column(Modifier.fillMaxWidth().zIndex(1f).onSizeChanged { drag.head = it.height.toFloat() }.background(MaterialTheme.colorScheme.background)) { header() }
                 Row(Modifier.weight(1f).fillMaxWidth()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    val side = 64.dp
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    val side = 52.dp
                     val shown = !model.full
                     Row(Modifier.padding(start = if (shown && bar.dock == Dock.LEFT) side else 0.dp,
                         end = if (shown && bar.dock == Dock.RIGHT) side else 0.dp)) {
@@ -71,8 +121,9 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                     }
                     pill()
                     if (shown && (bar.dock == Dock.LEFT || bar.dock == Dock.RIGHT)) {
-                        Column(Modifier.align(if (bar.dock == Dock.LEFT) Alignment.TopStart else Alignment.TopEnd)
-                            .width(side).fillMaxHeight().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val left = bar.dock == Dock.LEFT
+                        Column(Modifier.align(if (left) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 2.dp).width(48.dp).heightIn(max = this@BoxWithConstraints.maxHeight - 16.dp)
+                            .alpha(if (drag.pointer != null) .3f else 1f).softCard(16.dp).background(p.sf, RoundedCornerShape(16.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
                             verticalTools()
                         }
                     }
@@ -83,23 +134,39 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
             }
             if (!model.full && bar.dock == Dock.FLOAT) {
                 BoxWithConstraints(Modifier.matchParentSize()) {
-                    val width = minOf(maxWidth, 336.dp)
-                    Surface(Modifier.width(width).layout { measurable, bounds ->
+                    val closed = small != null && !settings.barOpen
+                    val width = minOf(maxWidth - 16.dp, if (small != null) 344.dp else 560.dp)
+                    Box((if (closed) Modifier else Modifier.widthIn(max = width)).layout { measurable, bounds ->
                         val tools = measurable.measure(bounds)
                         layout(tools.width, tools.height) {
                             tools.place(
                                 (bar.x * constraints.maxWidth - 16.dp.toPx()).roundToInt()
-                                    .coerceIn(0, constraints.maxWidth - tools.width),
+                                    .coerceIn(0, maxOf(0, constraints.maxWidth - tools.width)),
                                 (bar.y * constraints.maxHeight - 24.dp.toPx()).roundToInt()
-                                    .coerceIn(0, constraints.maxHeight - tools.height)
+                                    .coerceIn(0, maxOf(0, constraints.maxHeight - tools.height))
                             )
                         }
-                    }.softCard(), shape = MaterialTheme.shapes.medium) { horizontal() }
+                    }.alpha(if (drag.pointer != null) 0f else 1f).softCard(16.dp).background(p.sf, RoundedCornerShape(16.dp)).pointerInput(Unit) { detectTapGestures {} }) { if (closed) small!!() else horizontal() }
                 }
             }
-            drag.pointer?.let { p ->
-                Box(Modifier.offset { IntOffset(p.x.roundToInt() - 12.dp.roundToPx(), p.y.roundToInt() - 12.dp.roundToPx()) }
-                    .size(24.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+            drag.pointer?.let { at ->
+                val edge = 56.dp
+                val head = with(LocalDensity.current) { drag.head.toDp() }
+                // 놓으면 붙을 자리를 옅게 칠한다
+                val dock = with(LocalDensity.current) { barPosition(at.x, at.y, drag.size.width.toFloat(), drag.size.height.toFloat(), edge.toPx(), drag.head).dock }
+                val zone = when (dock) {
+                    Dock.TOP -> Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(top = maxOf(0.dp, head - edge)).height(edge)
+                    Dock.BOTTOM -> Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(edge)
+                    Dock.LEFT -> Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(top = head).width(edge)
+                    Dock.RIGHT -> Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(top = head).width(edge)
+                    Dock.FLOAT -> null
+                }
+                if (zone != null) Box(zone.padding(3.dp).background(p.note.copy(alpha = .16f), RoundedCornerShape(14.dp)).border(1.5.dp, p.note.copy(alpha = .5f), RoundedCornerShape(14.dp)))
+                Box(Modifier.zIndex(3f).layout { measurable, limits ->
+                    val it = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
+                    // 놓으면 바로 그 자리에 남도록 잡는 자리를 손끝에 맞춘다
+                    layout(limits.maxWidth, limits.maxHeight) { it.place((at.x - 16.dp.toPx()).roundToInt().coerceIn(0, maxOf(0, limits.maxWidth - it.width)), (at.y - 24.dp.toPx()).roundToInt().coerceIn(0, maxOf(0, limits.maxHeight - it.height))) }
+                }) { CarriedBar(settings, small != null) }
             }
             val ink = model.ink
             if (ink.panel || ink.shapePanel || ink.popup != null) {
@@ -116,7 +183,10 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                         ink.popup == Popup.CASE -> CasePanel(ink)
                         ink.popup == Popup.ADD -> AddPanel(model)
                         ink.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(ink) }
-                        else -> BrushPanel(ink, Modifier)
+                        else -> {
+                            val sheet = model.document?.sheets?.getOrNull(model.current)
+                            BrushPanel(ink, Modifier, clearTapes = if (sheet == null || sheet.tapes().isEmpty()) null else ({ ink.closePanel(); model.clearTapes(sheet.page.id); Unit }))
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package kr.itda
 
+import androidx.compose.foundation.layout.offset
 import android.Manifest
 import android.app.Application
 import android.content.Intent
@@ -273,7 +274,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
         CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.cal.LocalPhotos provides photos) {
-        Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().then(if (open && !wide) Modifier.pointerInput(Unit) {
+        val room by androidx.compose.animation.core.animateDpAsState(if (open && !wide) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
+        Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {

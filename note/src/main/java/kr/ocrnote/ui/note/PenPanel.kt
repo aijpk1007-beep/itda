@@ -1,5 +1,6 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -144,12 +145,12 @@ internal fun ToolCard(modifier: Modifier = Modifier, content: @Composable Column
 internal fun Line() = Box(Modifier.fillMaxWidth().padding(vertical = 4.dp).height(1.dp).background(LocalPalette.current.ln))
 
 @Composable
-internal fun TextTap(label: String, modifier: Modifier = Modifier, icon: Glyph? = null, enabled: Boolean = true, action: () -> Unit) {
+internal fun TextTap(label: String, modifier: Modifier = Modifier, icon: Glyph? = null, enabled: Boolean = true, color: Color? = null, action: () -> Unit) {
     val p = LocalPalette.current
     Row(modifier.heightIn(min = 44.dp).alpha(if (enabled) 1f else .4f).then(if (enabled) Modifier.tap(onClick = action) else Modifier),
         Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-        if (icon != null) Icon(icon, 16.dp, p.mut)
-        T(label, 13.sp, color = p.mut, lines = 1)
+        if (icon != null) Icon(icon, 16.dp, color ?: p.mut)
+        T(label, 13.sp, color = color ?: p.mut, lines = 1)
     }
 }
 
@@ -208,13 +209,13 @@ private var androidx.compose.ui.semantics.SemanticsPropertyReceiver.selected: Bo
     set(value) { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = value }
 
 @Composable
-internal fun BrushPanel(settings: InkSettings, modifier: Modifier) = when {
-    settings.erasing -> EraserPanel(settings, modifier)
+internal fun BrushPanel(settings: InkSettings, modifier: Modifier, clearTapes: (() -> Unit)? = null) = when {
+    settings.erasing -> EraserPanel(settings, modifier, clearTapes)
     else -> PenPanel(settings, modifier)
 }
 
 @Composable
-private fun EraserPanel(settings: InkSettings, modifier: Modifier) {
+private fun EraserPanel(settings: InkSettings, modifier: Modifier, clearTapes: (() -> Unit)?) {
     val p = LocalPalette.current
     ToolCard(modifier.widthIn(max = 380.dp)) {
         Segments(listOf(true to "획 전체 지우기", false to "부분 지우기"), settings.whole, Modifier.fillMaxWidth(), fill = true) { settings.eraser(all = it) }
@@ -225,8 +226,19 @@ private fun EraserPanel(settings: InkSettings, modifier: Modifier) {
             }
         }
         T("지울 것", 13.sp, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp), weight = FontWeight.Bold)
-        Segments(EraseOnly.entries.map { it to it.label }, settings.eraseOnly, Modifier.fillMaxWidth(), fill = true) { settings.erase(only = it) }
-        Toggle("지운 뒤 펜으로", "한 번 지우면 쓰던 펜으로 돌아가요", settings.backToPen) { settings.erase(back = it) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+            for (kind in Erase.entries) {
+                val on = kind in settings.erases
+                Row(Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.noteB else Color.Transparent).border(1.dp, if (on) p.note else p.ln, RoundedCornerShape(12.dp))
+                    .toggleable(on, role = Role.Checkbox) { settings.toggleErase(kind) }.semantics(mergeDescendants = true) { contentDescription = "${kind.label} 지우기" }, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    if (on) Icon(Glyph.OK, 15.dp, p.note, 2.2f)
+                    T(kind.label, 14.sp, color = if (on) p.note else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
+                }
+            }
+        }
+        T("가리개로 덮인 글씨는 지워지지 않아요", 12.sp, Modifier.padding(4.dp), p.mut)
+        if (clearTapes != null) TextTap("이 쪽 가리개 모두 지우기", Modifier.fillMaxWidth(), Glyph.TRASH, color = p.sun, action = clearTapes)
+        Toggle("지운 뒤 펜으로", "한 번 지우면 쓰던 펜으로 돌아가요", settings.backToPen) { settings.backAfterErase(it) }
         T("펜을 바꾸지 않고 지우기", 13.sp, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp), weight = FontWeight.Bold)
         Toggle("문질러 지우기", "글씨 위를 여러 번 문지르면 지워져요", settings.scrub, settings::useScrub)
         T("S펜 단추를 누르면", 13.sp, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp), p.mut)
@@ -312,8 +324,8 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
         }
         Line()
         Row(Modifier.fillMaxWidth()) {
-            TextTap("펜 하나 더", Modifier.weight(1f), Glyph.ADD, settings.pens.size < MAX_PENS, settings::addPen)
-            TextTap("이 펜 빼기", Modifier.weight(1f), Glyph.TRASH, settings.pens.size > 1 && settings.pen != null, settings::dropPen)
+            TextTap("펜 하나 더", Modifier.weight(1f), Glyph.ADD, settings.pens.size < MAX_PENS, action = settings::addPen)
+            TextTap("이 펜 빼기", Modifier.weight(1f), Glyph.TRASH, settings.pens.size > 1 && settings.pen != null, action = settings::dropPen)
             TextTap(if (more) "접기" else "더 보기", Modifier.weight(1f)) { more = !more }
         }
     }

@@ -158,6 +158,8 @@ data class ViewPrefs(
     val memos: Boolean = true,
     /** Home에서 마지막에 보던 쪽 */
     val homeNotes: Boolean = false,
+    /** 이음을 꾹 누르는 안내를 보인 횟수 */
+    val tieHints: Int = 0,
 ) {
     val cycle: ShiftCycle? get() = dutyAnchor?.let(::ShiftCycle)
 
@@ -167,14 +169,14 @@ data class ViewPrefs(
             ViewPrefs(
                 Show.entries.getOrElse(getInt("show", 0)) { Show.ALL }, getInt("lines", 2), getBoolean("solid", false),
                 Past.entries.getOrElse(getInt("past", 0)) { Past.FADE }, getBoolean("dutyText", true), getBoolean("monday", false),
-                if (contains("duty")) LocalDate.ofEpochDay(getLong("duty", 0)) else null, getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false),
+                if (contains("duty")) LocalDate.ofEpochDay(getLong("duty", 0)) else null, getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getInt("tieHints", 0),
             )
         }
     }
 
     fun save(c: Context) = file(c).edit().apply {
         putInt("show", show.ordinal); putInt("lines", lines); putBoolean("solid", solid); putInt("past", past.ordinal)
-        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes)
+        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes); putInt("tieHints", tieHints)
         if (dutyAnchor != null) putLong("duty", dutyAnchor.toEpochDay()) else remove("duty")
     }.apply()
 }

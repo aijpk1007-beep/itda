@@ -44,24 +44,6 @@ internal fun PracticeTools(model: NotesModel, sheet: Sheet, taping: Boolean, dia
     val retry = page.retryFrom != null
     val compare = model.comparing[page.id] == true
     val close = { show("") }
-    model.tapeMenu?.let { (id, tape) ->
-        val dismiss = { model.tapeMenu = null }
-        PracticeDialog("가리개", dismiss) {
-            Colors(model.ink, PaperColors.tape, tape.color) {
-                model.changeTape(id, tape, tape.copy(color = it))
-                dismiss()
-            }
-            Washis(tape.points.cover, tape.color) {
-                model.changeTape(id, tape, tape.copy(points = tape.points.copy(cover = it)))
-                dismiss()
-            }
-            ReviewChoice(model, tape.id, dismiss)
-            SmallAction("삭제") {
-                model.changeTape(id, tape, null)
-                dismiss()
-            }
-        }
-    }
     if (dialog == "blank") BlankDialog(model, model.current, close)
     if (dialog == "shortcuts") ShortcutDialog(model, sheet, null, close)
     if (dialog == "retry") PracticeDialog("다시 풀기", close) {

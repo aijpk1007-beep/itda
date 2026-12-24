@@ -351,8 +351,8 @@ class ScreenPhotoTest {
             val changed = sheet().tapes().single()
             check(changed.id == tape.id && changed.color != tape.color)
         }
-        stylusPath(List(90) { point })
-        ui.onNodeWithText("삭제").performClick()
+        // 고치는 창은 색을 바꿔도 열려 있다
+        ui.onNodeWithText("지우기").performClick()
         ui.runOnIdle { check(sheet().tapes().isEmpty()) }
     }
     @Test @Config(sdk=[35])
@@ -694,7 +694,8 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("교재 여백 1").performClick()
         photos("links-$device-margin","교재 p.1을 쓴 공책 1곳")
         ui.onNodeWithText("닫기").performClick()
-        ui.onNodeWithContentDescription("공부 지도 1").performClick()
+        // 휴대폰은 오른쪽 띠 대신 이어진 자리의 점을 누른다
+        ui.onNodeWithContentDescription(if (device == "phone") "교재 여백 1" else "공부 지도 1").performClick()
         photos("links-$device-rail","교재 p.1을 쓴 공책 1곳")
         ui.onNodeWithText("열기").performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); partner.jump == null }
@@ -726,13 +727,9 @@ class ScreenPhotoTest {
         }
         write()
         ui.mainClock.advanceTimeBy(1500)
-        photos("links-$device-suggestion","괜찮아요")
-        ui.onNodeWithText("괜찮아요").performClick()
-        // 묻지 않기는 보던 교재 쪽마다 따로 기억한다. 쪽이 그대로인지 먼저 본다
-        ui.waitForIdle(); check(model.current == 0) { "교재가 ${model.current}번째 쪽으로 움직였다" }
-        write()
-        ui.mainClock.advanceTimeBy(1500)
-        ui.onNodeWithText("괜찮아요").assertDoesNotExist()
+        // 앱이 먼저 잇자고 묻지 않는다
+        ui.onNodeWithText("실로 이을까요", substring = true).assertDoesNotExist()
+        photos("links-$device-active", label)
         if (device == "land") {
             ui.runOnIdle { model.scrollTo=2; partner.addPage() }
             ui.waitUntil(10000) { ui.waitForIdle(); model.current == 2 && partner.current == 1 }
@@ -749,24 +746,6 @@ class ScreenPhotoTest {
         ui.runOnIdle { partner.replay(true); partner.flush() }
         ui.waitUntil(15000) { ui.waitForIdle(); partner.isSaved }
         check(runBlocking(Dispatchers.IO) { partner.store.load(note.id)!! }.sheets.first().elements.single().link == e.link)
-        if (device == "port") {
-            val id = ui.runOnIdle {
-                model.recognized.put("pdf:${page.pdfId}:${page.pdfPage}",
-                    listOf(listOf(kr.ocrnote.core.note.PdfBox("수증기",.1f,.2f,.3f,.25f))))
-                partner.addText()
-                partner.editing = null
-                checkNotNull(partner.selected).also { id -> partner.edit(id) { it.copy(text="수증기") } }
-            }
-            ui.waitForIdle()
-            ui.mainClock.advanceTimeBy(1500)
-            ui.waitUntil(15000) { ui.onAllNodesWithText("잇기").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithText("잇기").performClick()
-            ui.runOnIdle {
-                val added = partner.document!!.sheets.flatMap { it.elements }.single { it.id == id }
-                check(added.link?.pageId == page.id)
-                partner.edit(id) { null }
-            }
-        }
         ui.runOnIdle { rotate.value = false; model.close() }
         ui.waitUntil(10000) { ui.waitForIdle(); model.document == null && !model.busy }
         val summaryText = "공책 1 · 연결 1"
@@ -780,8 +759,8 @@ class ScreenPhotoTest {
             ui.onNodeWithText("교재 그 쪽으로").performClick()
             ui.waitUntil(10000) { ui.waitForIdle(); model.document?.note?.id == page.noteId }
             check(model.current == 0)
-            ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("공부 지도 1").fetchSemanticsNodes().isNotEmpty() }
-            ui.onNodeWithContentDescription("공부 지도 1").performClick()
+            ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("교재 여백 1").fetchSemanticsNodes().isNotEmpty() }
+            ui.onNodeWithContentDescription("교재 여백 1").performClick()
             ui.onNodeWithText("열기").performClick()
             // 교재를 열면 자동으로 나란히 열리므로 공책은 오른쪽(아래) 칸에 열린다.
             ui.waitUntil(15000) { ui.waitForIdle(); model.partner.document?.note?.id == note.id && model.partner.jump == null }
@@ -1175,7 +1154,7 @@ class ScreenPhotoTest {
         val root = ui.onRoot().fetchSemanticsNode().boundsInRoot
         for ((dock, point) in listOf(Dock.LEFT to root.centerLeft, Dock.RIGHT to root.centerRight,
             Dock.BOTTOM to root.bottomCenter, Dock.FLOAT to root.center, Dock.TOP to root.topCenter)) {
-            val handle = ui.onNodeWithContentDescription("필통")
+            val handle = ui.onNodeWithContentDescription("펜 줄 옮기기")
             val origin = handle.fetchSemanticsNode().boundsInRoot.topLeft
             handle.performTouchInput { swipe(center, point - origin, 400) }
             ui.runOnIdle { check(InkSettings(host.context).bar.dock == dock) { "Expected $dock, got ${ink.bar}" } }
@@ -1866,8 +1845,9 @@ class ScreenPhotoTest {
         ui.runOnIdle { model.manage(Member(page.noteId, note.id, notebookColors.getValue("초록"), 0)) }
         ui.waitUntil(15000) { ui.waitForIdle(); !model.busy && model.links.members.isNotEmpty() }
         ui.runOnIdle { model.links.pair(model, true) }
-        ui.waitUntil(15000) { ui.onAllNodesWithContentDescription("공부 지도 1").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("공부 지도 1").performClick()
+        ui.waitUntil(15000) { ui.waitForIdle(); model.links.rows.isNotEmpty() }
+        // 낮은 화면에서는 이어진 자리가 칸 아래에 있어 목록만 바로 연다
+        ui.runOnIdle { model.links.reverse = model.links.rows }
         photos("links-phone-wide-rail", "교재 p.1을 쓴 공책 1곳")
         val strokes = model.document!!.sheets.first().strokes
         stylus(Offset(24f, 150f))

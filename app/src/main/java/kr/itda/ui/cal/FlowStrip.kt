@@ -128,8 +128,7 @@ fun FlowStrip(s: CalState, e: Event, tiesOnly: Boolean, height: Dp, modifier: Mo
             // 이음은 일정 칸이 커지면 함께 커지지만 너무 커지지는 않는다
             val h = (height - 8.dp).coerceIn(34.dp, 110.dp)
             Row(Modifier.padding(start = if (all.isEmpty()) 8.dp else 0.dp, end = 12.dp), Arrangement.spacedBy(8.dp)) {
-                val open = tieOpener(s)
-                ties.forEach { m -> TieCard(m, Modifier.size((h * 1.35f).coerceIn(78.dp, 140.dp), h).tap { open(m) }.semantics { contentDescription = "${m.title} 열기" }) }
+                ties.forEach { m -> TieSpot(s, m, Modifier, "${m.title} 열기") { TieCard(m, Modifier.size((h * 1.35f).coerceIn(78.dp, 140.dp), h)) } }
             }
         }
     }

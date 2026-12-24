@@ -1,5 +1,19 @@
 package kr.itda.ui.cal
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -135,15 +149,40 @@ private fun StepMark(all: List<kr.itda.core.Step>, i: Int, on: Boolean, size: Dp
 @Composable
 fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
     val p = LocalPalette.current; val small = t.day != null; val h = if (small) 48.dp else 60.dp
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = if (small) 8.dp else 0.dp, bottom = 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
-        val open = tieOpener(s)
+    Column(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = if (small) 8.dp else 0.dp, bottom = if (s.tieHint) 4.dp else 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
         ties.forEach { m ->
-            Column(Modifier.width(if (small) 80.dp else 88.dp).tap { open(m) }) {
+            TieSpot(s, m, Modifier.width(if (small) 80.dp else 88.dp)) {
                 TieCard(m, Modifier.fillMaxWidth().height(h))
                 T(if (m is Memo) (if (m.written == s.today) "오늘" else "${m.written.dayOfMonth}일") + " 메모" else tiedTitle(m).let { if (it == s.event(t.eventId)?.name) "공책" else it }, 12.sp, Modifier.padding(top = 4.dp).fillMaxWidth(), p.mut, lines = 1, align = TextAlign.Center)
             }
         }
         Box(Modifier.size(if (small) 44.dp else 52.dp, h).clip(RoundedCornerShape(8.dp)).border(1.5.dp, p.ln, RoundedCornerShape(8.dp)).tap { s.sheet = Sheet.Attach(t) }.semantics { contentDescription = "자료 잇기" }, Alignment.Center) { Icon(Glyph.ADD, 19.dp, p.mut) }
+    }
+    if (s.tieHint) LaunchedEffect(Unit) { s.tiesSeen() }
+    if (s.tieHint) T("꾹 누르면 옮기거나 풀 수 있어요", 12.sp, Modifier.padding(bottom = 8.dp), p.mut, lines = 1)
+    }
+}
+
+/** 이음 하나. 누르면 열리고 꾹 누르면 메뉴가 나온다. 어디서나 같다 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TieSpot(s: CalState, m: Tied, modifier: Modifier, label: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val p = LocalPalette.current; val open = tieOpener(s)
+    var menu by remember(m.id) { mutableStateOf(false) }
+    val up by animateFloatAsState(if (menu) 1.06f else 1f, tween(180, easing = kr.itda.ui.Ease), label = "lift")
+    Box {
+        Column(
+            modifier.graphicsLayer { scaleX = up; scaleY = up }.combinedClickable(remember { MutableInteractionSource() }, null, onLongClickLabel = "이음 메뉴", onLongClick = { menu = true; s.knowsTies() }) { open(m) }
+                .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
+            content = content,
+        )
+        DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(14.dp), containerColor = p.sf) {
+            @Composable fun item(t: String, g: Glyph, c: androidx.compose.ui.graphics.Color, go: () -> Unit) = DropdownMenuItem({ T(t, 15.sp, color = c, weight = FontWeight.Medium, lines = 1) }, { menu = false; go() }, leadingIcon = { Icon(g, 19.dp, c) })
+            item("열기", Glyph.RIGHT, p.ink) { open(m) }
+            item("다른 날이나 일정으로 옮기기", Glyph.TIE, p.ink) { s.sheet = if (m is Tie) Sheet.PlaceBook(listOf(m)) else Sheet.Place(m.id) }
+            item("이음 풀기", Glyph.CLOSE, p.sun) { s.untie(m) }
+        }
     }
 }
 

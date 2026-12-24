@@ -79,7 +79,6 @@ internal fun LinkSession.openCounterpart(t: BadgeMenuTarget) {
         val row = t.row ?: return
         if (root.partner.busy || root.busy) return
         chosen = row.id
-        pending = null
         val model = if (root.paired) root.partner else root
         activeNote = root.paired
         if (ratio == 1f) ratio = .5f

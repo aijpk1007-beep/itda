@@ -275,6 +275,16 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         val old = links.filter { it.at(t) && it.same(x) }
         apply(if (old.isEmpty()) Change(ties = listOf(x.copy(eventId = t.eventId, day = t.day))) else Change(tiesGone = old.map { it.id }))
     }
+    /** 꾹 누르기 안내. 써 본 적이 없으면 앱을 두 번 켤 때까지 보인다 */
+    var tieHint by mutableStateOf(prefs.tieHints < 2); private set
+    fun tiesSeen() { if (tieHint && !hinted) { hinted = true; set(prefs.copy(tieHints = prefs.tieHints + 1)) } }
+    private var hinted = false
+    fun knowsTies() { if (tieHint) { tieHint = false; set(prefs.copy(tieHints = 2)) } }
+    /** 자료 고르는 창에서 이어 둔 것을 켜고 끈다. 창을 닫지 않는다 */
+    fun toggle(x: Tied, t: Target) = when (x) {
+        is Memo -> { val m = memo(x.id) ?: x; apply(Change(memos = listOf(if (ties(t).any { it.id == x.id }) m.copy(eventId = null, day = null) else m.copy(eventId = t.eventId, day = t.day)))) }
+        is Tie -> toggleTie(x, t)
+    }
     fun untie(x: Tied) = when (x) {
         is Memo -> doing("이음을 풀었어요. 메모는 그대로예요", Change(memos = listOf(x.copy(eventId = null, day = null))))
         is Tie -> doing(if (x.photo) "사진을 뺐어요" else "이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = listOf(x.id)))

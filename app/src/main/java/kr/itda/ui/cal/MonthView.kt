@@ -140,7 +140,7 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
         // 고른 주가 화면 안에 들어오게 한다
         withFrameNanos { }
         val r = cells[s.day] ?: return@LaunchedEffect
-        val extra = if (!wide && s.band) with(density) { 220.dp.toPx() } else 0f
+        val extra = if (!wide && s.band) with(density) { 290.dp.toPx() } else 0f
         val target = when {
             r.top < scroll.value -> r.top
             r.bottom + extra > scroll.value + view -> minOf(r.top, r.bottom + extra - view)
@@ -221,20 +221,21 @@ private fun Week(
                 val on = d == s.day && (wide || s.band)
                 val other = YearMonth.from(d) != month
                 val list = s.shown(d).filter { !it.multiDay && (o.past != Past.HIDE || !s.past(it)) }
+                val tied = s.ties(Target(day = d)).size
                 Column(
                     Modifier.weight(1f).fillMaxHeight().heightIn(min = if (wide) 106.dp else 92.dp).onGloballyPositioned { onCell(d, it) }
                         .background(if (drop == d) p.calB else if (on) p.wd else Color.Transparent)
                         .drawBehind { if (i < 6) drawLine(p.ln, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
                         .tap { onPick(d) }
-                        .semantics(mergeDescendants = true) { contentDescription = "${dateText(d)} ${nameOf(d)}요일, 일정 ${list.size}개"; selected = on }
+                        .semantics(mergeDescendants = true) { contentDescription = "${dateText(d)} ${nameOf(d)}요일, 일정 ${list.size}개" + if (tied > 0) ", 이음 ${tied}개" else ""; selected = on }
                         .padding(bottom = 4.dp),
                 ) {
                     val shift = o.cycle?.on(d)
                     Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .7f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (shift != null && shift.works && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
-                            T(shift.label, 12.sp, color = if (shift == Shift.DAY) p.dayText else p.nightText, lines = 1, tight = true)
+                            T(if (wide || tied < 2) shift.label else shift.label.take(1), 12.sp, color = if (shift == Shift.DAY) p.dayText else p.nightText, lines = 1, tight = true)
                         Spacer(Modifier.weight(1f))
-                        if (s.ties(Target(day = d)).isNotEmpty()) Icon(Glyph.TIE, 12.dp, p.mut)
+                        if (tied > 0) { Icon(Glyph.TIE, 12.dp, p.mut); if (tied > 1) T("$tied", 12.sp, color = p.mut, lines = 1, tight = true) }
                         val now = d == s.today
                         Box(Modifier.widthIn(min = 23.dp).height(21.dp).clip(RoundedCornerShape(6.dp)).background(if (now) p.cal else Color.Transparent).padding(horizontal = 2.dp), Alignment.Center) {
                             T("${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now) FontWeight.Bold else FontWeight.Medium, lines = 1)
@@ -291,10 +292,13 @@ private fun DayBand(s: CalState, d: LocalDate) {
         if (whole.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
             whole.forEach { e -> Box(Modifier.clip(RoundedCornerShape(5.dp)).background(p.soft(e)).tap { s.edit(e) }.padding(horizontal = 9.dp, vertical = 3.dp)) { T(e.name, 13.5.sp, color = p.of(e), lines = 1) } }
         }
-        if (timed.isEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).tap { s.create(d) }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            T("시간이 정해진 일정이 없어요", 14.sp, Modifier.weight(1f), p.mut)
-            Icon(Glyph.ADD, 16.dp, p.cal); T("일정", 14.sp, Modifier.padding(start = 3.dp), p.cal, FontWeight.Medium)
-        } else {
+        // 날짜에 이은 자료. 시간이 없으니 시간 일정보다 위에 둔다
+        val tied = s.ties(Target(day = d))
+        if (tied.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(start = 16.dp), Arrangement.spacedBy(10.dp)) {
+            T("이음", 13.sp, Modifier.padding(top = 10.dp), p.mut, lines = 1)
+            TieStrip(s, Target(day = d), tied)
+        }
+        if (timed.isNotEmpty()) {
             val scroll = rememberScrollState()
             val focus = timed.firstOrNull { !s.past(it) } ?: timed.first()
             val density = LocalDensity.current
@@ -316,10 +320,19 @@ private fun DayBand(s: CalState, d: LocalDate) {
                     Column(Modifier.offset((20 + e.start).dp, (30 + r * 60).dp).height(58.dp).alpha(if (s.past(e)) .78f else 1f).tap { s.edit(e) }) {
                         Box(Modifier.size((e.end - e.start - 3).coerceAtLeast(9).dp, 8.dp).clip(RoundedCornerShape(4.dp)).background(p.of(e)))
                         T("${clock(e.start)} – ${clock(e.end)}", 12.5.sp, Modifier.padding(top = 3.dp), p.mut, lines = 1)
-                        T(e.name, 15.sp, lines = 1, height = TextUnit.Unspecified)
+                        val n = s.ties(Target(e.id)).size
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            T(e.name, 15.sp, lines = 1, height = TextUnit.Unspecified)
+                            if (n > 0) Row(Modifier.tap { s.sheet = Sheet.Card(e.id) }.semantics(mergeDescendants = true) { contentDescription = "${e.name} 이음 ${n}개 보기" }.padding(horizontal = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { Icon(Glyph.TIE, 14.dp, p.cal); T("$n", 13.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
+                        }
                     }
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+            Foot(Glyph.ADD, "일정", p.cal) { s.create(d) }
+            Foot(Glyph.ADD, "자료", p.cal) { s.sheet = Sheet.Attach(Target(day = d)) }
+            if (timed.isEmpty() && tied.isEmpty()) T("시간이 정해진 일정이 없어요", 13.sp, Modifier.weight(1f), p.mut, lines = 1, align = TextAlign.End)
         }
     }
 }

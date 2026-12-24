@@ -19,6 +19,7 @@ import kr.ocrnote.core.note.InkPoints
 import kr.ocrnote.core.note.Washi
 import kr.ocrnote.data.*
 import kr.ocrnote.ui.note.NotesModel
+import kr.ocrnote.core.note.tapeBox
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +38,7 @@ class PenToolTest {
     private val colors = listOf(0xffefc4b8, 0xffb7d3c0, 0xffb5cbe6, 0xffefd9a0, 0xffcfc2e6, 0xffc9b79f).map { it.toInt() }
     private fun settle() { repeat(12) { Thread.sleep(40); c.waitForIdle() } }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
-    private fun open(): CalState {
+    private fun open(under: Boolean = false): CalState {
         val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = true)) }
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes); BookSample.drawWithBox(notes); BookSample.fill(c.activity, notes)
         val note = Note(id = "tape", title = "외우기", cover = "stripe", updatedAt = NoteSample.study.updatedAt + 1000, paper = Paper.LINED)
@@ -45,7 +46,9 @@ class PenToolTest {
         fun text(i: Int, t: String) = Element(layerId = l, z = i, type = BlockType.TEXT, x = 40f, y = 40f + 48 * i, w = 420f, h = 30f, text = t)
         fun tape(i: Int, w: Washi, x: Float = 150f, y: Float = 54f + 48 * i, h: Float = 26f) = Stroke(id = w.name, layerId = l, z = 50 + i, tool = InkTool.TAPE, color = colors[i], width = h,
             points = InkPoints(listOf(InkPoint(x, y), InkPoint(x + 190, y)), 0, cover = w))
-        runBlocking(Dispatchers.IO) { notes.store.save(Document(note, listOf(base.copy(elements = Washi.entries.mapIndexed { i, w -> text(i, "${i + 1}번 답은 ${w.label}") }, strokes = Washi.entries.mapIndexed { i, w -> tape(i, w) })))) }
+        runBlocking(Dispatchers.IO) { notes.store.save(Document(note, listOf(base.copy(elements = Washi.entries.mapIndexed { i, w -> text(i, "${i + 1}번 답은 ${w.label}") }, strokes = Washi.entries.mapIndexed { i, w -> tape(i, w) } +
+            // 물방울 가리개 아래에서 밖까지 이어지는 획
+            listOfNotNull(Stroke(id = "under", layerId = l, z = 60, tool = InkTool.PEN, color = 0xff222222.toInt(), width = 2f, points = InkPoints(listOf(InkPoint(160f, 150f), InkPoint(380f, 150f)))).takeIf { under }))))) }
         c.setContent { ItdaTheme { App(s, notes) { s.now } } }
         settle(); c.runOnIdle { s.tab = 2; notes.openBook("tape") }; c.waitUntil(10000) { c.waitForIdle(); notes.editingBook && !notes.busy }; settle(); return s
     }
@@ -101,20 +104,86 @@ class PenToolTest {
 myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     }
 
+    private fun carry(from: Offset, to: Offset, name: String? = null) {
+        val root = c.onAllNodes(isRoot()).onFirst()
+        root.performTouchInput { down(from); repeat(12) { i -> moveTo(from + (to - from) * ((i + 1) / 12f)) } }
+        if (name != null) shot(name)
+        root.performTouchInput { up() }; settle()
+    }
+    private fun grip() = c.onNodeWithContentDescription("펜 줄 옮기기").fetchSemanticsNode().boundsInRoot
+
+    @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi")
+    fun `휴대폰에서 펜 줄을 띄우고 접고 다시 붙인다`() {
+        open(); if (c.onAllNodesWithContentDescription("펜으로 쓰기").fetchSemanticsNodes().isNotEmpty()) tap("펜으로 쓰기")
+        val d = 420 / 160f; val top = grip().center
+        carry(top, Offset(180 * d, 500 * d), "bar-carry"); shot("bar-pill")
+        // 떠 있을 때는 지금 펜 하나만 있는 알약이다
+        val pill = c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("${pill.width / d}", pill.width < 110 * d); myPen(6).assertDoesNotExist()
+        c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).performClick(); settle(); shot("bar-open")
+        myPen(6).assertIsDisplayed().performClick(); settle(); myPen(6).assertDoesNotExist(); c.onNodeWithContentDescription("펜 줄 펼치기, 지금은 가리개").assertIsDisplayed()
+        // 옆에 붙이면 좁고, 화면 높이를 다 차지하지 않는다
+        carry(grip().center, Offset(405 * d, 520 * d), "bar-zone"); shot("bar-side"); assertTrue(grip().left > 350 * d); assertEquals(48 * d, grip().width, 2f); assertTrue(grip().top > 230 * d)
+        // 제목 줄 근처에 놓아도 위에 붙는다
+        carry(grip().center, Offset(200 * d, 40 * d), "bar-top"); assertEquals(top.y, grip().center.y, 2f)
+        carry(grip().center, Offset(200 * d, 870 * d)); shot("bar-bottom"); assertTrue(grip().top > 700 * d)
+    }
+
+    @Test fun `태블릿에서 펜 줄을 옆에 붙이고 띄운다`() {
+        open(); carry(grip().center, Offset(10f, 900f), "bar-t-zone"); shot("bar-t-side"); myPen(1).assertIsDisplayed(); myPen(12).assertIsNotDisplayed(); assertTrue(grip().left < 20f)
+        carry(grip().center, Offset(1000f, 900f)); shot("bar-t-float"); myPen(1).assertIsDisplayed(); c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).assertDoesNotExist()
+        carry(grip().center, Offset(1000f, 60f)); for (i in 1..12) myPen(i).assertIsDisplayed()
+    }
+
     @Test fun `태블릿에서는 모든 펜이 한 줄에 보인다`() {
         open(); for (i in 1..12) myPen(i).assertIsDisplayed()
         shot("tp-row-tablet")
     }
 
-    @Test fun `지우개로 가리개만 지우고 펜으로 돌아온다`() {
-        open(); val k = (line(1).top - line(0).top) / 48f; val o = line(0).topLeft - Offset(40f, 40f) * k
-        fun rub(y: Float) = pen((0..6).map { o + Offset(200f + it * 6, y) * k })
-        tap("지우개"); rub(54f); assertEquals(6, strokes().size)
-        tap("지우개"); text("가리개만"); tap("지운 뒤 펜으로"); shot("tp-eraser"); tap("지우개")
-        rub(54f); assertEquals(5, strokes().size)
+    /** 종이 위의 자리를 화면 자리로 바꾼다 */
+    private fun paper(): (Float, Float) -> Offset { val k = (line(1).top - line(0).top) / 48f; val o = line(0).topLeft - Offset(40f, 40f) * k; return { x, y -> o + Offset(x, y) * k } }
+    private fun tape(id: Washi) = strokes().filter { it.points.cover == id }.map { s -> s.points.tapeBox(s.width).let { it.x to it.x + it.w } }.sortedBy { it.first }
+
+    @Test fun `지우개로 가리개를 지우고 펜으로 돌아온다`() {
+        open(); val at = paper()
+        fun rub(y: Float) = pen((0..6).map { at(200f + it * 6, y) })
+        tap("지우개"); rub(54f); assertEquals(5, strokes().size)
+        tap("실행 취소"); assertEquals(6, strokes().size)
+        tap("지우개"); shot("tp-eraser"); tap("가리개 지우기"); tap("지운 뒤 펜으로"); tap("지우개"); rub(54f); assertEquals(6, strokes().size)
+        tap("지우개"); tap("가리개 지우기"); tap("지우개"); rub(54f); assertEquals(5, strokes().size)
         // 펜으로 돌아왔으니 지우개를 한 번 누르면 창 없이 지우개만 쥔다
         tap("지우개"); c.onNodeWithText("지울 것").assertDoesNotExist()
-        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(6, strokes().size)
+        // 걷어 둔 가리개는 지우개에 걸리지 않는다
+        tap("내 펜 6 가리개"); paper().let { now -> pen(listOf(now(245f, 54f + 48 * 2))) }; tap("지우개"); rub(54f + 48 * 2); assertEquals(5, strokes().size)
+        tap("지우개"); text("이 쪽 가리개 모두 지우기"); assertEquals(0, strokes().size); tap("실행 취소"); assertEquals(5, strokes().size)
+    }
+
+    @Test fun `부분 지우개는 문지른 만큼만 뜯고 덮인 답은 남긴다`() {
+        open(under = true); val at = paper()
+        tap("지우개"); tap("지우개"); text("부분 지우기"); tap("지우개")
+        pen((0..6).map { at(220f + it * 5, 150f) }); shot("tp-torn")
+        val (a, b) = tape(Washi.DOT); assertEquals(150f, a.first, 1f); assertEquals(208f, a.second, 3f); assertEquals(262f, b.first, 3f); assertEquals(340f, b.second, 1f)
+        assertTrue(strokes().any { it.id == "under" }); assertTrue(strokes().any { it.id == Washi.DOT.name })
+        // 이제 드러난 자리는 지워진다
+        pen((0..4).map { at(228f + it * 3, 150f) }); assertFalse(strokes().any { it.id == "under" }); assertEquals(2, tape(Washi.DOT).size)
+    }
+
+    @Test fun `가리개를 꾹 눌러 고치고 올가미로 옮긴다`() {
+        open(); tap("내 펜 6 가리개"); val at = paper(); val spot = at(245f, 150f); val id = Washi.DOT.name
+        val t = SystemClock.uptimeMillis(); val who = MotionEvent.PointerProperties().apply { this.id = 0; toolType = MotionEvent.TOOL_TYPE_STYLUS }
+        fun send(action: Int, after: Long) = c.runOnIdle { MotionEvent.obtain(t, t + after, action, 1, arrayOf(who), arrayOf(MotionEvent.PointerCoords().apply { x = spot.x; y = spot.y; pressure = .6f }), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0).let { c.activity.window.decorView.dispatchTouchEvent(it); it.recycle() } }
+        send(MotionEvent.ACTION_DOWN, 0); settle(); c.mainClock.advanceTimeBy(700); settle(); c.onNodeWithContentDescription("가리개 옮기기").assertExists(); send(MotionEvent.ACTION_UP, 700); settle()
+        c.onNodeWithContentDescription("가리개 옮기기").assertExists(); shot("tp-edit")
+        tap("무늬 꽃"); assertEquals(Washi.FLOWER, strokes().first { it.id == id }.points.cover)
+        fun box() = strokes().first { it.id == id }.let { it.points.tapeBox(it.width) }
+        val k = at(1f, 0f).x - at(0f, 0f).x
+        c.onNodeWithContentDescription("가리개 오른쪽 끝").performTouchInput { down(center); repeat(10) { moveBy(Offset(6f * k, 0f)) }; up() }; settle()
+        box().let { assertEquals(150f, it.x, 1f); assertTrue("${it.w}", it.w in 225f..252f) }
+        c.onNodeWithContentDescription("가리개 옮기기").performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, 5f * k)) }; up() }; settle()
+        assertTrue("${box().y}", box().y > 170f); shot("tp-edited")
+        val n = strokes().size; pen(listOf(at(500f, 250f))); c.onNodeWithContentDescription("가리개 옮기기").assertDoesNotExist(); assertEquals(n, strokes().size)
+        tap("올가미"); val now = paper(); pen(listOf(140f to 30f, 360f to 30f, 360f to 75f, 140f to 75f, 140f to 30f).map { (x, y) -> now(x, y) })
+        c.onNodeWithText("잘라내기").assertIsDisplayed(); shot("tp-lasso-tape"); text("잘라내기"); assertEquals(n - 1, strokes().size); assertFalse(strokes().any { it.id == Washi.PLAIN.name })
     }
 
     private fun tap(label: String) { c.onNodeWithContentDescription(label).performClick(); settle() }

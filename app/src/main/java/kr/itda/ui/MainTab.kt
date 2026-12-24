@@ -1,5 +1,6 @@
 package kr.itda.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.provider.Settings
@@ -83,17 +84,21 @@ fun reducedMotion(): Boolean {
     return remember { Settings.Global.getFloat(c.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
+/** 휴대폰에서 메인탭을 펼치면 이름이 들어갈 만큼 본문이 내려간다 */
+val TabsRoom = 20.dp
+
 /**
- * 제목 줄. 휴대폰은 누르면 네 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 펼쳐도 본문을 밀지 않는다.
+ * 제목 줄. 휴대폰은 누르면 네 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 휴대폰에서 펼치면 폭에 고르게 놓이고, 본문은 크기를 바꾸지 않고 [TabsRoom]만큼 내려간다.
  */
 @Composable
 fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, tools: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     val full = open || wide
     var played by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxWidth().height(64.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp)) {
+        val cell = (maxWidth - 16.dp) / TabNames.size
         TabNames.forEachIndexed { i, name ->
-            val x by animateDpAsState(if (full) (i * 58).dp else 0.dp, tween(300, easing = Spring), label = "x")
+            val x by animateDpAsState(if (wide) (i * 58).dp else if (full) cell * i + (cell - 48.dp) / 2 - 4.dp else 0.dp, tween(300, easing = Spring), label = "x")
             val y by animateDpAsState(if (full && !wide) 5.dp else if (full) 8.dp else 15.dp, tween(300, easing = Spring), label = "y")
             val s by animateDpAsState(if (full) 48.dp else 34.dp, tween(300, easing = Spring), label = "s")
             val a by animateFloatAsState(if (full || i == tab) 1f else 0f, tween(220), label = "a")
@@ -107,9 +112,9 @@ fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (B
                     }.semantics { contentDescription = name; selected = i == tab } else Modifier)
                     .padding(if (full) 6.dp else 4.dp),
             ) { V15Icon(i, today, if (i == tab) played else 0) }
-            if (open && !wide) Text(name, Modifier.zIndex(2f).offset(((i * 58) + 7).dp, 50.dp).width(58.dp), p.mut, 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
+            if (open && !wide) Text(name, Modifier.zIndex(2f).offset(8.dp + cell * i, 55.dp).width(cell), p.mut, 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
         }
-        if (!named) return@Box
+        if (!named) return@BoxWithConstraints
         val title by animateFloatAsState(if (open && !wide) 0f else 1f, tween(if (open) 120 else 250, if (open) 0 else 160), label = "title")
         Row(
             Modifier.padding(start = if (wide) 252.dp else 54.dp).height(64.dp).alpha(title).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),

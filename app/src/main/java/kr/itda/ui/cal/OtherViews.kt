@@ -88,7 +88,10 @@ fun WeekView(s: CalState, wide: Boolean) {
             days.forEach { d ->
                 val now = d == s.today; val shift = s.prefs.cycle?.on(d)
                 Column(Modifier.weight(1f).tap { s.openDay(d, true) }.padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    T(nameOf(d), 12.5.sp, color = p.dateColor(d).let { if (it == p.ink) p.mut else it })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        T(nameOf(d), 12.5.sp, color = p.dateColor(d).let { if (it == p.ink) p.mut else it })
+                        if (s.ties(Target(day = d)).isNotEmpty()) Icon(Glyph.TIE, 11.dp, p.mut)
+                    }
                     Box(Modifier.size(32.dp, 26.dp).clip(RoundedCornerShape(7.dp)).background(if (now) p.cal else Color.Transparent), Alignment.Center) {
                         T("${d.dayOfMonth}", 17.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now) FontWeight.Bold else FontWeight.Medium)
                     }
@@ -114,7 +117,8 @@ fun WeekView(s: CalState, wide: Boolean) {
 @Composable
 fun ListView(s: CalState, month: YearMonth, wide: Boolean) {
     val p = LocalPalette.current; val show = s.prefs.show
-    val items = remember(month, s.events, s.prefs) { monthList(month, s.events, s.prefs.cycle, show) }
+    val tied = s.links.filter { it.eventId == null }.mapNotNull { it.day }.toSet() + s.memos.filter { s.free(it) }.mapNotNull { it.day }
+    val items = remember(month, s.events, s.prefs, tied) { monthList(month, s.events, s.prefs.cycle, show, if (show == Show.DUTY) emptySet() else tied) }
     val state = rememberLazyListState()
     LaunchedEffect(month) {
         val i = items.indexOfFirst { when (it) { is ListItem.Day -> it.day >= s.today; is ListItem.Gap -> it.to >= s.today } }
@@ -137,7 +141,8 @@ fun ListView(s: CalState, month: YearMonth, wide: Boolean) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    val shift = it.shift
+                    val shift = it.shift; val ties = s.ties(Target(day = it.day))
+                    if (ties.isNotEmpty()) TieStrip(s, Target(day = it.day), ties)
                     if (show == Show.DUTY && shift?.works == true) ListRow(clock(shift.start), shift.title, if (shift == Shift.DAY) "17:00까지" else "다음 날 08:00까지", if (shift == Shift.DAY) p.dayText else p.nightText, false) { s.openDay(it.day, !wide) }
                     it.events.forEach { e ->
                         val time = when { e.holiday -> "공휴일"; e.multiDay -> "${ChronoUnit.DAYS.between(e.day, it.day) + 1}/${ChronoUnit.DAYS.between(e.day, e.lastDay) + 1}일"; e.allDay -> "종일"; else -> clock(e.start) }

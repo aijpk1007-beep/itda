@@ -101,19 +101,19 @@ enum class Past(val label: String) { FADE("흐리게"), KEEP("그대로"), HIDE(
 /** 근무만 볼 때도 공휴일은 남는다 */
 fun Show.keeps(e: Event): Boolean = this != Show.DUTY || e.holiday
 
-/** 목록 보기의 한 덩어리. 빈 날이 이어지면 하나로 묶는다 */
+/** 목록 보기의 한 덩어리. 빈 날이 이어지면 하나로 묶는다. 자료를 이은 날은 빈 날이 아니다 */
 sealed interface ListItem {
     data class Day(val day: LocalDate, val events: List<Event>, val shift: Shift?) : ListItem
     data class Gap(val from: LocalDate, val to: LocalDate) : ListItem
 }
 
-fun monthList(month: YearMonth, all: List<Event>, cycle: ShiftCycle?, show: Show): List<ListItem> = buildList {
+fun monthList(month: YearMonth, all: List<Event>, cycle: ShiftCycle?, show: Show, tied: Set<LocalDate> = emptySet()): List<ListItem> = buildList {
     var gap: LocalDate? = null
     for (i in 1..month.lengthOfMonth()) {
         val d = month.atDay(i)
         val e = eventsOn(d, all).filter(show::keeps)
         val shift = cycle?.on(d)
-        if (e.isEmpty() && !(show == Show.DUTY && shift?.works == true)) { if (gap == null) gap = d; continue }
+        if (e.isEmpty() && d !in tied && !(show == Show.DUTY && shift?.works == true)) { if (gap == null) gap = d; continue }
         gap?.let { add(ListItem.Gap(it, d.minusDays(1))) }; gap = null
         add(ListItem.Day(d, e, shift))
     }

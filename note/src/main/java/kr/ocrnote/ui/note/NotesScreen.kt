@@ -301,24 +301,28 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val lasso = model.ink.lasso
         val selection = model.picked.takeIf { lasso }
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }
+        val taped = model.tapeMenu
+        if (taped != null) LaunchedEffect(taped, doc) { if (doc.sheets.none { s -> s.page.id == taped.first && s.strokes.any { it.id == taped.second } }) model.tapeMenu = null }
         if (lasso && selection == null) {
             SelectionTools(model, Modifier.align(Alignment.TopCenter).padding(top = 6.dp).softCard())
-        } else if (shapeId != null || selection != null || (!lasso && model.selected != null && !model.ink.shapes && !(model.ink.text && model.editing?.id == model.selected))) {
+        } else if (taped != null || shapeId != null || selection != null || (!lasso && model.selected != null && !model.ink.shapes && !(model.ink.text && model.editing?.id == model.selected))) {
             val info = list.layoutInfo
             for (item in info.visibleItemsInfo) for (col in 0 until columns) {
                 val start = item.index * columns
                 if (doc.sheets.getOrNull(start)?.page?.id != item.key) continue
                 val sheet = doc.sheets.getOrNull(start + col) ?: continue
+                val tape = taped?.takeIf { it.first == sheet.page.id }?.let { (_, id) -> (model.tapeShown?.takeIf { it.id == id } ?: sheet.strokes.find { it.id == id }) }
+                if (taped != null && tape == null) continue
                 val element = sheet.elements.find { !lasso && it.id == model.selected }
                 val shape = shapeId?.let { id -> sheet.strokes.find { it.id == id && it.layerId == sheet.activeId } }
-                val bounds = shape?.let { inkBounds(it.points.samples) } ?: element?.box ?: selection?.takeIf { it.pageId == item.key }?.items?.bounds ?: continue
+                val bounds = tape?.let { it.points.tapeBox(it.width) } ?: shape?.let { inkBounds(it.points.samples) } ?: element?.box ?: selection?.takeIf { it.pageId == item.key }?.items?.bounds ?: continue
                 val factor = width / sheet.page.width
                 val top = with(density) { (item.offset - info.viewportStartOffset).toDp() } + factor * bounds.y
                 val bottom = top + factor * bounds.h
                 val left = margin + (width + 6.dp) * col + factor * bounds.x - with(density) { horizontal.value.toDp() }
                 val right = left + factor * bounds.w
                 if (bottom < 0.dp || top > maxHeight || left > maxWidth || right < 0.dp) continue
-                key(element?.id ?: sheet.page.id) {
+                if (model.tapeShown == null) key(tape?.id ?: element?.id ?: sheet.page.id) {
                     val bubble = Modifier.layout { measurable, limits ->
                         val menu = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
                         layout(limits.maxWidth, limits.maxHeight) {
@@ -332,7 +336,8 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                                 y.coerceIn(0, limits.maxHeight - menu.height))
                         }
                     }.widthIn(max = 344.dp).softCard()
-                    if (shape != null) ShapeMenu(model, sheet, bubble)
+                    if (tape != null) TapeTools(model, sheet, tape, bubble)
+                    else if (shape != null) ShapeMenu(model, sheet, bubble)
                     else if (element != null) ElementTools(model, sheet, element, bubble)
                     else SelectionTools(model, bubble)
                 }
@@ -386,6 +391,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
             if (session.root != model) DropSurface(page, session)
             LinkChips(sheet, model, session, scale)
         }
+        if (!preview) model.tapeMenu?.takeIf { it.first == page.id }?.let { (_, id) -> sheet.strokes.find { it.id == id } }?.let { TapeHandles(model, sheet, it, scale) }
         if (!preview) FlashMark(model, page.id, scale)
         if (!preview) ShortcutOutlines(sheet, scale)
         if (!preview) PressMark(model, page.id, scale)

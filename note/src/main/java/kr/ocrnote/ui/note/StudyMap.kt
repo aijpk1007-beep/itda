@@ -20,9 +20,6 @@ import kr.ocrnote.pdf.cachedRows
 import kr.ocrnote.ui.*
 import kotlin.math.roundToInt
 
-internal data class Proposal(val source: Page, val page: Page, val item: String, val text: String?,
-                             val at: Point, val marker: Region?)
-
 @Composable
 internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Document?, horizontal: Boolean) {
     val root = session.root
@@ -89,7 +86,8 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
             drawThread(it.region,it.page.id,session.finger,
                 tabs[other?.note?.id]?.let { tab -> Color(tab.member.color) } ?: PaperColors.selection,false,true)
         }
-        if (ticks.isNotEmpty() || other != null) {
+        // 휴대폰은 칸이 좁아 오른쪽 띠를 두지 않는다. 이어진 자리의 점은 그대로 있다
+        if (!session.phone && (ticks.isNotEmpty() || other != null)) {
             val startRail = Offset(rail,bounds.top)-origin
             val endRail = Offset(rail,bounds.bottom)-origin
             drawLine(outline.copy(alpha=.18f), startRail, endRail, 32.dp.toPx())
@@ -123,7 +121,7 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
     }
     // Closely spaced ticks share a target so no page becomes unreachable.
     val byIndex = ticks.toMap()
-    for (cluster in railGroups(byIndex.keys,indices.size,bounds.height,touch)) {
+    if (!session.phone) for (cluster in railGroups(byIndex.keys,indices.size,bounds.height,touch)) {
         val index = cluster.first()
         Box(Modifier.offset { location(rail,y(index)) }.size(44.dp)
             .semantics { contentDescription = "공부 지도 ${index+1}" }
@@ -148,7 +146,6 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
                     SmallAction("열기", !root.partner.busy && !root.busy) {
                         session.reverse = emptyList()
                         session.chosen = row.id
-                        session.pending = null
                         val model = if (root.paired) root.partner else root
                         session.activeNote = root.paired
                         if (session.ratio == 1f) session.ratio = .5f
@@ -165,60 +162,6 @@ internal fun BoxScope.StudyMap(session: LinkSession, doc: Document, other: Docum
         else {
             delay(30000)
             session.marker = null
-        }
-    }
-    if (other != null) session.pending?.let { Suggestion(session,it,other) }
-}
-
-@Composable
-private fun BoxScope.Suggestion(session: LinkSession, proposal: Proposal, other: Document) {
-    val root = session.root
-    val context = LocalContext.current
-    val (source,page,item,text,at,marker) = proposal
-    val sheet = other.sheets.find { it.page.id == page.id } ?: return
-    val element = sheet.elements.find { it.id == item }
-    if (text == null && sheet.strokes.none { it.id == item } ||
-        text != null && (element?.text != text || element.link != null)) return
-    val key = "skip/" + suggestionKey(source.id,page.id,element?.id,at)
-    val full = Region(0f,0f,1f,1f)
-    var match by remember(proposal) { mutableStateOf<Region?>(null) }
-    LaunchedEffect(proposal) {
-        delay(1100)
-        if (root.views.getBoolean(key,false)) return@LaunchedEffect
-        if (text == null) match = full
-        else {
-            val cached = root.recognized.get("pdf:${source.pdfId}:${source.pdfPage}").orEmpty()
-            match = withContext(root.renderer.textWorker) {
-                val rows = runCatching {
-                    if (context.cacheText(source)) context.cachedRows(source) else emptyList()
-                }.getOrDefault(emptyList())
-                listOfNotNull(marker,full).firstOrNull { region ->
-                    suggestLink(text,region.text(rows,source.width,source.height)+"\n"+region.text(cached,1f,1f),false)
-                }
-            }
-        }
-    }
-    val region = match ?: return
-    val number = source.position+1
-    Surface(Modifier.align(Alignment.BottomCenter).padding(8.dp).widthIn(max=440.dp).softCard(),
-        shape=MaterialTheme.shapes.medium) {
-        Panel(Modifier.padding(8.dp)) {
-            Text("이 내용은 교재 p.${number}에 있어요. 실로 이을까요?")
-            Row {
-                SmallAction("잇기",!root.partner.busy) {
-                    val link = SourceLink(source.noteId,source.id,number,region.left,region.top,
-                        region.right,region.bottom,text?.take(18) ?: "필기")
-                    if (element != null) root.partner.replaceElement(page.id,element,element.copy(link=link))
-                    else {
-                        root.partner.connect(DropTarget(page.id,at),link,null,false)
-                    }
-                    session.pending = null
-                }
-                SmallAction("괜찮아요") {
-                    root.views.edit().putBoolean(key,true).apply()
-                    session.pending = null
-                }
-            }
         }
     }
 }
