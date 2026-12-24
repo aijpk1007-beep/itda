@@ -100,7 +100,7 @@ class TrailTest {
         val px = c.density.density; val r = c.onRoot().fetchSemanticsNode().boundsInRoot
         c.onRoot().performTouchInput { click(Offset(r.width * .6f, r.height * .5f)) }; c.mainClock.advanceTimeBy(500); settle(); shot("d-slot")
         c.onNodeWithContentDescription("끝 끌기").performTouchInput { down(center); repeat(16) { moveBy(Offset(0f, 4 * px)) }; up() }; settle(); shot("d-slot-long")
-        c.onNodeWithText("복무").performClick(); settle(); c.onNodeWithText("복무 추가").assertExists(); val x = s.sheet as Sheet.Work; assertTrue("${x.start} ${x.end}", x.end!! - x.start!! >= 90); shot("d-kinds")
+        c.onAllNodesWithText("복무").onLast().performClick(); settle(); c.onNodeWithText("복무 추가").assertExists(); val x = s.sheet as Sheet.Work; assertTrue("${x.start} ${x.end}", x.end!! - x.start!! >= 90); shot("d-kinds")
         c.onNodeWithText("휴가").performClick(); settle(); shot("d-edit")
         c.runOnIdle { s.sheet = null }; settle()
         c.runOnIdle { s.sheet = Sheet.Work(LocalDate.of(2026, 12, 23), RecordKind.LEAVE) }; settle(); c.onNodeWithText("간단히").performClick(); settle(); c.onNodeWithText("반차").performClick(); settle(); c.onNodeWithText("근무 사이").performClick(); settle(); shot("d-half")

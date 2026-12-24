@@ -1621,7 +1621,7 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("책장 더보기").performClick(); ui.onNodeWithText("여러 권 고르기").performClick(); ui.waitForIdle()
         ui.onNodeWithText("독서").performClick(); ui.onNodeWithText("일기").performClick()
         photos("select", "2권")
-        ui.onNodeWithText("폴더").performClick(); ui.onAllNodesWithText("업무").onLast().performClick()
+        ui.onAllNodesWithText("폴더").onLast().performClick(); ui.onAllNodesWithText("업무").onLast().performClick()
         until { row("b0").folderId == "work" && row("b2").folderId == "work" && !model.busy }
         // 폴더로 옮겨도 고친 때는 그대로라서 차례가 바뀌지 않는다
         check(row("b0").updatedAt == 1760000000000L && row("b1").folderId == null)

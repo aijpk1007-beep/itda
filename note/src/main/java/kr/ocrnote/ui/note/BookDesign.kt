@@ -246,7 +246,7 @@ internal fun Covers(title: String?, key: String, grid: Boolean = false, book: Bo
             }
         }
     } else {
-        val state = androidx.compose.foundation.lazy.rememberLazyListState(if (photo || key == "none") 0 else Cover.find(key).ordinal + 1)
+        val state = androidx.compose.foundation.lazy.rememberLazyListState(if (photo || key == "none") 0 else Cover.find(key).ordinal)
         LaunchedEffect(photo) { if (photo) state.scrollToItem(0) }
         androidx.compose.foundation.lazy.LazyRow(state = state) {
             items(options.size + 2) { preview(it) }
