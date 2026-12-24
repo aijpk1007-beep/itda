@@ -56,7 +56,7 @@ enum class Field(val label: String) { DAY("날짜"), START("시작"), END("끝")
 /** 일정 창에서 고치고 있는 내용 */
 data class Draft(val event: Event, val isNew: Boolean, val repeat: Repeat = Repeat.NONE, val field: Field = Field.DAY, val problem: String? = null,
     /** 이 메모에서 만든 일정. [tie]면 메모를 이음으로 남기고 아니면 메모가 일정이 된다 */
-    val memoId: String? = null, val tie: Boolean = false, /** 새 일정에 이을 공책이나 교재 */ val material: Tie? = null)
+    val memoId: String? = null, val tie: Boolean = false, /** 새 일정에 이을 공책이나 교재 */ val material: Tie? = null, /** 처음 모습. 달라졌으면 닫기 전에 묻는다 */ val from: Event = event)
 class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, () -> Unit>? = null, val undo: (() -> Unit)? = null)
 
 /** 저장할 것. 되돌리기도 이것 하나로 한다 */
@@ -99,7 +99,11 @@ sealed interface Sheet {
     data object TodoSettings : Sheet
     data object Cuts : Sheet
     /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */
-    data class Work(val day: LocalDate, val kind: RecordKind? = null, val id: String? = null, val start: Int? = null, val name: String = "") : Sheet
+    data class Work(val day: LocalDate, val kind: RecordKind? = null, val id: String? = null, val start: Int? = null, val name: String = "", /** 시간표에서 고른 끝 */ val end: Int? = null) : Sheet
+    /** 쓰던 일정을 그만둘지 */
+    data object Quit : Sheet
+    /** 무엇을 넣을지 고른다 */
+    data class Add(val day: LocalDate) : Sheet
     /** 출장을 시작했을 때 끝나는 시각을 묻는다 */
     data class TripEnd(val id: String) : Sheet
     /** 이은 사진을 크게 본다 */
@@ -131,6 +135,9 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     var reading by mutableStateOf<Pair<String, String>?>(null)
     var prefs by mutableStateOf(prefs); private set
     var tab by mutableStateOf(0)
+    /** Home의 스크롤. 다른 화면에 다녀와도 보던 자리다 */
+    val homeScroll = androidx.compose.foundation.ScrollState(0)
+    val homeList = androidx.compose.foundation.lazy.LazyListState()
     /** Home에서 보는 날 */
     var home: LocalDate by mutableStateOf(now.toLocalDate())
     /** 하루 목록에서 펼친 일정. 고르지 않았으면 다음 일정이 펼쳐진다 */
@@ -180,12 +187,14 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun goToday() { select(today); band = true; if (mode == Mode.YEAR) mode = Mode.MONTH }
     fun show(m: Mode) { mode = m; dayOpen = false; settingsOpen = false; month = YearMonth.from(day) }
 
+    /** 쓰던 일정을 그만둔다. 고친 것이 있으면 먼저 묻는다 */
+    fun closeDraft() { val d = draft ?: return; if (d.event != d.from) sheet = Sheet.Quit else draft = null }
     /** 열린 것부터 하나씩 닫는다. 닫을 것이 없으면 false */
     fun back(): Boolean {
         when {
             sheet != null -> sheet = null
             finder != null -> finder = null
-            draft != null -> draft = null
+            draft != null -> closeDraft()
             board != null -> board = null
             timeline -> timeline = false
             workOpen -> workOpen = false
@@ -388,8 +397,6 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         sheet = null; timeline = false; board = null; tab = 0; select(d); set(prefs.copy(homeNotes = false, homeTies = false)); e?.let(::open)
     }
     /** 메모의 줄을 flow에 넣고 메모는 이음으로 남긴다 */
-    /** 이은 곳으로 건너온 자리. '돌아가기'로 되돌아간다 */
-    var returnTo by mutableStateOf<Place?>(null)
     /** 열어 달라고 한 문서나 노트의 자리. 앱이 열고 비운다 */
     var opening by mutableStateOf<Place?>(null)
     fun intoFlow(m: Memo, e: Event) {
@@ -448,6 +455,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun oftenTodos() = todos.filter { it.from == null }.groupingBy { it.name }.eachCount().filter { it.value > 1 }.entries.sortedByDescending { it.value }.map { it.key }.take(6)
 
     // ---- 근무 기록
+    /** 지금 서고 있는 근무. 새벽에는 어제 시작한 밤 근무다 */
+    val duty get() = if (book.used) book.nowOn(today, minute) else null
     fun putRecord(r: WorkRecord) {
         sheet = null
         doing("${nearDay(r.day, today)}에 넣었어요: ${r.title}", Change(records = listOf(r), todos = recordTodos(r), todosGone = recordTodoIds(r.id) - recordTodos(r).map { it.id }.toSet()))

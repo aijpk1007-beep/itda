@@ -1,5 +1,13 @@
 package kr.itda.ui.cal
 
+import kr.itda.ui.tap
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,9 +98,35 @@ private suspend fun PointerInputScope.follow(start: (Offset) -> Unit, end: (canc
     end(!drag(first.id) { move(it.positionChange()); it.consume() })
 }
 
+/** 새로 넣으려고 고른 시간 */
+private data class Slot(val day: LocalDate, val start: Int, val end: Int)
+
+/** 고른 빈 시간. 위아래를 끌면 늘고, 일정이나 복무로 넣는다 */
+@Composable
+private fun SlotBox(s: CalState, x: Slot, axis: TimeAxis, left: Dp, width: Dp, put: (Slot?) -> Unit) {
+    val p = LocalPalette.current; val px = LocalDensity.current.density
+    val now by rememberUpdatedState(x); val axisNow by rememberUpdatedState(axis); val putNow by rememberUpdatedState(put)
+    val y = axis.y(x.start).dp; val h = axis.y(x.end).dp - y
+    Box(Modifier.offset(left, y).size(width, h).clip(RoundedCornerShape(9.dp)).background(p.calB)) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("${clock(x.start)} – ${if (x.end == 1440) "24:00" else clock(x.end)}", 13.5.sp, Modifier.weight(1f), p.cal, FontWeight.Bold, lines = 1)
+            Box(Modifier.height(48.dp).tap { putNow(null); s.create(x.day, x.start, x.end - x.start) }.padding(horizontal = 12.dp), Alignment.Center) { T("일정", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+            Box(Modifier.size(1.dp, 16.dp).background(p.cal.copy(alpha = .35f)))
+            Box(Modifier.height(48.dp).tap { putNow(null); s.sheet = Sheet.Work(x.day, start = x.start, end = x.end) }.padding(horizontal = 12.dp), Alignment.Center) { T("복무", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+        }
+    }
+    for (top in listOf(true, false)) Box(
+        Modifier.offset(left + if (top) 12.dp else width - 60.dp, (if (top) y else y + h) - 18.dp).size(48.dp, 36.dp).semantics { contentDescription = if (top) "시작 끌기" else "끝 끌기" }
+            .pointerInput(top) {
+                var at = 0f
+                follow({ at = axisNow.y(if (top) now.start else now.end) * px }, {}) { d -> at += d.y
+                    val m = Drag.snap(axisNow.minute(at / px)); putNow(if (top) now.copy(start = m.coerceIn(0, now.end - 30)) else now.copy(end = m.coerceIn(now.start + 30, 1440))) }
+            }, Alignment.Center) { Box(Modifier.size(12.dp).clip(CircleShape).background(p.bg).padding(2.dp).clip(CircleShape).background(p.cal)) }
+}
+
 /**
  * 시간표. 하루 시간표는 [days]가 하나이고 근무를 넓은 칸으로, 주에서는 4dp 줄로 그린다.
- * 길게 누르면 일정이 들리고, 빈 칸은 한 번 눌러 고르고 한 번 더 누르면 새 일정이 된다.
+ * 길게 누르면 일정이 들리고, 빈 칸을 누르면 시간이 골라지고 일정이나 복무를 넣는다. 하루 시간표에서는 고른 시간의 위아래를 끌어 늘린다.
  */
 @Composable
 fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, minHeight: Dp, tiesOnly: Boolean = false, onEvent: (Event) -> Unit) {
@@ -107,7 +141,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
         TimeAxis(if (single) shown[0] else emptyList(), hour.value, minHeight.value) { e -> if (e.id !in open) minHeight.value else maxOf(Flow.rows(e.steps) * STEP_HEIGHT, 56f) }
     }
     var lift by remember(days) { mutableStateOf<Lifted?>(null) }
-    var slot by remember(days) { mutableStateOf<Pair<LocalDate, Int>?>(null) }
+    var slot by remember(days) { mutableStateOf<Slot?>(null) }
     var grip by remember { mutableStateOf<Grip?>(null) }
     var finger by remember { mutableStateOf(Offset.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -188,6 +222,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             val axisNow by rememberUpdatedState(axis)
             val colNow by rememberUpdatedState(col)
             val startNow by rememberUpdatedState(gutter + duty)
+            val gutterNow by rememberUpdatedState(gutter + rest)
 
             Box(
                 Modifier.fillMaxSize().drawBehind {
@@ -201,9 +236,17 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                         val e = hitNow(o)
                         if (e != null) { slot = null; onEventNow(e); return@detectTapGestures }
                         val i = ((o.x / px).dp - startNow).div(colNow).toInt()
+                        val m = axisNow.minute(o.y / px).coerceAtMost(1439)
+                        if (single && (o.x / px).dp in gutterNow..startNow && s.prefs.show != Show.EVENTS) {
+                            // 근무 줄. 새벽이면 어제 시작한 근무다
+                            slot = null; val d = days[0]; val z = s.book.spans(d).firstOrNull { m in it.start until it.end }
+                            val day = z?.record?.day ?: if (z != null && z.start == 0 && s.book.base(d)?.start != 0 && m < (s.book.base(d.minusDays(1))?.end ?: 0) - 1440) d.minusDays(1) else d
+                            s.sheet = Sheet.Work(day, z?.record?.kind, z?.record?.id)
+                            return@detectTapGestures
+                        }
                         if ((o.x / px).dp < startNow || i !in days.indices) return@detectTapGestures
-                        val at = days[i] to axisNow.minute(o.y / px).coerceAtMost(1439) / 60 * 60
-                        if (slot == at) { slot = null; s.create(at.first, at.second) } else slot = at
+                        val old = slot
+                        if (old != null && old.day == days[i] && m in old.start until old.end) { slot = null; s.create(old.day, old.start, old.end - old.start) } else slot = Slot(days[i], m / 60 * 60, m / 60 * 60 + 60)
                     }
                 }.pointerInput(days) {
                     detectDragGesturesAfterLongPress(
@@ -223,18 +266,27 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             // 근무
             if (s.prefs.show != Show.EVENTS) days.forEachIndexed { i, d ->
                 s.book.spans(d).forEach { z ->
-                    val night = z.shift.night
+                    val night = z.shift.night; val bar = if (night) p.nightBar else p.dayBar; val ink = if (night) p.nightText else p.dayText
+                    // 휴가는 빈 점선, 출장과 교육과 초과근무는 빗금이다
+                    val look = Modifier.drawBehind {
+                        val w = size.width; val edge = if (single) 1.2.dp.toPx() else w
+                        if (z.off) { if (single) drawRoundRect(bar, Offset(edge, edge), Size(w - 2 * edge, size.height - 2 * edge), CornerRadius(5.dp.toPx()), Stroke(edge, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))) else drawLine(bar, Offset(w / 2, 0f), Offset(w / 2, size.height), w / 2, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()))) }
+                        else if (z.record != null) clipRect { var y0 = -w; while (y0 < size.height) { drawLine(bar.copy(alpha = if (single) .45f else 1f), Offset(0f, y0 + w), Offset(w, y0), 1.5.dp.toPx()); y0 += if (single) 7.dp.toPx() else 4.dp.toPx() } }
+                    }
+                    val name = z.record?.let { r -> r.name.ifBlank { r.kind.label } } ?: z.shift.title
                     val y = axis.y(z.start).dp; val h = axis.y(z.end).dp - y
-                    if (single) Box(Modifier.offset(gutter + rest, y).size(24.dp, h).clip(RoundedCornerShape(5.dp)).background(if (night) p.nightFill else p.dayFill)) {
-                        Box(Modifier.fillMaxHeight().width(4.dp).background(if (night) p.nightBar else p.dayBar))
-                        T(z.shift.title.toList().joinToString("\n"), 12.sp, Modifier.padding(start = 4.dp, top = 10.dp).fillMaxWidth(), if (night) p.nightText else p.dayText, align = TextAlign.Center)
-                    } else Box(Modifier.offset(left(i), y).size(4.dp, h).background(if (night) p.nightBar else p.dayBar))
+                    if (single) Box(Modifier.offset(gutter + rest, y).size(24.dp, h).clip(RoundedCornerShape(5.dp)).background(if (z.off) Color.Transparent else if (night) p.nightFill else p.dayFill).then(look).semantics { contentDescription = "$name ${clock(z.start)} – ${clock(z.end)}" }) {
+                        if (z.record == null) Box(Modifier.fillMaxHeight().width(4.dp).background(bar))
+                        // 다 들어가지 않으면 앞 글자만 적는다
+                        val room = ((h - 12.dp) / 18.dp).toInt()
+                        if (room > 0) T(name.filterNot { it.isWhitespace() }.take(room).toList().joinToString("\n"), 12.sp, Modifier.padding(start = if (z.record == null) 4.dp else 0.dp, top = if (room > 3) 10.dp else 4.dp).fillMaxWidth(), ink, align = TextAlign.Center)
+                    } else Box(Modifier.offset(left(i), y).size(4.dp, h).then(if (z.record == null) Modifier.background(bar) else look))
                 }
             }
-            slot?.let { (d, m) ->
+            slot?.takeIf { !single }?.let { (d, a, b) ->
                 val i = days.indexOf(d)
-                if (i >= 0) Box(Modifier.offset(left(i) + inset, axis.y(m).dp).size(col - inset - 3.dp, axis.y(m + 60).dp - axis.y(m).dp).clip(RoundedCornerShape(9.dp)).background(p.calB), Alignment.Center) {
-                    T(if (days.size > 3) "+" else "${clock(m)}, 한 번 더 누르면 일정", 13.sp, color = p.cal, align = TextAlign.Center)
+                if (i >= 0) Box(Modifier.offset(left(i) + inset, axis.y(a).dp).size(col - inset - 3.dp, axis.y(b).dp - axis.y(a).dp).clip(RoundedCornerShape(9.dp)).background(p.calB), Alignment.Center) {
+                    T(if (days.size > 3) "+" else "${clock(a)}, 한 번 더 누르면 일정", 13.sp, color = p.cal, align = TextAlign.Center)
                 }
             }
             days.indices.forEach { i -> boxes[i].forEach { l ->
@@ -252,6 +304,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                 }
                 if (e.id in open && lift?.event?.id != e.id) FlowStrip(s, e, tiesOnly, h, Modifier.offset(left(i, l) + box(l) - 2.dp, top(e)).width(wide(l) - box(l) + 5.dp))
             } }
+            slot?.takeIf { single }?.let { SlotBox(s, it, axis, left(0) + inset, col - inset - 3.dp) { x -> slot = x } }
             // 지금
             days.indexOf(s.today).takeIf { it >= 0 }?.let { i ->
                 val y = axis.y(s.minute).dp

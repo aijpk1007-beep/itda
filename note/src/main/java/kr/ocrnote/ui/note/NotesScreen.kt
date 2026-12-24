@@ -76,8 +76,8 @@ fun NotesScreen(model: NotesModel = viewModel(), startReview: Boolean = false) {
         TagPicker(model, "발췌 태그", emptySet(), model::cancelExcerpt) { model.makeExcerpt(it.toList()) }
     }
     val doc = model.document
-    val pane = LocalPane.current
-    BackHandler(enabled = pane == null && (doc != null || model.busy)) { model.close() }
+    val pane = LocalPane.current; val outside = LocalOutside.current
+    BackHandler(enabled = pane == null && (doc != null || model.busy)) { if (outside != null) outside.leave() else model.close() }
     if (doc != null && model.ink.hideBars) HideSystemBars(true, model.ink.hideStatus)
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
         model.error?.let { Muted(it) }

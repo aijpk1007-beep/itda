@@ -231,7 +231,8 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
         if (partner.busy) Muted("노트 작업 중")
         ImportDialog(partner)
         ExportDialog(partner.export,partner.store)
-        BackHandler { if (!root.busy && !partner.busy) root.close() }
+        val outside = LocalOutside.current
+        BackHandler { if (!root.busy && !partner.busy) { if (outside != null) outside.leave() else root.close() } }
     }
     val active = if (session.activeNote && other != null) partner else root
     val palmSize = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }

@@ -119,7 +119,7 @@ enum class Later(val label: String, val minutes: Long) {
 /** 미리 알림 */
 val BEFORES = listOf(0 to "정각", 5 to "5분 전", 10 to "10분 전", 30 to "30분 전", 60 to "1시간 전")
 
-/** 기록이 만드는 할 일. 출장은 시작과 종료 둘, 육아시간은 당긴 퇴근 하나다. 이미 있으면 끝냈는지와 알림 방식을 잇는다 */
+/** 기록이 만드는 할 일. 출장은 시작과 종료 둘이다. 시간으로 쓰는 휴가는 당긴 퇴근 하나거나, 근무 사이면 시작과 다시 근무 둘, 처음이면 늦춘 출근 하나다. 이미 있으면 끝냈는지와 알림 방식을 잇는다 */
 fun WorkRecord.todos(base: Shift?, old: List<Todo> = emptyList()): List<Todo> {
     fun one(key: String, name: String, day: LocalDate, time: Int?): Todo {
         val was = old.firstOrNull { it.from == "$id:$key" }
@@ -127,7 +127,14 @@ fun WorkRecord.todos(base: Shift?, old: List<Todo> = emptyList()): List<Todo> {
     }
     return when {
         kind == RecordKind.TRIP -> { val n = name.ifBlank { "출장" }; listOf(one("start", "$n 시작", day, start), one("end", "$n 종료", lastDay, end)) }
-        kind == RecordKind.LEAVE && minutes > 0 && base?.works == true -> (base.end - minutes).let { t -> listOf(one("leave", "퇴근", day.plusDays((t / DAY_MINUTES).toLong()), t % DAY_MINUTES)) }
+        kind == RecordKind.LEAVE && minutes > 0 && base?.works == true -> during(base)!!.let { (a, b) ->
+            fun at(key: String, name: String, t: Int) = one(key, name, day.plusDays(Math.floorDiv(t, DAY_MINUTES).toLong()), Math.floorMod(t, DAY_MINUTES))
+            when {
+                a <= base.start -> listOf(at("back", "$title, 출근", b))
+                b >= base.end -> listOf(at("leave", "$title, 퇴근", a))
+                else -> listOf(at("leave", "${name.ifBlank { "휴가" }} 시작", a), at("back", "다시 근무", b))
+            }
+        }
         else -> emptyList()
     }
 }

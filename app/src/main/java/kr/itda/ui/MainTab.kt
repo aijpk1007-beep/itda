@@ -1,5 +1,6 @@
 package kr.itda.ui
 
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -91,11 +92,14 @@ val TabsRoom = 20.dp
  * 제목 줄. 휴대폰은 누르면 네 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 휴대폰에서 펼치면 폭에 고르게 놓이고, 본문은 크기를 바꾸지 않고 [TabsRoom]만큼 내려간다.
  */
 @Composable
-fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, tools: @Composable RowScope.() -> Unit) {
+fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, /** 왼쪽 위의 ← */ back: (@Composable () -> Unit)? = null, room: Dp = 0.dp, tools: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     val full = open || wide
     var played by remember { mutableIntStateOf(0) }
     BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp)) {
+        // 메인탭을 펼치면 뒤로는 잠깐 비켜난다
+        val shift by animateDpAsState(if (back == null || open && !wide) 0.dp else room, tween(250, easing = Spring), label = "back")
+        if (back != null && !(open && !wide)) Box(Modifier.zIndex(4f).padding(start = 6.dp).height(64.dp), Alignment.CenterStart) { back() }
         val cell = (maxWidth - 16.dp) / TabNames.size
         TabNames.forEachIndexed { i, name ->
             val x by animateDpAsState(if (wide) (i * 58).dp else if (full) cell * i + (cell - 48.dp) / 2 - 4.dp else 0.dp, tween(300, easing = Spring), label = "x")
@@ -104,7 +108,7 @@ fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (B
             val a by animateFloatAsState(if (full || i == tab) 1f else 0f, tween(220), label = "a")
             val shape = RoundedCornerShape(if (full) 14.dp else 10.dp)
             if (a > 0f) Box(
-                Modifier.zIndex(if (i == tab) 3f else 2f).offset(12.dp + x, y).size(s).alpha(a).clip(shape)
+                Modifier.zIndex(if (i == tab) 3f else 2f).offset(12.dp + shift + x, y).size(s).alpha(a).clip(shape)
                     .background(if (p.dark) p.tabsB[i] else tints[i].bg)
                     .then(if (full && i == tab) Modifier.border(1.5.dp, p.tabs[i], shape) else Modifier)
                     .then(if (full || i == tab) Modifier.tap {
@@ -117,7 +121,7 @@ fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (B
         if (!named) return@BoxWithConstraints
         val title by animateFloatAsState(if (open && !wide) 0f else 1f, tween(if (open) 120 else 250, if (open) 0 else 160), label = "title")
         Row(
-            Modifier.padding(start = if (wide) 252.dp else 54.dp).height(64.dp).alpha(title).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
+            Modifier.padding(start = shift + if (wide) 252.dp else 54.dp).height(64.dp).alpha(title).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
             Text(TabNames[tab], color = p.ink, style = TextStyle(fontSize = 23.sp, fontStyle = FontStyle.Italic, letterSpacing = (-.6).sp), maxLines = 1)

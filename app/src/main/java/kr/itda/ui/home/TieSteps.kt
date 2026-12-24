@@ -240,19 +240,18 @@ internal fun PagePick(b: Note, whole: Boolean, back: () -> Unit, /** 누르는 �
 internal fun KnotSheet(s: CalState, x: Sheet.Knot) {
     val p = LocalPalette.current; val books = LocalBooks.current
     val hub = x.hub; val m = s.memo(hub.memoId); val spots = s.spots(hub); val here = spots.firstOrNull { it.id == x.here }
-    fun leave() { x.from?.let { s.returnTo = it } }
     Title(if (m != null) "이은 메모" else if (hub.photo) "이은 사진" else "이은 자료")
     if (m != null) MemoBox(s, m)
     else TieCard(hub, Modifier.fillMaxWidth().height(150.dp))
     if (m == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         T(tiedTitle(hub), 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
-        if (here != null) Act(if (hub.textbook) "문서에서 열기" else if (hub.photo) "크게 보기" else "노트에서 고치기") { s.sheet = null; leave(); books?.open?.invoke(hub) }
+        if (here != null) Act(if (hub.textbook) "문서에서 열기" else if (hub.photo) "크게 보기" else "노트에서 고치기") { s.sheet = null; books?.open?.invoke(hub) }
     }
     if (spots.isEmpty()) Help("이은 곳이 없어요.")
     else Sub("${if (m != null) "이 메모를" else "이것을"} 쓰는 곳 ${spots.size}")
     spots.forEach { t ->
         val g = t.to?.let(::On) ?: At(Target(t.eventId, t.day)); val now = t.id == x.here
-        Pick(goalName(s, g), if (now) "지금 보는 곳" else goalMore(s, g), { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { if (now) s.sheet = null else { leave(); s.goTo(t) } }
+        Pick(goalName(s, g), if (now) "지금 보는 곳" else goalMore(s, g), { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { if (now) s.sheet = null else s.goTo(t) }
     }
     Next("한 곳 더 잇기", Glyph.ADD) { s.sheet = if (m != null) Sheet.Place(m.id, true) else Sheet.PlaceBook(listOf(hub.copy(id = java.util.UUID.randomUUID().toString(), eventId = null, day = null, to = null, order = System.currentTimeMillis()))) }
     if (here != null) Next(if (spots.size > 1) "여기서만 이음 풀기" else "이음 풀기", Glyph.CLOSE) { s.sheet = null; s.untieAt(here) }

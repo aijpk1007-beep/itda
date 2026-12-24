@@ -130,19 +130,20 @@ fun firstFreeStart(day: LocalDate, all: List<Event>, today: LocalDate, now: Int)
 sealed interface DayRow {
     data class Item(val event: Event, val showEnd: Boolean) : DayRow
     data class Free(val from: Int, val to: Int) : DayRow
-    data class DutyEnd(val at: Int) : DayRow
+    data class DutyEnd(val at: Int, val text: String = "근무 끝") : DayRow
     /** 지금 시각. [next]는 다음 일정의 시작이고 없으면 남은 일정이 없다 */
     data class Now(val at: Int, val next: Int?) : DayRow
 }
 
 /** 하루 목록. [now]는 오늘일 때만 준다. 30분보다 짧은 빈 시간은 쓰지 않는다 */
-fun dayRows(events: List<Event>, spans: List<ShiftSpan>, now: Int?): List<DayRow> = buildList {
+fun dayRows(events: List<Event>, spans: List<ShiftSpan>, now: Int?,
+    /** 오늘 새벽이나 낮에 끝나는 근무만 적는다. 자정에 끊기는 야간은 끝난 것이 아니다 */
+    marks: List<DutyMark> = spans.filter { it.end < DAY_MINUTES }.map { DutyMark(it.end, "근무 끝") }): List<DayRow> = buildList {
     val timed = events.filter { !it.allDay }
     events.filter { it.allDay }.forEach { add(DayRow.Item(it, false)) }
     var end: Int? = null
     var nowDone = now == null
-    // 오늘 새벽이나 낮에 끝나는 근무만 적는다. 자정에 끊기는 야간은 끝난 것이 아니다
-    val dutyEnds = spans.map { it.end }.filter { it < DAY_MINUTES }.toMutableList()
+    val dutyEnds = marks.toMutableList()
     fun free(a: Int, b: Int) {
         val from = if (now != null && now > a) (now + SNAP - 1) / SNAP * SNAP else a
         if (b - from >= 30) add(DayRow.Free(from, b))
@@ -151,14 +152,14 @@ fun dayRows(events: List<Event>, spans: List<ShiftSpan>, now: Int?): List<DayRow
         val from = end
         if (!nowDone && now!! < e.start) {
             nowDone = true
-            dutyEnds.filter { it <= now }.forEach { add(DayRow.DutyEnd(it)); dutyEnds -= it }
+            dutyEnds.filter { it.at <= now }.forEach { add(DayRow.DutyEnd(it.at, it.text)); dutyEnds -= it }
             add(DayRow.Now(now, e.start))
-            dutyEnds.filter { it <= e.start }.forEach { add(DayRow.DutyEnd(it)); dutyEnds -= it }
+            dutyEnds.filter { it.at <= e.start }.forEach { add(DayRow.DutyEnd(it.at, it.text)); dutyEnds -= it }
         } else {
             var a = from
-            dutyEnds.filter { it <= e.start }.sorted().forEach { z ->
-                if (a != null && z > a!!) { free(a!!, z); a = z }
-                add(DayRow.DutyEnd(z)); dutyEnds -= z
+            dutyEnds.filter { it.at <= e.start }.sortedBy { it.at }.forEach { z ->
+                if (a != null && z.at > a!!) { free(a!!, z.at); a = z.at }
+                add(DayRow.DutyEnd(z.at, z.text)); dutyEnds -= z
             }
             a?.let { if (e.start > it) free(it, e.start) }
         }
@@ -167,7 +168,8 @@ fun dayRows(events: List<Event>, spans: List<ShiftSpan>, now: Int?): List<DayRow
         end = maxOf(end ?: 0, e.end)
     }
     if (!nowDone && timed.isNotEmpty()) add(DayRow.Now(now!!, null))
-    if (timed.isNotEmpty()) dutyEnds.sorted().forEach { add(DayRow.DutyEnd(it)) }
+    // 일정이 없어도 휴가나 교육으로 바뀐 근무는 적는다
+    if (timed.isNotEmpty() || dutyEnds.any { it.text != "근무 끝" }) dutyEnds.sortedBy { it.at }.forEach { add(DayRow.DutyEnd(it.at, it.text)) }
 }
 
 /** 한 달에서 그날이 얼마나 바쁜지. 0부터 4까지 */

@@ -1,5 +1,7 @@
 package kr.ocrnote.ui.note
 
+import kr.itda.ui.LocalBarBack
+import kr.itda.ui.BackTile
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -61,7 +63,7 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
     val pages by root.pageCounts.collectAsStateWithLifecycle(emptyList())
     val books = remember(shelf) { shelf.filter { it.formId == null } }
     val count = remember(pages) { pages.associate { it.noteId to it.count } }
-    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    var folder by r::folder
     var finding by rememberSaveable { mutableStateOf(false) }
     var word by rememberSaveable { mutableStateOf("") }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
@@ -100,14 +102,14 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
                 }
                 IconTap(Glyph.CLOSE, "찾기 닫기", box = 46.dp) { finding = false; word = "" }
             } else {
-                if (inside != null) IconTap(Glyph.LEFT, "전체 문서로") { folder = null }
+                if (inside != null && !LocalBarBack.current) BackTile("전체 문서로", p.view, p.viewB) { folder = null }
                 T(inside?.name ?: "내 문서", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
                 IconTap(Glyph.FIND, "문서 찾기", box = 46.dp) { finding = true }
                 Row(Modifier.padding(horizontal = 6.dp).height(46.dp).clip(RoundedCornerShape(15.dp)).background(p.viewB).tap(onClick = import).semantics(mergeDescendants = true) { contentDescription = "PDF 가져오기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.ADD, 20.dp, p.view); T("PDF", 14.sp, color = p.view, weight = FontWeight.Bold) }
             }
         }
         val words = word.filterNot { it.isWhitespace() }
-        LazyVerticalGrid(GridCells.Adaptive(if (wide) 124.dp else 100.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 2.dp, 16.dp, 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(if (wide) 124.dp else 100.dp), Modifier.fillMaxSize(), r.shelf, contentPadding = PaddingValues(16.dp, 2.dp, 16.dp, 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (words.isNotEmpty()) {
                 val l = books.filter { b -> b.displayTitle.filterNot { it.isWhitespace() }.contains(words, true) || b.tagNames.contains(word.trim(), true) }
                 if (l.isNotEmpty()) { head("이름"); covers(l) }

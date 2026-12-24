@@ -86,7 +86,7 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     fun save() { focus.clearFocus(); s.save() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Glyph.CLOSE, "닫기") { s.draft = null }
+            IconTap(Glyph.CLOSE, "닫기") { s.closeDraft() }
             T(if (d.isNew) "새 일정" else "일정 고치기", 14.sp, Modifier.weight(1f), p.mut)
             Box(Modifier.size(50.dp).shadow(4.dp, CircleShape).background(p.cal).tap { save() }.semantics { contentDescription = if (d.isNew) "넣기" else "고치기" }, Alignment.Center) { Icon(Glyph.OK, 24.dp, p.bg, 2.3f) }
         }

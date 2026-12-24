@@ -64,6 +64,8 @@ fun ItdaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> 
     MaterialTheme(scheme) { CompositionLocalProvider(LocalPalette provides p, content = content) }
 }
 
+/** 왼쪽 위의 ←를 메인탭 줄이 그리고 있다. 화면마다 따로 그리지 않는다 */
+val LocalBarBack = staticCompositionLocalOf { false }
 /** 화면이 제목 줄까지 쓸 때 메인탭이 차지하는 왼쪽 폭. 0이면 제목 줄이 따로 있다 */
 val LocalBarRoom = staticCompositionLocalOf { 0.dp }
 /** 휴대폰에서 메인탭을 펼친 동안 그 자리의 단추를 가린다 */

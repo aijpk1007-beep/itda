@@ -727,12 +727,8 @@ internal class PageInk {
         AndroidView(modifier = modifier, factory = { context ->
             InProgressStrokesView(context).also { surface = PenSurface(it) }
         }, onRelease = { if (surface?.view === it) surface = null })
-        // 보고 있는 쪽은 펜이 오기 전에 준비해 둔다
-        if (now) LaunchedEffect(Unit) {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kr.ocrnote.warmPens() }
-            androidx.compose.runtime.withFrameNanos {}
-            surface?.warm()
-        }
+        // 붓만 미리 불러온다. 앞 버퍼까지 만들면 노트를 펴 놓은 내내 매 프레임 깨어 있어서, 그것은 펜이 가까이 올 때 만든다
+        if (now) LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kr.ocrnote.warmPens() } }
         // 화면 크기 버퍼를 하나 더 쓰므로 서예펜을 고른 동안에만 만든다.
         if (calligraphy && Build.VERSION.SDK_INT >= 29) AndroidView(modifier = modifier, factory = { context ->
             SurfaceView(context).also { chisel = ChiselSurface(it) }

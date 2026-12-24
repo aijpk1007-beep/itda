@@ -81,7 +81,7 @@ class KnotTest {
         c.runOnIdle { s.tie(x.copy(id = "e2", to = null), Target("d")) }; settle(); shot("k-dot")
         c.runOnIdle { s.sheet = Sheet.Knot(x, null, x.place) }; settle(); shot("k-hub"); c.onNodeWithText("이것을 쓰는 곳 2").assertExists()
         text("전기 공부"); waitFor { s.tab == 2 && notes.editingBook && !notes.busy }; settle(); assertEquals(2, notes.current); shot("k-there")
-        text("소방설비기사 문서 2쪽 일부로 돌아가기"); waitFor { s.tab == 3 && !notes.reader.busy }; assertEquals("book", notes.reader.bookId); assertNull(s.returnTo)
+        tap("뒤로"); waitFor { s.tab == 3 && !notes.reader.busy }; settle(); assertEquals("book", notes.reader.bookId); assertFalse(notes.reader.home)
         tap("더보기"); text("이 문서의 이음 1개"); shot("k-list"); text("다른 곳과 같이 쓰는 것만"); c.onAllNodesWithContentDescription("2곳에 이음").onLast().performClick(); settle()
         text("이음 모두 풀기"); assertTrue(s.links.isEmpty()); c.runOnIdle { s.notice!!.undo!!() }; assertEquals(2, s.links.size)
     }

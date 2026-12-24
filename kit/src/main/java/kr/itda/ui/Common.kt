@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -74,7 +75,7 @@ enum class Glyph(val d: String, val dot: String? = null) {
     CLOCK("M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0M12 7v5l3.5 2"),
     CALENDAR("M4 8.5A3 3 0 0 1 7 5.5H17A3 3 0 0 1 20 8.5V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17ZM4 10h16M8.5 3.5v4M15.5 3.5v4"),
     CLOSE("M6.5 6.5l11 11M17.5 6.5l-11 11"), OK("M5 12.5l4.5 4.5L19 7.5"), ADD("M12 5v14M5 12h14"),
-    LEFT("M15 5l-7 7 7 7"), RIGHT("M9 5l7 7-7 7"), DOWN("M5 9l7 7 7-7"),
+    LEFT("M15 5l-7 7 7 7"), BACK("M20 12H4.5M11 5l-7 7 7 7"), RIGHT("M9 5l7 7-7 7"), DOWN("M5 9l7 7 7-7"),
     TRASH("M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"),
     GEAR("M15 12a3 3 0 1 1-6 0a3 3 0 1 1 6 0M12 3.5v2.5M12 18v2.5M3.5 12H6M18 12h2.5M6 6l1.8 1.8M16.2 16.2L18 18M18 6l-1.8 1.8M7.8 16.2L6 18"),
     WRENCH("M14.5 6.5a4 4 0 0 1 5-1.2l-2.7 2.7 1.6 1.7 2.6-2.6a4.2 4.2 0 0 1-5.7 5.2L8.8 19a2.2 2.2 0 0 1-3.1-3.1l6.6-6.6a4 4 0 0 1 2.2-2.8z"),
@@ -172,6 +173,16 @@ fun Modifier.hold(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 @Composable
 fun IconTap(g: Glyph, label: String, modifier: Modifier = Modifier, size: Dp = 22.dp, box: Dp = 48.dp, color: Color = LocalPalette.current.ink, onClick: () -> Unit) =
     Box(modifier.size(box).tap(onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Icon(g, size, color) }
+
+/** 뒤로 가기. 어디서나 같은 굵은 화살표다. [to]가 있으면 돌아갈 탭의 이름을 함께 적는다 */
+@Composable
+fun BackTile(label: String, color: Color, soft: Color, modifier: Modifier = Modifier, to: String? = null, enabled: Boolean = true, onClick: () -> Unit) =
+    Box(modifier.height(48.dp).widthIn(min = 48.dp).tap { if (enabled) onClick() }.semantics { contentDescription = label }, Alignment.Center) {
+        Row(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(soft).padding(horizontal = if (to == null) 6.dp else 9.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+            Icon(Glyph.BACK, 26.dp, color, 2.5f)
+            if (to != null) T(to, 14.sp, color = color, weight = FontWeight.Bold, lines = 1)
+        }
+    }
 
 /** 화면을 바꾸는 토글. 알약 모양이고 고른 쪽을 지금 탭의 색으로 채운다 */
 @Composable

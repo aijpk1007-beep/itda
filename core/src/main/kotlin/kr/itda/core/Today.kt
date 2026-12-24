@@ -25,8 +25,12 @@ data class Said(val text: String, val strong: Boolean = false)
 /** 지금 가장 알아야 할 한 문장 */
 fun sayToday(all: List<Event>, work: WorkBook, today: LocalDate, now: Int): List<Said> = buildList {
     val next = nextToday(all, today, now)
-    val span = work.spans(today).firstOrNull { it.end > now }
-    if (next == null) {
+    val duty = work.nowOn(today, now); val spans = work.spans(today).filter { it.record?.whole != true }
+    // 어제 시작한 밤 근무가 이어지는 새벽. 달력의 오늘은 비번이어도 아직 근무 중이다
+    if (duty?.carried == true) { add(Said("${duty.shift.title} 중", true)); add(Said(", ${clock(duty.end)}까지 ${duration(duty.left)} 남았어요. ")) }
+    val away = spans.firstOrNull { it.off && now in it.start until it.end }
+    if (next == null && duty?.carried == true) add(Said(if (eventsOn(today, all).any { !it.holiday }) "오늘 일정은 끝났어요." else "오늘은 적어 둔 일정이 없어요."))
+    else if (next == null) {
         add(Said(if (eventsOn(today, all).any { !it.holiday }) "오늘 일정은 끝났어요." else "오늘은 적어 둔 일정이 없어요."))
         val t = today.plusDays(1); val first = eventsOn(t, all).firstOrNull { !it.allDay }
         val tomorrow = work.on(t); val shift = tomorrow.away?.title ?: tomorrow.main?.title
@@ -38,10 +42,14 @@ fun sayToday(all: List<Event>, work: WorkBook, today: LocalDate, now: Int): List
         }
     } else if (next.start > now) { add(Said("${duration(next.start - now)} 뒤", true)); add(Said(" ${next.name.josa("이", "가")} 있어요.")) }
     else { add(Said("지금은 ")); add(Said(next.name, true)); add(Said(", ${duration(next.end - now)} 남았어요.")) }
-    if (span != null) {
-        if (now < span.start) { add(Said(" 근무는 ")); add(Said(clock(span.start), true)); add(Said("에 시작해요.")) }
-        else if (span.end < DAY_MINUTES || !span.shift.night) { add(Said(" 근무는 ")); add(Said(duration(span.end - now), true)); add(Said(" 남았어요.")) }
+    if (duty?.carried == true) return@buildList
+    val start = spans.firstOrNull { !it.off && it.start > now }
+    if (duty != null) { if (duty.end < DAY_MINUTES || !duty.shift.night) { add(Said(" 근무는 ")); add(Said(duration(duty.left), true)); add(Said(" 남았어요.")) } }
+    else if (away != null) {
+        val name = away.record!!.name.ifBlank { "휴가" }
+        add(Said(" 지금은 ")); add(Said(name, true)); add(Said(if (start?.start == away.end) ", ${clock(away.end)}에 다시 근무예요." else " 시간이에요."))
     }
+    else if (start != null) { add(Said(" 근무는 ")); add(Said(clock(start.start), true)); add(Said("에 시작해요.")) }
 }
 
 /** 다가오는 일정. 공휴일도 넣고 시작하는 날에 한 번만 센다 */

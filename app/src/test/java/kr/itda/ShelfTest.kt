@@ -45,7 +45,7 @@ class ShelfTest {
         tap("보기 방식, 지금은 큰 표지"); shot("sf-view"); text("목록"); shot("sf-list"); tap("보기 방식, 지금은 목록"); text("작은 표지"); shot("sf-small"); tap("보기 방식, 지금은 작은 표지"); text("큰 표지")
         text("최신순"); shot("sf-sort"); text("이름순"); dismiss(); shot("sf-name"); tap("정렬, 이름순"); text("최신순"); dismiss()
         tap("폴더 공부, 1권"); tap("전기 공부 메뉴"); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
-        c.runOnIdle { s.sheet = null }; settle(); tap("내 노트로")
+        c.runOnIdle { s.sheet = null }; settle(); tap("뒤로")
         // 휴지통으로 옮기고 되돌린다
         tap("책장 더보기"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("삭제")
         c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "1권을 휴지통으로 옮겼어요" && !notes.busy }; settle(); c.onNodeWithText("펌프 점검표").assertDoesNotExist()
@@ -69,7 +69,7 @@ class ShelfTest {
         c.onAllNodes(isRoot()).onFirst().captureRoboImage("build/outputs/roborazzi/sf-drag.png")
         c.onRoot().performTouchInput { up() }; c.mainClock.autoAdvance = true
         c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("폴더 점검, 1권").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("sf-folder")
-        c.onNodeWithText("펌프 매뉴얼").assertDoesNotExist(); tap("폴더 점검, 1권"); c.onAllNodesWithText("펌프 매뉴얼").onFirst().assertExists(); shot("sf-inside"); tap("내 노트로")
+        c.onNodeWithText("펌프 매뉴얼").assertDoesNotExist(); tap("폴더 점검, 1권"); c.onAllNodesWithText("펌프 매뉴얼").onFirst().assertExists(); shot("sf-inside"); tap("뒤로")
         c.onNodeWithContentDescription("폴더 점검, 1권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); settle(); shot("sf-folder-menu"); text("이름 바꾸기")
         c.onNode(hasSetTextAction()).performTextReplacement("소방 점검"); text("확인")
         c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("폴더 소방 점검, 1권").fetchSemanticsNodes().isNotEmpty() }

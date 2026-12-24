@@ -127,7 +127,12 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.PlaceBook -> TieSteps(s, x)
         is Sheet.Knot -> KnotSheet(s, x)
         is Sheet.Knots -> KnotList(s, x)
-        is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> val g = t.to?.let(::On) ?: At(Target(t.eventId, t.day)); Pick(s.placeName(t), "", { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { s.returnTo = t.place; s.goTo(t) } } }
+        is Sheet.Quit -> { Title("그만 쓸까요?"); Help("적은 것은 저장되지 않아요."); Next("계속 쓰기", Glyph.PEN) { s.sheet = null }; Next("그만 쓰기", Glyph.TRASH) { s.sheet = null; s.draft = null } }
+        is Sheet.Add -> {
+            Title("${nearDay(x.day, s.today)}에 넣기")
+            Next("일정", Glyph.ADD) { s.sheet = null; s.create(x.day) }; Next("할 일", Glyph.ADD) { s.sheet = Sheet.TodoNew(x.day) }; Next("복무", Glyph.ADD) { s.sheet = Sheet.Work(x.day) }
+        }
+        is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> val g = t.to?.let(::On) ?: At(Target(t.eventId, t.day)); Pick(s.placeName(t), "", { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { s.goTo(t) } } }
         is Sheet.FlowInto -> kr.itda.ui.cal.FlowInto(s, x)
         is Sheet.Lines -> s.page?.let { kr.itda.ui.cal.LinesSheet(s, it) }
         is Sheet.Attach -> Attach(s, x.to)

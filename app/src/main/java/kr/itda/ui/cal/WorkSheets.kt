@@ -75,9 +75,9 @@ fun WorkSheet(s: CalState, x: Sheet.Work) {
     val p = LocalPalette.current
     Title("${dateText(x.day)} ${nameOf(x.day)}요일")
     T(w?.let(::workText)?.ifEmpty { null } ?: "근무 없음", 17.sp, Modifier.padding(bottom = 10.dp), p.tone(w), FontWeight.Bold)
-    w?.records.orEmpty().forEach { r -> Next(r.title) { s.sheet = Sheet.Work(x.day, r.kind, r.id) } }
-    Sub("무엇을 적을까요")
-    Chips { RecordKind.entries.forEach { k -> Choice(k.label) { s.sheet = Sheet.Work(x.day, k) } } }
+    w?.records.orEmpty().forEach { r -> Next(r.title + (r.during(w?.base)?.takeIf { r.kind != RecordKind.OVERTIME }?.let { (a, b) -> "  ${clock(a % DAY_MINUTES)} – ${clock(b % DAY_MINUTES)}" } ?: "")) { s.sheet = Sheet.Work(x.day, r.kind, r.id) } }
+    Sub("복무 추가")
+    Chips { RecordKind.entries.forEach { k -> Choice(k.label) { s.sheet = Sheet.Work(x.day, k, start = x.start, end = x.end) } } }
     if (w?.duty == true) { Spacer(Modifier.height(12.dp)); Next("당번 바꾸기") { s.sheet = null; s.settingsOpen = false; s.dayOpen = false; s.tab = 1; s.workOpen = true } }
     Spacer(Modifier.height(12.dp))
     Next("근무 형태 바꾸기") { s.sheet = null; s.dayOpen = false; s.tab = 1; s.workOpen = true }
@@ -87,9 +87,14 @@ fun WorkSheet(s: CalState, x: Sheet.Work) {
 private fun RecordEditor(s: CalState, x: Sheet.Work, kind: RecordKind, old: WorkRecord?) {
     val p = LocalPalette.current; val ask = LocalAsk.current
     val real = (s.book.planOn(x.day)?.shifts.orEmpty().filter { it.works }).ifEmpty { listOf(Shift.DAY, Shift.NIGHT) }
+    // 새벽 시간을 골랐으면 어제 시작한 밤 근무의 휴가다
+    val late = kind == RecordKind.LEAVE && x.start != null && s.book.base(x.day.minusDays(1))?.let { it.works && it.end > DAY_MINUTES + x.start } == true
+    val length = if (x.start != null && x.end != null) x.end - x.start else null
     var r by remember(x) {
-        mutableStateOf(old ?: WorkRecord(UUID.randomUUID().toString(), kind, x.day, name = x.name.takeIf { kind == RecordKind.TRIP && it != "출장" }.orEmpty(), start = if (kind == RecordKind.TRIP) x.start ?: 9 * 60 else null,
-            shift = if (kind == RecordKind.COVER || kind == RecordKind.SWAP) real.first() else null, minutes = if (kind == RecordKind.OVERTIME) 60 else 0))
+        mutableStateOf(old ?: if (kind == RecordKind.LEAVE) WorkRecord(UUID.randomUUID().toString(), kind, if (late) x.day.minusDays(1) else x.day, start = x.start?.let { if (late) it + DAY_MINUTES else it }, minutes = length ?: 0)
+        else if (kind == RecordKind.TRAINING) WorkRecord(UUID.randomUUID().toString(), kind, x.day, start = x.start, end = x.start?.let { x.end ?: minOf(it + 60, DAY_MINUTES) })
+        else WorkRecord(UUID.randomUUID().toString(), kind, x.day, end = x.end?.takeIf { kind == RecordKind.TRIP && it < DAY_MINUTES }, name = x.name.takeIf { kind == RecordKind.TRIP && it != "출장" }.orEmpty(), start = if (kind == RecordKind.TRIP) x.start ?: 9 * 60 else null,
+            shift = if (kind == RecordKind.COVER || kind == RecordKind.SWAP) real.first() else null, minutes = if (kind == RecordKind.OVERTIME) length ?: 60 else 0))
     }
     var more by remember { mutableStateOf(false) }
     Title("${nearDay(r.day, s.today)} ${kind.label}")
@@ -97,13 +102,26 @@ private fun RecordEditor(s: CalState, x: Sheet.Work, kind: RecordKind, old: Work
         RecordKind.LEAVE -> {
             Segments(listOf(true to "공무원 휴가", false to "간단히"), s.prefs.official, Modifier.fillMaxWidth(), true) { s.set(s.prefs.copy(official = it)) }
             Spacer(Modifier.height(10.dp))
-            fun pick(n: String) { r = r.copy(name = n, minutes = if (n in LeaveNames.hourly) 120 else if (n == "반차") 240 else 0, lastDay = if (n in LeaveNames.hourly) r.day else r.lastDay) }
+            val base = s.book.base(r.day)?.takeIf { it.works }
+            // 시간표에서 시간을 골라 왔으면 그 시간을 지킨다
+            fun pick(n: String) { r = if (length != null) r.copy(name = n) else (if (n in LeaveNames.hourly) 120 else if (n == "반차") 240 else 0).let { m -> r.copy(name = n, minutes = m, start = if (m == 0) null else r.start, lastDay = if (m > 0) r.day else r.lastDay) } }
             Chips { (if (s.prefs.official) LeaveNames.often else LeaveNames.simple).forEach { n -> Choice(n, on = r.name == n) { pick(n) } }; if (s.prefs.official && !more) Choice("더 보기", Glyph.DOWN) { more = true } }
             if (more && s.prefs.official) LeaveNames.groups.forEach { (g, l) -> Sub(g); Chips { l.forEach { n -> Choice(n, on = r.name == n) { pick(n) } } } }
             Sub("직접 적기"); Input(r.name, "휴가 이름", "휴가 이름") { pick(it) }
-            if (r.minutes > 0) Stepper("쓰는 시간", duration(r.minutes)) { r = r.copy(minutes = (r.minutes + it * 30).coerceIn(30, 480)) }
-            else Stepper("마지막 날", shortDay(r.lastDay)) { r = r.copy(lastDay = maxOf(r.day, r.lastDay.plusDays(it.toLong()))) }
-            if (r.minutes > 0) s.work(r.day)?.base?.takeIf { it.works }?.let { Help("${until(it.end - r.minutes)}에 퇴근 알림을 넣어요.") }
+            Spacer(Modifier.height(10.dp))
+            Segments(listOf(false to "하루 종일", true to "시간으로"), r.minutes > 0, Modifier.fillMaxWidth(), true) { r = if (it) r.copy(minutes = if (r.minutes > 0) r.minutes else 120, lastDay = r.day) else r.copy(minutes = 0, start = null) }
+            if (r.minutes > 0) {
+                val (a, b) = r.during(base) ?: (540 to 540 + r.minutes)
+                val low = base?.start ?: 0; val high = base?.end ?: DAY_MINUTES
+                if (base != null) { Spacer(Modifier.height(10.dp)); Chips {
+                    Choice("일찍 퇴근", on = b == base.end) { r = r.copy(start = null) }; Choice("늦게 출근", on = a == base.start) { r = r.copy(start = base.start) }
+                    Choice("근무 사이", on = a != base.start && b != base.end) { r = r.copy(start = ((base.start + base.end - r.minutes) / 2 / 30 * 30).coerceIn(low, high)) }
+                } }
+                Stepper("시작", until(a)) { v -> r = r.copy(start = (a + v * 10).coerceIn(low, maxOf(low, high - r.minutes))) }
+                Stepper("쓰는 시간", duration(r.minutes)) { v -> r = (r.minutes + v * 30).coerceIn(30, 480).let { m -> r.copy(minutes = m, start = r.start?.coerceAtMost(maxOf(low, high - m))) } }
+                T("${until(a)} – ${until(b)}", 14.sp, Modifier.padding(vertical = 4.dp), p.mut)
+            } else Stepper("마지막 날", shortDay(r.lastDay)) { r = r.copy(lastDay = maxOf(r.day, r.lastDay.plusDays(it.toLong()))) }
+            if (r.minutes > 0 && base != null) r.during(base)?.let { (a, b) -> Help(if (a <= base.start) "${until(b)}에 출근 알림을 넣어요." else if (b >= base.end) "${until(a)}에 퇴근 알림을 넣어요." else "${until(a)}와 ${until(b)}에 알려요.") }
             if (r.name.isNotBlank()) {
                 val t = Target(LeaveNames.target(r.name)); val n = s.ties(t).size
                 Next(if (n > 0) "${r.name} 규정 보기" else "${r.name} 규정 문서 잇기", Glyph.TIE) { s.sheet = if (n > 0) Sheet.Ties(t) else Sheet.Attach(t) }
@@ -133,7 +151,9 @@ private fun RecordEditor(s: CalState, x: Sheet.Work, kind: RecordKind, old: Work
             Stepper("종료하는 날", shortDay(r.lastDay)) { r = r.copy(lastDay = maxOf(r.day, r.lastDay.plusDays(it.toLong()))) }
             Help(if (r.end == null) "시작할 때 알리고, 시작을 완료하면 끝나는 시각을 한 번 물어요." else "시작과 종료 두 번 알려요. 달력에는 한 줄로 보여요.")
         }
-        RecordKind.OVERTIME -> { Stepper("시간", duration(r.minutes)) { r = r.copy(minutes = (r.minutes + it * 30).coerceIn(30, 960)) }; Help("시간만 적어요. 수당은 셈하지 않아요.") }
+        RecordKind.OVERTIME -> { Stepper("시간", duration(r.minutes)) { r = r.copy(minutes = (r.minutes + it * 30).coerceIn(30, 960)) }
+            if (s.work(r.day)?.works != true) (r.start ?: 540).let { a -> LaunchedStart(r.start == null) { r = r.copy(start = a) }; Stepper("시작", clock(a)) { r = r.copy(start = Math.floorMod(a + it * 10, DAY_MINUTES)) } }
+            Help(if (s.work(r.day)?.works == true) "근무가 끝난 뒤에 이어서 보여요. 수당은 셈하지 않아요." else "시간만 적어요. 수당은 셈하지 않아요.") }
     }
     val wrong = s.book.problem(r) ?: if (kind == RecordKind.TRIP && r.day == r.lastDay && r.end != null && r.end!! <= r.start!!) "종료가 시작보다 빨라요" else null
     wrong?.let { T(it, 14.sp, Modifier.padding(vertical = 8.dp), p.sun, FontWeight.Medium) }
@@ -142,6 +162,10 @@ private fun RecordEditor(s: CalState, x: Sheet.Work, kind: RecordKind, old: Work
     }
     if (old != null) Next("기록 지우기", Glyph.TRASH) { s.dropRecord(old) }
 }
+
+/** 쉬는 날의 초과근무는 시작이 있어야 시간표에 놓인다 */
+@Composable
+private fun LaunchedStart(need: Boolean, put: () -> Unit) = androidx.compose.runtime.LaunchedEffect(need) { if (need) put() }
 
 /** 출장을 시작한 뒤 한 번 묻는다. 건너뛸 수 있다 */
 @Composable
@@ -162,7 +186,7 @@ fun WorkScreen(s: CalState) {
     var from by remember { mutableStateOf(if (s.prefs.plans.isEmpty()) ALWAYS else s.today) }
     val changed = plan != null && (plan!!.form != now?.form || plan!!.shifts != now?.shifts || plan!!.order != now?.order || plan!!.team != now.team || plan!!.on(s.today) != now.on(s.today) || at(plan!!, s.today) != at(now, s.today))
     Column(Modifier.fillMaxSize().background(p.bg).hold()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { IconTap(Glyph.LEFT, "돌아가기") { s.workOpen = false }; T("근무", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold) }
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { T("근무", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold) }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 40.dp)) {
                 Sub("형태")

@@ -119,7 +119,7 @@ class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Uni
 /** Home은 오늘, 노트, 이음 세 쪽이다. 가로 태블릿은 오늘을 늘 왼쪽에 편다 */
 @Composable
 fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current; val list = rememberLazyListState()
+    val p = LocalPalette.current; val list = s.homeList
     val needs = remember(s.events, s.links, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start), s.links.filter { t -> t.eventId == it.id }.mapTo(HashSet()) { t -> t.noteId }) } }
     if (maxWidth >= 840.dp && maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true) }
@@ -136,7 +136,7 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
 
 @Composable
 private fun TodaySide(s: CalState, one: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current; val scroll = rememberScrollState(); val scope = rememberCoroutineScope()
+    val p = LocalPalette.current; val scroll = s.homeScroll; val scope = rememberCoroutineScope()
     fun top() { scope.launch { scroll.animateScrollTo(0, tween(300, easing = Ease)) } }
     if (!one && maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 40.dp)) { Today(s) }

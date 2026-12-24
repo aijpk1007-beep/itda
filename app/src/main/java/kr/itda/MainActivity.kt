@@ -1,5 +1,10 @@
 package kr.itda
 
+import kr.itda.ui.LocalBarBack
+import kr.itda.ui.BackTile
+import kr.itda.ui.spot
+import kr.itda.ui.Spot
+import kr.itda.ui.Trail
 import androidx.compose.foundation.layout.offset
 import android.Manifest
 import android.app.Application
@@ -163,8 +168,21 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) openDay(intent)
-        setContent { ItdaTheme { CompositionLocalProvider(LocalHover provides button) { App(model.state, notes) } } }
+        if (!asked(intent)) resume()
+        setContent { ItdaTheme { CompositionLocalProvider(LocalHover provides button) { App(model.state, notes, trail, { moveTaskToBack(true) }) } } }
     }
+
+    private val trail = Trail()
+    private val kept by lazy { getSharedPreferences("screen", MODE_PRIVATE) }
+    private fun asked(i: Intent) = i.action == REVIEW_ACTION || i.action == Intent.ACTION_VIEW || i.hasExtra("day") || i.hasExtra("todo") || i.hasExtra("trip")
+    /** 세 시간 안에 돌아오면 보던 화면, 지났으면 Home의 오늘이다. 쓰던 일정이 있으면 그대로 둔다 */
+    private fun resume(alive: Boolean = false) {
+        val left = kept.getLong("at", 0); val s = model.state
+        if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes) } }
+        else if (left != 0L && s.draft == null) { trail.restart(); s.sheet = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
+    }
+    override fun onStop() { super.onStop(); kr.itda.ui.spot(model.state, notes)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
+    override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openDay(intent) }
     /** 알림을 누르면 그날이나 복습을 열고, 공책 백업 파일을 열면 서재로 간다 */
@@ -177,20 +195,42 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** 화면 위에 열려 있는 창. 뒤로는 이것부터 닫는다 */
+private fun covered(s: CalState) = s.sheet != null || s.finder != null || s.draft != null || s.tab == 1 && (s.settingsOpen || s.dayOpen && !s.timeline && !s.workOpen && s.board == null)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime = LocalDateTime::now) {
+fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { Trail() }, exit: () -> Unit = {}, time: () -> LocalDateTime = LocalDateTime::now) {
     val p = LocalPalette.current
     val tab = s.tab
     var open by remember { mutableStateOf(false) }
-    // Home에서 연 공책은 닫으면 Home으로 돌아온다
-    var from by rememberSaveable { mutableIntStateOf(-1) }
-    // Viewer를 연 곳
-    var seen by rememberSaveable { mutableIntStateOf(-1) }
-    fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { if (s.tab != 2) from = s.tab; s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
+    /** Home에 닿은 때와 나가겠다고 한 번 누른 때 */
+    val arrived = remember { longArrayOf(0, 0) }
+    fun clockNow() = android.os.SystemClock.uptimeMillis()
+    /** 바탕의 뒤로. 온 길이 없으면 그 탭의 첫 화면, 다음은 Home, Home에서는 두 번 눌러 나간다 */
+    fun goBack() {
+        val moving = notes.busy && s.tab == 2 || notes.reader.busy && s.tab == 3
+        if (covered(s)) { s.back(); return }
+        if (moving) return
+        if (s.tab == 1 && s.mode == Mode.YEAR && !s.timeline && !s.workOpen && s.board == null) { s.back(); return }
+        val to = trail.pop(); val was = s.tab
+        when {
+            to != null -> kr.itda.ui.restore(to, s, notes)
+            s.back() -> trail.restart()
+            s.tab == 2 && notes.editingBook -> { trail.restart(); notes.close() }
+            s.tab == 3 && !notes.reader.home -> { trail.restart(); notes.reader.toHome() }
+            s.tab != 0 -> { trail.restart(); s.tab = 0 }
+            // 빠르게 여러 번 눌러 Home에 막 닿았으면 나가지 않는다
+            clockNow() - arrived[0] < 600 -> {}
+            clockNow() - arrived[1] < 2000 -> { arrived[1] = 0; s.notice = null; exit() }
+            else -> { arrived[1] = clockNow(); s.notice = kr.itda.ui.cal.Notice("한 번 더 누르면 나가요") }
+        }
+        if (was != 0 && s.tab == 0) arrived[0] = clockNow()
+    }
+    fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
     /** 교재는 Viewer에서 연다. 닫으면 온 곳으로 돌아간다 */
     fun toViewer(note: String, page: String? = null, area: String? = null, event: String? = null) {
-        if (s.tab != 3) { seen = if (s.tab == 2 && !notes.editingBook) -1 else s.tab; s.tab = 3 }
+        s.tab = 3
         s.sheet = null; s.timeline = false; if (event != null) s.reading = event to note
         notes.reader.open(note, page, area)
     }
@@ -200,7 +240,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     var before by remember { mutableIntStateOf(tab) }
     LaunchedEffect(tab) { val was = before; before = tab; if (was == 3 && tab != 3) notes.reader.leaveScreen() else if (tab == 3) notes.reader.arriveScreen() }
     var wasEditing by remember { mutableStateOf(false) }
-    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook && s.tab == 2) { s.watching = null; s.finder = null; s.side = null; s.written = null; if (from >= 0) { s.tab = from; from = -1 } }; wasEditing = notes.editingBook }
+    LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; s.finder = null; s.side = null; s.written = null }; wasEditing = notes.editingBook }
     val texts by notes.textbooks.collectAsStateWithLifecycle(emptyList())
     val doors = remember(s, notes, texts) { NoteDoors({ if (it in texts) toViewer(it) else toNotes { notes.openBook(it) } }, { e, n -> if (n in texts) toViewer(n, event = e) else toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -224,11 +264,11 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             else if (all != null) toNotes(null, null) { s.watching = e.id to notes.startBook(e.name) }
         }
     }
-    val leave by androidx.compose.runtime.rememberUpdatedState { if (seen >= 0) { val to = seen; seen = -1; s.tab = to } else notes.reader.toHome() }
+    val leave by androidx.compose.runtime.rememberUpdatedState { goBack() }
     val outside = remember(s, notes) {
         Outside({ l, cut -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }, cut) }, { note, page ->
             val at = s.places(note, page)
-            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0]), at.size) { if (at.size > 1) s.sheet = Sheet.Where(at) else { if (at[0].to != null) s.returnTo = at[0].place; s.goTo(at[0]) } }
+            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0]), at.size) { if (at.size > 1) s.sheet = Sheet.Where(at) else s.goTo(at[0]) }
         }, { note -> s.places(note).map(s::placeName).distinct() },
             flow = { text, x -> if (text.isEmpty()) s.notice = kr.itda.ui.cal.Notice("번호나 체크 목록을 쓰면 flow로 넣을 수 있어요") else { notes.keepNew(); s.sheet = Sheet.FlowInto(text, x.tie()) } },
             day = { note, edited -> s.noteDay(note, edited) },
@@ -284,30 +324,39 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         }
     }
     LaunchedEffect(s.opening, books) { val x = s.opening ?: return@LaunchedEffect; if (books.all != null) { s.opening = null; books.open(x.tie()) } }
-    // 돌아갈 자리는 잠깐만 보인다
-    LaunchedEffect(s.returnTo) { if (s.returnTo != null) { delay(20_000); s.returnTo = null } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) s.notice = kr.itda.ui.cal.Notice("휴대폰 설정에서 it:da 알림을 켜야 알림이 와요") }
     val askNotify: () -> Unit = { if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); s.tick(time()) } }
     LaunchedEffect(s.notice) { if (s.notice != null) { delay(5000); s.notice = null } }
-    BackHandler(viewing) { leave() }
-    BackHandler(open || s.sheet != null || s.finder != null || s.draft != null || s.board != null || s.timeline || s.workOpen || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
+    // 어디서든 바탕의 뒤로는 온 길을 되짚는다. 열린 창이 있으면 그것부터 닫는다
+    LaunchedEffect(s, notes) { androidx.compose.runtime.snapshotFlow { spot(s, notes) }.collect { if (it != null) trail.seen(it) } }
+    LaunchedEffect(trail.aim) { if (trail.aim != null) { delay(4000); trail.aim = null } }
+    BackHandler { goBack() }
+    // 창이 열릴 때마다 새로 붙어서 뒤에 있는 화면보다 먼저 듣는다
+    if (open || covered(s)) BackHandler { if (open) open = false else s.back() }
+    val deep = editing || viewing || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && notes.folder != null || tab == 3 && notes.reader.folder != null
+    val before1 = trail.past.lastOrNull()?.tab
+    /** 다른 탭에서 왔으면 그 이름을 적는다. 쓰거나 읽는 화면에는 화살표만 둔다 */
+    val backTo = before1?.takeIf { it != tab && !editing && !viewing && !deep }
+    val canBack = deep || before1 != null
+    val backRoom = if (!canBack) 0.dp else if (backTo == null) 46.dp else 46.dp + listOf(48, 72, 38, 56)[backTo].dp
+    val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
-        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify) {
+        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides canBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !wide) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
-            when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 244.dp else 52.dp), LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } }
+            when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) + backRoom else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 244.dp else 52.dp) + backRoom, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } }
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; from = -1; seen = -1; if (it == 3 && s.tab == 3) notes.reader.toHome(); s.tab = it }, !editing && !viewing) {
-            if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
+        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, if (canBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, backRoom) {
+            if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.sheet = Sheet.Add(s.home) }.semantics { contentDescription = "추가" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
                 IconTap(Glyph.GEAR, "보기 설정") { s.settingsOpen = !s.settingsOpen }
@@ -323,7 +372,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         // 일정 창
         var last by remember { mutableStateOf(s.draft) }
         s.draft?.let { last = it }
-        if (wide && s.draft != null) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { s.draft = null })
+        if (wide && s.draft != null) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { s.closeDraft() })
         AnimatedVisibility(s.draft != null, Modifier.align(Alignment.Center), slideInVertically(tween(350, easing = Ease)) { it }, slideOutVertically(tween(280, easing = Ease)) { it }) {
             val d = last ?: return@AnimatedVisibility
             Box(if (wide) Modifier.widthIn(max = 460.dp).heightIn(max = 760.dp).padding(vertical = 16.dp).clip(RoundedCornerShape(24.dp)).hold() else Modifier.fillMaxSize()) {
@@ -334,10 +383,6 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         var sheet by remember { mutableStateOf(s.sheet) }
         s.sheet?.let { sheet = it }
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
-        s.returnTo?.let { x ->
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
-            androidx.compose.foundation.layout.Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 84.dp).shadow(5.dp, shape).clip(shape).background(p.sf).heightIn(min = 48.dp).tap("돌아가기") { s.returnTo = null; s.opening = x }.padding(horizontal = 14.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.UNDO, 18.dp, p.cal); T("${kr.itda.ui.home.toward(x.title)} 돌아가기", 14.sp, weight = FontWeight.Bold, lines = 1) }
-        }
         NoticeBar(s)
         }
     }

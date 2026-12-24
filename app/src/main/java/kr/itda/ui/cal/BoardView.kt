@@ -1,5 +1,6 @@
 package kr.itda.ui.cal
 
+import kr.itda.ui.BackTile
 import androidx.compose.foundation.Canvas
 import kotlin.math.roundToInt
 import android.view.HapticFeedbackConstants
@@ -108,10 +109,11 @@ fun BoardView(s: CalState, id: String, wide: Boolean) {
     // 처음 펼치면 가지런히 놓는다
     LaunchedEffect(id) { if (wide && s.boardOf(id) == null) s.saveBoard(Board(id).sorted(cards.map { it.id }, ::size)) }
 
+    val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current
     BoxWithConstraints(Modifier.fillMaxSize().onGloballyPositioned { drawer.root = it.positionInRoot() }) { val side = maxWidth >= 840.dp && maxWidth > maxHeight; val high = maxHeight
     Column(Modifier.fillMaxSize().background(p.s2).hold()) {
         Row(Modifier.fillMaxWidth().background(p.bg).heightIn(min = 64.dp).padding(start = 4.dp, end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            IconTap(Glyph.LEFT, "이음 판 닫기") { s.board = null }
+            BackTile("이음 판 닫기", p.cal, p.calB) { back?.onBackPressedDispatcher?.onBackPressed() }
             Column(Modifier.weight(1f)) {
                 T(e?.name ?: nearDay(target.day!!, s.today), 17.sp, weight = FontWeight.Bold, lines = 1)
                 T("${if (e != null) nearDay(e.day, s.today) else "날짜에 이은 것"} ${if (e != null) "이음 " else ""}${ties.size}", 13.sp, color = p.mut, lines = 1)

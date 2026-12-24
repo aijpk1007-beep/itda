@@ -54,8 +54,9 @@ fun kr.itda.ui.Palette.tone(w: DayWork?) = when { w == null -> mut; w.away != nu
 /** 근무를 누르면 그날의 휴가, 대직, 출장을 적는다 */
 @Composable
 fun WorkTap(s: CalState, d: LocalDate, modifier: Modifier = Modifier, brief: Boolean = false) {
-    val p = LocalPalette.current; val w = s.work(d) ?: return; val t = (if (brief) cellText(w).ifEmpty { w.label } else workText(w)).ifEmpty { "근무 적기" }
-    Row(modifier.heightIn(min = 44.dp).tap("근무 적기") { s.sheet = Sheet.Work(d) }, verticalAlignment = Alignment.CenterVertically) {
+    val p = LocalPalette.current; val w = s.work(d) ?: return; val on = s.duty?.takeIf { d == s.today && it.carried }
+    val t = on?.let { "${it.shift.title} 중, ${clock(it.end)}까지" } ?: (if (brief) cellText(w).ifEmpty { w.label } else workText(w)).ifEmpty { "근무 적기" }
+    Row(modifier.heightIn(min = 44.dp).tap("근무 적기") { s.sheet = Sheet.Work(if (on != null) d.minusDays(1) else d) }, verticalAlignment = Alignment.CenterVertically) {
         T(t, 13.5.sp, Modifier.weight(1f, false), p.mut, lines = 2); Icon(Glyph.RIGHT, 13.dp, p.mut)
     }
 }
@@ -89,8 +90,7 @@ fun Timeline(s: CalState) {
     val tied = LocalConfiguration.current.screenWidthDp < 600 && s.shown(d).any { !it.allDay && s.ties(Target(it.id)).isNotEmpty() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Glyph.LEFT, "돌아가기") { s.timeline = false }
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 T(if (tied) "${d.dayOfMonth}일 ${nameOf(d)}" else "${dateText(d)} ${nameOf(d)}요일", 18.sp, color = p.dateColor(d), weight = FontWeight.Bold, lines = 1)
                 s.work(d)?.let { T(if (tied) it.text else workText(it), 12.5.sp, color = p.mut, lines = 1) }
             }

@@ -34,7 +34,7 @@ class ViewerScreenTest {
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]
         NoteSample.fill(notes); BookSample.drawWithBox(notes); BookSample.fill(c.activity, notes)
         s.links = listOf(Tie("t1", "book", "book-1", 1, "소방설비기사 문서", true, 1, eventId = "d"))
-        c.setContent { ItdaTheme { App(s, notes) { s.now } } }
+        c.setContent { ItdaTheme { App(s, notes, trail) { s.now } } }
         if (book != null) { c.runOnIdle { s.tab = 3; notes.reader.open(book, page) }; ready() }
         return s
     }
@@ -124,7 +124,7 @@ class ViewerScreenTest {
         text("할게요"); waitFor { (0..3).count { BookSample.scanned(c.activity, it) } == 4 }; settle()
         tap("글자 찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("저항에 반비례"); waitFor { c.onAllNodesWithText("4곳").fetchSemanticsNodes().isNotEmpty() }
         tap("찾은 곳 모두 보기"); shot("v-scanlist"); c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); settle(); shot("v-scanhit")
-        tap("찾기 닫기"); tap("문서 닫고 뒤로"); tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("반비례"); waitFor { c.onAllNodesWithText("스캔한 기출, 4곳").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("vh-words")
+        tap("찾기 닫기"); c.runOnIdle { trail.restart() }; tap("뒤로"); tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("반비례"); waitFor { c.onAllNodesWithText("스캔한 기출, 4곳").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("vh-words")
         c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); ready(); assertEquals("반비례", notes.reader.query())
     }
     @Test fun `몰입 보기와 더보기`() {
@@ -140,6 +140,7 @@ class ViewerScreenTest {
         c.runOnIdle { s.notice!!.undo!!() }; waitFor { notes.reader.bookId == "form" }; assertTrue(s.links.none { it.noteId == id })
     }
 
+    private val trail = kr.itda.ui.Trail()
     private fun back() { c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle() }
     private fun top(page: String) = c.onNodeWithTag(page).fetchSemanticsNode().boundsInRoot.top
 
@@ -149,7 +150,7 @@ class ViewerScreenTest {
         c.onNodeWithText("오늘 날짜에 이음").performClick(); ready(); assertEquals("pump", notes.reader.bookId); assertFalse(notes.reader.home)
         // 다른 탭에 다녀와도 보던 쪽 그대로다
         c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 3 }; ready(); assertFalse(notes.reader.home)
-        tap("문서 닫고 뒤로"); assertTrue(notes.reader.home); c.onNodeWithText("이어 읽기").assertExists()
+        c.runOnIdle { trail.restart() }; tap("뒤로"); assertTrue(notes.reader.home); c.onNodeWithText("이어 읽기").assertExists()
         tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("소방"); settle(); shot("vh-find"); text("소방설비기사 문서"); ready(); assertEquals("book", notes.reader.bookId)
         back(); assertTrue(notes.reader.home); settle(); shot("vh-more"); c.onNodeWithText("최근 문서").assertExists()
         // 일정에서 열면 일정으로 돌아간다
@@ -171,7 +172,7 @@ class ViewerScreenTest {
     @Test fun `S펜으로 밀면 넘어가고 꾹 누르면 글을 고른다`() {
         open("book", "book-0"); val y = top("book-0"); val w = c.onNodeWithTag("book-0").fetchSemanticsNode().size.width.toFloat()
         stylus("book-0", Offset(w * .5f, w * .9f), Offset(w * .5f, w * .4f))
-        assertTrue("${top("book-0")} $y", top("book-0") < y); c.onNodeWithText("발췌").assertExists(); c.onAllNodesWithText("복사").assertCountEquals(0)
+        assertTrue("${top("book-0")} $y", top("book-0") < y); c.onAllNodesWithText("복사").assertCountEquals(0)
     }
     @Test fun `S펜을 꾹 누르면 글을 고른다`() {
         open(); val y = top("book-1"); val k = c.onNodeWithTag("book-1").fetchSemanticsNode().size.width / 360f

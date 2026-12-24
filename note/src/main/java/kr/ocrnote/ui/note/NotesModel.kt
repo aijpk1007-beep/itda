@@ -300,6 +300,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 다른 앱에서 백업 파일을 열 때마다 하나씩 는다 */
     var arrived by mutableIntStateOf(0)
     val editingBook get() = document != null
+    /** 책장의 스크롤. 노트를 닫거나 다른 탭에 다녀와도 보던 자리다 */
+    internal val shelf = androidx.compose.foundation.lazy.grid.LazyGridState()
+    /** 지금 보는 쪽 */
+    val here get() = document?.let { it.sheets.getOrNull(current)?.page?.id }
     fun openBook(id: String, page: String? = null) = if (document == null) open(id, page = page) else switchTo(id, page)
     /** 폴더를 만들고 기다린다 */
     fun putFolder(value: Folder) = db.notes().insert(value)

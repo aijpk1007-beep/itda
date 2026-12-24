@@ -99,6 +99,17 @@ data class WorkRecord(
     operator fun contains(d: LocalDate) = d in day..lastDay || kind == RecordKind.SWAP && d == other
     /** 그날 근무를 통째로 대신하는지 */
     val whole: Boolean get() = when (kind) { RecordKind.LEAVE -> minutes == 0 && start == null; RecordKind.TRAINING -> start == null; else -> false }
+    /** 근무 안에서 차지하는 시간. [day]의 0시부터 센 분이다. 시작을 안 적은 휴가는 [base] 근무의 끝에 붙고, 끝을 모르는 출장은 근무가 끝날 때까지로 본다 */
+    fun during(base: Shift?): Pair<Int, Int>? {
+        val until = ChronoUnit.DAYS.between(day, lastDay).toInt() * DAY_MINUTES
+        return when (kind) {
+            RecordKind.LEAVE -> if (minutes == 0) null else (start ?: base?.takeIf { it.works }?.let { it.end - minutes })?.let { it to it + minutes }
+            RecordKind.TRAINING -> start?.let { it to until + (end ?: DAY_MINUTES) }
+            RecordKind.TRIP -> start?.let { it to (end?.let { e -> until + e } ?: maxOf(base?.takeIf { b -> b.works }?.end ?: 0, it)) }
+            RecordKind.OVERTIME -> (start ?: base?.takeIf { it.works }?.end)?.let { it to it + minutes }
+            else -> null
+        }?.takeIf { it.second > it.first }
+    }
     val title: String get() = when (kind) {
         RecordKind.LEAVE -> name.ifBlank { "휴가" } + if (minutes > 0) " ${duration(minutes)}" else ""
         RecordKind.COVER -> "대직" + (shift?.let { " ${it.label}" } ?: "")
@@ -165,10 +176,60 @@ data class WorkBook(val plans: List<WorkPlan> = emptyList(), val turn: DutyTurn?
     }
     fun duties(from: LocalDate, count: Int): List<LocalDate> = if (turn == null) emptyList() else generateSequence(from) { it.plusDays(1) }.take(400).filter(::isDuty).take(count).toList()
 
-    /** 그날 시간표에 칠할 근무 구간. 어제 밤 근무는 오늘 아침까지 이어진다 */
-    fun spans(day: LocalDate): List<ShiftSpan> = buildList {
-        for (s in on(day.minusDays(1)).shifts) if (s.works && s.end > DAY_MINUTES) add(ShiftSpan(s, 0, s.end - DAY_MINUTES))
-        for (s in on(day).shifts) if (s.works) add(ShiftSpan(s, s.start, minOf(s.end, DAY_MINUTES)))
+    /** [d]에 시작한 근무를 휴가, 출장, 교육으로 나눈 조각. 시각은 [d]의 0시부터 센다 */
+    private fun pieces(d: LocalDate): List<ShiftSpan> {
+        val at = on(d); val base = at.base?.takeIf { it.works }
+        // 어제 적은 것이 오늘 근무에 걸칠 수도 있다
+        val cuts = records.filter { it.day <= d.plusDays(1) && it.lastDay >= d.minusDays(2) && it.kind != RecordKind.OVERTIME }.mapNotNull { r ->
+            val move = ChronoUnit.DAYS.between(d, r.day).toInt() * DAY_MINUTES
+            r.during(base(r.day))?.let { (a, b) -> Triple(r, a + move, b + move) }
+        }.sortedBy { it.second }
+        return buildList {
+            at.away?.takeIf { base != null }?.let { add(ShiftSpan(base!!, base.start, base.end, it)) }
+            for (s in at.shifts.filter { it.works }) {
+                var from = s.start
+                for ((r, a, b) in cuts) {
+                    val x = maxOf(a, from); val y = minOf(b, s.end); if (y <= x) continue
+                    if (x > from) add(ShiftSpan(s, from, x))
+                    add(ShiftSpan(s, x, y, r)); from = y
+                }
+                if (from < s.end) add(ShiftSpan(s, from, s.end))
+            }
+            for (r in at.records.filter { it.kind == RecordKind.OVERTIME }) r.during(at.shifts.filter { it.works }.maxByOrNull { it.end })?.let { (a, b) -> add(ShiftSpan(at.main ?: Shift("초과", a, b, Tone.DAY), a, b, r)) }
+        }.sortedBy { it.start }
+    }
+
+    /** 그날 시간표에 칠할 근무 구간. 어제 밤 근무는 오늘 아침까지 이어지고, 휴가로 빈 시간과 출장, 교육은 따로 나온다 */
+    fun spans(day: LocalDate): List<ShiftSpan> = window(day).mapNotNull { z -> z.copy(start = maxOf(z.start, 0), end = minOf(z.end, DAY_MINUTES)).takeIf { it.end > it.start } }
+    /** 어제와 오늘에 시작한 근무. 시각은 [day]의 0시부터 세어 음수나 1440을 넘을 수 있다 */
+    private fun window(day: LocalDate) = pieces(day.minusDays(1)).map { it.copy(start = it.start - DAY_MINUTES, end = it.end - DAY_MINUTES) } + pieces(day)
+
+    /** 하루 목록에 적을 근무의 고비: 휴가 시작, 다시 근무, 근무 끝 */
+    fun marks(day: LocalDate): List<DutyMark> {
+        val all = window(day)
+        return all.flatMap { z ->
+            val before = all.firstOrNull { it.end == z.start }; val after = all.firstOrNull { it.start == z.end && it != z }
+            val name = z.record?.name?.ifBlank { null } ?: z.record?.kind?.label
+            listOfNotNull(
+                when {
+                    z.record?.whole == true -> null
+                    z.off -> DutyMark(z.start, if (after == null && before != null) "${z.record!!.title}, 퇴근" else "$name 시작")
+                    z.record?.kind == RecordKind.TRAINING -> DutyMark(z.start, "$name 시작")
+                    z.record == null && before != null && (before.off || before.record?.kind == RecordKind.TRAINING) -> DutyMark(z.start, if (before.off && all.none { it.end == before.start }) "근무 시작" else "다시 근무")
+                    else -> null
+                },
+                if (!z.off && z.record?.whole != true && after == null) DutyMark(z.end, "근무 끝") else null,
+            )
+        }.filter { it.at in 0 until DAY_MINUTES }.distinct().sortedBy { it.at }
+    }
+
+    /** 지금 서고 있는 근무. 어제 시작한 밤 근무도 센다. 휴가로 빠진 시간에는 없다 */
+    fun nowOn(day: LocalDate, now: Int): Duty? {
+        val all = window(day).filter { it.record?.whole != true }
+        val at = all.firstOrNull { !it.off && now in it.start until it.end } ?: return null
+        // 바로 이어지는 조각까지 한 근무로 보고, 휴가로 빈 시간은 남은 시간에서 뺀다
+        val rest = all.filter { it.shift == at.shift && it.end > now && it.start < at.start + 2 * DAY_MINUTES }.fold(listOf(at)) { l, z -> if (z != at && z.start == l.last().end) l + z else l }.dropLastWhile { it.off }
+        return Duty(at.shift, rest.last().end, rest.filter { !it.off }.sumOf { it.end - maxOf(it.start, now) }, at.start < 0 || all.any { it.shift == at.shift && it.start < 0 && at.start < at.shift.end - DAY_MINUTES })
     }
 
     /** 넣으려는 기록이 있을 수 없거나 겹치면 그 까닭. 막지 않고 알려만 준다 */
@@ -203,7 +264,14 @@ val ALWAYS: LocalDate = LocalDate.of(2000, 1, 1)
 /** [anchor]가 주간근무인 3조 2교대 */
 fun threeTwo(anchor: LocalDate) = WorkPlan(ALWAYS, WorkForm.THREE_TWO, anchor = anchor)
 
-data class ShiftSpan(val shift: Shift, val start: Int, val end: Int)
+/** 근무 줄의 한 조각. [record]가 있으면 그 시간은 휴가, 출장, 교육, 초과근무다 */
+data class ShiftSpan(val shift: Shift, val start: Int, val end: Int, val record: WorkRecord? = null) {
+    /** 휴가로 비는 시간 */
+    val off: Boolean get() = record?.kind == RecordKind.LEAVE
+}
+data class DutyMark(val at: Int, val text: String)
+/** 지금의 근무. [end]는 오늘 0시부터 센 끝, [left]는 휴가를 뺀 남은 시간, [carried]면 어제 시작했다 */
+data class Duty(val shift: Shift, val end: Int, val left: Int, val carried: Boolean)
 
 /** 휴가 이름. '국가공무원 복무규정'의 이름을 따르고 날수는 적지 않는다(해마다 바뀌고 소속마다 다르다) */
 object LeaveNames {

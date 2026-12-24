@@ -92,7 +92,7 @@ class WorkTodoTest {
     }
     @Test fun `육아시간은 당긴 퇴근을 알린다`() {
         val s = open(); s.putRecord(WorkRecord("a", RecordKind.LEAVE, D, name = "육아시간", minutes = 120))
-        assertEquals(listOf("퇴근" to 900), s.todosOnAll(D).filter { it.from != null }.map { it.name to it.time })
+        assertEquals(listOf("육아시간 2시간, 퇴근" to 900), s.todosOnAll(D).filter { it.from != null }.map { it.name to it.time })
         s.dropRecord(s.records.single()); assertTrue(s.todos.none { it.from != null })
     }
     private fun CalState.todosOnAll(d: LocalDate) = todos.filter { it.day == d }

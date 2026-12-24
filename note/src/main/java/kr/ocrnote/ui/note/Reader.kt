@@ -95,11 +95,16 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     val isOpen get() = book.document != null
     val bookId get() = book.document?.note?.id
     val busy get() = book.busy
+    /** 지금 보는 쪽 */
+    val here get() = book.here
+    internal val shelf = androidx.compose.foundation.lazy.grid.LazyGridState()
+    /** 첫 화면에서 들어가 있는 폴더 */
+    var folder by mutableStateOf<String?>(null)
     /** 첫 화면을 보고 있다. 앱을 켜면 첫 화면부터고, 다른 탭에 다녀오면 보던 쪽 그대로다 */
     var home by mutableStateOf(true)
         private set
     /** 첫 화면에서 막 열었다. 다 열릴 때까지 앞서 보던 문서를 비추지 않는다 */
-    internal var coming by mutableStateOf<String?>(null)
+    var coming by mutableStateOf<String?>(null)
         private set
     private var importing = false
     fun toHome() { finish { book.settle() }; home = true; full = false; pick = null; panel = false; sheet = null; mode = ReadMode.BOOK; window = false; coming = null }

@@ -1,5 +1,9 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import kr.itda.ui.LocalBarBack
+import kr.itda.ui.BackTile
 import kr.itda.ui.Segments
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -302,7 +306,7 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
     fun tie(modifier: Modifier) { if (outside != null) TieLabel(outside.tied(doc.note.id, page.id), modifier, 48.dp) { outside.tie(r.materials()) { r.take(ReadTool.CLIP); outside.say("이을 부분을 둘러 주세요", null, null) } } }
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = LocalBarRoom.current, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (LocalBarOpen.current) return@Row
-        BarTap(Glyph.LEFT, "문서 닫고 뒤로", box = 40.dp) { outside?.leave?.invoke() }
+        if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("문서 닫고 뒤로", p.view, p.viewB) { outside?.leave?.invoke() }
         Column(Modifier.weight(1f)) {
             Row(Modifier.tap("최근 문서") { r.sheet = ReadSheet.Books }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 T(doc.note.displayTitle, 16.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)

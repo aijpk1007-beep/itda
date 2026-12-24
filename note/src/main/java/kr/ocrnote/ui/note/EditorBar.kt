@@ -1,5 +1,9 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import kr.itda.ui.LocalBarBack
+import kr.itda.ui.BackTile
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
@@ -208,7 +212,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = room, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // 휴대폰에서 메인탭을 펼치면 그 자리를 비운다
             if (LocalBarOpen.current) return@Row
-            BarTap(Glyph.LEFT, "뒤로", enabled = enabled, box = 42.dp, action = root::close)
+            if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("뒤로", p.note, p.noteB, enabled = enabled, onClick = root::close)
             Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = if (phone && single) 0.dp else 4.dp)) {
                 T(doc.note.displayTitle, 16.sp, weight = FontWeight.Bold, lines = 1)
                 val low = phone && single && outside != null

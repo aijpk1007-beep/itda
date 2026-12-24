@@ -1,5 +1,7 @@
 package kr.ocrnote.ui.note
 
+import kr.itda.ui.LocalBarBack
+import kr.itda.ui.BackTile
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -381,7 +383,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     val accent = MaterialTheme.colorScheme.primary
     // 방금 만든 폴더. 보이는 곳까지 옮겨 가고 잠깐 색을 채운다
     var fresh by remember { mutableStateOf<String?>(null) }
-    val grid = rememberLazyGridState(); val top = rememberCoroutineScope()
+    val grid = model.shelf; val top = rememberCoroutineScope()
     var held by remember { mutableStateOf(false) }
     // 끌고 있는 책과 그 자리, 폴더가 놓인 자리
     var drag by remember { mutableStateOf<Pair<Note, Offset>?>(null) }
@@ -410,8 +412,8 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
         var origin by remember { mutableStateOf(Offset.Zero) }
         Column(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
             Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (trash || inside != null) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (trash) IconTap(Glyph.LEFT, "책장으로") { trash = false }
-                else if (inside != null) IconTap(Glyph.LEFT, "내 노트로") { model.enter(null) }
+                if (trash) BackTile("책장으로", p.note, p.noteB) { trash = false }
+                else if (inside != null && !LocalBarBack.current) BackTile("내 노트로", p.note, p.noteB) { model.enter(null) }
                 if (inside != null && !trash) Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     if (broad) { T("내 노트", 16.sp, Modifier.tap { model.enter(null) }.padding(vertical = 10.dp), p.mut, lines = 1); T("›", 16.sp, color = p.mut) }
                     T(inside.name, 20.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)

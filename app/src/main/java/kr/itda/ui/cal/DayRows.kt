@@ -77,19 +77,20 @@ private val glyphs = listOf(
 @Composable
 fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color, said: Boolean = false, /** Home은 할 일을 따로 보인다 */ home: Boolean = false) {
     val p = LocalPalette.current
-    val rows = dayRows(list, spans, if (d == s.today) s.minute else null)
+    val rows = dayRows(list, spans, if (d == s.today) s.minute else null, if (spans.isEmpty()) emptyList() else s.book.marks(d))
     val tied = s.ties(Target(day = d))
     val whole = list.count { it.allDay }
     if (rows.isEmpty() && !said) T(s.work(d)?.main?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
     rows.forEachIndexed { i, r ->
         if (i == whole && tied.isNotEmpty()) DayTies(s, d)
-        RowOf(s, d, r, accent)
+        RowOf(s, d, r, accent, spans)
     }
     if (rows.size == whole && tied.isNotEmpty()) DayTies(s, d)
     if (!home) DayTodos(s, d)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
         if (!home) Foot(Glyph.ADD, "할 일", accent) { s.sheet = Sheet.TodoNew(d) }
+        Foot(Glyph.ADD, "복무", accent) { s.sheet = Sheet.Work(d) }
         // 이은 것이 있으면 그림 옆의 +로 넣는다
         if (tied.isEmpty()) Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }
         Spacer(Modifier.weight(1f))
@@ -126,25 +127,27 @@ private fun NowDot() {
 }
 
 @Composable
-private fun RowOf(s: CalState, d: LocalDate, r: DayRow, accent: Color) {
+private fun RowOf(s: CalState, d: LocalDate, r: DayRow, accent: Color, spans: List<ShiftSpan>) {
     val p = LocalPalette.current; val under = Modifier.under(p.ln)
+    /** 밤 근무를 서는 시간은 비었다고 하지 않는다 */
+    fun night(at: Int) = spans.firstOrNull { it.shift.night && !it.off && it.record?.whole != true && at in it.start until it.end }?.shift?.title
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(8.dp)) {
         when (r) {
             is DayRow.Item -> ItemRow(s, d, r, Modifier.weight(1f).then(under))
             is DayRow.Free -> {
                 Spacer(Modifier.width(38.dp)); Rail()
                 Row(Modifier.weight(1f).heightIn(min = 48.dp).then(under).tap { s.create(d, r.from, minOf(60, r.to - r.from)) }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-                    T("${duration(r.to - r.from)} 비어 있어요", 13.5.sp, Modifier.weight(1f), p.mut); Icon(Glyph.ADD, 16.dp, accent); T("일정", 13.5.sp, color = accent)
+                    T(night(r.from)?.let { "$it 중, ${duration(r.to - r.from)} 일정 없음" } ?: "${duration(r.to - r.from)} 비어 있어요", 13.5.sp, Modifier.weight(1f), p.mut); Icon(Glyph.ADD, 16.dp, accent); T("일정", 13.5.sp, color = accent)
                 }
             }
             is DayRow.DutyEnd -> {
                 T(clock(r.at), 12.sp, Modifier.width(38.dp).padding(vertical = 3.dp), p.mut, lines = 1, tight = true); Rail()
-                T("근무 끝", 12.sp, Modifier.weight(1f).then(under).padding(vertical = 3.dp), p.mut)
+                T(r.text, 12.sp, Modifier.weight(1f).then(under).padding(vertical = 3.dp), p.mut)
             }
             is DayRow.Now -> {
                 Box(Modifier.width(38.dp).height(38.dp), Alignment.CenterStart) { T(clock(r.at), 12.5.sp, color = p.sun, weight = FontWeight.Bold, lines = 1, tight = true) }
                 Rail { NowDot() }
-                Box(Modifier.weight(1f).height(38.dp).then(under), Alignment.CenterStart) { T(r.next?.let { "${duration(it - r.at)} 비어 있어요" } ?: "남은 일정이 없어요", 13.5.sp, color = p.mut) }
+                Box(Modifier.weight(1f).height(38.dp).then(under), Alignment.CenterStart) { T(night(r.at)?.let { "$it 중" + (r.next?.let { n -> ", ${duration(n - r.at)} 뒤 다음 일정" } ?: "") } ?: r.next?.let { "${duration(it - r.at)} 비어 있어요" } ?: "남은 일정이 없어요", 13.5.sp, color = p.mut) }
             }
         }
     }

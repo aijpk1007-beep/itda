@@ -72,6 +72,35 @@ class WorkTest {
         val w = book.copy(records = listOf(WorkRecord("a", RecordKind.LEAVE, d(1), name = "육아시간", minutes = 120)))
         assertTrue(w.on(d(1)).works); assertEquals("육아시간 2시간", w.on(d(1)).records.single().title)
     }
+    @Test fun `시간으로 쓴 휴가만큼 근무 줄이 비고 자정을 넘긴다`() {
+        // 2일 야간 17:00-08:00에서 22:00부터 네 시간
+        val r = WorkRecord("a", RecordKind.LEAVE, d(2), name = "반차", start = 1320, minutes = 240); val w = book.copy(records = listOf(r))
+        fun l(x: LocalDate) = w.spans(x).map { Triple(it.start, it.end, it.off) }
+        assertEquals(listOf(Triple(1020, 1320, false), Triple(1320, 1440, true)), l(d(2))); assertEquals(listOf(Triple(0, 120, true), Triple(120, 480, false)), l(d(3)))
+        assertEquals(listOf(DutyMark(1320, "반차 시작")), w.marks(d(2))); assertEquals(listOf(DutyMark(120, "다시 근무"), DutyMark(480, "근무 끝")), w.marks(d(3)))
+        // 남은 시간은 빠진 네 시간을 뺀다
+        assertEquals(Duty(Shift.NIGHT, 1920, 600, false), w.nowOn(d(2), 1080)); assertNull(w.nowOn(d(2), 1380)); assertNull(w.nowOn(d(3), 60))
+        assertEquals(Duty(Shift.NIGHT, 480, 300, true), w.nowOn(d(3), 180))
+        assertEquals(listOf(Triple("반차 시작", d(2), 1320), Triple("다시 근무", d(3), 120)), r.todos(Shift.NIGHT).map { Triple(it.name, it.day, it.time) })
+    }
+    @Test fun `시작을 안 적은 휴가는 퇴근을 당긴다`() {
+        val r = WorkRecord("a", RecordKind.LEAVE, d(2), name = "육아시간", minutes = 120); val w = book.copy(records = listOf(r))
+        assertEquals(listOf(DutyMark(360, "육아시간 2시간, 퇴근")), w.marks(d(3)).filter { it.text != "근무 끝" })
+        assertEquals(360, w.nowOn(d(3), 60)!!.end); assertEquals("육아시간 2시간, 퇴근", r.todos(Shift.NIGHT).single().name)
+    }
+    @Test fun `하루 휴가, 출장, 초과근무, 대직이 근무 줄에 보인다`() {
+        fun l(vararg r: WorkRecord) = book.copy(records = r.toList()).spans(d(1)).map { Triple(it.start, it.end, it.record?.kind) }
+        assertEquals(listOf(Triple(480, 1020, RecordKind.LEAVE)), l(WorkRecord("a", RecordKind.LEAVE, d(1), name = "연가")))
+        assertEquals(listOf(Triple(480, 600, null), Triple(600, 720, RecordKind.TRIP), Triple(720, 1020, null)), l(WorkRecord("a", RecordKind.TRIP, d(1), start = 600, end = 720)))
+        assertEquals(listOf(Triple(480, 600, null), Triple(600, 1020, RecordKind.TRIP)), l(WorkRecord("a", RecordKind.TRIP, d(1), start = 600)))
+        assertEquals(listOf(Triple(480, 1020, null), Triple(1020, 1080, RecordKind.OVERTIME)), l(WorkRecord("a", RecordKind.OVERTIME, d(1), minutes = 60)))
+        assertEquals(listOf(Triple(480, 1020, null), Triple(1020, 1440, null)), l(WorkRecord("a", RecordKind.COVER, d(1), shift = Shift.NIGHT)))
+        assertEquals(emptyList<DutyMark>(), book.copy(records = listOf(WorkRecord("a", RecordKind.LEAVE, d(1), name = "연가"))).marks(d(1)))
+        assertEquals(listOf(DutyMark(1080, "근무 끝")), book.copy(records = listOf(WorkRecord("a", RecordKind.OVERTIME, d(1), minutes = 60))).marks(d(1)))
+    }
+    @Test fun `야간이 이어지는 새벽에는 근무 중이라고 한다`() {
+        assertEquals("야간근무 중, 08:00까지 5시간 남았어요. 오늘은 적어 둔 일정이 없어요.", sayToday(emptyList(), book, d(3), 180).joinToString("") { it.text })
+    }
     @Test fun `있을 수 없는 기록은 알려 준다`() {
         assertEquals("내 야간 근무와 시간이 겹쳐요", book.problem(WorkRecord("a", RecordKind.COVER, d(2), shift = Shift.NIGHT)))
         assertEquals("다른 근무와 바로 이어져요", book.problem(WorkRecord("a", RecordKind.COVER, d(2), shift = Shift.DAY)))
