@@ -67,14 +67,14 @@ internal fun Modifier.palmGuard(): Modifier {
 
 /** 멀리 건너뛰면 잠깐 보이는 '돌아가기'. 다시 누르면 있던 쪽으로 간다 */
 @Composable
-internal fun BackChip(from: Int?, modifier: Modifier, gone: () -> Unit, back: (Int) -> Unit) {
+internal fun BackChip(from: Int?, modifier: Modifier, tint: androidx.compose.ui.graphics.Color = LocalPalette.current.note, gone: () -> Unit, back: (Int) -> Unit) {
     val p = LocalPalette.current
     LaunchedEffect(from) { if (from != null) { delay(7000); gone() } }
     var last by remember { mutableStateOf(from) }
     from?.let { last = it }
     AnimatedVisibility(from != null, modifier, fadeIn(), fadeOut()) {
         Row(Modifier.shadow(5.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).height(44.dp).tap("돌아가기") { last?.let(back); gone() }.padding(start = 10.dp, end = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Icon(Glyph.UNDO, 18.dp, p.note); T("${(last ?: 0) + 1}쪽으로 돌아가기", 14.sp, weight = FontWeight.Bold)
+            Icon(Glyph.UNDO, 18.dp, tint); T("${(last ?: 0) + 1}쪽으로 돌아가기", 14.sp, weight = FontWeight.Bold)
         }
     }
 }

@@ -66,7 +66,12 @@ class Outside(
     /** 이 쪽에서 자리를 정해 이은 것들 */
     val parts: (note: String, page: String) -> List<TiedPart> = { _, _ -> emptyList() },
     val forms: Forms? = null,
+    /** 오늘 일정과 오늘 날짜에 이어 둔 문서 */
+    val today: () -> List<TodayBook> = { emptyList() },
+    /** Viewer에서 온 곳으로 돌아간다. 일정에서 열었으면 일정이고, 아니면 첫 화면이다 */
+    val leave: () -> Unit = {},
 )
+class TodayBook(val noteId: String, val pageId: String?, val title: String, val text: String, val go: () -> Unit)
 /** 쪽의 한 부분이 이어진 곳 */
 class TiedPart(val area: String, val text: String, val go: () -> Unit)
 /** 일정용 사본에 쓰는 일정 쪽 문 */

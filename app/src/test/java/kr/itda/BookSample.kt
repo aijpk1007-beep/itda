@@ -71,6 +71,15 @@ object BookSample {
         model.store.save(Document(form, listOf(page(form, 0))))
     }
 
+    /** 두 단으로 짠 문서 */
+    fun columns(context: Context, model: NotesModel) = runBlocking(Dispatchers.IO) {
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
+        val two: Draw.() -> Unit = { t(90, 40, "전기설비 점검 요령", 20f); for (i in 0..18) { t(24, 76 + i * 20, "왼쪽 ${i + 1}째 줄 접지 저항", 10f); t(190, 76 + i * 20, "오른쪽 ${i + 1}째 줄 절연", 10f) } }
+        pdf(context, "two", two, two)
+        val n = Note(id = "two", title = "점검 요령", cover = "sand")
+        model.store.save(Document(n, (0..1).map { Sheet(Page(id = "two-$it", noteId = "two", position = it, paper = kr.ocrnote.data.Paper.BLANK, width = W, height = H, pdfId = key("two"), pdfPage = it)) }))
+    }
+
     /** JVM에는 안드로이드 PDF 그리기가 없어 같은 PDF를 PDFBox로 그린다 */
     fun drawWithBox(model: NotesModel) {
         val type = Class.forName("kr.ocrnote.ui.note.PdfImages")

@@ -335,6 +335,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     /** 이 공책이나 쪽이 이어진 곳. 지운 일정은 뺀다 */
     fun places(noteId: String, pageId: String? = null) = links.filter { it.noteId == noteId && (pageId == null || it.pageId == null || it.pageId == pageId) && (it.eventId == null || known(it.eventId)) }
         .sortedBy { it.day ?: event(it.eventId)?.day }
+    /** 오늘 일정과 오늘 날짜에 이어 둔 문서. 일정 차례다 */
+    fun booksToday(): List<Tie> { val e = on(today).map { it.id }; return links.filter { it.textbook && !it.photo && if (it.eventId == null) it.day == today else it.eventId in e }.sortedBy { e.indexOf(it.eventId).let { i -> if (i < 0) 99 else i } }.distinctBy { it.noteId to it.pageId } }
     fun placeName(x: Tie) = nameOf(x.eventId) ?: x.day?.let { nearDay(it, today) }.orEmpty()
     /** 이어진 일정이나 날로 간다 */
     fun goTo(x: Tie) {

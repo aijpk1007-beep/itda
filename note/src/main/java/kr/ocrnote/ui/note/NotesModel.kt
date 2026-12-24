@@ -98,6 +98,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     var folder by mutableStateOf(state.get<String>("folder"))
         private set
 
+    internal val pageCounts = db.notes().pageCounts().inModel()
     internal val studyPages = db.notes().studyPages().inModel()
     internal val linkedPages = db.notes().linkedPages().inModel()
     internal fun backlinks(id: String) = db.notes().backlinks(id).inModel()

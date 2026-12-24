@@ -194,7 +194,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         notes.reader.open(note, page, area)
     }
     val editing = tab == 2 && notes.editingBook
-    val viewing = tab == 3 && notes.reader.isOpen
+    val viewing = tab == 3 && !notes.reader.home
     // 같은 교재를 Note와 Viewer에서 번갈아 고쳐도 나중 것이 앞의 것을 덮지 않는다
     var before by remember { mutableIntStateOf(tab) }
     LaunchedEffect(tab) { val was = before; before = tab; if (was == 3 && tab != 3) notes.reader.leaveScreen() else if (tab == 3) notes.reader.arriveScreen() }
@@ -223,6 +223,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             else if (all != null) toNotes(null, null) { s.watching = e.id to notes.startBook(e.name) }
         }
     }
+    val leave by androidx.compose.runtime.rememberUpdatedState { if (seen >= 0) { val to = seen; seen = -1; s.tab = to } else notes.reader.toHome() }
     val outside = remember(s, notes) {
         Outside({ l -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }) }, { note, page ->
             val at = s.places(note, page)
@@ -238,6 +239,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             write = { n, page -> toNotes { notes.openSoon(n, page) } },
             say = { t, go, undo -> s.notice = kr.itda.ui.cal.Notice(t, go, undo) },
             parts = { n, page -> s.parts(n, page).map { x -> kr.ocrnote.ui.note.TiedPart(x.area!!, s.placeName(x)) { s.goTo(x) } } },
+            today = { s.booksToday().map { x -> kr.ocrnote.ui.note.TodayBook(x.noteId, x.pageId, x.title, s.event(x.eventId)?.let { e -> if (e.allDay) e.name else "${kr.itda.core.clock(e.start)} ${e.name}" } ?: "오늘 날짜에 이음") { toViewer(x.noteId, x.pageId, x.area, x.eventId) } } },
+            leave = { leave() },
             forms = kr.ocrnote.ui.note.Forms(s::nextUse, s::useOfCopy, s::uses, { u, form, copy -> s.tieCopy(u, form, copy.tie()) }, { copy, form -> s.untieCopy(copy, form.tie()) }))
     }
     // 사진을 고르는 동안 앱이 새로 떠도 어디에 이을지 남아 있게 한다
@@ -273,7 +276,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); s.tick(time()) } }
     LaunchedEffect(s.notice) { if (s.notice != null) { delay(5000); s.notice = null } }
-    BackHandler(tab == 3 && seen >= 0) { val to = seen; seen = -1; s.tab = to }
+    BackHandler(viewing) { leave() }
     BackHandler(open || s.sheet != null || s.finder != null || s.draft != null || s.board != null || s.timeline || s.workOpen || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -288,7 +291,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; from = -1; seen = -1; s.tab = it }, !editing && !viewing) {
+        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; from = -1; seen = -1; if (it == 3 && s.tab == 3) notes.reader.toHome(); s.tab = it }, !editing && !viewing) {
             if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }

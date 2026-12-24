@@ -25,6 +25,17 @@ class ReadText(rows: List<List<PdfBox>>) {
         return Spot(row, cells.indexOfFirst { p.x < it.right }.let { if (it < 0) cells.lastIndex else it })
     }
 
+    /** 옆 단의 글이 한 줄로 묶여 있어도 크게 벌어진 곳에서 나눈 줄들 */
+    fun pieces(): List<PaperBox> = rows.indices.flatMap { r ->
+        val row = rows[r]; val out = ArrayList<PaperBox>(); var from = -1; var to = -1
+        for (i in row.indices) if (row[i].text.isNotBlank()) {
+            if (from >= 0 && row[i].left - row[to].right > (row[i].bottom - row[i].top) * 1.1f) { out += line(r, from, to); from = i } else if (from < 0) from = i
+            to = i
+        }
+        if (from >= 0) out += line(r, from, to)
+        out
+    }
+
     /** 네모 안에 가운데가 든 글자들 */
     fun inside(b: PaperBox): String = rows.indices.mapNotNull { r ->
         val on = rows[r].indices.filter { i -> val c = rows[r][i]; (c.left + c.right) / 2 in b.x..b.x + b.w && (c.top + c.bottom) / 2 in b.y..b.y + b.h }

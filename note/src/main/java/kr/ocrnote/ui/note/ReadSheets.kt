@@ -77,7 +77,7 @@ internal fun BoxScope.Contents(r: Reader, doc: Document, hits: List<Hit>, seekin
 @Composable
 private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boolean, side: Boolean, body: Modifier) {
     val p = LocalPalette.current; val at = r.book.current
-    fun go(i: Int, y: Float? = null) { r.sheet = null; r.pick = null; r.go(i, y) }
+    fun go(i: Int, y: Float? = null, x: Float = 0f) { r.sheet = null; r.pick = null; r.go(i, y, x) }
     Row(Modifier.fillMaxWidth().padding(top = if (side) 4.dp else 0.dp).height(48.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Icon(Glyph.FIND, 19.dp, p.mut)
         BasicTextField(r.query, { r.query = it.take(60) }, Modifier.weight(1f).semantics { contentDescription = "이 문서에서 찾기" }, textStyle = TextStyle(p.ink, 15.sp), singleLine = true, cursorBrush = SolidColor(p.view)) { inner ->
@@ -91,7 +91,7 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
             items(hits) { h ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).under().tap {
                     val b = h.boxes.around(); val page = doc.sheets[h.index].page
-                    go(h.index, b.y / page.height - .3f); r.flash = Flash(page.id, b.x, b.y, b.w, b.h)
+                    go(h.index, b.y / page.height - .3f, b.x / page.width); r.flash = Flash(page.id, b.x, b.y, b.w, b.h)
                 }.padding(horizontal = 6.dp, vertical = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     T(found(h.text, r.query), 15.sp, Modifier.weight(1f), lines = 3); T((if (h.memo) "스티커메모, " else "") + "${h.index + 1}쪽", 13.sp, color = p.mut)
                 }
@@ -181,7 +181,13 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp), weight = FontWeight.Bold, lines = 1)
         Head("넘기는 방법")
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (l in ReadLayout.entries) if (l != ReadLayout.SPREAD || spread) Chip(l.label, r.shown(spread) == l) { r.arrange(l) } }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (l in ReadLayout.entries) Chip(l.label, r.layout == l) { r.arrange(l) }; Chip("쪽 고정", book.pinned) { book.pinned = !book.pinned } }
+        T(when (r.layout) { ReadLayout.SCROLL -> "위아래로 이어서 봐요."; ReadLayout.PAGE -> "한 쪽씩 옆으로 밀어서 넘겨요. 화면 양옆을 눌러도 돼요."; ReadLayout.SPREAD -> if (spread) "두 쪽을 펼쳐 놓고 책장을 넘겨요. 화면 양옆을 눌러도 돼요." else "책장을 넘기듯 넘겨요. 화면 양옆을 눌러도 돼요." } + if (book.pinned) " 지금은 고정돼 있어 손가락으로 움직이지 않아요." else "", 13.sp, Modifier.padding(start = 4.dp, top = 7.dp), p.mut)
+        if (!wide && r.layout == ReadLayout.SCROLL && r.turn % 180 == 0) {
+            val page = doc.sheets[book.current.coerceIn(doc.sheets.indices)].page
+            Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Chip("단 따라 읽기", r.columns) { r.follow(!r.columns) }
+                T(if (r.columns && r.texts[page.id] != null && r.parts(page).size < 2) "이 쪽은 단이 나뉘어 있지 않아 그대로 보여요." else "두 단짜리 쪽을 한 단씩 크게 이어 봐요.", 13.sp, Modifier.weight(1f), p.mut) }
+        }
         Head("종이 색")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (t in Tone.entries) Chip(t.label, r.tone == t) { r.light(t) } }
         Head("크기")
@@ -215,6 +221,15 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
 private fun Wide(t: String, g: Glyph, go: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(13.dp)).background(p.sf).tap(onClick = go).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) { T(t, 15.sp, Modifier.weight(1f)); Icon(g, 19.dp, p.mut) }
+}
+
+/** 제목을 눌렀을 때. 최근에 본 다섯 권만 보이고 나머지는 첫 화면에서 고른다 */
+@Composable
+internal fun ColumnScope.RecentSheet(r: Reader, shelf: List<Note>, import: () -> Unit) {
+    T("최근 문서", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
+    LazyColumn(Modifier.weight(1f, false)) { items(r.recent(shelf).take(5), key = { it.id }) { b -> BookRow(b, b.id == r.bookId) { r.sheet = null; if (b.id != r.bookId) r.open(b.id) } } }
+    Wide("전체 문서", Glyph.BOOK) { r.toHome() }
+    Wide("PDF 가져오기", Glyph.PDF, import); Spacer(Modifier.height(16.dp))
 }
 
 @Composable

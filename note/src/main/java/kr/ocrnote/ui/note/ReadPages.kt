@@ -1,5 +1,13 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import kr.itda.ui.T
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -93,61 +101,89 @@ private val Chosen = Color(0xFF4964A5)
 internal val Desk = Color(0xFFECE8E0)
 
 /** 쪽을 눌렀을 때 갈 곳 */
-internal class PageTaps(val clip: (Clip) -> Unit, val parts: (String) -> List<TiedPart>, val center: (LayoutCoordinates, Offset) -> Boolean)
+internal class PageTaps(val clip: (Clip) -> Unit, val parts: (String) -> List<TiedPart>, val center: (LayoutCoordinates, Offset) -> Boolean) {
+    /** 한 장씩 볼 때 양옆. 넘겼으면 참 */
+    var edge: (LayoutCoordinates, Offset) -> Boolean = { _, _ -> false }
+}
 
 internal const val MAX_READ_ZOOM = 4f
 
-/** 교재 쪽들. 이어서 보거나 한 장씩 넘긴다 */
+/** 교재 쪽들. 이어서 보거나 한 장씩 넘긴다. [top]은 위쪽 메뉴가 덮는 높이다. 메뉴가 사라져도 글은 제자리에 있다 */
 @Composable
-internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean, hits: Map<String, List<PaperBox>>, taps: PageTaps) {
+internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean, hits: Map<String, List<PaperBox>>, taps: PageTaps, top: Dp) {
     val book = r.book
-    val layout = r.shown(spread)
+    val layout = r.layout
     // 필기를 되돌리거나 PDF를 가져오면 그 쪽으로 간다
     LaunchedEffect(book.scrollTo) { book.scrollTo?.let { r.go(it); book.scrollTo = null } }
     var pinch by remember { mutableStateOf<((Offset, Float, Offset) -> Unit)?>(null) }
-    val palette = LocalPalette.current
-    BoxWithConstraints(Modifier.fillMaxSize().background(if (palette.dark) palette.s2 else Desk).clipToBounds().pointerInput(Unit) {
+    val palette = LocalPalette.current; val pinned = book.pinned
+    val paged by rememberUpdatedState(layout != ReadLayout.SCROLL)
+    var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // 한 장씩 볼 때 양옆을 누르면 넘어간다. 쓰는 중에는 하지 않는다
+    taps.edge = { c, o -> area?.takeIf { it.isAttached && layout != ReadLayout.SCROLL && book.zoom <= 1f && r.tool == ReadTool.HAND && !pinned }?.let { a ->
+        val x = a.localPositionOf(c, o).x / a.size.width
+        if (x < .17f) { r.step(-1); true } else if (x > .83f) { r.step(1); true } else false } == true }
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (palette.dark) palette.s2 else Desk).clipToBounds().onGloballyPositioned { area = it }.palmGuard().pointerInput(Unit) {
         awaitEachGesture {
             awaitFirstDown(false, PointerEventPass.Initial)
+            var far = Offset.Zero; var grown = 1f
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val fingers = event.changes.filter { it.type == PointerType.Touch && it.pressed }
                 if (fingers.size >= 2 && event.changes.none { it.isPen() && it.pressed }) {
-                    pinch?.invoke(event.calculateCentroid(), event.calculateZoom(), event.calculatePan())
+                    far += event.calculatePan(); grown *= event.calculateZoom()
+                    if (!book.pinned) pinch?.invoke(event.calculateCentroid(), event.calculateZoom(), event.calculatePan())
                     event.changes.forEach { it.consume() }
                 }
             } while (event.changes.any { it.pressed })
+            // 손가락으로 쓰는 동안에는 두 손가락으로 넘긴다
+            if (paged && !book.pinned && book.zoom <= 1.05f && r.root.ink.finger && r.tool != ReadTool.HAND && abs(grown - 1) < .12f && abs(far.x) > 90.dp.toPx() && abs(far.x) > abs(far.y)) { book.zoom = 1f; r.step(if (far.x < 0) 1 else -1) }
         }
-    }) {
+    }.pointerInput(Unit) { detectTapGestures { o -> area?.let { a -> if (!taps.edge(a, o)) { if (r.pick != null) r.pick = null else if (r.full) r.immerse(false) else if (r.tool == ReadTool.HAND && r.mode == ReadMode.BOOK && !r.beside && taps.center(a, o)) r.immerse(true) } } } }) {
         val roomW = maxWidth; val roomH = maxHeight
         val turned = r.turn % 180 != 0
         /** 돌린 뒤 보이는 가로 나누기 세로 */
         fun shape(p: Page) = if (turned) p.height / p.width else p.width / p.height
         /** 보이는 폭에서 돌리기 전 쪽 폭 */
         fun raw(p: Page, shown: Dp) = if (turned) shown / shape(p) else shown
+        val density = LocalDensity.current
+        var seen: () -> Pair<Float, Float> = { book.current.toFloat() / doc.sheets.size to (book.current + 1f) / doc.sheets.size }
         if (layout == ReadLayout.SCROLL) key(doc.note.id) {
             val fit = minOf(roomW - if (phone) 20.dp else 44.dp, 760.dp)
             val list = rememberLazyListState(book.current)
             val across = rememberScrollState()
             val width = fit * book.zoom
-            val density = LocalDensity.current
+            // 두 단을 한 단씩. 글자 자리를 아직 모르는 쪽은 통째로 둔다
+            val split = phone && r.columns && !turned
+            if (split) LaunchedEffect(book.current / 2) { for (i in listOf(0, 1, 2, 3, -1, -2)) doc.sheets.getOrNull(book.current + i)?.let { r.read(it.page) } }
+            fun parts(p: Page): List<PaperBox> = if (!split) emptyList() else r.parts(p)
+            fun tall(p: Page): Dp = parts(p).let { l -> if (l.size < 2) width / shape(p) else l.fold(0.dp) { a, b -> a + width * (b.h / b.w) } + 10.dp * (l.size - 1) }
+            /** 쪽 안의 자리가 화면에서 얼마나 내려가 있는지 */
+            fun down(p: Page, g: Reader.Goal): Dp {
+                val l = parts(p); val y = (g.at ?: return 0.dp) * p.height; if (l.size < 2) return width / shape(p) * g.at
+                var sum = 0.dp
+                for (b in l) { if (y < b.y + b.h && g.x * p.width < b.x + b.w) return sum + width * ((y - b.y).coerceAtLeast(0f) / b.w); sum += width * (b.h / b.w) + 10.dp }
+                return sum
+            }
             SideEffect {
+                r.stepper = null
                 pinch = { center, by, pan ->
                     val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1
                     book.zoom = next
                     across.dispatchRawDelta((across.value + center.x) * k - pan.x)
-                    list.dispatchRawDelta((list.firstVisibleItemScrollOffset + center.y) * k - pan.y)
+                    list.dispatchRawDelta((list.firstVisibleItemScrollOffset + center.y - list.layoutInfo.beforeContentPadding) * k - pan.y)
                 }
             }
             LaunchedEffect(r.goal) {
                 val g = r.goal ?: return@LaunchedEffect
                 val page = doc.sheets.getOrNull(g.index)?.page
-                list.scrollToItem(g.index.coerceIn(doc.sheets.indices), if (page == null || g.at == null) 0 else (g.at * with(density) { (width / shape(page)).toPx() }).toInt())
+                if (split && page != null) r.read(page)
+                list.scrollToItem(g.index.coerceIn(doc.sheets.indices), if (page == null || g.at == null) 0 else with(density) { down(page, g).toPx() }.toInt())
                 r.goal = null
             }
             LaunchedEffect(list, doc.sheets.size) {
                 snapshotFlow {
-                    val info = list.layoutInfo; val y = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) * .42f
+                    val info = list.layoutInfo; val y = (info.viewportEndOffset) * .42f
                     info.visibleItemsInfo.minByOrNull { maxOf(it.offset - y, 0f, y - it.offset - it.size) }?.let { it.index to -it.offset.toFloat() / it.size.coerceAtLeast(1) }
                 }.collectLatest { at ->
                     if (at == null || r.goal != null || at.first !in doc.sheets.indices) return@collectLatest
@@ -156,53 +192,96 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 }
             }
             val side = maxOf(0.dp, (roomW - width) / 2)
-            Box(Modifier.fillMaxSize().horizontalScroll(across)) {
-                LazyColumn(Modifier.width(maxOf(width, roomW)).fillMaxHeight().testTag("reader"), list, contentPadding = PaddingValues(start = side, end = side, top = 10.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(doc.sheets, key = { it.page.id }) { s -> ReadPage(r, s, raw(s.page, width), hits[s.page.id].orEmpty(), taps) }
-                }
-            }
-            if (doc.sheets.size > 1) Strip(r, doc, Modifier.align(Alignment.CenterEnd), {
-                val info = list.layoutInfo; val seen = info.visibleItemsInfo
-                if (seen.isEmpty()) 0f to 1f else {
-                    val first = seen.first(); val last = seen.last(); val n = doc.sheets.size.toFloat()
-                    ((first.index + ((info.viewportStartOffset - first.offset).toFloat() / first.size).coerceIn(0f, 1f)) / n) to ((last.index + ((info.viewportEndOffset - last.offset).toFloat() / last.size).coerceIn(0f, 1f)) / n)
-                }
-            }) { f ->
-                val at = f * doc.sheets.size; val i = at.toInt().coerceIn(doc.sheets.indices); r.go(i, (at - i - .3f).takeIf { it > 0f })
-            }
-        } else key(doc.note.id, layout) {
-            val cols = if (layout == ReadLayout.SPREAD) 2 else 1
-            val pager = rememberPagerState(book.current / cols) { (doc.sheets.size + cols - 1) / cols }
-            LaunchedEffect(r.goal) { val g = r.goal ?: return@LaunchedEffect; pager.scrollToPage(g.index / cols); r.goal = null }
-            LaunchedEffect(pager, doc.sheets.size) {
-                snapshotFlow { pager.currentPage }.collectLatest { row ->
-                    if (r.goal != null) return@collectLatest
-                    if (book.current / cols != row) { book.current = (row * cols).coerceIn(doc.sheets.indices); r.pick = null }
-                    delay(350); r.save(0f)
-                }
-            }
-            HorizontalPager(pager, Modifier.fillMaxSize().testTag("reader"), userScrollEnabled = book.zoom <= 1f, key = { doc.sheets.getOrNull(it * cols)?.page?.id ?: it }) { row ->
-                val x = rememberScrollState(); val y = rememberScrollState()
-                if (row == pager.currentPage) SideEffect {
-                    pinch = { center, by, pan ->
-                        val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1
-                        book.zoom = next
-                        x.dispatchRawDelta((x.value + center.x) * k - pan.x); y.dispatchRawDelta((y.value + center.y) * k - pan.y)
+            Box(Modifier.fillMaxSize().horizontalScroll(across, enabled = !pinned)) {
+                LazyColumn(Modifier.width(maxOf(width, roomW)).fillMaxHeight().testTag("reader"), list, contentPadding = PaddingValues(start = side, end = side, top = top + 10.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = !pinned) {
+                    items(doc.sheets, key = { it.page.id }) { s ->
+                        val l = parts(s.page); val h = hits[s.page.id].orEmpty()
+                        if (l.size < 2) ReadPage(r, s, raw(s.page, width), h, taps)
+                        else Column(Modifier.height(tall(s.page)), Arrangement.spacedBy(10.dp)) { for (b in l) {
+                            val k = width / b.w
+                            Box(Modifier.size(width, k * b.h).clipToBounds()) { Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(-k * b.x, -k * b.y)) { ReadPage(r, s, k * s.page.width, h, taps, part = true) } }
+                        } }
                     }
                 }
-                val zoomed = book.zoom > 1f
-                Box(Modifier.fillMaxSize().then(if (zoomed) Modifier.verticalScroll(y).horizontalScroll(x) else Modifier), Alignment.Center) {
-                    Row(Modifier.padding(if (r.full) 0.dp else 12.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-                        for (c in 0 until cols) {
-                            val s = doc.sheets.getOrNull(row * cols + c)
-                            val gap = if (r.full) 0.dp else 24.dp
-                            val each = (roomW - gap - 2.dp * (cols - 1)) / cols
-                            if (s == null) Spacer(Modifier.width(minOf(each, (roomH - gap) * shape(doc.sheets.last().page))))
-                            else ReadPage(r, s, raw(s.page, minOf(each, (roomH - gap) * shape(s.page)) * book.zoom), hits[s.page.id].orEmpty(), taps)
+            }
+            seen = {
+                val info = list.layoutInfo; val rows = info.visibleItemsInfo
+                if (rows.isEmpty()) 0f to 1f else {
+                    val first = rows.first(); val last = rows.last(); val n = doc.sheets.size.toFloat()
+                    ((first.index + ((-first.offset).toFloat() / first.size).coerceIn(0f, 1f)) / n) to ((last.index + ((info.viewportEndOffset - last.offset).toFloat() / last.size).coerceIn(0f, 1f)) / n)
+                }
+            }
+        } else {
+            val book2 = layout == ReadLayout.SPREAD && spread
+            val gap = if (phone) 12.dp else 44.dp
+            // 폭에 맞춘 쪽은 메뉴가 사라져도 제자리다. 높이에 맞춘 쪽만 넓어진 자리로 천천히 커진다
+            val wide = shape(doc.sheets[book.current.coerceIn(doc.sheets.indices)].page) * if (book2) 2 else 1
+            val still = (roomW - gap) / wide <= roomH - top - gap
+            val lift by animateDpAsState(if (r.full && !still) 0.dp else top, tween(260), label = "top")
+            val room = roomH - lift
+            if (layout == ReadLayout.SPREAD) key(doc.note.id, book2, doc.sheets.size) {
+                val scope = rememberCoroutineScope()
+                val turn = remember { BookTurn(book.current, book2, doc.sheets.size, scope) }
+                var pan by remember { mutableStateOf(Offset.Zero) }
+                val w = with(density) { roomW.toPx() }; val h = with(density) { room.toPx() }; val up = with(density) { lift.toPx() }; val g = with(density) { gap.toPx() }
+                val zoom = book.zoom
+                fun size(i: Int): Size { val k = shape(doc.sheets[i].page); val x = minOf((w - g) / if (book2) 2 else 1, (h - g) * k) * zoom; return Size(x, x / k) }
+                fun keep(o: Offset): Offset { val s = size(book.current.coerceIn(doc.sheets.indices)); val x = maxOf(0f, (s.width * (if (book2) 2 else 1) + g - w) / 2); val y = maxOf(0f, (s.height + g - h) / 2); return Offset(o.x.coerceIn(-x, x), o.y.coerceIn(-y, y)) }
+                val shift = if (zoom <= 1f) Offset.Zero else keep(pan)
+                fun spine(row: Int) = w / 2 + shift.x
+                fun place(i: Int, side: Int): Leaf { val s = size(i); return Leaf(i, if (!book2) (w - s.width) / 2 + shift.x else if (side == 1) w / 2 + shift.x else w / 2 + shift.x - s.width, up + (h - s.height) / 2 + shift.y, s.width, s.height) }
+                SideEffect {
+                    r.stepper = { by -> if (turn.turn(by)) Unit }
+                    pinch = { center, by, move ->
+                        val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old
+                        val c = Offset(center.x - w / 2, center.y - up - h / 2)
+                        book.zoom = next; pan = keep((pan - c) * k + c + move)
+                    }
+                }
+                DisposableEffect(Unit) { onDispose { r.stepper = null } }
+                LaunchedEffect(r.goal) { val to = r.goal ?: return@LaunchedEffect; turn.jump(turn.rowOf(to.index)); r.goal = null }
+                LaunchedEffect(turn) {
+                    snapshotFlow { turn.row }.collectLatest { row ->
+                        if (r.goal != null) return@collectLatest
+                        if (turn.rowOf(book.current) != row) { book.current = (turn.index(row, 0) ?: turn.index(row, 1) ?: 0); r.pick = null; pan = Offset.Zero }
+                        delay(350); r.save(0f)
+                    }
+                }
+                BookPages(turn, !pinned, zoom > 1f, ::spine, ::place, { pan = keep(pan + it) }, Modifier.testTag("reader")) { i ->
+                    val s = doc.sheets[i]; ReadPage(r, s, raw(s.page, with(density) { size(i).width.toDp() }), hits[s.page.id].orEmpty(), taps)
+                }
+            } else key(doc.note.id) {
+                val pager = rememberPagerState(book.current) { doc.sheets.size }
+                val scope = rememberCoroutineScope()
+                SideEffect { r.stepper = { by -> val to = pager.currentPage + by; if (to in doc.sheets.indices) scope.launch { pager.animateScrollToPage(to) } } }
+                DisposableEffect(Unit) { onDispose { r.stepper = null } }
+                LaunchedEffect(r.goal) { val g = r.goal ?: return@LaunchedEffect; pager.scrollToPage(g.index); r.goal = null }
+                LaunchedEffect(pager, doc.sheets.size) {
+                    snapshotFlow { pager.settledPage }.collectLatest { row ->
+                        if (r.goal != null) return@collectLatest
+                        if (book.current != row) { book.current = row.coerceIn(doc.sheets.indices); r.pick = null }
+                        delay(350); r.save(0f)
+                    }
+                }
+                HorizontalPager(pager, Modifier.fillMaxSize().testTag("reader"), userScrollEnabled = book.zoom <= 1f && !pinned, key = { doc.sheets.getOrNull(it)?.page?.id ?: it }) { row ->
+                    val x = rememberScrollState(); val y = rememberScrollState()
+                    if (row == pager.currentPage) SideEffect {
+                        pinch = { center, by, pan ->
+                            val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1
+                            book.zoom = next
+                            x.dispatchRawDelta((x.value + center.x) * k - pan.x); y.dispatchRawDelta((y.value + center.y) * k - pan.y)
                         }
                     }
+                    val zoomed = book.zoom > 1f
+                    Box(Modifier.padding(top = lift).fillMaxSize().then(if (zoomed) Modifier.verticalScroll(y, !pinned).horizontalScroll(x, !pinned) else Modifier), Alignment.Center) {
+                        Box(Modifier.padding(gap / 2)) { doc.sheets.getOrNull(row)?.let { s -> ReadPage(r, s, raw(s.page, minOf(roomW - gap, (room - gap) * shape(s.page)) * book.zoom), hits[s.page.id].orEmpty(), taps) } }
+                    }
                 }
             }
+        }
+        if (doc.sheets.size > 1) Strip(r, doc, Modifier.align(Alignment.CenterEnd).padding(top = if (r.full) 0.dp else top, end = if (phone) 0.dp else 9.dp), { if (layout != ReadLayout.SCROLL && book.zoom <= 1f && r.tool == ReadTool.HAND) { r.step(1); true } else false }, seen) { f ->
+            val at = f * doc.sheets.size; val i = at.toInt().coerceIn(doc.sheets.indices); r.pick = null
+            r.go(i, (at - i - .3f).takeIf { it > 0f && layout == ReadLayout.SCROLL })
         }
     }
 }
@@ -218,22 +297,24 @@ private fun Modifier.tone(tone: Tone): Modifier {
     return drawWithContent { drawIntoCanvas { it.withSaveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), paint) { drawContent() } } }
 }
 
-/** 교재 한 쪽. [width]는 돌리기 전의 폭이다 */
+/** 교재 한 쪽. [width]는 돌리기 전의 폭이다. 단으로 나눠 같은 쪽을 여러 번 놓을 때는 [part]다 */
 @Composable
-internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, taps: PageTaps) {
+internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, taps: PageTaps, part: Boolean = false) {
     val book = r.book; val page = sheet.page
     val scale = PageScale(with(LocalDensity.current) { width.toPx() } / page.width)
     val height = width * (page.height / page.width)
     val turned = r.turn % 180 != 0
     val ink = remember(page.id) { PageInk() }
     LaunchedEffect(page.id) { r.read(page) }
-    DisposableEffect(page.id) { onDispose { r.frames.remove(page.id) } }
+    val mine = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(page.id) { onDispose { if (r.frames[page.id] === mine[0]) r.frames.remove(page.id) } }
     val drawing = r.tool == ReadTool.PEN || r.tool == ReadTool.ERASER
     val live = remember { mutableStateListOf<InkPoint>() }
     val index = page.position
     Box(Modifier.size(if (turned) height else width, if (turned) width else height).shadow(2.dp).background(if (r.tone == Tone.DARK) Color(0xFF1F1F1F) else PaperColors.sheet), Alignment.Center) {
         Box(Modifier.requiredSize(width, height).graphicsLayer { rotationZ = r.turn.toFloat() }.testTag(page.id)
-            .onGloballyPositioned { r.frames[page.id] = it; r.moved++ }
+            .onGloballyPositioned { mine[0] = it; if (!part || r.frames[page.id]?.isAttached != true) r.frames[page.id] = it; r.moved++ }
+            .then(if (part) Modifier.pointerInput(page.id) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); mine[0]?.let { r.frames[page.id] = it } } } else Modifier)
             .semantics { contentDescription = "${index + 1}쪽" }
             .readInput(r, sheet, scale, live, taps)
             .then(if (drawing) Modifier.lendInk(r).let { m -> with(ink) { m.inkInput(page.id, scale, book) } } else Modifier).clipToBounds()) {
@@ -333,12 +414,13 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
 
         fun tap(o: Offset) {
             val p = at(o); val u = sheet.page.unit
-            if (r.full) return r.immerse(false)
             if (r.pick != null) { r.pick = null; return }
             val near = maxOf(18 * u, scale.points(20.dp.toPx()))
             r.clips[id].orEmpty().firstOrNull { c -> c.box(sheet.page).let { hypot(p.x - it.x, p.y - it.y) < near } }?.let { return doors.clip(it) }
             doors.parts(id).firstOrNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { hypot(p.x - it.x - it.w, p.y - it.y) < near } == true }?.let { return it.go() }
             under(p)?.let { return r.choose(it) }
+            if (r.frames[id]?.let { doors.edge(it, o) } == true) return
+            if (r.full) return r.immerse(false)
             if (r.tool == ReadTool.HAND && r.mode == ReadMode.BOOK && !r.beside && r.frames[id]?.let { doors.center(it, o) } == true) r.immerse(true)
         }
 
@@ -460,24 +542,42 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
     }
 }
 
-/** 오른쪽 끝의 색 띠. 표시한 곳이 어디쯤인지 보이고, 끌면 그리로 간다 */
+/** 오른쪽 끝의 색 띠. 표시한 곳이 어디쯤인지 보이고, 끌면 그 쪽을 미리 보다가 놓을 때 간다 */
 @Composable
-private fun Strip(r: Reader, doc: Document, modifier: Modifier, seen: () -> Pair<Float, Float>, go: (Float) -> Unit) {
+private fun Strip(r: Reader, doc: Document, modifier: Modifier, tap: () -> Boolean, seen: () -> Pair<Float, Float>, go: (Float) -> Unit) = BoxWithConstraints(modifier.fillMaxHeight().padding(vertical = 4.dp)) {
     val p = LocalPalette.current; val n = doc.sheets.size.toFloat()
-    val move by rememberUpdatedState(go)
-    Canvas(modifier.fillMaxHeight().padding(vertical = 4.dp).width(22.dp).semantics { contentDescription = "쪽 위치" }.pointerInput(Unit) {
+    val move by rememberUpdatedState(go); val touch by rememberUpdatedState(tap); val pinned by rememberUpdatedState(r.book.pinned)
+    var held by remember { mutableStateOf<Float?>(null) }
+    Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(22.dp).semantics { contentDescription = "쪽 위치" }.pointerInput(Unit) {
         awaitEachGesture {
-            val down = awaitFirstDown(); down.consume(); move((down.position.y / size.height).coerceIn(0f, .999f))
-            do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; e.changes.find { it.id == down.id && it.pressed }?.let { move((it.position.y / size.height).coerceIn(0f, .999f)) } } while (e.changes.any { it.pressed })
+            val down = awaitFirstDown(); if (pinned) return@awaitEachGesture
+            down.consume(); held = (down.position.y / size.height).coerceIn(0f, .999f); var far = false
+            try {
+                do { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; e.changes.find { it.id == down.id && it.pressed }?.let { if ((it.position - down.position).getDistance() > viewConfiguration.touchSlop) far = true; held = (it.position.y / size.height).coerceIn(0f, .999f) } } while (e.changes.any { it.pressed })
+                // 한 장씩 볼 때 오른쪽 끝을 톡 누른 것은 다음 쪽이다
+                if (far || !touch()) held?.let(move)
+            } finally { held = null }
         }
     }) {
-        val (a, b) = seen()
-        drawRoundRect(if (p.dark) Color(0x1FFFFFFF) else Color(0x14263040), Offset(size.width - 17.dp.toPx(), a * size.height), Size(16.dp.toPx(), maxOf(24.dp.toPx(), (b - a) * size.height)), CornerRadius(5.dp.toPx()))
+        val (a, b) = held?.let { val i = (it * n).toInt(); i / n to (i + 1) / n } ?: seen()
+        val grip = held != null
+        drawRoundRect(if (grip) p.view.copy(alpha = .35f) else if (p.dark) Color(0x1FFFFFFF) else Color(0x14263040), Offset(size.width - 17.dp.toPx(), a * size.height), Size(16.dp.toPx(), maxOf(24.dp.toPx(), (b - a) * size.height)), CornerRadius(5.dp.toPx()))
         fun bar(y: Float, c: Color) = drawRoundRect(c, Offset(size.width - 15.dp.toPx(), y * size.height), Size(12.dp.toPx(), 4.dp.toPx()), CornerRadius(2.dp.toPx()))
         doc.sheets.forEachIndexed { i, s ->
             for (m in s.marks) m.boxes.firstOrNull()?.let { bar((i + it.y / s.page.height) / n, Color(m.color)) }
             for (c in r.clips[s.page.id].orEmpty()) bar((i + c.region.top) / n, Clipped)
             if (s.page.bookmark != null) drawCircle(Clipped, 4.dp.toPx(), Offset(size.width - 16.dp.toPx(), (i + .01f) / n * size.height + 2.dp.toPx()))
+        }
+    }
+    held?.let { f ->
+        val i = (f * doc.sheets.size).toInt().coerceIn(doc.sheets.indices); val s = doc.sheets[i]; val w = 128.dp; val h = minOf(w * (s.page.height / s.page.width), 190.dp) + 44.dp
+        val title = remember(i) { doc.sheets.take(i + 1).lastOrNull { !it.page.outline.isNullOrBlank() }?.page?.outline?.lines()?.lastOrNull { it.isNotBlank() }?.trim() }
+        // 빨리 지나가는 쪽은 그리지 않는다
+        val ready by produceState(false, i) { value = false; delay(70); value = true }
+        Column(Modifier.align(Alignment.TopEnd).offset(x = (-30).dp, y = (maxHeight * f - h / 2).coerceIn(0.dp, maxOf(0.dp, maxHeight - h - 78.dp))).shadow(10.dp, RoundedCornerShape(12.dp)).background(p.sf).padding(8.dp).width(w)) {
+            Box(Modifier.fillMaxWidth().height(h - 44.dp).background(PaperColors.sheet).clipToBounds()) { if (ready) key(s.page.id) { PaperSheet(s, r.book, w, preview = true) } }
+            T("${i + 1}쪽", 15.sp, Modifier.padding(top = 5.dp), weight = FontWeight.Bold)
+            T(title ?: "모두 ${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
         }
     }
 }

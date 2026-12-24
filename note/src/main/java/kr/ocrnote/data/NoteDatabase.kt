@@ -216,6 +216,8 @@ interface NoteDao {
     @Query("""SELECT p.noteId, p.id, p.position FROM Page p JOIN StudyBundle b ON b.bookId=p.noteId
         ORDER BY p.position""")
     fun studyPages(): Flow<List<StudyPage>>
+    @Query("SELECT noteId, COUNT(*) AS count FROM Page GROUP BY noteId")
+    fun pageCounts(): Flow<List<PageCount>>
     @Query("""SELECT DISTINCT e.src_pageId FROM Element e JOIN Layer l ON l.id=e.layerId
         JOIN Page p ON p.id=l.pageId JOIN Member m ON m.noteId=p.noteId AND m.bookId=e.src_bookId
         WHERE e.src_pageId IS NOT NULL""")
@@ -316,6 +318,7 @@ data class SourceLink(
 
 data class TabInfo(@Embedded val member: Member, val title: String, val total: Int)
 
+data class PageCount(val noteId: String, val count: Int)
 data class StudyPage(val noteId: String, val id: String, val position: Int)
 data class ClipRow(val id: String, val noteId: String, val title: String, val destination: String, @Embedded(prefix = "src_") val link: SourceLink)
 data class Backlink(val id: String, val noteId: String, val destination: String,

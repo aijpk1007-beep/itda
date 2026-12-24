@@ -10,6 +10,22 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,7 +119,7 @@ private fun List<Hit>.byPage(doc: Document) = filter { !it.memo }.groupBy({ doc.
 
 /** 교재를 열어 두는 동안 할 일. Viewer와 작은 창이 함께 쓴다 */
 @Composable
-private fun Follow(r: Reader, books: List<Note>?, texts: List<String>?, shelf: List<Note>) {
+private fun Follow(r: Reader, books: List<Note>?, texts: List<String>?, shelf: List<Note>, resume: Boolean) {
     val root = r.root
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { r.flush() }
     val id = r.bookId
@@ -113,9 +129,9 @@ private fun Follow(r: Reader, books: List<Note>?, texts: List<String>?, shelf: L
         r.clips.putAll(l.map { Clip(it.id, it.noteId, it.title.ifBlank { "제목 없음" }, it.destination, it.link.pageId, it.link.region) }.groupBy { it.pageId })
     } }
     LaunchedEffect(books, texts) { if (books != null && texts != null) r.prune(shelf.mapTo(HashSet()) { it.id }) }
-    // 마지막에 보던 교재를 이어 연다
+    // 노트 위의 작은 창은 마지막에 보던 교재를 이어 연다. Viewer는 첫 화면에서 고른다
     LaunchedEffect(books != null && texts != null) {
-        if (books == null || texts == null || r.isOpen || r.busy) return@LaunchedEffect
+        if (!resume || books == null || texts == null || r.isOpen || r.busy) return@LaunchedEffect
         r.lastBook()?.takeIf { l -> shelf.any { it.id == l } }?.let { r.open(it) }
     }
     LaunchedEffect(r.flash) { if (r.flash != null) { delay(1400); r.flash = null } }
@@ -160,7 +176,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val pdfs = remember(texts) { texts.orEmpty().toSet() }
     val shelf = remember(books, pdfs) { books.orEmpty().filter { !it.trashed && it.id in pdfs } }
     LaunchedEffect(Unit) { r.beside = false }
-    Follow(r, books, texts, shelf)
+    Follow(r, books, texts, shelf, false)
     val id = r.bookId
     ImportDialog(book); ExportDialog(book.export, book.store)
     val file = rememberLauncherForActivityResult(OpenDocument()) { r.import(it) }
@@ -168,7 +184,9 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
 
     val doc = book.document
-    if (doc == null) { NoBook(r, shelf, import); return }
+    if (r.home || doc == null && !r.busy) { ReadHome(r, shelf, folders, outside, wide, import); return }
+    // 다른 문서가 잠깐 비치지 않게 한다
+    if (doc == null || r.coming != null && r.coming != doc.note.id && r.busy) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("문서를 여는 중", 14.sp, color = LocalPalette.current.mut) }; return }
     if (r.mode == ReadMode.BOOK && !r.window) BackupMenu(root, listOf(doc.note), editing = true)
     val target = r.target(books.orEmpty(), pdfs, tabs)
 
@@ -211,20 +229,37 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val p = LocalPalette.current
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
-        Column(Modifier.fillMaxSize()) {
-            if (!r.full) ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready)
+        val menus = @Composable {
+            if (wide) ReadTabs(r, shelf, doc) { r.sheet = ReadSheet.Books }
+            ReadTools(r, wide) { say("가져갈 부분을 둘러싸세요") }
+            FormBar(r, doc, books.orEmpty(), outside)
+        }
+        if (!both) {
+            // 메뉴는 쪽 위에 덮인다. 사라졌다 나타나도 읽던 글은 움직이지 않는다
+            val density = LocalDensity.current
+            var high by remember(wide) { mutableStateOf(if (wide) 168.dp else 178.dp) }
+            val hide = remember(r) { HideOnScroll(with(density) { 36.dp.toPx() }) { r.immerse(true) } }
+            SideEffect { hide.on = !r.full && !side && !r.window && r.tool == ReadTool.HAND && r.sheet == null && r.pick == null && r.layout == ReadLayout.SCROLL }
+            Row(Modifier.fillMaxSize()) {
+                Stage(r, doc, Modifier.weight(1f).fillMaxHeight().then(if (wide && !r.full) Modifier.clip(Card(if (side) 0.dp else 8.dp)) else Modifier).nestedScroll(hide), spread, wide, byPage, outside, target, ::attach, ::pickNote, ::ready, high)
+                if (side) Box(Modifier.width(332.dp).fillMaxHeight().padding(start = 14.dp, end = 14.dp, top = 64.dp)) { Contents(r, doc, hits, seeking, true) }
+            }
+            AnimatedVisibility(!r.full, enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(160)), exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(200))) {
+                Column(Modifier.onSizeChanged { high = with(density) { it.height.toDp() } }) {
+                    Column(Modifier.background(p.bg).hold()) { ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready) }
+                    Row { Column(Modifier.weight(1f).then(if (wide) Modifier.background(p.bg).padding(start = 8.dp, end = if (side) 0.dp else 8.dp).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)) else Modifier).hold()) { menus() }; if (side) Spacer(Modifier.width(332.dp)) }
+                }
+            }
+        } else Column(Modifier.fillMaxSize()) {
+            ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready)
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                Column(Modifier.weight(1f).then(if (wide && !r.full) Modifier.padding(start = 8.dp, bottom = 8.dp, end = if (side) 0.dp else 8.dp).clip(RoundedCornerShape(16.dp)) else Modifier)) {
-                    if (wide && !r.full) ReadTabs(r, shelf, doc) { r.sheet = ReadSheet.Books }
-                    if (!r.full) ReadTools(r, wide) { say("가져갈 부분을 둘러싸세요") }
-                    if (!r.full) FormBar(r, doc, books.orEmpty(), outside)
-                    val stage = @Composable { m: Modifier -> Stage(r, doc, m, spread, wide, byPage, outside, target, ::attach, ::pickNote, ::ready) }
+                Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 8.dp, end = 8.dp).clip(RoundedCornerShape(16.dp))) {
+                    menus()
+                    val stage = @Composable { m: Modifier -> Stage(r, doc, m, spread, wide, byPage, outside, target, ::attach, ::pickNote, ::ready, 0.dp) }
                     val note = @Composable { m: Modifier -> CompositionLocalProvider(LocalDropPages provides drops) { NotePane(r, m, Modifier, null, { r.mode = ReadMode.BOOK }, ::pickNote) } }
-                    if (!both) stage(Modifier.weight(1f).fillMaxWidth())
-                    else if (flat) Row(Modifier.weight(1f)) { stage(Modifier.weight(1f).fillMaxHeight()); Spacer(Modifier.width(6.dp)); note(Modifier.weight(1f).fillMaxHeight()) }
+                    if (flat) Row(Modifier.weight(1f)) { stage(Modifier.weight(1f).fillMaxHeight()); Spacer(Modifier.width(6.dp)); note(Modifier.weight(1f).fillMaxHeight()) }
                     else { stage(Modifier.weight(1f).fillMaxWidth()); Spacer(Modifier.height(6.dp)); note(Modifier.weight(1f).fillMaxWidth()) }
                 }
-                if (side) Box(Modifier.width(332.dp).fillMaxHeight().padding(horizontal = 14.dp)) { Contents(r, doc, hits, seeking, true) }
             }
         }
         if (wide && r.window && !both && !r.full) CompositionLocalProvider(LocalDropPages provides drops) { FloatNote(r, ::pickNote) }
@@ -235,7 +270,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
             when (x) {
                 ReadSheet.Contents -> { T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp, bottom = 10.dp), weight = FontWeight.Bold, lines = 1); Contents(r, doc, hits, seeking, false) }
                 ReadSheet.More -> MoreRead(r, doc, wide, spread, shelf, outside, folders)
-                ReadSheet.Books -> BooksSheet(r, shelf, import)
+                ReadSheet.Books -> RecentSheet(r, shelf, import)
                 is ReadSheet.Notes -> NotesSheet(x, books.orEmpty().filter { !it.trashed && it.formId == null && it.id !in pdfs }, target?.id)
                 is ReadSheet.Memo -> MemoSheet(r, x.pick)
                 ReadSheet.Uses -> UsesSheet(r, doc.note, books.orEmpty(), outside)
@@ -255,10 +290,11 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
     }
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = LocalBarRoom.current, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (LocalBarOpen.current) return@Row
-        Column(Modifier.weight(1f).padding(start = 6.dp)) {
-            Row(Modifier.then(if (wide) Modifier else Modifier.tap("문서 고르기") { r.sheet = ReadSheet.Books }), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        BarTap(Glyph.LEFT, "문서 닫고 뒤로", box = 40.dp) { outside?.leave?.invoke() }
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.tap("최근 문서") { r.sheet = ReadSheet.Books }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 T(doc.note.displayTitle, 16.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)
-                if (!wide) Icon(Glyph.DOWN, 13.dp, p.mut)
+                Icon(Glyph.DOWN, 13.dp, p.mut)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 T("${page.position + 1}쪽", 12.sp, color = p.mut, lines = 1)
@@ -279,6 +315,21 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
         Pill(listOf(0 to "문서", 2 to "노트"), 0, p.view, Modifier.weight(1f), fill = true) { if (it == 2) note() }
         tie()
     }
+}
+
+/** 아래로 읽어 내려가면 메뉴를 치운다. 다시 부르는 것은 누르거나 뒤로 가기다 */
+private class HideOnScroll(private val reach: Float, private val hide: () -> Unit) : NestedScrollConnection {
+    var on = false
+    private var far = 0f
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (!on || source != NestedScrollSource.UserInput || consumed.y >= 0f) { far = 0f; return Offset.Zero }
+        far -= consumed.y; if (far > reach) { far = 0f; hide() }
+        return Offset.Zero
+    }
+}
+/** 태블릿에서 메뉴가 있을 때 쪽이 놓이는 판의 테두리. 안의 것은 움직이지 않고 둘레만 가린다 */
+private class Card(private val end: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = with(density) { val c = CornerRadius(16.dp.toPx()); Outline.Rounded(RoundRect(8.dp.toPx(), 0f, size.width - end.toPx(), size.height - 8.dp.toPx(), CornerRadius.Zero, CornerRadius.Zero, c, c)) }
 }
 
 /** 태블릿에서 열어 둔 교재 */
@@ -310,8 +361,8 @@ private fun ReadTools(r: Reader, wide: Boolean, first: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(56.dp).background(p.sf).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         tool(ReadTool.HAND, Glyph.HAND); tool(ReadTool.PEN, Glyph.PEN); tool(ReadTool.HIGHLIGHT, Glyph.MARKER); tool(ReadTool.ERASER, Glyph.ERASER)
         val on = r.tool == ReadTool.CLIP
-        Row(Modifier.padding(start = 4.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.view else p.viewB).clickable(role = Role.Button) { if (r.firstClip()) first(); r.take(if (on) ReadTool.HAND else ReadTool.CLIP) }.padding(start = 10.dp, end = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Icon(Glyph.CUT, 20.dp, if (on) p.onAccent else p.view); T("발췌", 14.sp, color = if (on) p.onAccent else p.view, weight = FontWeight.Bold, lines = 1)
+        Row(Modifier.padding(start = 4.dp).height(44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.viewB else Color.Transparent).clickable(role = Role.Button) { if (r.firstClip()) first(); r.take(if (on) ReadTool.HAND else ReadTool.CLIP) }.padding(start = 10.dp, end = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Icon(Glyph.CUT, 20.dp, if (on) p.view else p.ink); T("발췌", 14.sp, color = if (on) p.view else p.ink, weight = FontWeight.Bold, lines = 1)
         }
         Spacer(Modifier.weight(1f))
         BarTap(Glyph.UNDO, "되돌리기", enabled = !r.busy && r.book.history.canUndo) { r.pick = null; r.book.replay(true) }
@@ -322,7 +373,7 @@ private fun ReadTools(r: Reader, wide: Boolean, first: () -> Unit) {
 
 /** 쪽이 놓이는 자리와 그 위에 뜨는 것들 */
 @Composable
-private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean, wide: Boolean, hits: Map<String, List<PaperBox>>, outside: Outside?, target: Note?, attach: (Pick, DropTarget?) -> Unit, pickNote: () -> Unit, ready: (() -> Unit) -> Unit) {
+private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean, wide: Boolean, hits: Map<String, List<PaperBox>>, outside: Outside?, target: Note?, attach: (Pick, DropTarget?) -> Unit, pickNote: () -> Unit, ready: (() -> Unit) -> Unit, top: Dp = 0.dp) {
     val p = LocalPalette.current
     var stage by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val taps = PageTaps(
@@ -330,11 +381,16 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
         parts = { outside?.parts?.invoke(doc.note.id, it).orEmpty() },
         center = { c, o -> stage?.takeIf { it.isAttached }?.let { s ->
             val at = s.localPositionOf(c, o); val ok = at.x / s.size.width in .25f..75f / 100 && at.y / s.size.height in .3f..7f / 10
-            if (ok) outside?.say?.invoke("가운데를 누르면 메뉴가 돌아와요", null, null); ok } == true })
+            if (ok && r.menuHint()) outside?.say?.invoke("쪽을 한 번 누르면 메뉴가 돌아와요", null, null); ok } == true })
     BoxWithConstraints(modifier.onGloballyPositioned { stage = it }) {
-        ReadPages(r, doc, spread, !wide, hits, taps)
+        ReadPages(r, doc, spread, !wide, hits, taps, top)
         if (!r.full) PagePillRead(r, doc, wide, ready, Modifier.align(Alignment.BottomCenter))
-        if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(6.dp).heightIn(max = maxHeight - 12.dp)) {
+        // 메뉴가 없을 때도 몇 쪽인지는 보인다
+        else Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).height(40.dp).tap("목차와 쪽 보기") { r.sheet = ReadSheet.Contents }.padding(horizontal = 14.dp), Alignment.Center) {
+            T("${r.book.current + 1} / ${doc.sheets.size}", 13.sp, Modifier.clip(RoundedCornerShape(10.dp)).background(p.sf.copy(alpha = .82f)).padding(horizontal = 9.dp, vertical = 2.dp), p.mut, FontWeight.Medium)
+        }
+        BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
+        if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
             if (r.tool == ReadTool.PEN) BrushPanel(r.root.ink, Modifier.widthIn(max = 420.dp)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
             }
@@ -351,10 +407,10 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
                     val b = pick.boxes.around(); val k = f.size.width / page.width
                     val a = s.localPositionOf(f, Offset(b.x * k, b.y * k)); val z = s.localPositionOf(f, Offset((b.x + b.w) * k, (b.y + b.h) * k))
                     val box = Rect(minOf(a.x, z.x), minOf(a.y, z.y), maxOf(a.x, z.x), maxOf(a.y, z.y))
-                    val gap = 16.dp.roundToPx(); val edge = 8.dp.roundToPx()
+                    val gap = 16.dp.roundToPx(); val edge = 8.dp.roundToPx(); val roof = edge + if (r.full) 0 else top.roundToPx()
                     if (box.bottom < 0 || box.top > limits.maxHeight) return@layout
                     val x = (box.center.x - card.width / 2f).roundToInt().coerceIn(edge, maxOf(edge, limits.maxWidth - card.width - edge))
-                    val y = when { box.top - card.height - gap >= edge -> (box.top - card.height - gap).roundToInt(); box.bottom + gap + card.height <= limits.maxHeight - edge -> (box.bottom + gap).roundToInt(); else -> edge }
+                    val y = when { box.top - card.height - gap >= roof -> (box.top - card.height - gap).roundToInt(); box.bottom + gap + card.height <= limits.maxHeight - edge -> (box.bottom + gap).roundToInt(); else -> roof }
                     card.place(x, y)
                 }
             }) { PickCard(r, pick, target, { attach(pick, null) }, pickNote, outside) }
@@ -445,11 +501,12 @@ private fun PagePillRead(r: Reader, doc: Document, wide: Boolean, ready: (() -> 
     val p = LocalPalette.current; val i = r.book.current
     val shape = RoundedCornerShape(16.dp)
     Row(modifier.padding(bottom = 14.dp).shadow(6.dp, shape).background(p.sf).height(48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarTap(Glyph.LEFT, "이전 쪽", enabled = i > 0) { r.pick = null; r.go(i - 1) }
+        BarTap(Glyph.LEFT, "이전 쪽", enabled = i > 0) { r.step(-1) }
         Row(Modifier.height(48.dp).tap { if (wide && r.mode == ReadMode.BOOK) { r.tab = ReadTab.PAGES; r.showSide(true) } else r.sheet = ReadSheet.Contents }.padding(horizontal = 6.dp).semantics(mergeDescendants = true) { contentDescription = "목차와 쪽 보기" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i + 1}쪽", 14.sp, weight = FontWeight.Bold); Icon(Glyph.UP, 14.dp, p.mut)
         }
-        BarTap(Glyph.RIGHT, "다음 쪽", enabled = i < doc.sheets.lastIndex) { r.pick = null; r.go(i + 1) }
+        BarTap(Glyph.RIGHT, "다음 쪽", enabled = i < doc.sheets.lastIndex) { r.step(1) }
+        if (r.book.pinned) BarTap(Glyph.HAND, "쪽 고정 풀기", tint = p.view, fill = p.viewB) { r.book.pinned = false }
         if (r.mode == ReadMode.BOTH || r.beside) return@Row
         Box(Modifier.padding(horizontal = 2.dp).size(1.dp, 24.dp).background(p.ln))
         BarTap(Glyph.FULL, "몰입 보기") { r.immerse(true) }
@@ -512,7 +569,7 @@ internal fun BesideBook(r: Reader, drops: DropPages) {
     val books by root.books.collectAsStateWithLifecycle(null)
     val texts by root.textbooks.collectAsStateWithLifecycle(null)
     val shelf = remember(books, texts) { val t = texts.orEmpty().toSet(); books.orEmpty().filter { !it.trashed && it.id in t } }
-    Follow(r, books, texts, shelf)
+    Follow(r, books, texts, shelf, true)
     LaunchedEffect(Unit) { r.arriveScreen() }
     DisposableEffect(Unit) { onDispose { r.pick = null; r.sheet = null; r.dropped = null; r.leaveSoon() } }
     ImportDialog(book)

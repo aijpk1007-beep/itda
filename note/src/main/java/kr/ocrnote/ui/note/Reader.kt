@@ -28,6 +28,7 @@ import kr.ocrnote.core.note.TextPick
 import kr.ocrnote.core.note.around
 import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.core.note.encodeArea
+import kr.ocrnote.core.note.readingParts
 import kr.ocrnote.data.Highlight
 import kr.ocrnote.data.MarkStyle
 import kr.ocrnote.data.Strength
@@ -39,7 +40,7 @@ import kr.ocrnote.pdf.cacheText
 import kr.ocrnote.pdf.cachedRows
 
 internal enum class ReadTool(val label: String) { HAND("이동"), PEN("펜"), HIGHLIGHT("형광펜"), ERASER("지우개"), CLIP("발췌") }
-internal enum class ReadLayout(val label: String) { SCROLL("이어서"), PAGE("한 쪽씩"), SPREAD("두 쪽") }
+internal enum class ReadLayout(val label: String) { SCROLL("이어서"), PAGE("밀어서"), SPREAD("책처럼") }
 internal enum class Tone(val label: String) { LIGHT("밝게"), SEPIA("미색"), DARK("어둡게") }
 internal enum class ReadTab(val label: String) { INDEX("목차"), PAGES("쪽"), MARKS("표시") }
 /** 형광펜으로 칠하는 방식 */
@@ -93,6 +94,15 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     val isOpen get() = book.document != null
     val bookId get() = book.document?.note?.id
     val busy get() = book.busy
+    /** 첫 화면을 보고 있다. 앱을 켜면 첫 화면부터고, 다른 탭에 다녀오면 보던 쪽 그대로다 */
+    var home by mutableStateOf(true)
+        private set
+    /** 첫 화면에서 막 열었다. 다 열릴 때까지 앞서 보던 문서를 비추지 않는다 */
+    internal var coming by mutableStateOf<String?>(null)
+        private set
+    private var importing = false
+    fun toHome() { finish { book.settle() }; home = true; full = false; pick = null; panel = false; sheet = null; mode = ReadMode.BOOK; window = false; coming = null }
+
     /** 도구와 메인탭을 숨기고 쪽만 본다 */
     var full by mutableStateOf(false)
     var mode by mutableStateOf(ReadMode.BOOK)
@@ -123,8 +133,13 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 칠하는 법은 처음 한 번만 알려 준다 */
     internal val markHint: Boolean get() = !prefs.getBoolean("markHint", false)
     internal fun hinted() = prefs.edit { putBoolean("markHint", true) }
-    internal var layout by mutableStateOf(ReadLayout.entries.getOrElse(prefs.getInt("layout", 0)) { ReadLayout.SCROLL })
+    /** 넘기는 방법. 문서마다 따로 기억한다 */
+    internal var layout by mutableStateOf(ReadLayout.SCROLL)
         private set
+    /** 휴대폰에서 두 단짜리 쪽을 한 단씩 이어 본다. 문서마다 기억한다 */
+    internal var columns by mutableStateOf(false)
+        private set
+    internal fun follow(value: Boolean) { columns = value; bookId?.let { prefs.edit { putBoolean("$it.columns", value) } }; goal = Goal(book.current) }
     internal var tone by mutableStateOf(Tone.entries.getOrElse(prefs.getInt("tone", 0)) { Tone.LIGHT })
         private set
     /** 옆줄. 정하지 않았으면 넓은 화면에서만 연다 */
@@ -149,19 +164,26 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 작은 창의 자리와 크기(dp) */
     internal var windowBox by mutableStateOf<Rect?>(null)
 
-    internal class Goal(val index: Int, val at: Float? = null)
+    /** 갈 쪽과 그 안의 자리. 자리는 쪽 높이와 너비에 대한 비율이다 */
+    internal class Goal(val index: Int, val at: Float? = null, val x: Float = 0f)
 
-    /** 두 쪽 펼침은 태블릿 가로에서만 쓴다 */
-    internal fun shown(spread: Boolean) = if (layout == ReadLayout.SPREAD && !spread) ReadLayout.PAGE else layout
+    /** 한 장씩 넘기는 화면이 채운다. 이어서 볼 때는 없다 */
+    internal var stepper: ((Int) -> Unit)? = null
+    internal fun step(by: Int) { pick = null; stepper?.invoke(by) ?: go(book.current + by) }
+    /** 사라진 메뉴를 다시 부르는 법은 처음 두 번만 알려 준다 */
+    internal fun menuHint(): Boolean = prefs.getInt("menuHint", 0).let { n -> if (n < 2) prefs.edit { putInt("menuHint", n + 1) }; n < 2 }
 
     // ---- 열기
 
+    /** 마지막에 보던 쪽. 첫 화면에서 보인다 */
+    internal fun lastPage(id: String) = prefs.getInt("$id.no", 0)
     internal fun lastBook() = prefs.getString("book", null)
     private var arriving: Pair<String, String?>? = null
 
     /** 교재를 연다. [area]가 있으면 그 자리로 가서 잠깐 비춘다 */
     fun open(id: String, page: String? = null, area: String? = null) {
         full = false; panel = false; sheet = null
+        if (home) { home = false; if (bookId != id) coming = id }
         if (mode == ReadMode.BOTH && root.document?.note?.id == id) mode = ReadMode.BOOK
         if (bookId == id && !book.busy) { page?.let { arrive(it, area) }; return }
         leaveBook()
@@ -169,14 +191,18 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.openBook(id, page)
     }
 
-    private fun leaveBook() { pick = null; query = ""; goal = null; flash = null; texts.clear(); frames.clear(); clips.clear() }
+    private fun leaveBook() { book.cameFrom = null; pick = null; query = ""; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
 
     /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
     internal fun arrived() {
         val id = bookId ?: return
+        coming = null
+        if (importing) { importing = false; home = false }
         prefs.edit { putString("book", id) }
         if (id !in opened) keep(opened + id)
         turn = prefs.getInt("$id.turn", 0)
+        layout = ReadLayout.entries.getOrElse(prefs.getInt("$id.layout", prefs.getInt("layout", 0))) { ReadLayout.SCROLL }
+        columns = prefs.getBoolean("$id.columns", false)
         book.zoom = 1f
         book.scrollTo = null
         val a = arriving; arriving = null
@@ -188,20 +214,22 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         val i = doc.sheets.indexOfFirst { it.page.id == page }
         if (i < 0) return
         val box = area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around()
-        go(i, box?.let { it.y / doc.sheets[i].page.height - .25f })
+        go(i, box?.let { it.y / doc.sheets[i].page.height - .25f }, (box?.x ?: 0f) / doc.sheets[i].page.width)
         if (box != null) flash = Flash(page, box.x, box.y, box.w, box.h)
     }
 
-    internal fun go(index: Int, at: Float? = null) {
+    internal fun go(index: Int, at: Float? = null, x: Float = 0f) {
         val last = book.document?.sheets?.lastIndex ?: return
         val i = index.coerceIn(0, last)
+        // 멀리 건너뛰면 돌아갈 자리를 남긴다
+        if (kotlin.math.abs(i - book.current) > 1) book.cameFrom = book.current
         book.current = i
-        goal = Goal(i, at?.takeIf { it > 0f })
+        goal = Goal(i, at?.takeIf { it > 0f }, x)
     }
 
     internal fun save(at: Float) {
         val doc = book.document ?: return; val id = doc.note.id
-        prefs.edit { putFloat("$id.at", at) }
+        prefs.edit { putFloat("$id.at", at).putInt("$id.no", book.current) }
         doc.sheets.getOrNull(book.current)?.let { book.views.edit { putString("$id.page", it.page.id) } }
     }
     /** 고른 곳을 공책 위에 놓았을 때 */
@@ -219,7 +247,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal fun import(uri: Uri?) {
         if (uri == null) return
         val name = runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
-        leaveBook()
+        leaveBook(); importing = true
         book.bookPdf(uri, Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "stripe"), fresh = true)
     }
 
@@ -232,7 +260,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         tool = next
     }
     internal fun paint(value: Int) { tint = value; prefs.edit { putInt("tint", value) } }
-    internal fun arrange(value: ReadLayout) { val at = book.current; layout = value; book.zoom = 1f; prefs.edit { putInt("layout", value.ordinal) }; goal = Goal(at) }
+    internal fun arrange(value: ReadLayout) { val at = book.current; layout = value; book.zoom = 1f; bookId?.let { prefs.edit { putInt("$it.layout", value.ordinal) } }; goal = Goal(at) }
     internal fun light(value: Tone) { tone = value; prefs.edit { putInt("tone", value.ordinal) } }
     internal fun rotate() { val id = bookId ?: return; turn = (turn + 90) % 360; prefs.edit { putInt("$id.turn", turn) }; pick = null; goal = Goal(book.current) }
     internal fun showSide(value: Boolean) { side = value; prefs.edit { putBoolean("side", value) } }
@@ -252,6 +280,10 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         }
         return ReadText(rows).also { texts[page.id] = it }
     }
+
+    private val split = HashMap<String, List<PaperBox>>()
+    /** 읽는 차례대로 나눈 단. 글자 자리를 아직 모르거나 단이 없으면 한 덩어리다 */
+    internal fun parts(page: Page): List<PaperBox> { val t = texts[page.id] ?: return emptyList(); return split.getOrPut(page.id) { readingParts(t.pieces(), page.width, page.height) } }
 
     // ---- 표시
 

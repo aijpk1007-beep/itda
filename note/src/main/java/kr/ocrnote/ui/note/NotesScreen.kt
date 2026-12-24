@@ -305,7 +305,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
             }
         }
         shield()
-        BackChip(model.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), { model.cameFrom = null }) { model.scrollTo = it }
+        BackChip(model.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), gone = { model.cameFrom = null }) { model.scrollTo = it }
         val lasso = model.ink.lasso
         val selection = model.picked.takeIf { lasso }
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }
