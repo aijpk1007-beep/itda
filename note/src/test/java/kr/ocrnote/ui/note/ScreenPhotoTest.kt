@@ -1143,6 +1143,47 @@ class ScreenPhotoTest {
 
     @Test fun phonePenTools() = exercisePenTools("020-phone")
 
+    /** 자모처럼 생긴 획으로 비스듬히 쓴 두 줄 */
+    private fun handwriting(layer: String, y: Float, slope: Float, z: Int): List<Stroke> { var x = 60f; var n = z; val l = mutableListOf<Stroke>()
+        fun ink(vararg at: Float) { l += Stroke(layerId = layer, z = n++, tool = InkTool.PEN, color = 0xff292e36.toInt(), width = 1.8f, points = InkPoints(at.toList().chunked(2).zipWithNext().flatMap { (a, b) -> List(8) { i -> InkPoint(x + a[0] + (b[0] - a[0]) * i / 7, y + slope * x + a[1] + (b[1] - a[1]) * i / 7, .6f, 6) } }, nib = Nib.BALL)) }
+        for (c in "가나 도고나 가도") { when (c) {
+            '가' -> { ink(0f, -16f, 9f, -16f, 6f, -2f); ink(13f, -19f, 13f, 0f); ink(13f, -10f, 17f, -10f) }
+            '나' -> { ink(0f, -16f, 0f, -4f, 9f, -5f); ink(13f, -19f, 13f, 0f); ink(13f, -10f, 17f, -10f) }
+            '도' -> { ink(12f, -18f, 3f, -18f, 3f, -9f, 13f, -9f); ink(8f, -9f, 8f, -1f); ink(0f, -1f, 16f, 0f) }
+            '고' -> { ink(2f, -17f, 13f, -17f, 12f, -8f); ink(7f, -9f, 7f, -1f); ink(0f, -1f, 16f, 0f) } }
+            x += if (c == ' ') 12f else 21f }
+        return l
+    }
+    @Test @Config(qualifiers = "ko-rKR-sw411dp-w411dp-h891dp-port-420dpi") fun handHelp() {
+        start(); val note = Note(title = "손글씨")
+        val sheets = listOf(Paper.BLANK, Paper.LINED).mapIndexed { i, k -> Sheet(Page(noteId = note.id, position = i, paper = k)) }
+        ui.runOnIdle { model.open(newBook = Document(note, sheets)) }
+        ui.waitUntil(10000) { ui.waitForIdle(); !model.busy && model.document?.note?.id == note.id }
+        fun now(i: Int) = model.document!!.sheets[i]
+        fun bottom(l: List<Stroke>) = l.map { s -> s.points.samples.maxOf { it.y } }
+        fun write(i: Int, y: Float, slope: Float) { ui.runOnIdle { val s = now(i); val l = handwriting(s.activeId, y, slope, s.nextZ()); for (k in l) model.commitInk(s.page.id, s.activeId, emptyList(), listOf(k)); model.wrote = Wrote(s.page.id, l.last().id) } }
+        fun shoot(name: String) { val file = File("build/outputs/roborazzi/$name-light.png"); file.parentFile!!.mkdirs(); file.delete(); captureScreenRoboImage(file) }
+        fun later(ms: Long) { repeat((ms / 48).toInt().coerceAtLeast(2)) { ui.mainClock.advanceTimeBy(48); org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(8) } }
+        // 처음에는 안내선만 켜져 있다. 글씨는 그대로다
+        check(model.ink.hand.let { it.guide && !it.align && it.even == Even.OFF })
+        ui.mainClock.autoAdvance = false
+        write(0, 120f, .07f); val first = now(0).strokes; later(50); later(300); shoot("hand-guide")
+        later(2500); later(100); shoot("hand-gone"); check(now(0).strokes == first)
+        // 줄 맞춤을 켜면 멈춘 뒤에 놓인다. 되돌리기 한 번이면 쓴 그대로다
+        ui.runOnIdle { model.ink.hand.set(align = true, even = Even.WEAK) }
+        write(0, 190f, .07f); val before = now(0).strokes; later(50); later(500); check(now(0).strokes == before); shoot("hand-before")
+        later(600); later(400); shoot("hand-after"); val after = now(0).strokes
+        check(after.map { it.id }.toSet() == before.map { it.id }.toSet() && after != before && after.filter { it in first } == first)
+        fun drift(l: List<Stroke>) = l.filter { k -> first.none { it.id == k.id } }.sortedBy { it.z }.let { kotlin.math.abs(bottom(it.takeLast(6)).max() - bottom(it.take(3)).max()) }
+        check(drift(before) > 5 && drift(after) < 2) { "${drift(before)} ${drift(after)}" }
+        later(2000); ui.runOnIdle { model.replay(true) }; later(50); check(now(0).strokes.toSet() == before.toSet()); later(3000); check(now(0).strokes.toSet() == before.toSet())
+        // 줄 있는 종이에서는 그 줄이 밝아지고 거기에 놓인다
+        ui.runOnIdle { model.current = 1 }; ui.mainClock.autoAdvance = true; ui.waitForIdle(); ui.mainClock.autoAdvance = false
+        write(1, 160f, .04f); later(50); later(1500); shoot("hand-lined"); check(bottom(now(1).strokes).max() < 168.5f) { "${bottom(now(1).strokes)}" }
+        ui.mainClock.autoAdvance = true; ui.waitForIdle(); ui.runOnIdle { model.current = 0 }; openPen(1); shoot("hand-panel")
+        ui.onNodeWithText("줄 맞춤").performScrollTo(); shoot("hand-panel2"); check(InkSettings(host.context).hand.align)
+    }
+
     private fun exercisePenTools(prefix: String) {
         start()
         val note = Note(title = "필기 도구")

@@ -1169,6 +1169,9 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         replaceSheet(doc, next)
     }
 
+    /** 방금 쓴 글씨. 안내선과 줄 맞춤이 보고 따라간다 */
+    internal var wrote by mutableStateOf<Wrote?>(null)
+
     internal fun commitInk(pageId: String, layerId: String, removed: List<Stroke>, added: List<Stroke>) {
         val doc = document ?: return
         if (busy || importing != null || (removed.isEmpty() && added.isEmpty())) return

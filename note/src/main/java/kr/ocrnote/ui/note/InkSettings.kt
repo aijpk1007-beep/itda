@@ -377,6 +377,7 @@ internal class InkSettings(context: Context) {
         favoriteShapes = if (kind in favoriteShapes) favoriteShapes - kind else (favoriteShapes + kind).takeLast(12)
         prefs.edit { putString("favShapes", favoriteShapes.joinToString(",") { it.name }) }
     }
+    val hand = HandHelp(prefs)
     var straighten by mutableStateOf(prefs.getBoolean("straighten", true))
         private set
 

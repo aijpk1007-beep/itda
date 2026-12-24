@@ -1,0 +1,54 @@
+package kr.ocrnote.core.note
+
+import kotlin.math.abs
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+
+class HandwritingTest {
+    /** 글자마다 획 둘. 폭 14, 사이 5, 낱말 사이 16 */
+    private fun line(text: String, y: Float, slope: Float = 0f, x0: Float = 40f, name: String = "a", jump: (Int) -> Float = { 0f }): List<InkBox> { var x = x0
+        return text.flatMapIndexed { i, c -> if (c == ' ') { x += 11; emptyList() } else { val b = y + slope * x + jump(i); val h = if (c == '.') 2f else 18f
+            listOf(InkBox("$name$i-1", x, b - h, x + 8, b - h / 3), InkBox("$name$i-2", x + 7, b - h * .9f, x + 14, b)).also { x += 19 } } }
+    }
+    private fun moved(l: List<InkBox>, n: Map<String, Nudge>) = l.map { b -> n[b.id]?.let { val a = it.move(InkPoint(b.left, b.top)); val c = it.move(InkPoint(b.right, b.bottom)); InkBox(b.id, a.x, a.y, c.x, c.y) } ?: b }
+    private val lined = Handwriting.rules(Stationery.LINED, 595f, 842f)
+
+    @Test fun `기울여 쓴 줄을 찾아 바로 놓는다`() {
+        val l = line("오늘 점검을 했다.", 200f, .06f); val r = Handwriting.row(l)!!
+        assertEquals(l.map { it.id }.toSet(), r.ids.toSet()); assertEquals(.06f, r.slope, .01f); assertEquals(3, Handwriting.words(r).size); assertNull(r.rule)
+        val bottoms = moved(l, Handwriting.nudges(r)).filter { it.id.endsWith("2") }.dropLast(1).map { it.bottom }
+        assertTrue(bottoms.max() - bottoms.min() < 1.2f) { "$bottoms" }; assertEquals(r.level, bottoms[0], 1f)
+    }
+    @Test fun `낱말 안의 높낮이는 남긴다`() {
+        val l = line("가나다라 마바", 200f) { if (it == 1) -3f else if (it > 4) 6f else 0f }; val r = Handwriting.row(l)!!
+        val after = moved(l, Handwriting.nudges(r)).filter { it.id.endsWith("2") }.map { it.bottom }
+        assertEquals(-3f, after[1] - after[0], 2f); assertEquals(after[0], after[4], 3f)
+    }
+    @Test fun `위아래 줄과 밑줄과 그림은 건드리지 않는다`() {
+        val up = line("윗줄에 쓴 글", 172f, name = "u"); val under = InkBox("under", 38f, 203f, 180f, 205f); val box = InkBox("draw", 300f, 120f, 420f, 230f)
+        val r = Handwriting.row(up + under + box + line("아랫줄 글씨", 200f))!!
+        assertTrue(r.ids.all { it.startsWith("a") }) { "${r.ids}" }
+        assertNull(Handwriting.row(line("글씨", 200f) + box)); assertNull(Handwriting.row(line("글씨 옆", 200f) + under)); assertNull(Handwriting.row(emptyList())); assertNull(Handwriting.row(line("가", 200f)))
+    }
+    @Test fun `줄 있는 종이에서는 그 줄에 놓는다`() {
+        assertEquals(28f, lined[0]); assertTrue(Handwriting.rules(Stationery.BLANK, 595f, 842f).isEmpty())
+        val r = Handwriting.row(line("줄에 쓴다", 192f, .03f), lined)!!
+        assertEquals(196f, r.rule); assertTrue(r.level in 187f..195f); assertEquals(28f, r.step)
+        assertEquals(196f, Handwriting.row(line("줄에 쓴다", 199f), lined)!!.level, 1.01f)
+        // 이미 정한 높이가 있으면 이어 쓴 글씨도 거기에 놓는다
+        assertEquals(190f, Handwriting.row(line("줄에 쓴다", 192f), lined, 190f)!!.level)
+    }
+    @Test fun `한 번 맞춘 글씨는 다시 옮기지 않는다`() {
+        val l = line("먼저 나중", 200f, .08f); val r = Handwriting.row(l)!!; val done = l.take(4).map { it.id }.toSet()
+        assertTrue(Handwriting.nudges(r, done).keys.none { it in done })
+    }
+    @Test fun `크기를 조금만 고르게 한다`() {
+        val l = line("가나다라마", 200f).map { if (it.id.startsWith("a2")) it.copy(top = 200 - (200 - it.top) * 1.5f) else it }; val r = Handwriting.row(l)!!
+        val n = Handwriting.nudges(r, even = .3f, align = false); assertEquals(setOf("a2-1", "a2-2"), n.keys); val s = n["a2-1"]!!
+        assertTrue(s.scale in .85f..<1f); assertEquals(0f, s.dy); assertEquals(200f, s.move(InkPoint(0f, 200f)).y, .01f)
+    }
+    @Test fun `획이 많아도 빠르다`() {
+        val l = (0..9).flatMap { line("오늘도 펌프를 돌려 보았다", 100f + it * 28, name = "r$it") }.takeLast(240); val t = System.nanoTime()
+        repeat(50) { Handwriting.row(l) }; val ms = (System.nanoTime() - t) / 50e6; assertTrue(ms < 20) { "$ms" }; assertTrue(abs(Handwriting.row(l)!!.slope) < .01f)
+    }
+}

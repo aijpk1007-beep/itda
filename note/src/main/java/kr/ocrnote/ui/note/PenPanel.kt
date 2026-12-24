@@ -312,6 +312,7 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
             if (brush.tool == InkTool.HIGHLIGHTER && more) Segments(MarkerReach.entries.map { it to it.label }, brush.reach, Modifier.fillMaxWidth().padding(top = 6.dp), fill = true) { save(brush.copy(reach = it)) }
             if (brush.tool == InkTool.PEN && brush.nib in listOf(Nib.BALL, Nib.SIGN) || more && brush.tool != InkTool.TAPE) LineStyles(brush, ::save)
         }
+        if (!pen.laser && brush.tool == InkTool.PEN) HandHelpRows(settings)
         if (more) {
             Line()
             Toggle("잠깐 멈춰 다듬기", "선과 도형을 그리고 잠깐 멈추면 반듯해져요", settings.straighten, settings::autoShape)

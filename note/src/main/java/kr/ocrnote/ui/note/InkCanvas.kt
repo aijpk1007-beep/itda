@@ -384,6 +384,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             }
             model.commitInk(sheet.page.id, sheet.activeId, emptyList(), added)
             pen?.handoff(added, samples)
+            if (brush.tool == InkTool.PEN && shape == null && snapped == null) model.wrote = Wrote(sheet.page.id, added.last().id)
         } else {
             val after = changed ?: return
             val now = after.associateBy { it.id }
@@ -411,6 +412,7 @@ internal val LocalFrontBuffer = staticCompositionLocalOf { true }
 internal class PageInk {
     val reading = mutableStateMapOf<String, Boolean>()
     val textRows = mutableMapOf<String, List<List<PdfBox>>>()
+    private val guide = Guide()
     private var moving by mutableStateOf<Element?>(null)
     private var activeSession by mutableStateOf<Session?>(null)
     private var live: Session?
@@ -776,6 +778,7 @@ internal class PageInk {
             surface?.reconcile(visible)
             if (Build.VERSION.SDK_INT >= 29) chisel?.reconcile(visible.keys)
         }
+        if (interactive) GuideWork(guide, model, original.page.id, current != null)
         val dims = model.player.takeIf { it.open }?.let { player -> player::dims }
         val compare = model.comparing[sheet.page.id] == true
         if (sheet.marks.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
@@ -783,6 +786,7 @@ internal class PageInk {
         }
         for (layer in sheet.layers.filter { it.visible || (compare && it.hiddenForRetry) }) key(layer.id) {
             Box(Modifier.matchParentSize().alpha(if (layer.hiddenForRetry) .42f else 1f)) {
+                if (interactive && layer.id == original.activeId) GuideLines(guide, model.ink, original, scale)
                 val groups = remember(sheet.elements, strokes, layer.id) { sheet.drawGroups(layer.id, strokes) }
                 val active = current?.takeIf { it.sheet.activeId == layer.id && !it.erase && !it.selecting }
                 for (group in groups) {
@@ -793,10 +797,10 @@ internal class PageInk {
                     for (entry in group.texts) {
                         val from = cursor
                         while (cursor < pens.size && pens[cursor].z < entry.z) cursor++
-                        Vectors(pens.subList(from, cursor), cache, surface, chisel, scale, dims)
+                        Vectors(pens.subList(from, cursor), cache, surface, chisel, scale, dims, shift = guide::shift)
                         key(entry.id) { element(entry) }
                     }
-                    Vectors(pens.subList(cursor, pens.size), cache, surface, chisel, scale, dims, last?.takeIf { it.brush.tool == InkTool.PEN })
+                    Vectors(pens.subList(cursor, pens.size), cache, surface, chisel, scale, dims, last?.takeIf { it.brush.tool == InkTool.PEN }, guide::shift)
                     group.picture?.let { image -> key(image.id) { element(image) } }
                 }
             }
@@ -890,7 +894,7 @@ internal class PageInk {
 @Composable
 private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: PenSurface?, chisel: ChiselSurface?,
     transform: PageScale,
-    dims: ((Stroke) -> Boolean)?, live: Session? = null, shut: (String) -> Float = { 1f }) {
+    dims: ((Stroke) -> Boolean)?, live: Session? = null, shift: ((String) -> Float)? = null, shut: (String) -> Float = { 1f }) {
     // Robolectric's recording canvas cannot compile Ink's mesh shader.
     val softwarePreview = !LocalFrontBuffer.current
     val renderer = remember(softwarePreview) {
@@ -908,11 +912,14 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
                 // 재생 중에는 아직 쓰지 않은 시점의 획을 흐리게 한다.
                 val faded = dims?.invoke(line) == true
                 if (faded) canvas.saveLayerAlpha(null, DIM_ALPHA)
+                val down = shift?.invoke(line.id) ?: 0f
+                if (down != 0f) { canvas.save(); canvas.translate(0f, down) }
                 val covered = if (line.tool == InkTool.TAPE) shut(line.id) else 1f
                 if (covered < 1f) cache.get(line).tape?.draw(canvas, covered)
                 else if (surface == null) cache.get(line).draw(canvas, renderer, matrix)
                 else surface.draw(line) { cache.get(line, it).draw(canvas, renderer, matrix) }
                 if (Build.VERSION.SDK_INT >= 29) chisel?.drawn(line.id)
+                if (down != 0f) canvas.restore()
                 if (faded) canvas.restore()
             }
         }
