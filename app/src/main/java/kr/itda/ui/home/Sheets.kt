@@ -123,14 +123,16 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Card -> s.event(x.eventId)?.let { Card(s, it) }
         is Sheet.FlowEdit -> FlowEditor(s, x.eventId)
         is Sheet.MemoEdit -> s.memo(x.id)?.let { MemoEditor(s, it, x.more) }
-        is Sheet.Place -> s.memo(x.memoId)?.let { Place(s, listOf(it)) }
-        is Sheet.PlaceBook -> Place(s, x.options)
-        is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> Next(s.placeName(t)) { s.goTo(t) } } }
+        is Sheet.Place -> s.memo(x.memoId)?.let { Place(s, it, x.more) }
+        is Sheet.PlaceBook -> TieSteps(s, x)
+        is Sheet.Knot -> KnotSheet(s, x)
+        is Sheet.Knots -> KnotList(s, x)
+        is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> val g = t.to?.let(::On) ?: At(Target(t.eventId, t.day)); Pick(s.placeName(t), "", { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { s.returnTo = t.place; s.goTo(t) } } }
         is Sheet.FlowInto -> kr.itda.ui.cal.FlowInto(s, x)
         is Sheet.Lines -> s.page?.let { kr.itda.ui.cal.LinesSheet(s, it) }
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
-        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("노트나 문서 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) }; Photos(Target(x.eventId)) }
+        is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("노트나 문서 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(s.boardTarget(x.eventId)) }; Photos(s.boardTarget(x.eventId)) }
         is Sheet.TodoNew -> kr.itda.ui.cal.TodoNew(s, x)
         is Sheet.TodoEdit -> s.todo(x.id)?.let { kr.itda.ui.cal.TodoEditor(s, it) }
         Sheet.TodoSettings -> kr.itda.ui.cal.TodoSettings(s)
@@ -276,7 +278,7 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
     LaunchedEffect(m.id) { if (more) ask.requestFocus() }
 
     Title("메모")
-    T("${dateText(m.written)}에 씀" + if (s.free(m)) m.day?.let { ", ${dateText(it)}에 둠" }.orEmpty() else s.event(m.eventId)!!.let { ", ${nearDay(it.day, s.today)} ${it.name}에 이어짐" }, 13.sp, Modifier.padding(bottom = 8.dp), p.mut)
+    T("${dateText(m.written)}에 씀" + if (s.free(m)) m.day?.let { ", ${dateText(it)}에 둠" }.orEmpty() else s.nameOf(m.eventId)?.let { ", ${it}에 이어짐" }.orEmpty(), 13.sp, Modifier.padding(bottom = 8.dp), p.mut)
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.slip).padding(horizontal = 14.dp, vertical = 10.dp)) {
         BasicTextField(
             v, { n ->
@@ -302,7 +304,9 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
         listOf("체크" to "☐ ", "번호" to "1. ", "점" to "• ").forEach { (n, k) -> Choice(n) { val (t, c) = MemoText.mark(v.text, v.selection.end, k); v = TextFieldValue(t, TextRange(c)) } }
     }
     if (s.free(m) && m.day == null) Suggest(s, fresh(), Modifier.padding(bottom = 10.dp))
-    Next(if (s.free(m)) "잇기" else "다른 곳에 잇기", Glyph.TIE) { store(); s.sheet = Sheet.Place(m.id) }
+    val hub = Tie.of(m); val n = s.count(hub)
+    if (n > 1) Next("이은 곳 $n", Glyph.TIE) { store(); s.sheet = Sheet.Knot(hub) }
+    Next(if (n == 0) "잇기" else "다른 곳에 잇기", if (n > 1) Glyph.ADD else Glyph.TIE) { store(); s.sheet = Sheet.Place(m.id, n > 0) }
     Next("새 일정으로 만들기") { store(); s.memo(m.id)?.let { s.eventFrom(it, false) } }
     LocalBooks.current?.let { b -> Next("메모 노트에 옮기기") { store(); s.memo(m.id)?.let { x -> b.model.keepMemo(MemoText.toScreen(x.text)) { undo -> s.moved(x, undo) } } } }
     Wide("다 했어요, 떼기", Glyph.OK, false, Modifier.padding(top = 10.dp), true) { s.memo(m.id)?.let { s.dropMemo(it) } }
@@ -310,28 +314,18 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Place(s: CalState, options: List<Tied>) {
+private fun Place(s: CalState, m: Memo, more: Boolean) {
     val p = LocalPalette.current
-    var picked by remember { mutableIntStateOf(0) }
-    val m = options[picked]
-    val text = (m as? Memo)?.text ?: m.title
-    val lines = if (m is Memo) MemoText.steps(text) else emptyList()
-    var flow by remember { mutableStateOf(m is Memo && MemoText.looksLikeFlow(text)) }
+    val lines = MemoText.steps(m.text)
+    var flow by remember { mutableStateOf(!more && MemoText.looksLikeFlow(m.text)) }
     var all by remember { mutableStateOf(false) }
     var other by remember { mutableStateOf<YearMonth?>(null) }
-    val guess = MemoGuess.of(text, s.events, s.today, s.minute)
-    // 이미 이어진 것을 고르면 옮긴다
-    Title(if (m is Tie && s.links.any { it.id == m.id } || m is Memo && !s.free(m)) "어디로 옮길까요" else "어디에 이을까요")
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-        options.forEachIndexed { i, x ->
-            val on = i == picked && options.size > 1
-            Column(Modifier.width(120.dp).tap { picked = i }.semantics { selected = i == picked }, horizontalAlignment = Alignment.CenterHorizontally) {
-                TieCard(x, Modifier.fillMaxWidth().height(76.dp).then(if (on) Modifier.border(2.5.dp, p.cal, RoundedCornerShape(8.dp)) else Modifier))
-                if (x is Tie) T(if (x.pageId == null) "노트 전체" else if (x.area != null) "고른 부분, ${x.page + 1}쪽" else "이 쪽, ${x.page + 1}쪽", 12.sp, Modifier.padding(top = 4.dp), if (on) p.cal else p.mut, if (on) FontWeight.Bold else FontWeight.Normal, 1)
-            }
-        }
-    }
-    if (lines.isNotEmpty()) {
+    val guess = MemoGuess.of(m.text, s.events, s.today, s.minute)
+    fun put(t: Target) = if (more) s.more(m, t) else s.tie(m, t)
+    // 이미 이어진 것을 고르면 옮긴다. [more]면 두고 한 곳 더 잇는다
+    Title(if (more) "어디에 더 이을까요" else if (!s.free(m)) "어디로 옮길까요" else "어디에 이을까요")
+    TieCard(m, Modifier.width(120.dp).height(76.dp))
+    if (lines.isNotEmpty() && !more) {
         Spacer(Modifier.height(12.dp))
         Segments(listOf(false to "이음으로", true to "flow로"), flow, Modifier.fillMaxWidth(), true) { flow = it }
         Help(if (flow) "${lines.size}줄이 할 순서로 들어가고, 원래 글은 이음으로 남아요." else "쓴 그대로 일정에 붙어요.")
@@ -340,32 +334,32 @@ private fun Place(s: CalState, options: List<Tied>) {
         Sub("날짜")
         val o = other
         if (o == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOfNotNull(s.today, s.today.plusDays(1), guess.day?.takeIf { it > s.today.plusDays(1) }).forEach { d -> Choice(nearDay(d, s.today), on = if (m is Tie) s.tied(m, Target(day = d)) else m is Memo && s.free(m) && m.day == d) { s.tie(m, Target(day = d)) } }
+            listOfNotNull(s.today, s.today.plusDays(1), guess.day?.takeIf { it > s.today.plusDays(1) }).forEach { d -> Choice(nearDay(d, s.today), on = s.ties(Target(day = d)).any { it.id == m.id }) { put(Target(day = d)) } }
             Choice("다른 날") { other = YearMonth.from(s.today) }
-        } else MonthPick(s, o, { other = it }) { s.tie(m, Target(day = it)) }
+        } else MonthPick(s, o, { other = it }) { put(Target(day = it)) }
     }
     Sub("일정")
     val picks = buildList<Pair<Event, String>> {
         fun put(e: Event?, why: String) { if (e != null && none { it.first.id == e.id }) add(e to why) }
-        if (m is Tie) put(s.event(s.watching?.takeIf { it.second == m.noteId }?.first), "보고 있는 일정")
         nextToday(s.events, s.today, s.minute)?.let { put(it, if (it.start <= s.minute) "지금" else "다음") }
         guess.events.forEach { put(it, if (guess.day != null) "적힌 날짜" else "이름이 비슷함") }
         s.events.filter { it.day > s.today }.sortedWith(compareBy({ it.day }, { it.start })).take(3).forEach { put(it, "다가오는 일정") }
     }
     val shown = if (all) s.events.filter { it.lastDay >= s.today.minusDays(7) }.sortedWith(compareBy({ it.day }, { it.start })).take(60).map { it to "" } else picks.take(4)
     shown.forEach { (e, why) ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).over().tap { if (flow && m is Memo && lines.isNotEmpty()) s.intoFlow(m, e) else s.tie(m, Target(e.id)) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).over().tap { if (flow && lines.isNotEmpty()) s.intoFlow(m, e) else put(Target(e.id)) }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             DateMark(e.day, s.today)
             Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.Medium, lines = 1); T(listOf(if (e.allDay) "종일" else clock(e.start), why).filter { it.isNotEmpty() }.joinToString(", "), 12.sp, color = p.mut) }
-            if (if (m is Tie) s.tied(m, Target(e.id)) else m.eventId == e.id) T("이어짐", 13.sp, color = p.mut) else Icon(Glyph.TIE, 19.dp, p.cal)
+            if (s.ties(Target(e.id)).any { it.id == m.id }) T("이어짐", 13.sp, color = p.mut) else Icon(Glyph.TIE, 19.dp, p.cal)
         }
     }
     if (!all) Next("다른 일정 모두 보기", Glyph.DOWN) { all = true }
-    Next("새 일정 만들어서 잇기", Glyph.ADD) { when (m) { is Memo -> s.eventFrom(m, true, flow && lines.isNotEmpty()); is Tie -> s.eventFrom(m) } }
+    if (LocalBooks.current?.live?.isNotEmpty() == true) Next("문서나 노트에 잇기", Glyph.TIE) { s.sheet = Sheet.PlaceBook(listOf(Tie.of(m))) }
+    if (!more) Next("새 일정 만들어서 잇기", Glyph.ADD) { s.eventFrom(m, true, flow && lines.isNotEmpty()) }
 }
 
 @Composable
-private fun MonthPick(s: CalState, m: YearMonth, onMonth: (YearMonth) -> Unit, onDay: (LocalDate) -> Unit) {
+internal fun MonthPick(s: CalState, m: YearMonth, onMonth: (YearMonth) -> Unit, onDay: (LocalDate) -> Unit) {
     val p = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         T("${m.year}년 ${m.monthValue}월", 16.sp, Modifier.weight(1f), weight = FontWeight.Bold)
@@ -411,23 +405,8 @@ private fun Attach(s: CalState, t: Target) {
     if (free.isNotEmpty()) { Sub("메모"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { free.take(30).forEach { m -> Choice(m.title.take(24), Glyph.ADD) { s.tie(m, t) } } } }
     val books = LocalBooks.current?.takeIf { it.live.isNotEmpty() }
     if (books == null) { if (free.isEmpty()) Help("아직 이을 자료가 없어요. Home에 메모를 적거나 Note에서 노트를 만들면 여기에 나와요."); return }
-    Sub("내 노트")
-    var all by remember { mutableStateOf(false) }
-    val p = LocalPalette.current
-    (if (all) books.live else books.live.take(8)).forEach { b ->
-        val textbook = b.id in books.texts
-        // 교재는 보던 쪽을 잇는다
-        val seen by produceState<kr.ocrnote.ui.note.Material?>(null, b.id, textbook) { value = books.model.material(b.id, textbook) }
-        val x = seen?.tie()
-        val on = x != null && s.tied(x, t)
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).over().tap { if (x != null) s.toggleTie(x, t) }.semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            CoverPicture(b.cover, Modifier.size(34.dp, 44.dp))
-            T(x?.title ?: b.displayTitle, 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
-            if (on) Icon(Glyph.OK, 20.dp, p.cal) else Icon(Glyph.TIE, 19.dp, p.mut)
-        }
-    }
-    if (!all && books.live.size > 8) Next("노트 ${books.live.size}권 모두 보기", Glyph.DOWN) { all = true }
-    Help("한 쪽만 이으려면 노트를 열고 잇기를 누르세요.")
+    Sub("노트와 문서")
+    Shelf { m -> s.sheet = Sheet.PlaceBook(listOf(m.tie()), to = t) }
     Wide("완료", Glyph.OK, false, Modifier.padding(top = 4.dp), true) { s.sheet = null }
 }
 
@@ -455,9 +434,20 @@ private fun Ties(s: CalState, t: Target) {
             on.forEach { v -> Next("${if (v.allDay) "종일" else clock(v.start)} ${v.name}") { s.tie(m, Target(v.id)) } }
         }
     }
-    if (e != null && list.isNotEmpty()) Next("펼쳐 보기") { s.openBoard(e.id) }
+    if (list.isNotEmpty()) Next("펼쳐 보기") { s.openBoard(t) }
     Next("자료 잇기", Glyph.ADD) { s.sheet = Sheet.Attach(t) }
 }
 
 @Composable
-private fun Act(t: String, c: androidx.compose.ui.graphics.Color = LocalPalette.current.cal, onClick: () -> Unit) = Box(Modifier.height(44.dp).tap(onClick = onClick), Alignment.Center) { T(t, 14.sp, color = c, weight = FontWeight.Medium, lines = 1) }
+internal fun Act(t: String, c: androidx.compose.ui.graphics.Color = LocalPalette.current.cal, onClick: () -> Unit) = Box(Modifier.height(44.dp).tap(onClick = onClick), Alignment.Center) { T(t, 14.sp, color = c, weight = FontWeight.Medium, lines = 1) }
+
+/** 고리 창에서 바로 고치는 메모. 창을 닫거나 다른 곳으로 가면 저장한다 */
+@Composable
+internal fun MemoBox(s: CalState, m: Memo) {
+    val p = LocalPalette.current
+    var v by remember(m.id) { val t = MemoText.toScreen(m.text); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
+    DisposableEffect(m.id) { onDispose { val t = MemoText.toStore(v.text); if (t.isNotBlank() && s.memo(m.id)?.let { it.text != t } == true) s.saveMemo(m.id, t) } }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.slip).padding(horizontal = 14.dp, vertical = 10.dp)) {
+        BasicTextField(v, { v = it }, Modifier.fillMaxWidth().heightIn(min = 80.dp).semantics { contentDescription = "메모 내용" }, textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand, lineHeight = 1.35.em), cursorBrush = SolidColor(p.note))
+    }
+}

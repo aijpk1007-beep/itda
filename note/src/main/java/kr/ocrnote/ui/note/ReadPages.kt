@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Paint
@@ -361,7 +362,15 @@ private fun DrawScope.overlay(page: Page, s: PageScale, clips: List<Clip>, parts
     val tied = parts.mapNotNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around() }
     tied.forEach { t -> if (boxes.none { close(it, t, 10 * page.unit) }) dash(t, TiedTo) }
     boxes.forEach { badge(it.x, it.y, Clipped, noteSign) }
-    tied.forEach { badge(it.x + it.w, it.y, TiedTo, tieSign) }
+    parts.forEach { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { b ->
+        badge(b.x + b.w, b.y, TiedTo, tieSign)
+        // 여러 곳에서 쓰면 몇 곳인지 적는다
+        if (x.count > 1) {
+            val c = Offset((b.x + b.w) * k + 8.5f * u, b.y * k - 6.5f * u)
+            drawCircle(Color.White, 5.6f * u, c); drawCircle(TiedTo, 5.6f * u, c, style = Outline(1.1f * u))
+            drawContext.canvas.nativeCanvas.drawText("${x.count}", c.x, c.y + 2.9f * u, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2F7A5A.toInt(); textSize = 8.2f * u; textAlign = android.graphics.Paint.Align.CENTER; isFakeBoldText = true })
+        }
+    } }
     for (h in hits) { val (o, z) = h.at(2 * u); drawRoundRect(Color(0x47FF9D2E), o, z, CornerRadius(3 * u)); drawRoundRect(Color(0xFFD9720A), o, z, CornerRadius(3 * u), style = Outline(1.4f * u)) }
     if (flash != null) drawRoundRect(Chosen.copy(alpha = .3f), Offset(flash.x * k, flash.y * k), Size(flash.w * k, flash.h * k), CornerRadius(4 * u))
     if (pick == null || pick.boxes.isEmpty()) return

@@ -1512,7 +1512,7 @@ class ScreenPhotoTest {
         ui.waitUntil(10000) { db.isOpen && rootJob.children.any() }
         mounted.value = false
         ui.waitForIdle()
-        ui.waitUntil("책장 화면의 Room 구독 종료", 10000) { rootJob.children.none() }
+        ui.waitUntil("책장 화면의 Room 구독 종료", 10000) { ui.waitForIdle(); rootJob.children.none() }
 
         // 연결 공책에 취소 후에도 마무리해야 하는 저장 작업이 남은 상황을 재현한다.
         val release = CompletableDeferred<Unit>()

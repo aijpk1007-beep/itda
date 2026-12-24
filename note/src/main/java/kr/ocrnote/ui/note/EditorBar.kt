@@ -188,7 +188,9 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     }
     @Composable
     fun tieLabel(modifier: Modifier = Modifier, low: Boolean = false) {
-        if (outside != null) TieLabel(outside.tied(doc.note.id, sheet.page.id), modifier, if (low) 32.dp else 44.dp) { if (enabled) { ink.closePanel(); outside.tie(root.materials()) } }
+        if (outside == null) return
+        val quick = outside.quick(model.materials())
+        TieLabel(outside.tied(doc.note.id, sheet.page.id), modifier, if (low) 32.dp else 44.dp, quick?.first) { if (enabled) { ink.closePanel(); if (quick != null) quick.second() else outside.tie(root.materials(), root.cutting()) } }
     }
 
     val pane = LocalPane.current
@@ -596,7 +598,8 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 Doing(Glyph.LAYER, "층", enabled && page.retryFrom == null, action = layers),
                 Doing(Glyph.SIDE, "나란히", enabled, root.paired) { if (root.paired) links.toggle(root) else side() },
                 Doing(Glyph.HAND, if (model.pinned) "쪽 고정 풀기" else "쪽 고정", on = model.pinned) { model.pinned = !model.pinned },
-                outside?.let { o -> Doing(Glyph.TIE, "일정에 잇기", enabled) { o.tie(root.materials()) } }))
+                outside?.let { o -> Doing(Glyph.TIE, "잇기", enabled) { o.tie(root.materials(), root.cutting()) } },
+                outside?.takeIf { it.knots(doc.note.id) > 0 }?.let { o -> Doing(Glyph.DOTS, "이음 ${o.knots(doc.note.id)}개") { o.list(doc.note.id, doc.sheets.any { it.page.pdfId != null }) } }))
             Segments(PageView.entries.map { it to it.label }, model.pageView, Modifier.fillMaxWidth().padding(top = 4.dp), fill = true) {
                 model.pageView = it; model.wholePage = it == PageView.SINGLE; model.zoom = 1f; model.scrollTo = model.current
             }

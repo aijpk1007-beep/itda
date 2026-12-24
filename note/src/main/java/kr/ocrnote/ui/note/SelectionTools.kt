@@ -130,7 +130,7 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     outside?.let { o -> SelectionAction(Icons.Default.Link, "잇기") {
                         val doc = model.document ?: return@SelectionAction; val b = items.bounds
                         val book = sheet.page.pdfId != null
-                        o.tie(listOf(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, book, listOf(b).encodeArea())))
+                        o.tie(listOf(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, book, listOf(b).encodeArea())), null)
                     } }
                     SelectionAction(Icons.Default.Bookmark, "발췌") { model.startExcerpt(sheet.page.id, items) }
                     SelectionAction(Icons.Default.Delete, "삭제") { deleting = true }

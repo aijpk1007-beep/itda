@@ -86,7 +86,7 @@ class PenToolTest {
         c.onNodeWithContentDescription("올가미").performClick(); settle()
         pen(listOf(20f to 20f, 480f to 20f, 480f to 180f, 20f to 180f, 20f to 20f).map { (x, y) -> o + Offset(x, y) * k })
         c.onNodeWithText("잘라내기").assertIsDisplayed(); shot("tp-lasso"); c.onAllNodesWithText("잇기").onFirst().performClick(); settle(); shot("tp-tie")
-        c.onAllNodesWithText("오늘").onLast().performScrollTo().performClick(); settle()
+        c.onNodeWithText("날짜").performClick(); settle(); c.onAllNodesWithText("오늘").onLast().performClick(); settle(); c.onAllNodesWithText("잇기").onLast().performClick(); settle()
         val tie = s.links.single(); assertEquals("tape", tie.noteId); assertNotNull(tie.area)
         val dir = File(c.activity.filesDir, "ties"); c.waitUntil(15000) { c.waitForIdle(); Thread.sleep(40); dir.listFiles().orEmpty().any { it.length() > 0 } }
         dir.listFiles()!!.first().let { f -> android.graphics.BitmapFactory.decodeFile(f.path).let { b -> File("build/outputs/roborazzi/tp-part.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }; assertTrue("${b.width}x${b.height} ${tie.area}", b.width > 200) } }

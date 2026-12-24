@@ -14,16 +14,33 @@ sealed interface Tied {
  * [pageId]가 없으면 공책 한 권, 있으면 그 쪽이다. [name]은 원본이 없어졌을 때 보일 이름이다.
  */
 data class Tie(override val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, override val order: Long, override val eventId: String? = null, override val day: LocalDate? = null,
-    /** 쪽의 한 부분만 이었으면 그 자리 */ val area: String? = null) : Tied {
+    /** 쪽의 한 부분만 이었으면 그 자리 */ val area: String? = null,
+    /** 일정이나 날이 아니라 다른 문서나 노트의 자리에 이었으면 그곳. 이때 [eventId]와 [day]는 비어 있다 */ val to: Place? = null) : Tied {
     /** 공책이 아니라 사진 한 장을 이었는지 */
     val photo: Boolean get() = noteId.startsWith(PHOTO)
+    /** 메모를 한 곳 더 이은 것이면 그 메모의 번호 */
+    val memoId: String? get() = noteId.takeIf { it.startsWith(MEMO) }?.removePrefix(MEMO)
     override val title: String get() = if (pageId == null) name else "$name ${page + 1}쪽" + if (area != null) " 일부" else ""
     fun same(o: Tie) = noteId == o.noteId && pageId == o.pageId && area == o.area
+    val place: Place get() = Place(noteId, pageId, page, name, textbook, area)
+    /** 이은 곳에서 거꾸로 본 이음. 번호는 같다 */
+    fun flip(): Tie? = to?.let { Tie(id, it.noteId, it.pageId, it.page, it.name, it.textbook, order, area = it.area, to = place) }
 
     companion object {
         /** 사진은 [noteId]를 이것으로 시작하고 뒤에 사진 번호를 붙인다 */
         const val PHOTO = "photo:"
+        /** 메모를 두 곳 넘게 이을 때 [noteId] 앞에 붙인다 */
+        const val MEMO = "memo:"
+        fun of(m: Memo) = Tie("", MEMO + m.id, null, 0, m.title.take(40), false, m.order)
     }
+}
+
+/** 문서나 노트의 한 자리. [pageId]가 없으면 한 권이다 */
+data class Place(val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, val area: String? = null) {
+    fun tie(id: String = "", order: Long = 0) = Tie(id, noteId, pageId, page, name, textbook, order, area = area)
+    val title: String get() = tie().title
+    /** 이 쪽을 볼 때 함께 보일 자리인가. 한 권을 이은 것은 어느 쪽에서나 보인다 */
+    fun on(note: String, seen: String?) = noteId == note && (seen == null || pageId == null || pageId == seen)
 }
 
 /** 메모. 쓴 날은 저절로 남고, 이은 일정([eventId])이나 둔 날([day])은 따로 둔다 */

@@ -150,7 +150,8 @@ private fun StepMark(all: List<kr.itda.core.Step>, i: Int, on: Boolean, size: Dp
 fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
     val p = LocalPalette.current; val small = t.day != null; val h = if (small) 48.dp else 60.dp
     Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = if (small) 8.dp else 0.dp, bottom = if (s.tieHint) 4.dp else 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(top = if (small) 8.dp else 0.dp, bottom = if (s.tieHint) 4.dp else 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
         ties.forEach { m ->
             TieSpot(s, m, Modifier.width(if (small) 80.dp else 88.dp)) {
                 TieCard(m, Modifier.fillMaxWidth().height(h))
@@ -158,6 +159,9 @@ fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
             }
         }
         Box(Modifier.size(if (small) 44.dp else 52.dp, h).clip(RoundedCornerShape(8.dp)).border(1.5.dp, p.ln, RoundedCornerShape(8.dp)).tap { s.sheet = Sheet.Attach(t) }.semantics { contentDescription = "자료 잇기" }, Alignment.Center) { Icon(Glyph.ADD, 19.dp, p.mut) }
+    }
+        // 날짜에 이은 것이 둘부터는 판으로도 편다. 일정은 이음 제목 옆에 있다
+        if (small && ties.size > 1) Box(Modifier.padding(top = 8.dp).height(h).tap { s.openBoard(t) }.padding(horizontal = 4.dp), Alignment.Center) { T("펼쳐 보기", 13.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
     }
     if (s.tieHint) LaunchedEffect(Unit) { s.tiesSeen() }
     if (s.tieHint) T("꾹 누르면 옮기거나 풀 수 있어요", 12.sp, Modifier.padding(bottom = 8.dp), p.mut, lines = 1)

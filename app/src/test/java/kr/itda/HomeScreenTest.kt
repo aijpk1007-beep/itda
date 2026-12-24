@@ -165,7 +165,7 @@ class HomeScreenTest {
 
     @Test fun `시간표에 flow와 이음이 펼쳐진다`() {
         val s = open(); s.select(LocalDate.of(2026, 12, 23)); s.timeline = true; shot("h-timeline")
-        tapText("이음"); shot("h-timeline-ties"); tapText("flow"); tapLabel("압력계 읽기"); assertTrue(event(s, "h").steps[0].done)
+        c.onAllNodesWithText("이음").onLast().performClick(); c.waitForIdle(); shot("h-timeline-ties"); tapText("flow"); tapLabel("압력계 읽기"); assertTrue(event(s, "h").steps[0].done)
         c.onRoot().performTouchInput { click(Offset(120 * density, height * .72f)) }; c.waitForIdle()
         s.sheet = Sheet.Card("h"); shot("h-card"); s.sheet = null; s.select(LocalDate.of(2026, 12, 25)); shot("h-timeline-holiday")
         s.select(LocalDate.of(2026, 12, 22)); shot("h-timeline-today")

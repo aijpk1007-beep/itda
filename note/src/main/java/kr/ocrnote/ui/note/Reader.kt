@@ -386,6 +386,22 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         root.excerpt(book, sheet, r, label, note?.id, draft, at) { id, title, page, undo -> useNote(id); done(id, title, page, undo) }
     }
 
+    /** 지금 발췌를 붙일 공책. 읽기 화면이 채운다 */
+    internal var aim: Note? = null
+    /** 스티커메모의 글을 노트 끝에 옮긴다. 원래 자리에는 그 글로 가는 고리가 남는다 */
+    internal fun settleMemo(p: Pick, text: String, outside: Outside) {
+        val from = material(p) ?: return; val old = marked(p) ?: return; val link = outside.settle ?: return
+        pick = null
+        root.keepMemo(text.trim(), aim?.id) { to, undo ->
+            // 그림에 붙은 메모는 글이 전부다. 형광펜은 남기고 글만 뗀다
+            book.mark(old.pageId) { l -> if (old.style == MarkStyle.BOX) l.filter { it.id != old.id } else l.map { if (it.id == old.id) it.copy(memo = "") else it } }
+            val unlink = link(from, to)
+            outside.say("${to.title}에 옮겼어요", "보기" to { outside.write(to.noteId, to.pageId) }) {
+                unlink(); undo(); book.mark(old.pageId) { l -> if (l.any { it.id == old.id }) l.map { if (it.id == old.id) old else it } else l + old }
+            }
+        }
+    }
+
     // ---- 다른 화면과 맞추기
 
     /** 다른 화면에서 고쳤을 수 있으니 저장된 것을 다시 읽는다 */

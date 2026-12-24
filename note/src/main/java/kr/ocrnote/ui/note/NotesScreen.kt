@@ -412,6 +412,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
         }
         if (!preview) model.tapeMenu?.takeIf { it.first == page.id }?.let { (_, id) -> sheet.strokes.find { it.id == id } }?.let { TapeHandles(model, sheet, it, scale) }
         if (!preview) FlashMark(model, page.id, scale)
+        if (!preview) KnotMarks(model, page, scale)
         if (!preview) ShortcutOutlines(sheet, scale)
         if (!preview) PressMark(model, page.id, scale)
         if (ink.reading.isNotEmpty()) Muted("글자 인식 중", Modifier.align(Alignment.BottomEnd)

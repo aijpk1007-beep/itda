@@ -45,12 +45,12 @@ import kr.ocrnote.ui.note.NotesModel
 import kr.ocrnote.ui.note.PagePicture
 
 /** 일정 쪽에서 보는 서재. [all]이 null이면 아직 읽는 중이다 */
-class Books(val model: NotesModel, val all: Map<String, Note>?, val texts: Set<String>, val open: (Tie) -> Unit, val write: (Event) -> Unit) {
+class Books(val model: NotesModel, val all: Map<String, Note>?, val texts: Set<String>, val open: (Tie) -> Unit, /** 여러 곳에 이은 메모 */ val memo: (String?) -> Memo? = { null }, val write: (Event) -> Unit) {
     /** 이을 수 있는 공책과 교재. 최근 것이 앞이다 */
     val live = all.orEmpty().values.filter { !it.trashed }.sortedByDescending { it.updatedAt }
-    fun lost(x: Tie) = !x.photo && all != null && all[x.noteId].let { it == null || it.trashed }
+    fun lost(x: Tie) = !x.photo && x.memoId == null && all != null && all[x.noteId].let { it == null || it.trashed }
     /** 이름을 바꿨으면 지금 이름으로 보인다 */
-    fun title(x: Tie) = (all?.get(x.noteId)?.let { x.copy(name = it.displayTitle) } ?: x).title
+    fun title(x: Tie) = memo(x.memoId)?.title ?: (all?.get(x.noteId)?.let { x.copy(name = it.displayTitle) } ?: x).title
 }
 val LocalBooks = compositionLocalOf<Books?> { null }
 
@@ -65,6 +65,7 @@ fun TieCard(x: Tied, modifier: Modifier) {
     x as Tie
     if (x.photo) return PhotoCard(x, modifier)
     val books = LocalBooks.current; val shape = RoundedCornerShape(8.dp)
+    if (x.memoId != null) { val m = books?.memo?.invoke(x.memoId); return if (m != null) SlipCard(m, modifier) else Box(modifier.clip(shape).background(p.slip)) }
     val trashed = books?.all?.get(x.noteId)?.trashed == true
     Box(modifier.clip(shape).background(p.sf).border(1.dp, p.ln, shape)) {
         when {

@@ -243,6 +243,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     internal suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }
+    internal suspend fun pagesIn(id: String) = readFromScreen { db.notes().pages(id) }
     internal suspend fun sheetOf(id: String, page: String) = readFromScreen { db.notes().page(page)?.takeIf { it.noteId == id }?.let(store::readSheet) }
 
     /** 일정에서 새로 연 공책. 아무것도 쓰지 않고 닫으면 남기지 않는다 */
@@ -262,10 +263,17 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     private fun switchLater(id: String) { viewModelScope.launch { while (busy) kotlinx.coroutines.delay(16); switchTo(id) } }
 
     /** 메모를 "메모" 공책 끝에 옮겨 적는다. 공책이 없으면 만든다. [done]에 되돌리기를 넘긴다 */
-    fun keepMemo(text: String, done: (() -> Unit) -> Unit) = perform("메모를 옮길 수 없습니다.") {
+    fun keepMemo(text: String, done: (() -> Unit) -> Unit) = keepMemo(text, null) { _, undo -> done(undo) }
+    /** 메모를 공책([into]) 끝에 옮겨 적는다. [done]에 옮긴 자리와 되돌리기를 넘긴다 */
+    fun keepMemo(text: String, into: String?, done: (Material, () -> Unit) -> Unit) {
+        // 옆에 편 공책은 그 화면이 저장한다
+        if (into != null && paired && partner.document?.note?.id == into) return partner.keepMemo(text, into, done)
+        putMemo(text, into, done)
+    }
+    private fun putMemo(text: String, into: String?, done: (Material, () -> Unit) -> Unit) = perform("메모를 옮길 수 없습니다.") {
         val items = listOf(kr.ocrnote.core.note.Content(text))
-        val now = document?.takeIf { it.note.title == MEMO_BOOK }
-        val old = now ?: withContext(Dispatchers.IO) { db.notes().titled(MEMO_BOOK)?.let(store::load) }
+        val now = document?.takeIf { if (into != null) it.note.id == into else it.note.title == MEMO_BOOK }
+        val old = now ?: withContext(Dispatchers.IO) { (into ?: db.notes().titled(MEMO_BOOK))?.let(store::load) }
         val base = old ?: Document(Note(title = MEMO_BOOK, paper = kr.ocrnote.data.Paper.LINED))
         val next = base.insert(base.sheets.lastIndex, items).first
         val note = base.note.id
@@ -273,7 +281,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val had = base.sheets.flatMapTo(HashSet()) { s -> s.elements.map { it.id } + s.page.id }
         val made = next.sheets.flatMapTo(HashSet()) { s -> s.elements.map { it.id } + s.page.id } - had
         fun Document.without() = copy(sheets = sheets.filterNot { it.page.id in made }.map { s -> s.copy(elements = s.elements.filterNot { it.id in made }) })
-        done {
+        val sheet = next.sheets.first { s -> s.elements.any { it.id in made } }; val put = sheet.elements.filter { it.id in made }
+        val x = put.minOf { it.x }; val y = put.minOf { it.y }
+        val area = listOf(kr.ocrnote.core.note.PaperBox(x, y, put.maxOf { it.x + it.w } - x, put.maxOf { it.y + it.h } - y)).encodeArea()
+        done(Material(note, sheet.page.id, next.sheets.indexOf(sheet), next.note.displayTitle, false, area)) {
             perform("되돌릴 수 없습니다.") {
                 val open = document
                 if (open?.note?.id == note) change(open.without())

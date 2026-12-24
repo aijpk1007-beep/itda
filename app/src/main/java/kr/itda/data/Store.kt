@@ -21,6 +21,7 @@ import kr.itda.core.Event
 import kr.itda.core.EventColor
 import kr.itda.core.Memo
 import kr.itda.core.Past
+import kr.itda.core.Place
 import kr.itda.core.Reminder
 import kr.itda.core.DutyTurn
 import kr.itda.core.Later
@@ -69,10 +70,12 @@ fun Memo.row() = MemoRow(id, text, written.toEpochDay(), order, eventId, day?.to
 
 /** 공책, 교재 이음 */
 @Entity(tableName = "tie", indices = [Index("eventId"), Index("day"), Index("noteId")])
-data class TieRow(@PrimaryKey val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, val order: Long, val eventId: String?, val day: Long?, val area: String? = null) {
-    fun tie() = Tie(id, noteId, pageId, page, name, textbook, order, eventId, day?.let(LocalDate::ofEpochDay), area)
+data class TieRow(@PrimaryKey val id: String, val noteId: String, val pageId: String?, val page: Int, val name: String, val textbook: Boolean, val order: Long, val eventId: String?, val day: Long?, val area: String? = null,
+    /** 다른 문서나 노트에 이었으면 그 자리 */
+    val toNote: String? = null, val toPageId: String? = null, @ColumnInfo(defaultValue = "0") val toPage: Int = 0, val toName: String? = null, @ColumnInfo(defaultValue = "0") val toTextbook: Boolean = false, val toArea: String? = null) {
+    fun tie() = Tie(id, noteId, pageId, page, name, textbook, order, eventId, day?.let(LocalDate::ofEpochDay), area, toNote?.let { Place(it, toPageId, toPage, toName.orEmpty(), toTextbook, toArea) })
 }
-fun Tie.row() = TieRow(id, noteId, pageId, page, name, textbook, order, eventId, day?.toEpochDay(), area)
+fun Tie.row() = TieRow(id, noteId, pageId, page, name, textbook, order, eventId, day?.toEpochDay(), area, to?.noteId, to?.pageId, to?.page ?: 0, to?.name, to?.textbook ?: false, to?.area)
 
 /** 이음 판에서 카드와 선의 자리 */
 @Entity(tableName = "board")
@@ -183,12 +186,12 @@ interface EventDao {
     suspend fun putBoards(rows: List<BoardRow>)
 
     /** 지운 일정의 판을 치운다. 되돌릴 수 없게 된 뒤(앱을 새로 열 때)에만 부른다 */
-    @Query("DELETE FROM board WHERE eventId NOT IN (SELECT id FROM event)")
+    @Query("DELETE FROM board WHERE eventId NOT IN (SELECT id FROM event) AND eventId NOT LIKE 'day:%'")
     suspend fun sweepBoards()
 }
 
-/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class], version = 6, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class], version = 7, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 
@@ -215,6 +218,8 @@ data class ViewPrefs(
     val memos: Boolean = true,
     /** Home에서 마지막에 보던 쪽 */
     val homeNotes: Boolean = false,
+    /** Home의 이음 쪽을 보던 중인지. 넓은 화면에서는 오른쪽 칸이다 */
+    val homeTies: Boolean = false,
     /** 이음을 꾹 누르는 안내를 보인 횟수 */
     val tieHints: Int = 0,
     /** 휴가 이름을 공무원 복무규정대로 고를지 */
@@ -235,7 +240,7 @@ data class ViewPrefs(
                 Past.entries.getOrElse(getInt("past", 0)) { Past.FADE }, getBoolean("dutyText", true), getBoolean("monday", false),
                 // 0.1.9까지는 주간근무인 날 하루만 적어 두었다
                 getString("plans", null)?.split('\n')?.mapNotNull(WorkPlan::decode) ?: if (contains("duty")) listOf(threeTwo(LocalDate.ofEpochDay(getLong("duty", 0)))) else emptyList(),
-                getString("turn", null)?.let(DutyTurn::decode), getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getInt("tieHints", 0),
+                getString("turn", null)?.let(DutyTurn::decode), getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getBoolean("homeTies", false), getInt("tieHints", 0),
                 getBoolean("official", false), getString("cuts", "")!!.split('\n').mapNotNull { it.split('\t').takeIf { l -> l.size == 2 } }.associate { it[0] to it[1] }, getBoolean("hideTitles", false),
                 Later.entries.getOrElse(getInt("later", 0)) { Later.FIVE },
             )
@@ -244,7 +249,7 @@ data class ViewPrefs(
 
     fun save(c: Context) = file(c).edit().apply {
         putInt("show", show.ordinal); putInt("lines", lines); putBoolean("solid", solid); putInt("past", past.ordinal)
-        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes); putInt("tieHints", tieHints)
+        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes); putBoolean("homeTies", homeTies); putInt("tieHints", tieHints)
         putString("plans", plans.joinToString("\n") { it.encode() }); if (turn != null) putString("turn", turn.encode()) else remove("turn")
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
     }.apply()

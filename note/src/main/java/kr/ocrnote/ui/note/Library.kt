@@ -164,7 +164,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
                 Wide("복원", Glyph.UNDO) { update(note.copy(trashed = false)) }
                 Wide("영구 삭제", Glyph.TRASH) { action = Action.DELETE }
             } else {
-                if (outside != null) Wide("잇기", Glyph.TIE) { cancel(); outside.tie(listOf(Material(note.id, null, 0, note.displayTitle, note.id in pdfs))) }
+                if (outside != null) Wide("잇기", Glyph.TIE) { cancel(); outside.tie(listOf(Material(note.id, null, 0, note.displayTitle, note.id in pdfs)), null) }
                 Group("바꾸기", Triple(Glyph.PEN, "이름") { action = Action.NAME }, Triple(Glyph.PICTURE, "표지") { action = Action.COVER },
                     Triple(Glyph.TAG, "태그") { action = Action.TAG }, Triple(Glyph.FOLDER, "폴더") { action = Action.MOVE })
                 if (pin != null) Wide(if (pinned) "고정 풀기" else "맨 위에 고정", Glyph.UP) { pin(); cancel() }

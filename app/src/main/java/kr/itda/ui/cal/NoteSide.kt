@@ -126,7 +126,15 @@ private fun SmallGrid(s: CalState, d: LocalDate, new: List<Event>, onEvent: (Eve
 @Composable
 private fun PutLines(s: CalState, x: PageText, d: LocalDate) {
     val n = s.newLines(x, d).size
-    if (n > 0) Wide("일정 ${n}개 넣기", Glyph.ADD, true, solid = true) { s.addLines(x, d) }
+    var link by remember(x.material.noteId) { mutableStateOf(false) }
+    if (n > 0) Column {
+        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).tap { link = !link }.semantics(mergeDescendants = true) { selected = link }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            val p = LocalPalette.current
+            Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(if (link) p.cal else Color.Transparent).border(1.8.dp, if (link) p.cal else p.mut, RoundedCornerShape(6.dp)), Alignment.Center) { if (link) Icon(Glyph.OK, 15.dp, p.onAccent) }
+            T("이 노트도 잇기", 15.sp)
+        }
+        Wide("일정 ${n}개 넣기", Glyph.ADD, true, solid = true) { s.addLines(x, d, link) }
+    }
     else T("모두 일정에 있어요", 14.sp, Modifier.fillMaxWidth().padding(vertical = 12.dp), LocalPalette.current.mut, align = TextAlign.Center)
 }
 

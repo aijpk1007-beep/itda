@@ -41,7 +41,7 @@ class Tied(val text: String, val count: Int = 1, val go: () -> Unit)
 /** 편집 화면과 서재에서 일정 쪽으로 나가는 문. 앱이 채운다 */
 class Outside(
     /** 지금 보는 자료를 일정이나 날에 잇는 창을 연다 */
-    val tie: (List<Material>) -> Unit,
+    val tie: (options: List<Material>, /** 쪽에서 한 부분을 고르러 간다 */ cut: (() -> Unit)?) -> Unit,
     /** 이 공책과 쪽이 이어진 곳. 없으면 null */
     val tied: (note: String, page: String?) -> Tied?,
     /** 지우기 전에 알려 줄, 이 공책을 쓰는 일정과 날 */
@@ -68,6 +68,13 @@ class Outside(
     /** 이 쪽에서 자리를 정해 이은 것들 */
     val parts: (note: String, page: String) -> List<TiedPart> = { _, _ -> emptyList() },
     val forms: Forms? = null,
+    /** 이 문서나 노트의 이음이 몇인지와 그 목록 */
+    val knots: (note: String) -> Int = { 0 },
+    val list: (note: String, textbook: Boolean) -> Unit = { _, _ -> },
+    /** 일정에서 연 노트를 아직 그 일정에 잇지 않았으면 그 일정 이름과 잇는 창 */
+    val quick: (List<Material>) -> Pair<String, () -> Unit>? = { null },
+    /** 스티커메모를 노트([to])로 옮긴 뒤 원래 자리([from])에 고리를 남긴다. 되돌리는 일을 돌려준다 */
+    val settle: ((from: Material, to: Material) -> () -> Unit)? = null,
     /** 오늘 일정과 오늘 날짜에 이어 둔 문서 */
     val today: () -> List<TodayBook> = { emptyList() },
     /** Viewer에서 온 곳으로 돌아간다. 일정에서 열었으면 일정이고, 아니면 첫 화면이다 */
@@ -75,7 +82,7 @@ class Outside(
 )
 class TodayBook(val noteId: String, val pageId: String?, val title: String, val text: String, val go: () -> Unit)
 /** 쪽의 한 부분이 이어진 곳 */
-class TiedPart(val area: String, val text: String, val go: () -> Unit)
+class TiedPart(val area: String, val text: String, /** 이 자료를 쓰는 곳의 수 */ val count: Int = 1, val go: () -> Unit)
 /** 일정용 사본에 쓰는 일정 쪽 문 */
 class Forms(
     /** 이 양식을 지금 쓴다면 어느 일정인지. 함께 연 일정, 이어 둔 일정 가운데 가장 가까운 것 */
@@ -100,12 +107,25 @@ fun NotesModel.materials(): List<Material> = listOfNotNull(this, partner.takeIf 
     val page = Material(doc.note.id, doc.sheets[i].page.id, i, doc.note.displayTitle, book)
     if (book) listOf(page) else listOfNotNull(Material(doc.note.id, null, 0, doc.note.displayTitle, false), page.takeIf { doc.sheets.size > 1 })
 }
+/** 올가미를 들고 이을 부분을 고르러 간다 */
+internal fun NotesModel.cutting(): () -> Unit = { ink.erasing = false; ink.lasso = true }
 /** 서재에서 고른 자료. 교재는 마지막에 보던 쪽이다 */
 suspend fun NotesModel.material(id: String, textbook: Boolean): Material? {
     val title = nameOf(id) ?: return null
     val page = if (textbook) lastSheet(id)?.page else null
     return Material(id, page?.id, page?.position ?: 0, title, textbook)
 }
+/** 한 권의 모든 쪽 */
+suspend fun NotesModel.pages(id: String, textbook: Boolean): List<Material> { val title = nameOf(id) ?: return emptyList(); return pagesIn(id).map { Material(id, it.id, it.position, title, textbook) } }
+/** 최근에 보거나 고친 책의 마지막에 보던 쪽 */
+suspend fun NotesModel.recentPages(ids: List<Pair<String, Long>>, texts: Set<String>, most: Int): List<Material> =
+    ids.sortedByDescending { (id, at) -> maxOf(at, views.getLong("$id.opened", 0)) }.take(most).mapNotNull { (id, _) -> material(id, true)?.copy(textbook = id in texts) }
+/** 이름과 쓴 글, 문서와 스캔에서 읽어 둔 글자로 쪽을 찾는다. 뷰어와 책장의 찾기와 같은 곳을 본다 */
+suspend fun NotesModel.findPages(word: String, texts: Set<String>, most: Int = 30): List<Material> =
+    runCatching { search(word) }.getOrDefault(emptyList()).filter { it.entry.pageId != null && it.pageNumber != null }.distinctBy { it.entry.pageId }.take(most)
+        .map { Material(it.entry.noteId, it.entry.pageId, it.pageNumber!! - 1, nameOf(it.entry.noteId) ?: it.title, it.entry.noteId in texts) }
+/** 쪽의 가로와 세로. 고른 부분을 적을 때 쓴다 */
+suspend fun NotesModel.paperSize(noteId: String, pageId: String): Pair<Float, Float>? = sheetOf(noteId, pageId)?.page?.let { it.width to it.height }
 /** 연 뒤에 쓰기 시작한 공책 */
 fun NotesModel.written(): Material? = listOfNotNull(partner.takeIf { paired }, this).firstNotNullOfOrNull { m ->
     m.document?.takeIf { !m.isSaved && !it.isTextbook() }?.let { Material(it.note.id, null, 0, it.note.displayTitle, false) }

@@ -198,6 +198,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     if (doc == null || r.coming != null && r.coming != doc.note.id && r.busy) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("문서를 여는 중", 14.sp, color = LocalPalette.current.mut) }; return }
     if (r.mode == ReadMode.BOOK && !r.window) BackupMenu(root, listOf(doc.note), editing = true)
     val target = r.target(books.orEmpty(), pdfs, tabs)
+    androidx.compose.runtime.SideEffect { r.aim = target }
 
     /** 공책을 함께 펴기 전에 열 공책을 정한다 */
     fun ready(go: () -> Unit) {
@@ -298,7 +299,7 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
     val p = LocalPalette.current
     val page = doc.sheets[r.book.current.coerceIn(doc.sheets.indices)].page
     @Composable
-    fun tie(modifier: Modifier) { if (outside != null) TieLabel(outside.tied(doc.note.id, page.id), modifier, 48.dp) { outside.tie(r.materials()) } }
+    fun tie(modifier: Modifier) { if (outside != null) TieLabel(outside.tied(doc.note.id, page.id), modifier, 48.dp) { outside.tie(r.materials()) { r.take(ReadTool.CLIP); outside.say("이을 부분을 둘러 주세요", null, null) } } }
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = LocalBarRoom.current, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (LocalBarOpen.current) return@Row
         BarTap(Glyph.LEFT, "문서 닫고 뒤로", box = 40.dp) { outside?.leave?.invoke() }
@@ -491,7 +492,7 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, attach: () -> Unit, n
                 Icon(g, 22.dp, if (main) p.note else p.ink); T(t, 12.sp, color = if (main) p.note else p.ink, weight = if (main) FontWeight.Bold else FontWeight.Normal, lines = 1, align = TextAlign.Center)
             }
             act(Glyph.NOTE, "노트에", true, attach)
-            act(Glyph.TIE, "잇기") { r.material(pick)?.let { m -> r.pick = null; outside?.tie?.invoke(listOf(m)) } }
+            act(Glyph.TIE, "잇기") { r.material(pick)?.let { m -> r.pick = null; outside?.tie?.invoke(listOf(m), null) } }
             act(Glyph.MEMO, if (old?.memo?.isNotEmpty() == true) "메모 고치기" else "스티커") { r.sheet = ReadSheet.Memo(pick) }
             if (old != null) act(Glyph.TRASH, "지우기") { if (r.unmark()) outside?.say?.invoke("표시를 지웠어요", null) { r.book.replay(true) } }
             else if (pick.text.isNotEmpty()) act(Glyph.COPY, "복사") {

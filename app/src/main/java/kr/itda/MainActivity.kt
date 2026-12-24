@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
@@ -213,8 +214,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             if (gone && x.area != null && x.picture(context).exists()) s.sheet = Sheet.Kept(x)
             else if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "책장 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
             else if (x.noteId in pdfs) toViewer(x.noteId, x.pageId, x.area, x.eventId)
-            else toNotes(x.eventId, x.noteId) { notes.openBook(x.noteId, x.pageId) }
-        }) { e ->
+            else toNotes(x.eventId, x.noteId) { if (notes.editingBook) notes.openSoon(x.noteId, x.pageId) else notes.openBook(x.noteId, x.pageId) }
+        }, { s.memo(it) }) { e ->
             // 이어 둔 공책, 같은 이름의 공책, 새 공책 차례로 찾는다
             val tied = s.links.filter { it.eventId == e.id && !it.textbook }.mapNotNull { x -> all?.get(x.noteId)?.takeIf { !it.trashed } }.maxByOrNull { it.updatedAt }
             val same = all?.values?.filter { !it.trashed && it.title == e.name && it.id !in pdfs }?.maxByOrNull { it.updatedAt }
@@ -225,9 +226,9 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     }
     val leave by androidx.compose.runtime.rememberUpdatedState { if (seen >= 0) { val to = seen; seen = -1; s.tab = to } else notes.reader.toHome() }
     val outside = remember(s, notes) {
-        Outside({ l -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }) }, { note, page ->
+        Outside({ l, cut -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }, cut) }, { note, page ->
             val at = s.places(note, page)
-            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0]), at.size) { if (at.size > 1) s.sheet = Sheet.Where(at) else s.goTo(at[0]) }
+            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0]), at.size) { if (at.size > 1) s.sheet = Sheet.Where(at) else { if (at[0].to != null) s.returnTo = at[0].place; s.goTo(at[0]) } }
         }, { note -> s.places(note).map(s::placeName).distinct() },
             flow = { text, x -> if (text.isEmpty()) s.notice = kr.itda.ui.cal.Notice("번호나 체크 목록을 쓰면 flow로 넣을 수 있어요") else { notes.keepNew(); s.sheet = Sheet.FlowInto(text, x.tie()) } },
             day = { note, edited -> s.noteDay(note, edited) },
@@ -240,9 +241,20 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             read = { n, page, area -> toViewer(n, page, area) },
             write = { n, page -> toNotes { notes.openSoon(n, page) } },
             say = { t, go, undo -> s.notice = kr.itda.ui.cal.Notice(t, go, undo) },
-            parts = { n, page -> s.parts(n, page).map { x -> kr.ocrnote.ui.note.TiedPart(x.area!!, s.placeName(x)) { s.goTo(x) } } },
+            parts = { n, page -> s.parts(n, page).map { k ->
+                // 한 일정에만 이은 부분은 바로 그 일정으로 간다. 여러 곳이면 쓰는 곳들을 보인다
+                val one = if (k.here == null && k.count == 1) s.mates(k.hub).firstOrNull()?.takeIf { it.to == null } else null
+                kr.ocrnote.ui.note.TiedPart(k.area!!, one?.let(s::placeName) ?: "${k.count}곳", k.count) { if (one != null) s.goTo(one) else s.sheet = Sheet.Knot(k.hub, k.here?.id, k.here?.to ?: k.hub.place) } } },
             today = { s.booksToday().map { x -> kr.ocrnote.ui.note.TodayBook(x.noteId, x.pageId, x.title, s.event(x.eventId)?.let { e -> if (e.allDay) e.name else "${kr.itda.core.clock(e.start)} ${e.name}" } ?: "오늘 날짜에 이음") { toViewer(x.noteId, x.pageId, x.area, x.eventId) } } },
             leave = { leave() },
+            knots = { n -> s.knots(n).size },
+            list = { n, text -> s.sheet = Sheet.Knots(n, text) },
+            quick = { l ->
+                val e = s.event(s.watching?.takeIf { w -> l.any { it.noteId == w.second } }?.first)
+                if (e == null || s.links.any { it.eventId == e.id && it.noteId == s.watching?.second }) null
+                else e.name to { notes.keepNew(); s.sheet = Sheet.PlaceBook(l.sortedBy { it.pageId == null }.map { it.tie() }, to = kr.itda.ui.cal.Target(e.id)) }
+            },
+            settle = { from, to -> s.settle(to.tie(), from.tie().place) },
             forms = kr.ocrnote.ui.note.Forms(s::nextUse, s::useOfCopy, s::uses, { u, form, copy -> s.tieCopy(u, form, copy.tie()) }, { copy, form -> s.untieCopy(copy, form.tie()) }))
     }
     // 사진을 고르는 동안 앱이 새로 떠도 어디에 이을지 남아 있게 한다
@@ -271,8 +283,9 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             if (has == 0L || has < note.updatedAt && !editing && !viewing) notes.savePart(x.noteId, x.pageId!!, x.area!!, f)
         }
     }
-    val wrote = notes.written()
-    LaunchedEffect(wrote?.noteId) { wrote?.let { s.written(it.tie()) } }
+    LaunchedEffect(s.opening, books) { val x = s.opening ?: return@LaunchedEffect; if (books.all != null) { s.opening = null; books.open(x.tie()) } }
+    // 돌아갈 자리는 잠깐만 보인다
+    LaunchedEffect(s.returnTo) { if (s.returnTo != null) { delay(20_000); s.returnTo = null } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) s.notice = kr.itda.ui.cal.Notice("휴대폰 설정에서 it:da 알림을 켜야 알림이 와요") }
     val askNotify: () -> Unit = { if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
@@ -321,6 +334,10 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         var sheet by remember { mutableStateOf(s.sheet) }
         s.sheet?.let { sheet = it }
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
+        s.returnTo?.let { x ->
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+            androidx.compose.foundation.layout.Row(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 84.dp).shadow(5.dp, shape).clip(shape).background(p.sf).heightIn(min = 48.dp).tap("돌아가기") { s.returnTo = null; s.opening = x }.padding(horizontal = 14.dp), androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.UNDO, 18.dp, p.cal); T("${kr.itda.ui.home.toward(x.title)} 돌아가기", 14.sp, weight = FontWeight.Bold, lines = 1) }
+        }
         NoticeBar(s)
         }
     }

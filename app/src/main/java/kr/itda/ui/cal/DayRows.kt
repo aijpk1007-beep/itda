@@ -90,7 +90,8 @@ fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
         if (!home) Foot(Glyph.ADD, "할 일", accent) { s.sheet = Sheet.TodoNew(d) }
-        Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }
+        // 이은 것이 있으면 그림 옆의 +로 넣는다
+        if (tied.isEmpty()) Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }
         Spacer(Modifier.weight(1f))
         Row(Modifier.height(48.dp).tap { s.openTimeline(d) }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T("하루 시간표", 14.sp, color = accent, weight = FontWeight.Medium, lines = 1); Icon(Glyph.RIGHT, 15.dp, accent) }
     }

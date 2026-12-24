@@ -214,7 +214,11 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
             for (b in r.opened.mapNotNull { id -> shelf.find { it.id == id } }) BookRow(b, b.id == doc.note.id) { r.sheet = null; if (b.id != doc.note.id) r.open(b.id) }
             Wide("다른 문서 열기", Glyph.ADD) { r.sheet = ReadSheet.Books }
         }
-        if (outside != null) Wide("일정이나 날짜에 잇기", Glyph.TIE) { r.sheet = null; outside.tie(r.materials()) }
+        if (outside != null) {
+            Wide("잇기", Glyph.TIE) { r.sheet = null; outside.tie(r.materials()) { r.take(ReadTool.CLIP); outside.say("이을 부분을 둘러 주세요", null, null) } }
+            val n = outside.knots(doc.note.id)
+            if (n > 0) Wide("이 문서의 이음 ${n}개", Glyph.DOTS) { r.sheet = null; outside.list(doc.note.id, true) }
+        }
         Head("내보내기")
         Row {
             Tile(Glyph.PDF, "PDF", Modifier.weight(1f)) { r.sheet = null; book.export.open(doc.note.id, false, doc, book.current) }
@@ -270,6 +274,11 @@ internal fun MemoSheet(r: Reader, pick: Pick) {
         Box { if (text.isEmpty()) T("이 부분에 남길 말", 16.sp, color = p.mut); inner() }
     }
     Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(p.view).tap { r.note(pick, text); r.sheet = null }, Alignment.Center) { T("저장", 16.sp, color = p.onAccent, weight = FontWeight.Bold) }
+    val outside = LocalOutside.current; val old = r.marked(pick)
+    if (outside?.settle != null && old != null && old.memo.isNotEmpty() && text.isNotBlank()) Column(Modifier.padding(bottom = 14.dp)) {
+        Wide("노트로 옮기기", Glyph.NOTE) { r.sheet = null; r.settleMemo(pick, text, outside) }
+        T("이 자리에는 고리가 남아서 옮긴 글을 볼 수 있어요.", 13.sp, Modifier.padding(horizontal = 4.dp), p.mut)
+    }
 }
 
 // ---- 일정용 사본: 점검표처럼 매번 새로 채우는 문서
