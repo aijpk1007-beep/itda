@@ -77,7 +77,11 @@ object BookSample {
         val open = { file: File ->
             val doc = PDDocument.load(file); val images = PDFRenderer(doc)
             Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, m, a -> synchronized(doc) {
-                when (m.name) { "getCount" -> doc.numberOfPages; "render" -> images.renderImage(a[0] as Int, (a[1] as Int) / H); "close" -> { doc.close(); null }; else -> null }
+                when (m.name) { "getCount" -> doc.numberOfPages; "render" -> images.renderImage(a[0] as Int, (a[1] as Int) / H); "part" -> { // 쪽의 한 부분: 자리는 비율, 끝은 그릴 너비
+                    val f = List(4) { a[it + 1] as Float }; val box = doc.getPage(a[0] as Int).cropBox; val all = images.renderImage(a[0] as Int, (a[5] as Int) / (f[2] * box.width))
+                    val x = (f[0] * all.width).toInt(); val y = (f[1] * all.height).toInt()
+                    android.graphics.Bitmap.createBitmap(all, x, y, (f[2] * all.width).toInt().coerceIn(1, all.width - x), (f[3] * all.height).toInt().coerceIn(1, all.height - y))
+                }; "close" -> { doc.close(); null }; else -> null }
             } }
         }
         val reader = model.reader.javaClass.methods.first { it.name.startsWith("getBook$") }.invoke(model.reader) as NotesModel

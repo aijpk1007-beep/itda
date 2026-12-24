@@ -1,5 +1,8 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -142,7 +145,11 @@ fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any
             // 한 부분만 이었으면 그 부분이 칸에 다 들어오게 키운다
             if (sheet != null && part != null) {
                 val pad = part.w * .04f; val scale = minOf(maxWidth / (part.w + 2 * pad), maxHeight / (part.h + 2 * pad)); val w = scale * sheet.page.width
-                Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset((maxWidth - scale * part.w) / 2 - scale * part.x, (maxHeight - scale * part.h) / 2 - scale * part.y)) { CompositionLocalProvider(LocalSharp provides PaperBox(part.x - pad, part.y - pad, part.w + 2 * pad, part.h + 2 * pad)) { PaperSheet(sheet, model, w, preview = true) } }
+// 고르지 않은 둘레는 보이지 않게 비운다
+                val x = (maxWidth - scale * (part.w + 2 * pad)) / 2; val y = (maxHeight - scale * (part.h + 2 * pad)) / 2
+                Box(Modifier.fillMaxSize().drawWithContent { drawRect(Color.White); clipRect(x.toPx(), y.toPx(), size.width - x.toPx(), size.height - y.toPx()) { this@drawWithContent.drawContent() } }) {
+                    Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(x + scale * pad - scale * part.x, y + scale * pad - scale * part.y)) { CompositionLocalProvider(LocalSharp provides PaperBox(part.x - pad, part.y - pad, part.w + 2 * pad, part.h + 2 * pad)) { PaperSheet(sheet, model, w, preview = true) } }
+                }
             } else seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { CompositionLocalProvider(LocalSharp provides PaperBox(0f, 0f, s.sheet.page.width / 1.45f, s.sheet.page.width / 1.45f * shape)) { PaperSheet(s.sheet, model, room, preview = true) } } }
         }
     }

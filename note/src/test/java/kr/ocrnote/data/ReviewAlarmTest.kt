@@ -31,8 +31,9 @@ class ReviewAlarmTest {
                 val source = Document(Note(title = "개인 노트")).insert(0, listOf(Content("개인 내용"))).first
                 store.save(source)
                 val sheet = source.sheets.first()
+                db.search().insertTag(Tag("wrong", "오답", -1, 1))
                 store.createExcerpt(source.note, sheet.page, emptyList(), sheet.elements,
-                    "개인 내용", listOf("default-0"))
+                    "개인 내용", listOf("wrong"))
             } finally { db.close() }
             shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
             alarm.notifyDue(app)

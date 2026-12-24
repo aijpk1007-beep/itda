@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>할 일 위젯 시안</title>
+<meta name="claude:search" content="it:da 앱의 할 일 위젯과 달력 위젯을 휴대폰 첫 화면에서 눌러 보는 시안. 할 일을 적으면 날짜와 시각을 알아듣고, 완료하면 위젯에서 사라지고 달력에는 줄이 그어진 채 남는다. 알림의 5분 뒤, 다른 시간도 눌러 볼 수 있다. 할 일 위젯, 리마인더 위젯, 달력 위젯.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf7,#1b1e24);--sf:light-dark(#fff,#23272e);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#5b6571,#a9b2bd);--ln:light-dark(#e1e6eb,#39414b);--s2:light-dark(#eef1f4,#2e343d);--cal:light-dark(#2f6d54,#8fd0b2);--calB:light-dark(#dff0e7,#274437);--on:light-dark(#fff,#10271d);--red:light-dark(#b8403b,#ff9d97);--blue:light-dark(#3f5d9f,#a5bdf5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",Roboto,system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+main{max-width:1080px;margin:0 auto;padding:28px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+h1{font-size:34px;line-height:1.15;margin:0;font-weight:800;text-wrap:balance}
+.lead{margin:10px 0 18px;max-width:34em}
+button,input{font:inherit;color:inherit}button{background:none;border:0;padding:0;cursor:pointer;text-align:start}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cal);outline-offset:1px}
+.try{display:grid;gap:8px}.try button{background:var(--s2);border-radius:14px;padding:11px 16px;min-height:44px}.try b{display:block}.try span,.sm{font-size:14px;color:var(--mut)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--s2);border-radius:14px;padding:4px;margin-bottom:16px}
+.seg button{text-align:center;min-height:44px;border-radius:11px;padding:0 6px}.seg [aria-pressed=true]{background:var(--cal);color:var(--on);font-weight:700}
+.phone{position:relative;width:100%;max-width:392px;height:806px;margin:0 auto;border-radius:36px;overflow:hidden;border:7px solid light-dark(#29302d,#4b5550);background:linear-gradient(165deg,light-dark(#7fb5a4,#1d3b34),light-dark(#d9c9a3,#3b3a4d) 75%)}
+.home{height:100%;padding:12px 12px 0;display:flex;flex-direction:column;gap:12px}
+.st{display:flex;justify-content:space-between;color:#fff;font-size:14px;font-weight:600;padding:0 10px}
+.w{background:var(--sf);border-radius:24px;padding:12px 14px;overflow:hidden}
+.hd{display:flex;align-items:center;gap:8px;min-height:44px}.hd b{font-size:18px}.hd i{flex:1}
+.plus{width:44px;height:44px;border-radius:14px;background:var(--calB);color:var(--cal);display:grid;place-items:center;font-size:26px;line-height:1}
+.td{display:flex;align-items:center;min-height:46px;border-top:1px solid var(--ln);overflow:hidden;transition:opacity .35s,min-height .35s,max-height .35s;max-height:60px}
+.td.go{opacity:0;min-height:0;max-height:0;border:0}
+.o{width:44px;height:44px;flex:none;display:grid;place-items:center;margin-left:-8px}.o u{width:23px;height:23px;border-radius:50%;border:2px solid var(--mut);display:grid;place-items:center;text-decoration:none;font-size:14px;color:var(--on)}
+.done .o u{background:var(--cal);border-color:var(--cal)}.done .nm{text-decoration:line-through;color:var(--mut)}
+.nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tm{font-size:14px;color:var(--mut);padding-left:8px;white-space:nowrap}.tm.late{color:var(--red)}
+.hide .nm{color:transparent;background:var(--s2);border-radius:6px;height:14px;flex:0 1 130px}.hide .tm{margin-left:auto}
+.mo{display:grid;column-gap:2px;grid-template-columns:repeat(7,minmax(0,1fr))}.mo>span{text-align:center;font-size:13px;color:var(--mut)}
+.d{height:62px;padding:2px 1px;border-top:1px solid var(--ln);font-size:13px;line-height:1.25;overflow:hidden}.d.s{height:50px}
+.d em{font-style:normal;display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px}.d.t em{background:var(--cal);color:var(--on);font-weight:700}.d.on{background:var(--calB);border-radius:8px}
+.d small{font-size:11px;color:var(--mut);margin-left:1px}.d small.n{color:var(--blue)}.d p{margin:1px 0 0;font-size:11px;white-space:nowrap;overflow:hidden;border-radius:3px;padding:0 2px;background:var(--s2)}.d p.x{text-decoration:line-through;color:var(--mut)}.d.r em{color:var(--red)}.d.t em{color:var(--on)}
+.dock{margin-top:auto;padding:10px 0 16px;display:flex;justify-content:center;gap:20px}.dock i{width:52px;height:52px;border-radius:17px;background:#ffffffb0}
+.shade{position:absolute;inset:0;background:#0007;opacity:0;pointer-events:none;transition:opacity .2s}.shade.up{opacity:1;pointer-events:auto}
+.pop{position:absolute;left:12px;right:12px;bottom:14px;background:var(--sf);border-radius:24px;padding:16px;transform:translateY(120%);transition:transform .25s cubic-bezier(.2,.8,.2,1);visibility:hidden}.pop.up{transform:none;visibility:visible}
+.pop input{width:100%;height:50px;border:1.5px solid var(--cal);border-radius:14px;padding:0 14px;background:none}
+.read{min-height:52px;display:flex;align-items:center;gap:10px;margin:10px 0;background:var(--s2);border-radius:14px;padding:8px 14px}.read b{display:block}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:44px;padding:0 14px;border-radius:13px;background:var(--s2)}.chip.f,.act .f{background:var(--cal);color:var(--on);font-weight:700}
+.end{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.noti{position:absolute;left:10px;right:10px;top:10px;background:var(--sf);border-radius:24px;padding:14px 16px;transform:translateY(-125%);transition:transform .3s cubic-bezier(.2,.8,.2,1);visibility:hidden;box-shadow:0 8px 24px #0004}.noti.up{transform:none;visibility:visible}
+.act{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.act button{min-height:46px;border-radius:13px;background:var(--s2);text-align:center}
+.full{position:absolute;inset:0;background:#17362b;color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;text-align:center}.full.up{display:flex}.full time{font-size:76px;font-weight:800;line-height:1}.full b{font-size:26px}.full button{width:100%;min-height:76px;border-radius:22px;text-align:center;font-size:22px;font-weight:700;background:#ffffff26}.full .f{background:#dff0e7;color:#17362b;margin-top:60px}
+.say{position:absolute;left:14px;right:14px;bottom:18px;background:#292e36;color:#fff;border-radius:14px;padding:13px 16px;transform:translateY(130px);transition:transform .25s;font-size:15px}.say.up{transform:none}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) 392px;gap:64px;align-items:center;min-height:100vh}h1{font-size:46px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+</head><body><main>
+<section>
+<h1>적으면 알려 주고, 끝내면 비켜 준다</h1>
+<p class="lead">휴대폰 첫 화면에 놓을 위젯입니다. 두 가지 모양을 바꿔 보고, 휴대폰 안을 직접 눌러 보세요.</p>
+<div class="seg" id="seg"><button data-v="two">따로 두 개</button><button data-v="one">하나로 합친 것</button></div>
+<div class="try">
+<button id="t1"><b>할 일 적기</b><span>‘모레 아침 8시 퇴근’처럼 쓰면 날짜와 시각을 알아듣습니다</span></button>
+<button id="t2"><b>알림 받아 보기</b><span>완료, 5분 뒤, 다른 시간. 마지막에 고른 시간이 첫 단추가 됩니다</span></button>
+<button id="t3"><b>크게 울리는 알림</b><span>출근이나 당번처럼 놓치면 안 되는 일에만 켭니다</span></button>
+<button id="t4" aria-pressed="false"><b>제목 가리기</b><span>남이 화면을 볼 때 제목만 가립니다</span></button>
+</div>
+<p class="sm">할 일과 일정은 모두 예시입니다. 달력은 2026년 12월이고 오늘은 24일로 둡니다.</p>
+</section>
+<div class="phone"><div class="home" id="home"></div><div class="shade" id="shade"></div>
+<div class="pop" id="pop" role="dialog" aria-label="할 일 적기"><input id="txt" placeholder="무엇을 언제 할까요?" autocomplete="off" aria-label="할 일"><div class="read" id="read"></div><div class="sm" style="margin-bottom:6px">자주 쓰는 할 일</div><div class="chips" id="often"></div><div class="end"><button class="chip" id="no">취소</button><button class="chip f" id="ok">넣기</button></div></div>
+<div class="noti" id="noti" role="dialog" aria-label="알림"></div><div class="full" id="full" role="dialog" aria-label="크게 울리는 알림"></div><div class="say" id="say" role="status"></div></div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),T=24,esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const W='일월화수목금토',wd=d=>(d+1)%7; // 2026-12-01은 화요일
+let n=9,view='two',hide=false,sel=T,last=5,timer,wait={};
+let todo=[{i:1,n:'점검표 제출',d:23,m:1020},{i:2,n:'소화기 압력 확인',d:24,m:840},{i:3,n:'우유 사기',d:24,m:1110},{i:4,n:'택배 보내기',d:25,m:600},{i:5,n:'교육 자료 챙기기',d:28,m:null},{i:6,n:'회의실 예약',d:22,m:600,x:1},{i:7,n:'부품 주문',d:18,m:null,x:1}];
+const DN={주:'주간',야:'야간',비:'비번'};
+const ev=[[24,'전기설비 점검',600],[9,'월간 회의',840],[17,'안전 교육',600],[29,'송년 모임',1110]];
+const duty=d=>['주','야','비'][d%3],hm=m=>`${m/60|0}:${String(m%60).padStart(2,'0')}`;
+const when=t=>(t.d<T?(t.d==T-1?'어제':`${t.d}일`):t.d==T?'오늘':t.d==T+1?'내일':`${t.d>31?'1월 '+(t.d-31):t.d}일`)+(t.m==null?'':' '+hm(t.m));
+const row=t=>`<div class="td ${t.x?'done':''}" data-i="${t.i}"><button class="o" data-done="${t.i}" aria-label="${esc(t.n)} ${t.x?'완료 취소':'완료'}"><u>${t.x?'✓':''}</u></button><span class="nm">${esc(t.n)}</span><span class="tm ${t.d<T&&!t.x?'late':''}">${when(t)}</span></div>`;
+const by=(a,b)=>a.d-b.d||(a.m??1500)-(b.m??1500);
+function month(s){let h=[...W].map(x=>`<span>${x}</span>`).join('');for(let k=0;k<wd(1);k++)h+='<div></div>';
+ for(let d=1;d<=31;d++){const it=[...ev.filter(e=>e[0]==d).map(e=>({n:e[1],m:e[2]})),...todo.filter(t=>t.d==d).map(t=>({n:(t.x?'':'○ ')+t.n,m:t.m??0,x:t.x}))].sort((a,b)=>a.m-b.m);
+  h+=`<button class="d ${s?'s':''} ${d==T?'t':''} ${d==sel?'on':''} ${wd(d)==0||d==25?'r':''}" data-day="${d}" aria-label="12월 ${d}일"><em>${d}</em><small class="${duty(d)=='야'?'n':''}">${duty(d)}</small>${it.slice(0,s?1:2).map(e=>`<p class="${e.x?'x':''}">${hide?'··':esc(e.n)}</p>`).join('')}</button>`}
+ return `<div class="mo">${h}</div>`}
+const list=k=>{const a=todo.filter(t=>!t.x||wait[t.i]).sort(by),r=a.length-k;return `<div class="${hide?'hide':''}">${a.slice(0,k).map(row).join('')||'<p class="sm">남은 할 일이 없습니다</p>'}</div>${r>0?`<div class="sm" style="text-align:center;padding-top:4px">${r}개 더</div>`:''}`};
+const head=(t,p)=>`<div class="hd"><b>${t}</b><i></i>${p?'<button class="plus" data-add aria-label="할 일 적기">＋</button>':''}</div>`;
+function draw(){const st='<div class="st"><span>13:20</span><span>it:da</span></div>';
+ $('home').innerHTML=st+(view=='two'?`<div class="w">${head('할 일',1)}${list(4)}</div><div class="w">${head(`12월 <span class="sm">24일 목 · ${DN[duty(T)]}</span>`)}${month(1)}</div>`
+ :`<div class="w" style="padding-bottom:16px">${head(`12월 <span class="sm">${sel==T?'오늘':sel+'일'} · ${DN[duty(sel)]}</span>`,1)}${month(1)}<div style="height:10px"></div><div class="${hide?'hide':''}">${[...ev.filter(e=>e[0]==sel).map(e=>`<div class="td"><span class="o" aria-hidden="true"><i style="width:5px;height:24px;border-radius:3px;background:var(--cal)"></i></span><span class="nm">${e[1]}</span><span class="tm">${hm(e[2])}</span></div>`),...todo.filter(t=>t.d==sel||sel==T&&t.d<T&&(!t.x||wait[t.i])).sort(by).map(row)].slice(0,5).join('')||'<p class="sm">비어 있습니다</p>'}</div></div>`)+'<div class="dock"><i></i><i></i><i></i><i></i></div>';
+ for(const b of $('seg').children)b.setAttribute('aria-pressed',b.dataset.v==view)}
+function say(s){$('say').textContent=s;$('say').classList.add('up');clearTimeout(timer);timer=setTimeout(()=>$('say').classList.remove('up'),2600)}
+function finish(i){const t=todo.find(x=>x.i==i);if(!t)return;clearTimeout(wait[i]);delete wait[i];t.x=!t.x;
+ if(t.x)wait[i]=setTimeout(()=>{document.querySelectorAll(`.td[data-i="${i}"]`).forEach(e=>{if(view=='two'||t.d<T)e.classList.add('go')});setTimeout(()=>{if(t.x)delete wait[i];draw()},380)},1500);draw()}
+// 적은 글에서 날짜와 시각을 찾아 제목에서 뺀다
+function parse(s){let d=null,m=null,rep='',t=' '+s+' ',cut=(r,f)=>{const x=t.match(r);if(x&&f(x)!==false)t=t.replace(x[0],' ')};
+ cut(/\s(\d+)\s*(분|시간)\s*(뒤|후)에?(?=\s)/,x=>{m=800+x[1]*(x[2]=='분'?1:60);d=T+(m/1440|0);m%=1440});
+ cut(/\s(주간|야간|당번)\s*마다(?=\s)/,x=>{rep=x[1]+'마다'});
+ cut(/\s(오늘|내일|모레|글피)(까지|에)?(?=\s)/,x=>{d=T+['오늘','내일','모레','글피'].indexOf(x[1])});
+ cut(/\s(다음\s*주\s*)?([일월화수목금토])요일(까지|에)?(?=\s)/,x=>{let k=(W.indexOf(x[2])-wd(T)+7)%7;d=T+(x[1]?k+(W.indexOf(x[2])>=wd(T)||x[2]=='일'?7:0):k)});
+ cut(/\s(?:12월\s*)?(\d{1,2})일(까지|에)?(?=\s)/,x=>{if(+x[1]<1||+x[1]>31)return false;d=+x[1]});
+ cut(/\s(새벽|아침|오전|낮|오후|저녁|밤)?\s*(\d{1,2})시\s*(반|(\d{1,2})분)?(까지|에)?(?=\s)/,x=>{let h=+x[2],p=x[1]||'';if(h>24)return false;if(/낮|오후|저녁|밤/.test(p)&&h<12)h+=12;if(!p&&h>0&&h<7)h+=12;m=h%24*60+(x[3]=='반'?30:+(x[4]||0))});
+ cut(/\s(\d{1,2}):(\d\d)(까지|에)?(?=\s)/,x=>{m=+x[1]*60+ +x[2]});
+ return{n:t.trim().replace(/\s+/g,' '),d:d??(m!=null&&m<800?T+1:T),m,rep,got:d!=null||m!=null||rep}}
+function read(){const p=parse($('txt').value);$('read').innerHTML=$('txt').value.trim()?`<span><b>${esc(p.n)||'제목을 적어 주세요'}</b><span class="sm">${p.d>31?'1월 '+(p.d-31):'12월 '+p.d}일 ${W[wd(p.d)]}${p.m!=null?' '+hm(p.m)+'에 알림':' · 시각 없음'}${p.rep?' · '+p.rep:''}</span></span>`:'<span class="sm">적은 말에서 알아들은 날짜와 시각이 여기에 보입니다</span>'}
+function write(s=''){shut();$('txt').value=s;read();$('pop').classList.add('up');$('shade').classList.add('up');$('txt').focus({preventScroll:true})}
+function shut(){for(const i of['pop','shade','noti','full'])$(i).classList.remove('up')}
+function put(){const p=parse($('txt').value);if(!p.n)return $('txt').focus();todo.push({i:++n,n:p.n,d:p.d,m:p.m});shut();sel=Math.min(p.d,31);draw();say(`${when({d:p.d,m:p.m})} ‘${p.n}’ 넣었습니다`)}
+const gap=v=>v<60?`${v}분 뒤`:v==60?'1시간 뒤':'내일 이 시각';
+function later(v){const t=todo.find(x=>x.i==2);if(!t)return shut();last=v;if(v>=1440)t.d++;else t.m=Math.min(t.m+v,1439);shut();draw();say(`${when(t)}에 다시 알립니다`)}
+function ring(more){const t=todo.find(x=>x.i==2);if(t.x)t.x=0;shut();$('noti').innerHTML=`<div class="sm">it:da · 지금</div><b>${esc(t.n)}</b><div class="sm">${when(t)}</div>${more?`<div class="chips" style="margin-top:12px">${[5,10,30,60,1440].map(v=>`<button class="chip ${v==last?'f':''}" data-late="${v}">${gap(v)}</button>`).join('')}<button class="chip" data-own>직접</button></div>`:`<div class="act"><button class="f" data-fin>완료</button><button data-late="${last}">${gap(last)}</button><button data-more>다른 시간</button></div>`}`;$('noti').classList.add('up')}
+$('home').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.done)finish(+b.dataset.done);else if(b.dataset.day){sel=+b.dataset.day;if(view=='two')say(`앱의 달력에서 12월 ${sel}일이 열립니다`);draw()}else write()};
+$('seg').onclick=e=>{const b=e.target.closest('button');if(b){view=b.dataset.v;draw()}};
+$('t1').onclick=()=>write('모레 아침 8시 퇴근');$('t2').onclick=()=>ring();
+$('t3').onclick=()=>{shut();$('full').innerHTML='<time>7:10</time><b>출근 준비</b><span>오늘 주간 8:00</span><button class="f" data-off>완료</button><button data-off="5">5분 뒤</button>';$('full').classList.add('up')};
+$('t4').onclick=e=>{hide=!hide;e.currentTarget.setAttribute('aria-pressed',hide);draw()};
+$('full').onclick=e=>{const b=e.target.closest('button');if(b){shut();say(b.dataset.off?'5분 뒤에 다시 울립니다':'끝낸 일로 표시했습니다')}};
+$('noti').onclick=e=>{const b=e.target.closest('button');if(!b)return;const x=b.dataset;if('fin'in x){shut();finish(2)}else if(x.late)later(+x.late);else if('more'in x)ring(1);else{shut();say('앱에서 시각을 고르는 창이 열립니다')}};
+$('often').innerHTML=['퇴근','우유 사기','점검표 제출'].map(x=>`<button class="chip">${x}</button>`).join('');
+$('often').onclick=e=>{const b=e.target.closest('button');if(b){const p=parse($('txt').value),v=$('txt').value;$('txt').value=(p.got?v.replace(p.n,'').trim()+' ':'')+b.textContent;read();$('txt').focus()}};
+$('txt').oninput=read;$('txt').onkeydown=e=>{if(e.key=='Enter'&&!e.isComposing)put();if(e.key=='Escape')shut()};$('ok').onclick=put;$('no').onclick=$('shade').onclick=shut;
+draw();
+}
+</script></body></html>

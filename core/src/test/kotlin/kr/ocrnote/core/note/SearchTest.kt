@@ -60,4 +60,8 @@ class SearchTest {
         assertEquals("두 점을 연결", text.substring(found.start, found.end))
         assertEquals(found, findMatch(text, "ㄷ ㅈ ㅇ ㅇ ㄱ"))
     }
+
+    @Test fun `이름은 숫자를 수로 보고 놓는다`() {
+        assertEquals(listOf("2쪽", "10쪽", "가 1", "가 2-3", "가 02-11", "나"), listOf("가 02-11", "10쪽", "나", "2쪽", "가 2-3", "가 1").sortedWith(naturalNames))
+    }
 }

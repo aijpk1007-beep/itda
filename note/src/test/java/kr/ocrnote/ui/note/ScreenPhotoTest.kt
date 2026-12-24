@@ -748,7 +748,7 @@ class ScreenPhotoTest {
         check(runBlocking(Dispatchers.IO) { partner.store.load(note.id)!! }.sheets.first().elements.single().link == e.link)
         ui.runOnIdle { rotate.value = false; model.close() }
         ui.waitUntil(10000) { ui.waitForIdle(); model.document == null && !model.busy }
-        val summaryText = "노트 1 · 이음 1"
+        val summaryText = "오늘, 노트 1"
         ui.waitUntil(15000) { ui.onAllNodesWithText(summaryText).fetchSemanticsNodes().isNotEmpty() }
         photos("links-$device-cover","내 노트")
         if (device == "phone") {
@@ -1566,7 +1566,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("#암기").performClick(); ui.onNodeWithContentDescription("내 노트로").performClick(); until { model.folder == null }; ui.onNodeWithText("수학").assertIsDisplayed()
         // 폴더만 지우면 공책은 남는다
         ui.onNodeWithContentDescription("폴더 업무, 2권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); ui.onNodeWithText("폴더만 지우기").performClick()
-        until { row("b0").folderId == null && !model.busy }; ui.onNodeWithText("독서").assertIsDisplayed()
+        until { row("b0").folderId == null && !model.busy }; until { ui.onNodeWithText("독서").isDisplayed() }
         ui.onNodeWithContentDescription("책장 더보기").performClick(); ui.onNodeWithText("여러 권 고르기").performClick(); ui.waitForIdle()
         ui.onAllNodesWithText("전체").onLast().performClick()
         ui.onNodeWithText("3권").assertIsDisplayed(); ui.onNodeWithText("휴지통").performClick()
@@ -1612,7 +1612,7 @@ class ScreenPhotoTest {
             paint.color = Color.rgb(44, 83, 111)
             drawOval(130f, 290f, 980f, 680f, paint)
         }
-        val note = Note(title = "산책 기록", folderId = "trip", paper = Paper.LINED, createdAt = 1760000000000L)
+        val note = Note(title = "산책 기록", paper = Paper.LINED, createdAt = 1760000000000L)
         runBlocking(Dispatchers.IO) {
             listOf("moss", "stripe", "rose", "grid", "dot").forEachIndexed { i, cover ->
                 model.store.save(Document(Note(title = listOf("독서", "수학", "일기", "과학", "아이디어")[i],
@@ -1631,10 +1631,9 @@ class ScreenPhotoTest {
         ui.waitUntil(10000) { ui.onAllNodesWithText(note.title).fetchSemanticsNodes().isNotEmpty() }
         photos("notes", "내 노트")
         fun view(label: String) {
-            ui.onNodeWithContentDescription("보기와 정렬").performClick()
+            ui.onNode(hasContentDescription("보기 방식, 지금은", substring = true)).performClick()
+            if (label == "첫 쪽") photos("view", "보기 방식")
             ui.onNodeWithText(label).performClick()
-            if (label == "첫 쪽") photos("view", "여러 권 고르기")
-            ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
             ui.waitForIdle()
         }
         view("첫 쪽")
@@ -1651,7 +1650,7 @@ class ScreenPhotoTest {
         photos("pages", "내 노트")
         view("목록")
         photos("list", "내 노트")
-        view("표지")
+        view("큰 표지")
         runBlocking(Dispatchers.IO) {
             val file = model.store.image("note-images/illustration")
             val app = model.getApplication<android.app.Application>()
@@ -1678,6 +1677,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("휴지통").performClick()
         ui.onNodeWithText("휴지통이 비었습니다.").assertIsDisplayed()
         ui.onNodeWithContentDescription("책장으로").performClick()
+        runBlocking(Dispatchers.IO) { model.store.update(db.notes().note(note.id)!!.copy(folderId = "trip")) }; ui.waitUntil(10000) { ui.waitForIdle(); ui.onAllNodesWithContentDescription("폴더 여행, 1권").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("여행").performClick()
         ui.waitUntil(10000) { ui.runOnIdle { model.folder == "trip" } && ui.onAllNodesWithText(note.title)[0].isDisplayed() }
         photos("folder", "거르기")
@@ -1855,7 +1855,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("문서 p.1을 쓴 노트 1곳").assertDoesNotExist()
         check(model.document!!.sheets.first().strokes == strokes)
         ui.runOnIdle { model.close() }
-        ui.waitUntil(15000) { ui.onAllNodesWithText("노트 1 · 이음 1").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithText("오늘, 노트 1").fetchSemanticsNodes().isNotEmpty() }
         photos("links-phone-wide-cover", "내 노트")
     }
 
@@ -1873,6 +1873,7 @@ class ScreenPhotoTest {
 
     private fun searchPhotos(device: String) {
         val (note, sheet) = exampleSheet()
+        runBlocking(Dispatchers.IO) { db.search().insertTag(kr.ocrnote.data.Tag("wrong", "오답", -1, 1)) }
         val label = sheet.elements.last()
         val prefix = "search-$device"
         fun type(text: String) = ui.onAllNodes(hasSetTextAction() and !hasAnyAncestor(isDialog()))[0].performTextInput(text)

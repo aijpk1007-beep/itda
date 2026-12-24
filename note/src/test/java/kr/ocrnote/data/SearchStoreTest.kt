@@ -144,9 +144,10 @@ class SearchStoreTest {
             val store = NoteStore(db, context.filesDir)
             val source = doc("노트", "복습")
             store.save(source)
+            db.search().insertTag(Tag("wrong", "오답", -1, 1))
             val sheet = source.sheets.single()
             val id = store.createExcerpt(source.note, sheet.page, emptyList(), sheet.elements,
-                "", listOf("default-0"))!!.id
+                "", listOf("wrong"))!!.id
             val dao = db.reviews()
             fun cards(auto: Boolean) = runBlocking { dao.cards(auto).first() }
             assertTrue(cards(false).isEmpty())
@@ -162,7 +163,7 @@ class SearchStoreTest {
             dao.select(id, false)
             assertTrue(cards(true).isEmpty())
             dao.select(id, true)
-            store.tagExcerpt(id, "default-0", false)
+            store.tagExcerpt(id, "wrong", false)
             assertEquals(3, cards(false).single().days)
             store.deleteExcerpt(id)
             assertTrue(cards(true).isEmpty())
@@ -175,6 +176,7 @@ class SearchStoreTest {
             val store = NoteStore(db, context.filesDir)
             val source = doc("오답 노트", "틀린 문제")
             store.save(source)
+            db.search().insertTag(Tag("default-3", "암기", -1, 1))
             val sheet = source.sheets.single()
             val points = InkPoints(listOf(InkPoint(50f, 60f), InkPoint(80f, 90f)))
             val stroke = Stroke(layerId = sheet.activeId, z = 2, tool = InkTool.PEN, color = -1, width = 3f, points = points)
@@ -185,7 +187,7 @@ class SearchStoreTest {
             assertTrue(row.alive)
             assertEquals(sheet.page.id, row.excerpt.pageId)
             assertEquals(listOf("default-0", "default-3"), runBlocking { db.search().excerptTags().first() }.map { it.tagId }.sorted())
-            assertEquals(listOf("오답", "중요", "암기", "질문"), runBlocking { db.search().tags().first() }.map { it.name })
+            assertEquals(listOf("중요", "암기"), runBlocking { db.search().tags().first() }.map { it.name })
             // 카드 안 좌표는 여백 기준으로 옮겨져 있다.
             val card = store.load(excerpt.snapshotId)!!.sheets.single()
             assertEquals(EXCERPT_MARGIN, card.elements.minOf { it.x }, .01f)
@@ -197,8 +199,8 @@ class SearchStoreTest {
             val custom = store.addTag("  시험 ", 0xFF123456.toInt(), 9)!!
             assertEquals("시험", custom.name)
             assertNull(store.addTag("   ", 0, 1))
-            store.deleteTag("default-1")
-            assertEquals(5, runBlocking { db.search().tags().first() }.size)
+            store.deleteTag("default-3")
+            assertEquals(3, runBlocking { db.search().tags().first() }.size)
             store.deleteTag(custom.id)
             store.delete(source.note.id)
             val gone = runBlocking { db.search().excerpts().first() }.single()
