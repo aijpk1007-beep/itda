@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>잇기 새 순서 시안</title>
+<meta name="claude:search" content="it:da 앱의 잇기를 세 단계(무엇을, 어디에, 확인)로 바꾸는 눌러 보는 휴대폰 시안. 공책에서, 일정에서 연 공책에서, 일정의 자료 단추에서, 글로 쓴 일정에서 시작하는 네 가지 길을 휴대폰 화면 안에서 직접 눌러 본다. 크림색 바탕에 초록과 갈색을 쓴다.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfece4,#16201b);--paper:light-dark(#fffdf7,#20232a);--sf:light-dark(#fff,#1f2328);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#5b6571,#a9b2bd);--ln:light-dark(#e1e6eb,#343b44);--s2:light-dark(#e9edf1,#2b3138);--cal:light-dark(#2f6d54,#97d2b7);--calB:light-dark(#e0f0e8,#213f33);--note:light-dark(#8a5024,#e8b98f);--noteB:light-dark(#f8e9d9,#452f1d);--view:light-dark(#7349a0,#cbb3ec);--viewB:light-dark(#eee6f8,#392d4b);--on:light-dark(#fffdf7,#20232a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",Roboto,system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+main{max-width:1080px;margin:0 auto;padding:28px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+h1{font-size:34px;line-height:1.15;margin:0;font-weight:800;word-break:keep-all;text-wrap:balance}
+.lead{margin:8px 0 0;max-width:36em}
+.starts{display:grid;gap:8px;margin-top:18px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}
+button:focus-visible{outline:3px solid var(--cal);outline-offset:2px}
+.starts button{background:var(--sf);border-radius:14px;padding:12px 16px;min-height:44px}
+.starts b{display:block}.starts span{font-size:14px;color:var(--mut)}
+.starts [aria-pressed=true]{background:var(--cal);color:var(--on)}.starts [aria-pressed=true] span{color:inherit}
+.rules{padding:0;margin:20px 0 0;list-style:none;font-size:15px}.rules li{padding:9px 0;border-top:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+.phone{position:relative;width:100%;max-width:392px;height:800px;margin:0 auto;background:var(--paper);border-radius:34px;overflow:hidden;border:7px solid light-dark(#29302d,#4b5550);touch-action:pan-y}
+.scr{height:100%;overflow-y:auto;padding:14px 14px 90px}
+.row{display:flex;align-items:center;gap:10px}.sp{flex:1}
+.ttl{font-weight:700}.sm{font-size:13px;color:var(--mut)}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:13px;font-weight:700;font-size:15px;white-space:nowrap}
+.pill.c{background:var(--calB);color:var(--cal)}.pill.fill{background:var(--cal);color:var(--on);justify-content:center}.pill.q{color:var(--mut);font-weight:500}
+.hint{width:100%;justify-content:center;margin:10px 0 0;border:1px dashed var(--cal)}
+.page{position:relative;margin-top:12px;background:light-dark(#fff,#f4f1ea);color:#292e36;border:1px solid var(--ln);height:500px;padding:18px 20px;line-height:31px;background-image:repeating-linear-gradient(transparent 0 30px,#dfe5ec 30px 31px);background-position:0 18px;font:21px/31px "Nanum Pen Script","Gaegu",cursive;user-select:none;overflow:hidden}
+.page.cut{touch-action:none;cursor:crosshair}
+.page i{font-style:normal;background:#ffe88a}
+.box{position:absolute;border:2.5px dashed #2f6d54;background:#2f6d5422;border-radius:4px}
+.shade{position:absolute;inset:0;background:#0006;opacity:0;pointer-events:none;transition:opacity .2s}
+.sheet{position:absolute;inset:auto 0 0;background:var(--sf);border-radius:24px 24px 0 0;padding:10px 18px 20px;max-height:86%;overflow-y:auto;transform:translateY(105%);transition:transform .28s cubic-bezier(.25,.8,.25,1)}
+.open .shade{opacity:1;pointer-events:auto}.open .sheet{transform:none}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:4px 0 14px}
+.steps button{border-top:4px solid var(--s2);padding-top:7px;min-height:52px;font-size:14px;line-height:1.35;color:var(--mut)}
+.steps button.on{border-color:var(--cal);color:var(--ink)}.steps b{display:block}.steps small{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2{font-size:20px;margin:0 0 8px}h3{font-size:14px;font-weight:500;color:var(--mut);margin:14px 0 2px}
+.it{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;border-top:1px solid var(--ln);padding:6px 2px}
+.it b{display:block;font-weight:600}.it .sm{display:block}.bar{width:5px;height:34px;border-radius:3px;flex:none}
+.tm{width:46px;font-size:14px;color:var(--mut);flex:none}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);background:var(--s2);border-radius:14px;padding:4px}
+.tabs button{text-align:center;min-height:44px;border-radius:11px;font-size:15px}.tabs .on{background:var(--sf);font-weight:700}
+.mo{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-top:8px}.mo span{font-size:13px;color:var(--mut)}.mo button{text-align:center;min-height:44px;border-radius:12px}.mo .t{background:var(--calB);color:var(--cal);font-weight:700}
+.pgs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.pgs button{text-align:center;font-size:14px}
+.th{display:block;background:#fff;border:1px solid var(--ln);border-radius:8px;height:112px;overflow:hidden;position:relative;color:#292e36;text-align:start}
+.th.r{background:repeating-linear-gradient(#fff 0 14px,#cfd6de 14px 16px) 0 10px;}
+.join{display:grid;grid-template-columns:minmax(0,1fr) 40px minmax(0,1fr);align-items:center;margin:6px 0 14px}
+.join>div{border:1px solid var(--ln);border-radius:16px;padding:10px;min-height:206px}.join .sm{line-height:1.4;display:block}
+.join svg{width:40px;color:var(--cal)}
+.join .ev{background:var(--calB);border-color:transparent;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.two{display:grid;grid-template-columns:1fr 2fr;gap:8px}.two .pill{justify-content:center}
+.toast{position:absolute;inset:auto 14px 18px;background:#292e36;color:#fff;border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:8px;font-size:15px;transform:translateY(120px);transition:transform .25s}.toast.up{transform:none}.toast button{color:#97d2b7;font-weight:700;min-height:44px;padding:0 12px}
+.cut-bar{position:absolute;inset:auto 14px 18px;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:8px;box-shadow:0 6px 20px #0003}
+.chk{display:flex;gap:12px;align-items:center;width:100%;min-height:60px;border-radius:14px;background:var(--calB);padding:8px 14px;margin:12px 0}
+.chk u{width:26px;height:26px;border:2px solid var(--cal);border-radius:7px;flex:none;display:grid;place-items:center;text-decoration:none;color:var(--on);font-weight:700}.chk[aria-checked=true] u{background:var(--cal)}
+.card{border-inline-start:9px solid var(--calB);padding:4px 0 4px 14px;margin:14px 0}
+.tie{display:inline-block;width:92px;margin:8px 8px 0 0;font-size:13px;vertical-align:top}.tie .th{height:66px}.tie.add .th{display:grid;place-items:center;background:none;border-style:dashed;color:var(--mut);font-size:24px}
+.big{font-size:66px;font-weight:800;line-height:1;letter-spacing:-2px}
+@media(min-width:860px){main{grid-template-columns:minmax(0,1fr) 392px;gap:56px;align-items:center;min-height:100vh}h1{font-size:46px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+</head><body><main>
+<section>
+<h1>잇기는 내가 고르고, 보고, 정한다</h1>
+<p class="lead">앱은 먼저 묻지도, 저절로 잇지도 않습니다. 아래에서 시작하는 곳을 고르고 휴대폰 화면을 직접 눌러 보세요.</p>
+<div class="starts" id="starts"></div>
+<ul class="rules">
+<li>마지막에 작은 그림을 보고 ‘잇기’를 눌러야 이어집니다. 글로 쓴 일정만 넣는 창에서 체크로 고르고, 처음에는 꺼져 있습니다.</li>
+<li>위의 세 칸을 누르면 앞 단계로 돌아가 고칠 수 있습니다.</li>
+<li>이은 뒤에는 바로 되돌릴 수 있습니다.</li>
+<li>메모에 쓴 ‘내일’, ‘25일’을 알아보고 날짜를 제안하는 것은 그대로 둡니다.</li>
+</ul>
+<p class="sm">공책과 일정은 모두 예시입니다.</p>
+</section>
+<div class="phone" id="phone"><div class="scr" id="scr"></div><div id="cutbar"></div><div class="shade" id="shade"></div><div class="sheet" id="sheet" role="dialog" aria-label="잇기"></div><div class="toast" id="toast" role="status"></div></div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const ring='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="20" aria-hidden="true"><path d="M9.5 14.5l5-5M10.5 6.8l1.700-1.700a4.500 4.500 0 0 1 6.400 6.400l-1.700 1.700M13.500 17.200l-1.700 1.700a4.500 4.500 0 0 1-6.400-6.400l1.700-1.700"/></svg>';
+const starts=[['note','공책에서 ‘잇기’','무엇을, 어디에, 확인을 차례로'],['from','일정에서 연 공책','저절로 잇지 않고 작은 단추만 보여 줌'],['add','일정의 ‘+ 자료’','어디에는 이미 정해져 있음'],['text','글로 쓴 일정','넣을 때 ‘이 공책도 잇기’를 고름']];
+const evs=[{id:'a',n:'전기설비 점검',t:'10:00',d:'오늘',c:'var(--cal)'},{id:'b',n:'업무 회의',t:'14:00',d:'오늘',c:'#4964a5'},{id:'c',n:'전기 공부',t:'19:00',d:'오늘',c:'var(--view)'},{id:'d',n:'펌프실 순회',t:'17:30',d:'내일',c:'var(--cal)'},{id:'e',n:'부산 여행',t:'종일',d:'25일',c:'var(--view)'}];
+const books=[{n:'전기기초 교재',k:'교재',p:[12,13,14]},{n:'현장 점검 공책',k:'공책',p:[1,2,3]}];
+const mine=[{n:'전기 공부',p:[1,2,3]},{n:'현장 점검 공책',p:[1,2,3]}];
+const lines=['직렬과 병렬','<i>직렬</i> R = R1 + R2','저항을 한 줄로 이으면 합이 된다','','<i>병렬</i> 1/R = 1/R1 + 1/R2','나란히 이으면 작아진다','','점검 때 절연저항 0.5 넘는지 보기'];
+let mode,step,what,where,tab,book,open,cut,box,ties,tick,undo,pick;
+const evT=e=>({n:e.n,s:`${e.d} ${e.t}`,ev:e});
+function start(m){mode=m;step=1;what=null;where=m=='add'?evT(evs[0]):null;tab='일정';book=null;pick=null;open=false;cut=false;box=null;ties=[];tick=false;undo=null;$('toast').className='toast';draw()}
+const pageHtml=(small)=>lines.map(l=>`<div>${l||'&nbsp;'}</div>`).join('');
+const mini=(w,h=112)=>`<span class="th" style="height:${w.box?Math.max(24,Math.min(h,w.box.h*Math.min(.7,120/w.box.w))):h}px"><span style="position:absolute;inset:0 auto auto 0;width:330px;padding:16px 18px;font:21px/31px 'Nanum Pen Script',cursive;transform-origin:0 0;transform:${w.box?`scale(${Math.min(.7,120/w.box.w)}) translate(${-w.box.x}px,${-w.box.y}px)`:'scale(.38)'}">${pageHtml()}</span></span>`;
+function screen(){
+ const tied=ties.find(t=>t.ev||t.day||t.pg);
+ if(mode=='add')return `<div class="row"><span class="big">22</span><span class="sm">12월 화요일<br>주간</span></div><div class="card"><span class="sm">10:00</span><div class="ttl" style="font-size:19px">전기설비 점검</div><div class="sm" style="margin-top:14px">이음 ${ties.length||''}</div>${ties.map(t=>`<span class="tie">${mini(t.what,66)}${t.what.t}</span>`).join('')}<button class="tie add" data-a="begin" aria-label="자료 잇기"><span class="th">+</span>자료</button></div><div class="card" style="border-color:var(--viewB)"><span class="sm">19:00</span><div class="ttl">전기 공부</div></div>`;
+ const txt=mode=='text';
+ return `<div class="row"><span style="font-size:24px">‹</span><span><span class="ttl">전기 공부</span><span class="sm" style="display:block">2/3쪽${tied?`, <b style="color:var(--cal)">${tied.n}에 이음</b>`:''}</span></span><span class="sp"></span><button class="pill c" data-a="begin">${ring}잇기</button></div>
+ ${mode=='from'&&!ties.length?`<button class="pill c hint" data-a="quick">${ring}‘전기설비 점검’에 이 쪽 잇기</button>`:''}
+ <div class="page ${cut?'cut':''}" id="page">${txt?'<div>14:00 차단기 교체</div><div>16:30 자재 받기</div><div>&nbsp;</div>':''}${pageHtml()}${box?`<div class="box" style="left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px"></div>`:''}</div>
+ ${txt&&undo!=='done'?`<button class="pill" data-a="put" style="width:100%;margin-top:10px;background:var(--noteB);color:var(--note);justify-content:space-between"><span>시간을 쓴 줄 2개</span><span>일정으로</span></button>`:''}`}
+const head=()=>`<div class="steps">${[['무엇을',what?.t],['어디에',where?.n],['확인','']].map(([a,b],i)=>`<button data-step="${i+1}" class="${i+1==step?'on':''}" ${i+1==step?'aria-current="step"':''}><b>${a}</b><small>${b||'&nbsp;'}</small></button>`).join('')}</div>`;
+const evRow=e=>`<button class="it" data-ev="${e.id}"><span class="tm">${e.t}</span><span class="bar" style="background:${e.c}"></span><span><b>${e.n}</b>${e.d!='오늘'?`<span class="sm">${e.d}</span>`:''}</span></button>`;
+function sheet(){
+ if(open=='put')return `<h2>일정에 넣기</h2><p class="sm" style="margin:0">오늘, 12월 22일 화요일</p>${[['14:00','차단기 교체'],['16:30','자재 받기']].map(([t,n])=>`<div class="it"><span class="tm">${t}</span><span class="bar" style="background:var(--cal)"></span><b>${n}</b></div>`).join('')}<button class="chk" role="checkbox" aria-checked="${tick}" data-a="tick"><u>${tick?'✓':''}</u><span><b>이 공책도 잇기</b><span class="sm" style="display:block">켜면 두 일정에 이 쪽이 이어져요</span></span></button><button class="pill fill" style="width:100%" data-a="putok">일정 2개 넣기</button>`;
+ if(step==1&&mode=='add')return head()+(pick==null?`<h2>무엇을 이을까요</h2><h3>최근에 쓴 공책과 교재</h3>${mine.map((b,i)=>`<button class="it" data-pick="${i}"><span class="bar" style="background:var(--note)"></span><span><b>${b.n}</b><span class="sm">공책, 3쪽</span></span></button>`).join('')}`:`<h2>${mine[pick].n}, 어느 쪽을 이을까요</h2><div class="pgs">${mine[pick].p.map(p=>`<button data-pg="${p}">${mini({})}${p}쪽</button>`).join('')}</div>`);
+ if(step==1)return head()+`<h2>무엇을 이을까요</h2><button class="it" data-a="page"><span style="width:74px">${mini({},84)}</span><span><b>이 쪽</b><span class="sm">2쪽 전체</span></span></button><button class="it" data-a="cut"><span class="th" style="width:74px;height:58px;border:2.5px dashed var(--cal);flex:none"></span><span><b>부분 고르기</b><span class="sm">쪽에서 끌어서 네모로 고르기</span></span></button><button class="it" data-a="all"><span class="bar" style="background:var(--note)"></span><span><b>공책 한 권</b><span class="sm">쪽을 정하지 않고 통째로</span></span></button>`;
+ if(step==2){let b='';
+  if(tab=='일정')b=`<h3>최근에 이은 곳</h3>${evRow(evs[2])}<h3>오늘 일정</h3>${evs.slice(0,2).map(evRow).join('')}<h3>다가오는 일정</h3>${evs.slice(3).map(evRow).join('')}`;
+  if(tab=='날짜')b=`<div class="mo">${[...'월화수목금토일'].map(d=>`<span>${d}</span>`).join('')}${Array.from({length:14},(_,i)=>i+21).map(d=>d>31?`<button data-day="1월 ${d-31}일">${d-31}</button>`:`<button data-day="${d==22?'오늘':d==23?'내일':d+'일'}" class="${d==22?'t':''}">${d}</button>`).join('')}</div><p class="sm">날짜에 이으면 Home과 달력의 그날에 보여요.</p>`;
+  if(tab=='교재, 공책')b=book==null?books.map((x,i)=>`<button class="it" data-book="${i}"><span class="bar" style="background:${x.k=='교재'?'var(--view)':'var(--note)'}"></span><span><b>${x.n}</b><span class="sm">${x.k}, ${x.p.length}쪽</span></span></button>`).join(''):`<h3>${books[book].n}, 이을 쪽</h3><div class="pgs">${books[book].p.map(p=>`<button data-to="${p}"><span class="th r"></span>${p}쪽</button>`).join('')}</div>`;
+  return head()+`<h2>어디에 이을까요</h2><div class="tabs">${['일정','날짜','교재, 공책'].map(t=>`<button data-tab="${t}" class="${t==tab?'on':''}" aria-pressed="${t==tab}">${t}</button>`).join('')}</div>${b}`}
+ return head()+`<h2>이렇게 이을까요</h2><div class="join"><div>${mini(what,136)}<b>${what.t}</b><span class="sm">${what.s}</span></div>${ring}<div class="ev">${where.pg?'<span class="th r" style="height:100px"></span>':''}<b>${where.n}</b><span class="sm">${where.s}</span></div></div><div class="two"><button class="pill q" data-a="close">그만두기</button><button class="pill fill" data-a="tie">잇기</button></div>`}
+function draw(){
+ $('starts').innerHTML=starts.map(([k,a,b])=>`<button data-s="${k}" aria-pressed="${k==mode}"><b>${a}</b><span>${b}</span></button>`).join('');
+ $('scr').innerHTML=screen();if(open)$('sheet').innerHTML=sheet();$('phone').classList.toggle('open',!!open);$('sheet').inert=!open;
+ $('cutbar').innerHTML=cut?`<div class="cut-bar"><div class="sm" style="padding:0 6px 6px">${box&&box.w>20?'다시 끌면 새로 골라요':'이을 부분을 손가락으로 끌어 고르세요'}</div><div class="two"><button class="pill q" data-a="cutno">뒤로</button><button class="pill fill" data-a="cutok" ${box&&box.w>20?'':'disabled style="opacity:.4"'}>이 부분</button></div></div>`:''}
+function next(){step=!what?1:!where?2:3;open=true}
+function toast(t,f){undo=f;$('toast').innerHTML=`<span class="sp">${t}</span>${f?'<button data-a="undo">되돌리기</button>':''}`;$('toast').className='toast up';clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').className='toast',7000)}
+const pageW={t:'이 쪽',s:'전기 공부 2쪽'};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(e.target.id=='shade'){open=false;draw();return}if(!b||b.disabled)return;const d=b.dataset;
+ if(d.s)return start(d.s);
+ if(d.step){const n=+d.step;if(n==1||n==2&&what||n==3&&what&&where){step=n;if(n==1){pick=null}if(n==2)book=null;draw()}return}
+ if(d.tab){tab=d.tab;book=null}else if(d.ev){where=evT(evs.find(x=>x.id==d.ev));next()}else if(d.day){where={n:d.day,s:'이 날짜에',day:1};next()}
+ else if(d.book)book=+d.book;else if(d.to){where={n:books[book].n,s:d.to+'쪽',pg:1};next()}else if(d.pick)pick=+d.pick;else if(d.pg){what={t:d.pg+'쪽',s:mine[pick].n};next()}
+ else switch(d.a){
+  case'begin':what=null;if(mode!='add')where=null;pick=null;box=null;step=1;open=true;break;
+  case'quick':what=pageW;where=evT(evs[0]);next();break;
+  case'page':what=pageW;box=null;next();break;case'all':what={t:'공책 한 권',s:'전기 공부'};next();break;
+  case'cut':open=false;cut=true;box=null;break;case'cutno':cut=false;box=null;step=1;open=true;break;
+  case'cutok':what={t:'고른 부분',s:'전기 공부 2쪽',box:{...box}};cut=false;box=null;next();break;
+  case'close':open=false;break;
+  case'tie':{const t={...where,what};ties.push(t);open=false;toast(`${where.n}에 이었어요`,()=>{ties=ties.filter(x=>x!=t);toast('이음을 풀었어요')});break}
+  case'undo':undo&&undo();break;
+  case'put':tick=false;open='put';break;case'tick':tick=!tick;break;
+  case'putok':{open=false;const t={n:'차단기 교체 외 1개',ev:1,what:pageW};if(tick)ties.push(t);toast(tick?'일정 2개를 넣고 이 쪽을 이었어요':'일정 2개를 넣었어요',()=>{ties=ties.filter(x=>x!=t);toast('넣은 일정을 뺐어요')});break}
+ }draw()});
+let from=null;const at=e=>{const r=$('page').getBoundingClientRect();return[Math.max(0,Math.min(r.width-2,e.clientX-r.left)),Math.max(0,Math.min(r.height-2,e.clientY-r.top))]};
+document.addEventListener('pointerdown',e=>{if(cut&&e.target.closest('#page')){from=at(e);e.preventDefault()}});
+document.addEventListener('pointermove',e=>{if(!from)return;const[x,y]=at(e);box={x:Math.min(x,from[0]),y:Math.min(y,from[1]),w:Math.abs(x-from[0]),h:Math.abs(y-from[1])};draw()});
+for(const n of['pointerup','pointercancel'])document.addEventListener(n,()=>{from=null});
+start('note');
+}
+</script></body></html>
