@@ -159,7 +159,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal fun stopFinding() { finding = false; query = ""; hit = -1 }
     /** 다른 문서까지 찾다가 고른 자리를 연다 */
     internal fun openFound(id: String, page: String, area: String?, word: String) { open(id, page, area); query = word; hit = -1; finding = true }
-    internal fun learned(page: Page, rows: List<List<kr.ocrnote.core.note.PdfBox>>) { texts[page.id] = ReadText(rows); split.remove(page.id) }
+    internal fun learned(page: Page, rows: List<List<kr.ocrnote.core.note.PdfBox>>) { texts[page.id] = ReadText(rows).byColumns(page.width, page.height); split.remove(page.id) }
     internal fun show(h: Hit, i: Int) {
         val page = book.document?.sheets?.getOrNull(h.index)?.page ?: return
         sheet = null; pick = null; hit = i; finding = true
@@ -298,7 +298,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         val rows = if (page.pdfId == null) emptyList() else withContext(book.renderer.textWorker) {
             try { app.pageRows(page) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
         }
-        return ReadText(rows).also { texts[page.id] = it }
+        return ReadText(rows).byColumns(page.width, page.height).also { texts[page.id] = it }
     }
 
     private val split = HashMap<String, List<PaperBox>>()

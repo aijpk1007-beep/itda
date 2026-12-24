@@ -21,8 +21,6 @@ class PenButton {
         private set
     private var used = false
     private var since = 0L
-    /** 눌렸고 아직 아무 일도 하지 않았다 */
-    val waiting get() = held && !used
 
     /** True exactly when a short press without contact is released. */
     fun update(down: Boolean, contact: Boolean, time: Long): Boolean {

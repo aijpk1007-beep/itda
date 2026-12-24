@@ -54,4 +54,16 @@ class PenCaseTest {
         assertEquals(setOf(Erase.MARKER, Erase.TAPE), InkSettings(app).erases)
         assertEquals(Erase.PEN, Erase.of(InkTool.SHAPE))
     }
+
+    // 에어 커맨드에서 펜 종류를 골라도 필통의 다른 펜이 바뀌지 않는다
+    @Test fun takingAKindLeavesTheCaseAlone() {
+        val ink = InkSettings(app); val before = ink.pens
+        ink.press(3, false); assertEquals(InkTool.HIGHLIGHTER, ink.brush.tool)
+        ink.take(Nib.PENCIL)
+        assertEquals(Nib.PENCIL, ink.brush.nib); assertEquals(before, ink.pens); assertEquals(Nib.PENCIL, ink.pen!!.brush.nib)
+        // 필통에 없는 종류는 쓰던 색으로 쥐기만 한다
+        ink.dropPen(); val less = ink.pens; ink.press(0, false); val color = ink.brush.color
+        ink.take(Nib.PENCIL)
+        assertEquals(less, ink.pens); assertEquals(-1, ink.penAt); assertEquals(Nib.PENCIL, ink.brush.nib); assertEquals(color, ink.brush.color)
+    }
 }

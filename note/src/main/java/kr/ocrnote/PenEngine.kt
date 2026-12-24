@@ -63,6 +63,18 @@ private fun Nib.pen(width: Float, color: Int, smoothing: Int): Brush {
     return Brush.createWithColorIntArgb(family, inkColor(color), width * scale, minOf(.04f, width * .04f))
 }
 
+/** 획을 만드는 라이브러리와 붓을 미리 불러온다. 앱을 켜고 한 번이면 된다 */
+internal fun warmPens() {
+    if (!warmedPens.compareAndSet(false, true)) return
+    runCatching {
+        for (nib in Nib.entries) if (!nib.outlined) {
+            val inputs = PenInputs(nib, 50)
+            InkStroke(nib.pen(2f, 0xff000000.toInt(), 0), MutableStrokeInputBatch().apply { for (i in 0..3) add(inputs.input(InkPoint(i * 3f, 0f, .5f, 4))) })
+        }
+    }
+}
+private val warmedPens = java.util.concurrent.atomic.AtomicBoolean()
+
 internal class PenInputs(private val nib: Nib, private val sensitivity: Int) {
     private var elapsed = 0L
     private var anchor: InkPoint? = null
@@ -123,6 +135,16 @@ internal class PenSurface(val view: InProgressStrokesView) : InProgressStrokesFi
     private val targets = mutableMapOf<String, Pair<Stroke, StrokeHandoff<InkStroke>>>()
 
     init { view.addFinishedStrokesListener(this) }
+
+    private var warmed = 0L
+    /** 앞 버퍼를 미리 만든다. 첫 획에서 만들면 그 획의 앞부분이 늦게 보인다 */
+    fun warm() {
+        if (warmed != 0L || !view.isAttachedToWindow) return
+        view.eagerInit()
+        warmed = android.os.SystemClock.uptimeMillis()
+    }
+    /** 막 만들었거나 아직이면 그 획은 보통 그리기로 보인다. 그래서 첫 점부터 빠지지 않는다 */
+    val ready get() = warmed != 0L && android.os.SystemClock.uptimeMillis() - warmed > 300
 
     fun finish(id: InProgressStrokeId, input: StrokeInput, added: List<Stroke>) {
         val transfer = StrokeHandoff<InkStroke>(added.map { it.id }) {

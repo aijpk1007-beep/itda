@@ -155,6 +155,29 @@ class ViewerScreenTest {
         // 일정에서 열면 일정으로 돌아간다
         c.runOnIdle { s.tab = 0 }; settle(); c.runOnIdle { s.tab = 3; notes.reader.open("book") }; ready(); c.onNodeWithText("소방설비기사 문서").performClick(); settle(); shot("vh-recent"); text("전체 문서"); assertTrue(notes.reader.home)
     }
+    /** S펜으로 [from]에서 [to]까지. [wait]만큼 멈췄다가 움직인다 */
+    private fun stylus(page: String, from: Offset, to: Offset, wait: Long = 0) {
+        val start = c.onNodeWithTag(page).fetchSemanticsNode().positionInRoot; val host = c.activity.window.decorView
+        val time = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, at: Offset, after: Long) = c.runOnUiThread {
+            val e = android.view.MotionEvent.obtain(time, time + after, action, 1, arrayOf(android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS }),
+                arrayOf(android.view.MotionEvent.PointerCoords().apply { x = at.x + start.x; y = at.y + start.y; pressure = .6f }), 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
+            host.dispatchTouchEvent(e); e.recycle()
+        }
+        send(android.view.MotionEvent.ACTION_DOWN, from, 0); if (wait > 0) { c.mainClock.advanceTimeBy(wait); c.waitForIdle() }
+        for (i in 1..8) send(android.view.MotionEvent.ACTION_MOVE, from + (to - from) * (i / 8f), wait + i * 40)
+        send(android.view.MotionEvent.ACTION_UP, to, wait + 400); settle()
+    }
+    @Test fun `S펜으로 밀면 넘어가고 꾹 누르면 글을 고른다`() {
+        open("book", "book-0"); val y = top("book-0"); val w = c.onNodeWithTag("book-0").fetchSemanticsNode().size.width.toFloat()
+        stylus("book-0", Offset(w * .5f, w * .9f), Offset(w * .5f, w * .4f))
+        assertTrue("${top("book-0")} $y", top("book-0") < y); c.onNodeWithText("발췌").assertExists(); c.onAllNodesWithText("복사").assertCountEquals(0)
+    }
+    @Test fun `S펜을 꾹 누르면 글을 고른다`() {
+        open(); val y = top("book-1"); val k = c.onNodeWithTag("book-1").fetchSemanticsNode().size.width / 360f
+        stylus("book-1", Offset(30 * k, 97 * k), Offset(140 * k, 97 * k), 600)
+        assertEquals(y, top("book-1"), 1f); c.onAllNodesWithText("복사").onFirst().assertExists()
+    }
     @Test fun `읽어 내려가면 메뉴가 사라지고 글은 그대로다`() {
         open("book", "book-0"); val y = top("book-0")
         c.onNodeWithTag("reader").performTouchInput { val x = width * .5f; swipe(Offset(x, height * .8f), Offset(x, height * .6f), 3000) }; settle()

@@ -1355,19 +1355,16 @@ class ScreenPhotoTest {
         // 길게 누르기
         hoverPress(PEN_SHORT_PRESS_MS + 100)
         menu(false)
-        // 누른 채 가만히 있으면 열리고, 가리킨 곳에서 떼면 그것이 골라진다. 움직이기 전에는 아무것도 고르지 않는다
-        pen(MotionEvent.ACTION_HOVER_MOVE, true, center)
-        pen(MotionEvent.ACTION_HOVER_MOVE, true, center, 520)
-        menu(true)
-        pen(MotionEvent.ACTION_HOVER_MOVE, true, center + Offset(20f, 20f))
-        pen(MotionEvent.ACTION_HOVER_MOVE, true, center + Offset(41f, 41f))
-        pen(MotionEvent.ACTION_HOVER_MOVE, false, center + Offset(41f, 41f))
-        menu(false)
-        ui.runOnIdle { check(model.ink.erasing); model.ink.erasing = false }
-        // 누른 채 열렸어도 그대로 닿으면 지우개다
+        // 누르면 닿기 전부터 지울 자리가 보인다. 아무리 오래 누르고 있어도 메뉴는 열리지 않고 그대로 닿으면 지우개다
         pen(MotionEvent.ACTION_HOVER_MOVE, true, from)
-        pen(MotionEvent.ACTION_HOVER_MOVE, true, from, 520)
-        menu(true)
+        ui.runOnIdle { check(hoverButton.air == from) }
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, from, 2000)
+        menu(false)
+        pen(MotionEvent.ACTION_HOVER_MOVE, false, from)
+        ui.runOnIdle { check(hoverButton.air == null) }
+        menu(false)
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, from)
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, from, 900)
         pressedLine(null)
         check(count() == 0) { "erase after hold ${count()}" }
         line()

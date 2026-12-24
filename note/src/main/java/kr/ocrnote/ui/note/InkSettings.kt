@@ -414,6 +414,19 @@ internal class InkSettings(context: Context) {
         }))
     }
 
+    /** 펜 종류로 쥔다. 필통에 그 펜이 있으면 그것을 쥐고, 없으면 필통의 다른 펜은 그대로 두고 쓰던 색으로 쥔다 */
+    fun take(nib: Nib) {
+        fun MyPen.fits() = !laser && brush.tool == InkTool.PEN && brush.nib == nib
+        val at = if (pen?.fits() == true) penAt else pens.indexOfFirst { it.fits() }
+        if (at >= 0) return press(at, false)
+        if (brush.tool != InkTool.PEN) brush = prefs.readBrush(InkTool.PEN.name, Brush())
+        if (penAt >= 0) beforeAt = penAt
+        penAt = -1
+        laser = false
+        prefs.edit { putInt("penAt", -1) }
+        applyBrush(withNib(nib))
+    }
+
     fun applyBrush(next: Brush) {
         if (next.color != brush.color) recent = (listOf(next.color, brush.color) + recent).distinct().take(6)
         brush = next

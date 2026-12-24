@@ -63,6 +63,8 @@ private class SystemImages(file: File) : PdfImages {
     override fun close() = pages.close()
 }
 
+private const val SMALL = 900
+
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class BookRenderer {
     private data class ImageKey(val source: File, val index: Int, val edge: Int)
@@ -70,6 +72,13 @@ internal class BookRenderer {
     private val images = object : LruCache<ImageKey, Bitmap>(32 shl 20) {
         override fun sizeOf(key: ImageKey, value: Bitmap) = value.byteCount
     }
+    /** 또렷한 그림은 몇 장이면 밀려난다. 다시 나온 쪽이 비어 보이지 않게 작은 것을 따로 둔다 */
+    private val small = object : LruCache<Pair<File, Int>, Bitmap>(24 shl 20) {
+        override fun sizeOf(key: Pair<File, Int>, value: Bitmap) = value.byteCount
+    }
+    /** 그려 둔 것 가운데 가장 또렷한 것. 기다리지 않는다 */
+    fun ready(source: File, index: Int): Bitmap? =
+        images.snapshot().entries.filter { it.key.source == source && it.key.index == index }.maxByOrNull { it.key.edge }?.value ?: small.get(source to index)
     private var file: File? = null
     internal var open: (File) -> PdfImages = ::SystemImages
     private var renderer: PdfImages? = null
@@ -84,7 +93,11 @@ internal class BookRenderer {
             renderer = open(source)
             file = source
         }
-        return checkNotNull(renderer).render(index, edge).also { images.put(key, it) }
+        return checkNotNull(renderer).render(index, edge).also { made ->
+            images.put(key, made)
+            val at = source to index; val most = maxOf(made.width, made.height)
+            if (small.get(at) == null && most > 0) small.put(at, if (most <= SMALL) made else Bitmap.createScaledBitmap(made, (made.width * SMALL / most).coerceAtLeast(1), (made.height * SMALL / most).coerceAtLeast(1), true))
+        }
     }
 
     /** 작은 미리보기용. 본문 캐시를 밀어내지 않도록 저장하지 않는다. */
@@ -117,6 +130,7 @@ internal class BookRenderer {
     fun release() {
         close()
         images.evictAll()
+        small.evictAll()
     }
 
     private fun close() {
@@ -132,7 +146,10 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
     val renderer = model.renderer
     val edge = with(LocalDensity.current) { (width * maxOf(1f, page.height / page.width)).roundToPx() }
     val initial = if (preview) edge.coerceIn(128, 768) else (edge / model.zoom).toInt().coerceIn(256, 1920)
-    var bitmap by remember(page.id) { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(page.id) { mutableStateOf(runCatching { renderer.ready(pdfFile(context.filesDir, page.pdfId!!), page.pdfPage!!) }.getOrNull()) }
+    // 금방 나올 쪽에는 글을 비추지 않는다
+    var slow by remember(page.id) { mutableStateOf(false) }
+    if (bitmap == null && !slow) LaunchedEffect(page.id) { delay(500); slow = true }
     var failed by remember(page.id) { mutableStateOf(false) }
     LaunchedEffect(page.id, edge, preview) {
         try {
@@ -162,7 +179,7 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
             width * (originalWidth / page.width), width * (originalHeight / page.width)),
             contentScale = ContentScale.FillBounds)
     }
-        ?: Muted(if (failed) "PDF를 열 수 없어요" else "불러오는 중")
+        ?: if (failed || slow) Muted(if (failed) "PDF를 열 수 없어요" else "불러오는 중") else Unit
     val sharp = LocalSharp.current
     if (preview && sharp != null && edge > 768) {
         val at = sharp.let { b -> val x = b.x.coerceIn(0f, originalWidth - 1); val y = b.y.coerceIn(0f, originalHeight - 1); kr.ocrnote.core.note.PaperBox(x, y, minOf(b.w, originalWidth - x), minOf(b.h, originalHeight - y)) }

@@ -407,7 +407,7 @@ private fun Modifier.lendInk(r: Reader) = pointerInput(r) {
 }
 
 /**
- * 고르기. 이동일 때 손가락은 넘기고, S펜과 마우스는 바로 고른다. 손가락은 길게 눌러 고른다.
+ * 고르기. 이동일 때 손가락과 S펜은 밀면 넘기고 길게 누르면 고른다. 마우스는 바로 고른다.
  * 글자 위에서 시작하면 글, 아니면 네모다.
  */
 @Composable
@@ -446,7 +446,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
 
         suspend fun AwaitPointerEventScope.text(down: PointerInputChange, from: Spot): Boolean {
             val text = r.texts[id] ?: return false
-            fun show(o: Offset) { val to = text.near(at(o)) ?: return; val t = text.pick(from, to); r.pick = Pick(id, t.boxes, t.text, from = from, to = to) }
+            fun show(o: Offset) { val to = text.near(at(o), from) ?: return; val t = text.pick(from, to); r.pick = Pick(id, t.boxes, t.text, from = from, to = to) }
             r.picking = true; show(down.position)
             return try { follow(down, ::show) != null } finally { r.picking = false }
         }
@@ -516,15 +516,15 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 if (far && end != null) root(end)?.let { r.dropped?.invoke(pick, it) }
                 return@awaitEachGesture
             }
-            val held = !direct && (tool == ReadTool.HAND || tool == ReadTool.HIGHLIGHT && !free)
+            val held = tool == ReadTool.HAND && down.type != PointerType.Mouse || tool == ReadTool.HIGHLIGHT && !direct && !free
             if (held) {
                 var ended = false
-                withTimeoutOrNull(420) { wait(down, slop); ended = true }
+                withTimeoutOrNull(420) { wait(down, viewConfiguration.touchSlop); ended = true }
                 if (ended) return@awaitEachGesture
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 if (tool == ReadTool.HAND) { select(down); return@awaitEachGesture }
             }
-            if (held || direct || tool != ReadTool.HAND) down.consume()
+            down.consume()
             when (tool) {
                 ReadTool.HAND -> if (wait(down, slop)) select(down)
                 ReadTool.CLIP -> { if (r.pick != null && !wait(down, slop)) return@awaitEachGesture; r.pick = null; if (box(down)) r.take(ReadTool.HAND, keep = true) else if (r.full) r.immerse(false) }

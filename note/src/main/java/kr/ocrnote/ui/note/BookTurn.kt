@@ -147,7 +147,7 @@ internal fun BookPages(t: BookTurn, enabled: Boolean, zoomed: Boolean, spine: (r
     Box(modifier.fillMaxSize().pointerInput(t) {
         awaitEachGesture {
             val down = awaitFirstDown(false)
-            if (down.type != PointerType.Touch || !on) return@awaitEachGesture
+            if (down.type != PointerType.Touch && (!down.isPen() || down.isConsumed) || !on) return@awaitEachGesture
             val speed = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
             if (big) { awaitTouchSlopOrCancellation(down.id) { c, o -> c.consume(); move(o) }?.let { drag(it.id) { c -> move(c.position - c.previousPosition); c.consume() } }; return@awaitEachGesture }
             var side = false

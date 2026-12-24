@@ -64,13 +64,10 @@ class HoverButton {
     var dismiss: (() -> Boolean)? = null
     // Called for every pen contact start, before the canvas sees it.
     var penDown: ((Offset) -> Unit)? = null
-    /** Held still in the air this long the menu opens at once: point at an item and let go to take it. */
-    var hold: ((Offset) -> Unit)? = null
-    var drop: (() -> Unit)? = null
-    var slop = 24f
-    private var pressedAt = 0L
-    private var pressed = Offset.Zero
-    private var holding = false
+    /** 단추를 누른 채 떠 있는 펜의 자리(창에서 px). 닿기 전에도 지우개가 보이게 한다. 메뉴를 닫은 누름은 아니다 */
+    var air by mutableStateOf<Offset?>(null)
+        private set
+    private var quiet = false
     // Pen hovering over the screen: a position, or null when the pen left the hover range.
     var hover: ((Offset?) -> Unit)? = null
 
@@ -80,7 +77,7 @@ class HoverButton {
     private fun reset() {
         button = PenButton()
         touching = false
-        holding = false
+        air = null
     }
 
     /** 손바닥처럼 넓게 닿은 것이 있다. [palm]은 그 너비(px)다 */
@@ -113,10 +110,12 @@ class HoverButton {
             // Also sent just before the pen touches, so it is never taken as a release.
             MotionEvent.ACTION_HOVER_EXIT -> {
                 lastPen = Long.MIN_VALUE
+                air = null
                 return
             }
             MotionEvent.ACTION_CANCEL -> {
                 touching = false
+                air = null
                 button.use()
                 return
             }
@@ -125,21 +124,14 @@ class HoverButton {
         val contact = touching || up
         val began = down && !button.held
         val released = button.update(down, contact, event.eventTime)
-        if (began && !contact && dismiss?.invoke() == true) button.use()
-        else if (began) { pressedAt = event.eventTime; pressed = point }
-        if (contact) holding = false
-        else if (holding && !down) { holding = false; drop?.invoke() }
-        else if (button.waiting && !holding && hold != null && event.eventTime - pressedAt >= HOLD_MS && (point - pressed).getDistance() <= slop) {
-            holding = true
-            button.use()
-            hold?.invoke(point)
-        }
+        if (began) quiet = !contact && dismiss?.invoke() == true
+        if (began && quiet) button.use()
+        air = point.takeIf { down && !contact && !quiet }
         if (released) shortcut?.invoke(point)
         if (up) touching = false
     }
 }
 
-private const val HOLD_MS = 500L
 private enum class Page { MAIN, PENS, COLORS, WHEEL, WIDTH, FAVORITES }
 
 // 자리는 어느 쪽을 펼쳐도 바뀌지 않는다 (가운데에서 dp)
@@ -177,7 +169,6 @@ internal fun QuickMenu(model: NotesModel) {
     var area by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var page by remember { mutableStateOf(Page.MAIN) }
     var hot by remember { mutableStateOf<String?>(null) }
-    var holding by remember { mutableStateOf(false) }
     var roll by remember { mutableFloatStateOf(0f) }
     var edge by remember { mutableIntStateOf(0) }
     var leaving by remember { mutableStateOf(false) }
@@ -187,7 +178,7 @@ internal fun QuickMenu(model: NotesModel) {
     val pen = remember { arrayOf(Offset.Zero, Offset.Zero) }
     val live = remember { booleanArrayOf(false) }
 
-    fun close() { state.close(); anchor = null; leaving = false; hint = false; hot = null; holding = false; edge = 0 }
+    fun close() { state.close(); anchor = null; leaving = false; hint = false; hot = null; edge = 0 }
     fun go(to: Page) {
         page = to
         hot = null
@@ -208,7 +199,7 @@ internal fun QuickMenu(model: NotesModel) {
         change()
         settings.panel = false
     }
-    fun open(point: Offset, held: Boolean) {
+    fun open(point: Offset) {
         if (model.busy || !settings.penButton.opens) return
         settings.exitSpecial()
         focus.clearFocus()
@@ -222,7 +213,6 @@ internal fun QuickMenu(model: NotesModel) {
         pen[0] = local - at
         go(Page.MAIN)
         leaving = false
-        holding = held
         state.open(0f, 0f, DISC)
         hint = !settings.menuHintSeen
         if (hint) settings.seeMenuHint()
@@ -260,10 +250,7 @@ internal fun QuickMenu(model: NotesModel) {
                 Spot("p$i", "펜 ${nib.label}", it.x, it.y, 32f, tall = 56f) {
                     apply {
                         if (nib == Nib.HIGHLIGHT) settings.choose(InkTool.HIGHLIGHTER)
-                        else {
-                            settings.choose(InkTool.PEN)
-                            settings.applyBrush(settings.withNib(nib))
-                        }
+                        else settings.take(nib)
                     }
                     close()
                 } } }
@@ -316,15 +303,8 @@ internal fun QuickMenu(model: NotesModel) {
         }
     }
     DisposableEffect(model, button) {
-        button.slop = 10 * density
         button.palm = 96 * density
-        button.shortcut = { open(it, false) }
-        button.hold = { if (settings.penButton.opens && anchor == null) open(it, true) }
-        button.drop = {
-            val spot = spots().firstOrNull { it.key == hot }
-            holding = false
-            if (spot != null) spot.act() else if (live[0] && page == Page.MAIN) close()
-        }
+        button.shortcut = { open(it) }
         // 메뉴가 열린 채 단추를 누르면 가리킨 것을 고른다. 가리킨 것이 없으면 닫는다
         button.dismiss = {
             val open = anchor != null
@@ -334,7 +314,7 @@ internal fun QuickMenu(model: NotesModel) {
         // Starting to write outside closes the menu; the stroke itself still reaches the page.
         button.penDown = { p ->
             leaving = false
-            anchor?.let { c -> if (state.penDown(!holding && inside((p - origin) / density - c))) close() }
+            anchor?.let { c -> if (state.penDown(inside((p - origin) / density - c))) close() }
         }
         button.hover = { p ->
             anchor?.let { c ->
@@ -355,7 +335,7 @@ internal fun QuickMenu(model: NotesModel) {
                 }
             }
         }
-        onDispose { button.shortcut = null; button.dismiss = null; button.penDown = null; button.hover = null; button.hold = null; button.drop = null }
+        onDispose { button.shortcut = null; button.dismiss = null; button.penDown = null; button.hover = null }
     }
     val brush = settings.brush
     fun width(p: Offset) {
@@ -368,8 +348,8 @@ internal fun QuickMenu(model: NotesModel) {
         val c = anchor ?: return@Box
         BackHandler { close() }
         fun Modifier.put(x: Float, y: Float, w: Float, h: Float = w) = offset { IntOffset(((c.x + x - w / 2) * density).roundToInt(), ((c.y + y - h / 2) * density).roundToInt()) }.size(w.dp, h.dp)
-        /** 손가락과 펜이 닿는 자리. 펜 단추를 누르고 있는 동안에는 두지 않아서, 그대로 닿으면 지우개가 된다 */
-        fun Modifier.touch(x: Float, y: Float, w: Float, h: Float = w) = if (holding) this else pointerInput(page) {
+        /** 손가락과 펜이 닿는 자리 */
+        fun Modifier.touch(x: Float, y: Float, w: Float, h: Float = w) = pointerInput(page) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val ignore = down.type == PointerType.Touch && button.penNear()

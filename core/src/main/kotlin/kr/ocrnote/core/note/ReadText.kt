@@ -7,9 +7,20 @@ data class Spot(val row: Int, val cell: Int) : Comparable<Spot> {
 /** 고른 글. 줄마다 네모 하나 */
 data class TextPick(val boxes: List<PaperBox>, val text: String)
 
-/** 교재 한 쪽의 글자. 줄은 위에서 아래로, 글자는 왼쪽부터 */
-class ReadText(rows: List<List<PdfBox>>) {
-    val rows: List<List<PdfBox>> = rows.map { row -> row.sortedBy { it.left } }.filter { row -> row.any { it.text.isNotBlank() } }
+/** 교재 한 쪽의 글자. 줄은 읽는 차례대로, 글자는 왼쪽부터. [side]는 그 줄이 든 단이고 단이 아니면 -1이다 */
+class ReadText private constructor(val rows: List<List<PdfBox>>, private val side: List<Int>) {
+    constructor(rows: List<List<PdfBox>>) : this(rows.map { row -> row.sortedBy { it.left } }.filter { row -> row.any { it.text.isNotBlank() } }, emptyList())
+
+    /** 두 단으로 짜인 쪽이면 줄을 단마다 나누고 왼쪽 단, 오른쪽 단 차례로 놓는다 */
+    fun byColumns(width: Float, height: Float): ReadText {
+        val parts = readingParts(pieces(), width, height)
+        if (parts.size < 2) return this
+        fun far(p: PaperBox, x: Float, y: Float) = maxOf(p.y - y, 0f, y - p.y - p.h) * 4 + maxOf(p.x - x, 0f, x - p.x - p.w)
+        val cut = rows.flatMapIndexed { r, row -> val y = bounds[r].let { (it.top + it.bottom) / 2 }
+            row.groupBy { c -> parts.indices.minBy { far(parts[it], (c.left + c.right) / 2, y) } }.map { (part, cells) -> part to cells } }
+            .filter { (_, cells) -> cells.any { it.text.isNotBlank() } }.sortedBy { it.first }
+        return ReadText(cut.map { it.second }, cut.map { (part, _) -> if (parts[part].w < width) part else -1 })
+    }
     val empty get() = rows.isEmpty()
     private val bounds = this.rows.map { row -> val ink = row.filter { it.text.isNotBlank() }; PdfBox("", ink.first().left, ink.minOf { it.top }, ink.last().right, ink.maxOf { it.bottom }) }
     /** 빈칸 글자가 없는 PDF도 있어 벌어진 틈을 낱말 사이로 본다 */
@@ -18,9 +29,10 @@ class ReadText(rows: List<List<PdfBox>>) {
 
     fun on(p: Point, slack: Float = 3f) = bounds.any { p.x in it.left - slack..it.right + slack && p.y in it.top - slack..it.bottom + slack }
 
-    /** 가장 가까운 글자. 줄을 먼저 맞춘다 */
-    fun near(p: Point): Spot? {
-        val row = bounds.indices.minByOrNull { i -> val b = bounds[i]; maxOf(b.top - p.y, 0f, p.y - b.bottom) * 4 + maxOf(b.left - p.x, 0f, p.x - b.right) } ?: return null
+    /** 가장 가까운 글자. 줄을 먼저 맞춘다. [from]을 주면 그 글자가 든 단에서만 찾는다 */
+    fun near(p: Point, from: Spot? = null): Spot? {
+        val only = from?.let { side.getOrNull(it.row) }?.takeIf { it >= 0 }
+        val row = bounds.indices.filter { only == null || side[it] == only }.minByOrNull { i -> val b = bounds[i]; maxOf(b.top - p.y, 0f, p.y - b.bottom) * 4 + maxOf(b.left - p.x, 0f, p.x - b.right) } ?: return null
         val cells = rows[row]
         return Spot(row, cells.indexOfFirst { p.x < it.right }.let { if (it < 0) cells.lastIndex else it })
     }

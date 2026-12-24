@@ -33,4 +33,17 @@ class ReadTextTest {
         assertEquals(l, decodeArea(l.encodeArea())); assertTrue(decodeArea("a,b").isEmpty())
         assertEquals(PaperBox(0f, 2f, 4.75f, 8f), l.around())
     }
+    @Test fun picksInsideTheColumnWhereItStarted() {
+        val lines = (0..9).map { row("왼쪽 $it 줄", 20f + it * 20) + row("오른쪽 $it 줄", 22f + it * 20, 220f) }
+        val t = ReadText(lines).byColumns(400f, 300f)
+        assertEquals(20, t.rows.size)
+        val a = t.near(Point(12f, 25f))!!
+        // 옆 단으로 끌어도 왼쪽 단의 글만 잡힌다
+        assertEquals("왼쪽 0 줄 왼쪽 1 줄 왼쪽 2 줄", t.pick(a, t.near(Point(330f, 66f), a)!!).text)
+        val b = t.near(Point(222f, 27f))!!
+        assertEquals("오른쪽 0 줄 오른쪽 1 줄", t.pick(b, t.near(Point(380f, 47f), b)!!).text)
+        assertTrue(t.pick(b, t.near(Point(20f, 47f), b)!!).boxes.all { it.x >= 220f })
+        // 단이 없는 쪽은 그대로다
+        assertEquals(page.rows, page.byColumns(400f, 300f).rows)
+    }
 }

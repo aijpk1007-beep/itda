@@ -219,7 +219,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             // 서예펜과 연필은 Ink 붓이 아니라 윤곽선을 앞 버퍼에 그린다(안드로이드 10 이상).
             brush.activeNib.outlined -> if (Build.VERSION.SDK_INT >= 29)
                 chisel?.takeIf { it.ready }?.let { ChiselPen(it, brush.sensitivity, brush.angle, origin, brush.activeNib) } else null
-            else -> view?.let { LivePen(it, brush.activeNib, brush.sensitivity, origin) }
+            else -> view?.takeIf { it.ready }?.let { LivePen(it, brush.activeNib, brush.sensitivity, origin) }
         }
     }
     val frontBuffered get() = pen != null && snapped == null
@@ -460,7 +460,7 @@ internal class PageInk {
             }
             penEvent = index?.let { PenEvent(event, it) }
             if (index != null) {
-                if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) surface?.view?.eagerInit()
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) surface?.warm()
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) host.requestUnbufferedDispatch(event)
             }
             canceledUpTime = event.eventTime.takeIf {
@@ -708,7 +708,7 @@ internal class PageInk {
     // At 5x zoom a page-sized front buffer can exceed the GPU texture limit.
     // Move a window-sized surface with the viewport and translate page coordinates once on down.
     @Composable
-    private fun BoxScope.FrontBuffer(calligraphy: Boolean) {
+    private fun BoxScope.FrontBuffer(calligraphy: Boolean, now: Boolean) {
         val host = LocalView.current
         var offset by remember { mutableStateOf(IntOffset.Zero) }
         val modifier = Modifier.matchParentSize().zIndex(-1f)
@@ -727,6 +727,12 @@ internal class PageInk {
         AndroidView(modifier = modifier, factory = { context ->
             InProgressStrokesView(context).also { surface = PenSurface(it) }
         }, onRelease = { if (surface?.view === it) surface = null })
+        // 보고 있는 쪽은 펜이 오기 전에 준비해 둔다
+        if (now) LaunchedEffect(Unit) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kr.ocrnote.warmPens() }
+            androidx.compose.runtime.withFrameNanos {}
+            surface?.warm()
+        }
         // 화면 크기 버퍼를 하나 더 쓰므로 서예펜을 고른 동안에만 만든다.
         if (calligraphy && Build.VERSION.SDK_INT >= 29) AndroidView(modifier = modifier, factory = { context ->
             SurfaceView(context).also { chisel = ChiselSurface(it) }
@@ -822,7 +828,7 @@ internal class PageInk {
             }
         }
         if (interactive && LocalFrontBuffer.current && LocalView.current.isHardwareAccelerated) {
-            FrontBuffer(model.ink.brush.activeNib.outlined)
+            FrontBuffer(model.ink.brush.activeNib.outlined, model.document?.sheets?.getOrNull(model.current)?.page?.id == sheet.page.id)
         }
         if (picked != null || current?.selecting == true) Canvas(Modifier.matchParentSize()) {
             val color = PaperColors.selection
@@ -865,6 +871,18 @@ internal class PageInk {
             }
         }
         if (interactive) LaserOverlay(model.ink.laserBoard, sheet.page.id, scale)
+        // 펜 단추를 누르면 닿기 전에도 지울 자리를 보인다
+        val button = LocalHover.current
+        if (interactive && button != null && current == null && model.ink.penButton.erases) {
+            val here = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+            Canvas(Modifier.matchParentSize().onGloballyPositioned { here[0] = it }) {
+                val at = button.air?.let { p -> here[0]?.takeIf { it.isAttached }?.windowToLocal(p) } ?: return@Canvas
+                if (at.x in 0f..size.width && at.y in 0f..size.height) {
+                    drawCircle(PaperColors.selection.copy(alpha = .12f), scale.screen(model.ink.radius), at)
+                    drawCircle(PaperColors.selection, scale.screen(model.ink.radius), at, style = Outline(1.5.dp.toPx()))
+                }
+            }
+        }
         if (current?.erase == true) Canvas(Modifier.matchParentSize()) {
             val tip = current.tip ?: return@Canvas
             drawCircle(PaperColors.selection, scale.screen(current.radius),

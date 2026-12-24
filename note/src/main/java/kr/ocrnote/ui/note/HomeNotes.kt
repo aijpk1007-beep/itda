@@ -75,6 +75,9 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
             val shown = remember(books, folder) { books.filter { folder == null || it.folderId == folder } }
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item("recent") {
+                    // 쪽 그림이 여럿이라 다시 만들면 걸린다. 화면 밖으로 나가도 그대로 둔다
+                    val keep = androidx.compose.ui.layout.LocalPinnableContainer.current
+                    DisposableEffect(keep) { val held = keep?.pin(); onDispose { held?.release() } }
                     Heading("이어 보기", "새로 쓰기", Glyph.PEN, quick)
                     if (books.isEmpty()) T("쓰던 노트와 문서가 여기에 모여요.", 14.sp, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), p.mut)
                     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(13.dp)) {

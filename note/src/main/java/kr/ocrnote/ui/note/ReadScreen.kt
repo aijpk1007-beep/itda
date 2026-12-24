@@ -159,7 +159,7 @@ private fun search(r: Reader): Pair<List<Hit>, Boolean> {
         fun put(i: Int, t: ReadText) { val l = t.find(q).map { Hit(i, it.boxes, it.text, HitKind.TEXT) }; if (l.isNotEmpty() || found.containsKey(i)) { found[i] = l; hits = top + found.values.flatten() } }
         hits = top
         // 찾는 동안 새로 읽은 쪽도 바로 더한다
-        launch { r.scan.fresh.collect { (page, rows) -> val i = sheets.indexOfFirst { it.page.id == page.id }; if (i >= 0) put(i, ReadText(rows)) } }
+        launch { r.scan.fresh.collect { (page, rows) -> val i = sheets.indexOfFirst { it.page.id == page.id }; if (i >= 0) sheets[i].page.let { p -> put(i, ReadText(rows).byColumns(p.width, p.height)) } } }
         for (i in 0..(book.document?.sheets?.lastIndex ?: -1)) {
             val s = book.document?.sheets?.getOrNull(i) ?: break
             put(i, r.read(s.page))
