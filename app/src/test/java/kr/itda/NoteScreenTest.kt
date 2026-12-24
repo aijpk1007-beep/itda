@@ -96,9 +96,9 @@ class NoteScreenTest {
         s.sheet = null; s.openTimeline(s.today); shot("t-time"); s.timeline = false
         s.sheet = Sheet.Ties(today); shot("t-ties"); s.sheet = Sheet.Card("d"); settle()
         c.onAllNodesWithText("전기 공부").onLast().performScrollTo().performClick(); ready(); settle()
-        assertEquals("d" to "study", s.watching); assertNull(s.sheet); c.onNodeWithText("전기설비 점검에 이음", substring = true).assertExists(); shot("t-edit")
-        tap("일정에 잇기"); shot("t-place"); text("노트 전체"); c.onAllNodesWithText("내일").onLast().performScrollTo().performClick(); settle()
-        assertEquals(2, s.links.size); c.onNodeWithText("2곳에 이음").performClick(); settle(); shot("t-where"); text("내일")
+        assertEquals("d" to "study", s.watching); assertNull(s.sheet); c.onNodeWithContentDescription("전기설비 점검에 이음", substring = true).assertExists(); shot("t-edit")
+        tap("더보기"); text("일정에 잇기"); shot("t-place"); text("노트 전체"); c.onAllNodesWithText("내일").onLast().performScrollTo().performClick(); settle()
+        assertEquals(2, s.links.size); c.onNodeWithContentDescription("2곳에 이음").performClick(); settle(); shot("t-where"); text("내일")
         assertEquals(0, s.tab); assertEquals(s.today.plusDays(1), s.home); shot("t-day")
     }
 
@@ -149,7 +149,7 @@ class NoteScreenTest {
 
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 이음`() {
         val s = open(); s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "b1", null, 0, "업무 회의", false, 2, null, s.today)); settle(); shot("tt-home")
-        s.openTimeline(s.today); shot("tt-time"); s.timeline = false; edit2(); shot("tt-edit"); tap("일정에 잇기"); shot("tt-place")
+        s.openTimeline(s.today); shot("tt-time"); s.timeline = false; edit2(); shot("tt-edit"); tap("더보기"); text("일정에 잇기"); shot("tt-place")
     }
 
     // ---- 글쓰기, 옆줄, 공책 속 달력
@@ -190,7 +190,7 @@ class NoteScreenTest {
         val photo = notes.document!!.sheets[0].elements.first { it.imagePath != null }
         // 쪽 폭 460을 화면 폭에 맞춘다
         val k = c.activity.resources.displayMetrics.widthPixels / 460f
-        c.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset((photo.x + photo.w / 2) * k, 186f * density + (photo.y + photo.h / 2) * k)) }; settle()
+        c.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset((photo.x + photo.w / 2) * k, 124f * density + (photo.y + photo.h / 2) * k)) }; settle()
         assertEquals(photo.id, notes.selected); shot("w-photo")
     }
 
@@ -216,6 +216,22 @@ class NoteScreenTest {
         field.performTextReplacement("오늘 할 일\n10:00 - 11:30 배관 점검\n• 14:00 - 15:00 회의"); settle(); shot("wt-lines")
         val n = s.events.size; text("일정 2개 넣기"); assertEquals(n + 2, s.events.size); shot("wt-put"); c.onNodeWithText("모두 일정에 있어요").assertExists()
         text("펜"); assertFalse(notes.writing)
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `옆 패널을 접고 편다`() {
+        val s = open(); edit2(); val paper = c.onNodeWithTag(notes.document!!.sheets[0].page.id)
+        fun at() = paper.fetchSemanticsNode().let { it.positionInRoot to it.size }
+        val was = at()
+        c.onNodeWithContentDescription("옆 패널 접기").performClick(); settle(); shot("wt-fold")
+        c.onAllNodesWithText("최근 고친 노트").assertCountEquals(0); assertEquals(was, at())
+        val tab = c.onNodeWithContentDescription("옆 패널 펴기", substring = true); tab.performClick(); settle(); c.onNodeWithText("최근 고친 노트").assertExists()
+        assertEquals(was, at())
+        // 손잡이를 끌면 너비가 바뀌고, 패널을 오른쪽으로 밀면 접힌다
+        val grip = c.onNodeWithContentDescription("옆 패널 접기"); val x = grip.fetchSemanticsNode().boundsInRoot.left
+        grip.performTouchInput { swipe(center, center - androidx.compose.ui.geometry.Offset(160f, 0f), 800) }; settle(); shot("wt-wide")
+        assertTrue(grip.fetchSemanticsNode().boundsInRoot.left < x - 60f)
+        c.onNodeWithText("최근 고친 노트").performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(500f, 0f), 200) }; settle()
+        c.onAllNodesWithText("최근 고친 노트").assertCountEquals(0); c.onNodeWithContentDescription("옆 패널 펴기", substring = true).assertExists()
     }
 
     @Test fun `공책 속 달력에서 공책을 찾고 새로 만든다`() {

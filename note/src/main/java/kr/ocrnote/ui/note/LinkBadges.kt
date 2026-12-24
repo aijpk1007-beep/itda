@@ -14,6 +14,7 @@ import kotlinx.coroutines.*
 import kr.ocrnote.core.note.*
 import kr.ocrnote.data.*
 import kr.ocrnote.pdf.cacheText
+import kr.ocrnote.pdf.pageRows
 import kr.ocrnote.pdf.cachedRows
 import kr.ocrnote.ui.*
 import kotlin.math.roundToInt
@@ -39,7 +40,7 @@ internal fun LinkSession.complete(target: DropTarget) {
         val r = a.region
         val text = withContext(root.renderer.textWorker) {
             runCatching {
-                if (context.cacheText(page)) r.text(context.cachedRows(page), page.width, page.height) else ""
+                r.text(context.pageRows(page), page.width, page.height)
             }.getOrDefault("")
         }
         val cached = root.recognized.get("pdf:${page.pdfId}:${page.pdfPage}")

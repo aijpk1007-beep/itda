@@ -48,7 +48,7 @@ internal const val PHONE_HEIGHT = 756f
 internal val Page.textMargin get() = if (width < 560) 28f else kr.ocrnote.core.note.MARGIN
 
 class NotesModel private constructor(app: Application, private val state: SavedStateHandle,
-    internal val db: NoteDatabase, private val parent: NotesModel?, private val reading: Boolean = false) : AndroidViewModel(app) {
+    internal val db: NoteDatabase, private val parent: NotesModel?, internal val reading: Boolean = false) : AndroidViewModel(app) {
     constructor(app: Application, state: SavedStateHandle) : this(
         app, state, app.notesDatabase()
     )

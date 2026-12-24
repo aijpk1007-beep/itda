@@ -170,24 +170,25 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     // 옆줄: 그날 일정과 함께 볼 공책
     val screen = LocalConfiguration.current.screenWidthDp
     val roomy = screen >= 840
-    var rail by remember { mutableStateOf(root.views.getBoolean("rail", screen >= 1000)) }
     val pageText = PageText(Material(doc.note.id, null, 0, doc.note.displayTitle, false), sheet.page.id,
         sheet.elements.filter { it.type == kr.ocrnote.data.BlockType.TEXT }.sortedBy { it.y }.joinToString("\n") { it.text }, dayOf(doc.note.updatedAt))
+    // 직접 접거나 편 적이 있으면 그대로 두고, 없으면 일정이 있는 날에만 편 채로 연다
+    var rail by remember(doc.note.id) { mutableStateOf(if (root.views.contains("rail")) root.views.getBoolean("rail", false) else screen >= 1000 && outside?.hint?.invoke(pageText)?.empty == false) }
+    fun rail(on: Boolean) { rail = on; root.views.edit().putBoolean("rail", on).apply() }
+    var railRoom by remember { mutableFloatStateOf(root.views.getFloat("rail.w", 288f)) }
     // 짝지은 문서가 없으면 '문서 / 노트'를 숨기고, 날짜와 잇기를 제목 줄로 올린다
     val single = !isBook && bookOf == null && !root.paired
+    /** 이 노트의 날짜. 누르면 달력에서 노트를 찾는다 */
     @Composable
-    fun dayChip(low: Boolean = false) {
+    fun dayText() {
         val d = outside?.day(doc.note.id, dayOf(doc.note.updatedAt)) ?: return
-        Row(Modifier.height(if (low) 32.dp else 44.dp).clip(RoundedCornerShape(if (low) 10.dp else 13.dp)).background(p.noteB).tap { focus.clearFocus(); ink.closePanel(); outside.calendar(d) }.semantics(mergeDescendants = true) { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일, 달력에서 노트 찾기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Icon(Glyph.CALENDAR, 19.dp, p.note)
-            T(if (!phone) "${d.monthValue}월 ${d.dayOfMonth}일" else if (d.month == LocalDate.now().month) "${d.dayOfMonth}일" else "${d.monthValue}/${d.dayOfMonth}", 14.sp, color = p.note, weight = FontWeight.Bold, lines = 1)
+        Row(Modifier.heightIn(min = 32.dp).tap { focus.clearFocus(); ink.closePanel(); outside.calendar(d) }.semantics(mergeDescendants = true) { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일, 달력에서 노트 찾기" }, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+            T(if (phone && single && d.month == LocalDate.now().month) "${d.dayOfMonth}일" else "${d.monthValue}월 ${d.dayOfMonth}일", 12.sp, color = p.note, weight = FontWeight.Medium, lines = 1); Icon(Glyph.DOWN, 11.dp, p.note)
         }
     }
     @Composable
-    fun tieChip(low: Boolean = false) {
-        if (outside != null) Row(Modifier.height(if (low) 32.dp else 44.dp).clip(RoundedCornerShape(13.dp)).background(p.calB).tap { if (enabled) { ink.closePanel(); outside.tie(root.materials()) } }.semantics(mergeDescendants = true) { contentDescription = "일정에 잇기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Icon(Glyph.TIE, 19.dp, p.cal); T("잇기", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1)
-        }
+    fun tieLabel(modifier: Modifier = Modifier, low: Boolean = false) {
+        if (outside != null) TieLabel(outside.tied(doc.note.id, sheet.page.id), modifier, if (low) 32.dp else 44.dp) { if (enabled) { ink.closePanel(); outside.tie(root.materials()) } }
     }
 
     val pane = LocalPane.current
@@ -206,23 +207,19 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             // 휴대폰에서 메인탭을 펼치면 그 자리를 비운다
             if (LocalBarOpen.current) return@Row
             BarTap(Glyph.LEFT, "뒤로", enabled = enabled, box = 42.dp, action = root::close)
-            Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = if (phone && single) 0.dp else 6.dp)) {
+            Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = if (phone && single) 0.dp else 4.dp)) {
                 T(doc.note.displayTitle, 16.sp, weight = FontWeight.Bold, lines = 1)
-                val day = dayName(dayOf(doc.note.updatedAt), LocalDate.now())
-                if (phone && single && outside != null) Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                    dayChip(true); tieChip(true)
-                    outside.tied(doc.note.id, sheet.page.id)?.let { T(it.text, 12.sp, Modifier.weight(1f, false).tap(onClick = it.go).padding(vertical = 6.dp), p.cal, FontWeight.Bold, 1) }
-                } else Row(verticalAlignment = Alignment.CenterVertically) {
-                    T((if (model.isSaved) day else "저장 중") + ", ${model.current + 1}/${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
-                    // 이 공책이 이어진 곳. 누르면 그 일정이나 날로 간다
-                    outside?.tied?.invoke(doc.note.id, sheet.page.id)?.let { T("${it.text}에 이음", 12.sp, Modifier.weight(1f, false).tap(onClick = it.go).padding(start = 8.dp), p.cal, FontWeight.Bold, 1) }
+                val low = phone && single && outside != null
+                Row(Modifier.padding(top = if (low) 2.dp else 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    if (!isBook && outside != null) dayText() else T(dayName(dayOf(doc.note.updatedAt), LocalDate.now()), 12.sp, color = p.mut, lines = 1)
+                    if (low) tieLabel(Modifier.weight(1f, false), true) else T((if (model.isSaved) "" else "저장 중, ") + "${model.current + 1}쪽, 모두 ${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
                 }
             }
             RecordingBadge()
-            if (phone) history() else { if (!isBook) dayChip(); if (!single) sides(Modifier.padding(horizontal = 6.dp)) else Spacer(Modifier.width(6.dp)); tieChip(); if (roomy && !isBook && !root.paired && outside != null) BarTap(Glyph.SIDE, "옆줄", on = rail) { rail = !rail; root.views.edit().putBoolean("rail", rail).apply() } }
+            if (phone) history() else { if (!single) sides(Modifier.padding(horizontal = 6.dp)) else Spacer(Modifier.width(6.dp)); tieLabel(Modifier.widthIn(max = 220.dp)); if (roomy && !isBook && !root.paired && outside != null) BarTap(Glyph.SIDE, "옆줄", on = rail) { rail(!rail) } }
             BarTap(Glyph.MORE, "더보기") { ink.closePanel(); more = true }
         }
-        if (phone && !(single && outside != null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); if (!isBook) dayChip(); tieChip() }
+        if (phone && !(single && outside != null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); tieLabel(Modifier.widthIn(max = 150.dp)) }
         if (!phone && root.opened.size > 1) BookTabs(root)
     })
 
@@ -380,7 +377,11 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         Column(Modifier.weight(.8f, false).verticalScroll(rememberScrollState()).padding(bottom = 6.dp)) { QuickColors(ink, enabled, vertical = true) }
         foldTap(true)
         }
-    }, side = { if (rail && roomy && !isBook && !root.paired && outside != null) outside.side(pageText) }, pill = {
+    }, side = { body ->
+        if (outside == null || isBook || root.paired) body()
+        else SideDock(rail, sideWidth(railRoom, screen), screen, ::rail, { railRoom = it; root.views.edit().putFloat("rail.w", it).apply() }, Modifier.fillMaxSize(), roomy && !model.full, outside.hint(pageText),
+            Modifier.padding(end = if (root.ink.bar.dock == Dock.RIGHT) 54.dp else 0.dp), { outside.side(pageText) }, body)
+    }, pill = {
         // 나란히 볼 때는 지금 쓰는 칸 안에 둔다
         if (!root.paired) pill()
         if (besides && !model.full) BesideBook(r, drops) }, pages = { CompositionLocalProvider(LocalDropPages provides if (besides) drops else LocalDropPages.current, LocalPagePill provides pill) { pages() } })
@@ -577,6 +578,7 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
     val sheet = doc.sheets[model.current]
     val page = sheet.page
     val links = root.links
+    val outside = LocalOutside.current
     @Composable
     fun group(title: String, items: List<Doing?>) {
         T(title, 13.sp, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp), p.mut)
@@ -593,7 +595,8 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 Doing(Glyph.FIND, "찾기") { model.finder.open = true },
                 Doing(Glyph.LAYER, "층", enabled && page.retryFrom == null, action = layers),
                 Doing(Glyph.SIDE, "나란히", enabled, root.paired) { if (root.paired) links.toggle(root) else side() },
-                Doing(Glyph.HAND, if (model.pinned) "쪽 고정 풀기" else "쪽 고정", on = model.pinned) { model.pinned = !model.pinned }))
+                Doing(Glyph.HAND, if (model.pinned) "쪽 고정 풀기" else "쪽 고정", on = model.pinned) { model.pinned = !model.pinned },
+                outside?.let { o -> Doing(Glyph.TIE, "일정에 잇기", enabled) { o.tie(root.materials()) } }))
             Segments(PageView.entries.map { it to it.label }, model.pageView, Modifier.fillMaxWidth().padding(top = 4.dp), fill = true) {
                 model.pageView = it; model.wholePage = it == PageView.SINGLE; model.zoom = 1f; model.scrollTo = model.current
             }

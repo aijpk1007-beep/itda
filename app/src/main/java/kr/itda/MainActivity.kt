@@ -227,7 +227,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     val outside = remember(s, notes) {
         Outside({ l -> notes.keepNew(); if (l.isNotEmpty()) s.sheet = Sheet.PlaceBook(l.map { it.tie() }) }, { note, page ->
             val at = s.places(note, page)
-            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0])) { if (at.size > 1) s.sheet = Sheet.Where(at) else s.goTo(at[0]) }
+            if (at.isEmpty()) null else Tied(if (at.size > 1) "${at.size}곳" else s.placeName(at[0]), at.size) { if (at.size > 1) s.sheet = Sheet.Where(at) else s.goTo(at[0]) }
         }, { note -> s.places(note).map(s::placeName).distinct() },
             flow = { text, x -> if (text.isEmpty()) s.notice = kr.itda.ui.cal.Notice("번호나 체크 목록을 쓰면 flow로 넣을 수 있어요") else { notes.keepNew(); s.sheet = Sheet.FlowInto(text, x.tie()) } },
             day = { note, edited -> s.noteDay(note, edited) },
@@ -235,6 +235,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
             lines = { x -> s.newLines(x).size },
             addLines = { x -> notes.keepNew(); s.page = x; s.sheet = Sheet.Lines(x.material.noteId) },
             side = { x -> kr.itda.ui.cal.NoteSide(s, x) },
+            hint = { x -> val d = s.sideDay(x); val next = if (d == s.today) kr.itda.core.nextToday(s.events, s.today, s.minute) else null
+                kr.ocrnote.ui.note.SideHint(s.on(d).none { !it.holiday }, next?.let { kr.itda.core.clock(it.start) }, next != null && next.start <= s.minute) },
             read = { n, page, area -> toViewer(n, page, area) },
             write = { n, page -> toNotes { notes.openSoon(n, page) } },
             say = { t, go, undo -> s.notice = kr.itda.ui.cal.Notice(t, go, undo) },

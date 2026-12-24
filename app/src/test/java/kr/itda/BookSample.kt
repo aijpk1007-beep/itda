@@ -71,6 +71,24 @@ object BookSample {
         model.store.save(Document(form, listOf(page(form, 0))))
     }
 
+    /** 글자 없이 그림만 든 스캔 문서와, 정해 둔 글을 돌려주는 가짜 글자 인식 */
+    fun scan(context: Context, model: NotesModel, lines: List<Pair<PaperBox, String>>) {
+        runBlocking(Dispatchers.IO) {
+            PDDocument.load(File(context.filesDir, "pdfs/${key("book")}.pdf")).use { from -> PDDocument().use { to ->
+                val draw = PDFRenderer(from)
+                for (i in 0 until 4) { val p = PDPage(PDRectangle(W, H)); to.addPage(p); val image = com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(to, draw.renderImage(i, 2f)); PDPageContentStream(to, p).use { it.drawImage(image, 0f, 0f, W, H) } }
+                to.save(File(context.filesDir, "pdfs/${key("scan")}.pdf"))
+            } }
+            model.store.save(Document(Note(id = "scan", title = "스캔한 기출", cover = "sand"), (0..3).map { Sheet(Page(id = "scan-$it", noteId = "scan", position = it, paper = kr.ocrnote.data.Paper.BLANK, width = W, height = H, pdfId = key("scan"), pdfPage = it)) }))
+        }
+        val scan = model.reader.javaClass.methods.first { it.name.startsWith("getScan$") }.invoke(model.reader)!!
+        val read: suspend (android.graphics.Bitmap) -> List<List<kr.ocrnote.core.note.PdfBox>> = { lines.map { (b, s) -> s.mapIndexed { i, ch -> val w = b.w / s.length; kr.ocrnote.core.note.PdfBox(ch.toString(), (b.x + w * i) / W, b.y / H, (b.x + w * (i + 1)) / W, (b.y + b.h) / H) }.filter { it.text.isNotBlank() } } }
+        fun set(name: String, v: Any) = scan.javaClass.declaredFields.first { it.name == name }.apply { isAccessible = true }.set(scan, v)
+        set("recognize", read); set("rest", 100L)
+    }
+
+    fun scanned(context: Context, page: Int) = File(context.filesDir, "pdfs/${key("scan")}/$page.ocr.boxes").length() > 0
+
     /** 두 단으로 짠 문서 */
     fun columns(context: Context, model: NotesModel) = runBlocking(Dispatchers.IO) {
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(context)
@@ -94,8 +112,8 @@ object BookSample {
             } }
         }
         val reader = model.reader.javaClass.methods.first { it.name.startsWith("getBook$") }.invoke(model.reader) as NotesModel
-        for (m in listOf(model, reader)) {
-            val renderer = NotesModel::class.java.methods.first { it.name.startsWith("getRenderer") }.invoke(m)!!
+        val scan = model.reader.javaClass.methods.first { it.name.startsWith("getScan$") }.invoke(model.reader)!!
+        for (renderer in listOf(model, reader).map { m -> NotesModel::class.java.methods.first { it.name.startsWith("getRenderer") }.invoke(m)!! } + scan.javaClass.declaredFields.first { it.name == "renderer" }.apply { isAccessible = true }.get(scan)!!) {
             renderer.javaClass.declaredFields.first { it.name == "open" }.apply { isAccessible = true }.set(renderer, open)
         }
     }

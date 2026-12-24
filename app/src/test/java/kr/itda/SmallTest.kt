@@ -30,8 +30,10 @@ import org.robolectric.annotation.Config
 /** 위젯과 알림에서 뜨는 작은 창 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w390dp-h800dp-port-420dpi")
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SmallTest {
-    @get:Rule val c = createEmptyComposeRule()
+    /** 자료를 읽은 뒤쪽 스레드에서 시험 도구가 화면을 그리지 않게 줄을 세운다 */
+    @get:Rule val c = createEmptyComposeRule(kotlinx.coroutines.test.StandardTestDispatcher())
     private val app = ApplicationProvider.getApplicationContext<Application>()
     @Before fun allow() = shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
     @After fun close() { Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) } }

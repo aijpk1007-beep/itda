@@ -35,8 +35,8 @@ import kr.ocrnote.ui.theme.OcrNoteTheme
 /** 일정에 이을 수 있는 자료. [pageId]가 없으면 공책 한 권이다 */
 data class Material(val noteId: String, val pageId: String?, val page: Int, val title: String, val textbook: Boolean, val area: String? = null)
 
-/** 공책을 어디에 이었는지. 누르면 그 일정이나 날로 간다 */
-class Tied(val text: String, val go: () -> Unit)
+/** 공책을 어디에 이었는지. 누르면 그 일정이나 날로 가고, 여러 곳이면 고르게 한다 */
+class Tied(val text: String, val count: Int = 1, val go: () -> Unit)
 
 /** 편집 화면과 서재에서 일정 쪽으로 나가는 문. 앱이 채운다 */
 class Outside(
@@ -57,6 +57,8 @@ class Outside(
     val addLines: (PageText) -> Unit = {},
     /** 태블릿 오른쪽 옆줄 */
     val side: @Composable (PageText) -> Unit = {},
+    /** 옆줄에 보일 날에 일정이 있는지와 다음 일정 시각 */
+    val hint: (PageText) -> SideHint = { SideHint(false) },
     /** 교재를 Viewer에서 연다. 자리([area])가 있으면 그곳을 비춘다 */
     val read: ((note: String, page: String?, area: String?) -> Unit)? = null,
     /** 공책을 Note에서 연다 */

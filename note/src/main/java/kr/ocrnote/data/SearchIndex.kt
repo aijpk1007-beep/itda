@@ -13,6 +13,7 @@ internal fun titleEntry(note: Note) = entry(note.id, null, SearchKind.TITLE, not
 
 // 제목을 뺀 필기·글상자·그림 글자·연결 칩 색인. PDF 글자는 pdfEntries가 따로 만든다.
 internal fun contentEntries(note: Note, sheets: List<Sheet>): List<SearchEntry> = buildList {
+    for (sheet in sheets) pageEntry(sheet.page)?.let(::add)
     for (sheet in sheets) for (e in sheet.elements) {
         if (e.text.isNotBlank()) add(entry(note.id, sheet.page.id,
             if (e.type == BlockType.TEXT) SearchKind.TEXT else SearchKind.OCR, e.text, e.x, e.y, e.w, e.h))
@@ -22,10 +23,16 @@ internal fun contentEntries(note: Note, sheets: List<Sheet>): List<SearchEntry> 
     }
 }
 
+/** 책갈피에 붙인 쪽 이름과 PDF의 목차 */
+internal fun pageEntry(page: Page): SearchEntry? =
+    (listOfNotNull(page.bookmark) + page.outline?.lines().orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeIf { it.isNotEmpty() }
+        ?.let { entry(page.noteId, page.id, SearchKind.PAGE, it.joinToString("\n")) }
+
 // 010에서 저장해 둔 글자 위치 파일에서 줄 단위로 읽는다. 아직 저장하지 않은 쪽은 건너뛴다.
 internal fun pdfEntries(files: File, page: Page): List<SearchEntry> {
-    val file = File(files, "pdfs/${page.pdfId}/${page.pdfPage}.v2.boxes")
-    if (page.pdfId == null || !file.isFile || file.length() == 0L) return emptyList()
+    if (page.pdfId == null) return emptyList()
+    val file = File(files, "pdfs/${page.pdfId}/${page.pdfPage}.v2.boxes").takeIf { it.length() > 0 }
+        ?: kr.ocrnote.pdf.scannedFile(files, page).takeIf { it.length() > 0 } ?: return emptyList()
     val rows = runCatching { readCachedRows(file) }.getOrDefault(emptyList())
     return rows.mapNotNull { row ->
         val cells = row.sortedBy { it.left }

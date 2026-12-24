@@ -37,6 +37,7 @@ import kr.ocrnote.data.Note
 import kr.ocrnote.data.Page
 import kr.ocrnote.data.Sheet
 import kr.ocrnote.pdf.cacheText
+import kr.ocrnote.pdf.pageRows
 import kr.ocrnote.pdf.cachedRows
 
 internal enum class ReadTool(val label: String) { HAND("이동"), PEN("펜"), HIGHLIGHT("형광펜"), ERASER("지우개"), CLIP("발췌") }
@@ -150,6 +151,22 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal var tab by mutableStateOf(ReadTab.INDEX)
     internal var filter by mutableStateOf(MarkFilter.ALL)
     internal var query by mutableStateOf("")
+    /** 제목 줄의 찾기 칸 */
+    internal var finding by mutableStateOf(false)
+    /** 지금 비추는 찾은 곳의 번호 */
+    internal var hit by mutableIntStateOf(-1)
+    internal val scan = ScanReader(root, book)
+    internal fun stopFinding() { finding = false; query = ""; hit = -1 }
+    /** 다른 문서까지 찾다가 고른 자리를 연다 */
+    internal fun openFound(id: String, page: String, area: String?, word: String) { open(id, page, area); query = word; hit = -1; finding = true }
+    internal fun learned(page: Page, rows: List<List<kr.ocrnote.core.note.PdfBox>>) { texts[page.id] = ReadText(rows); split.remove(page.id) }
+    internal fun show(h: Hit, i: Int) {
+        val page = book.document?.sheets?.getOrNull(h.index)?.page ?: return
+        sheet = null; pick = null; hit = i; finding = true
+        val b = h.boxes.takeIf { it.isNotEmpty() }?.around()
+        go(h.index, b?.let { it.y / page.height - .3f }, (b?.x ?: 0f) / page.width)
+        flash = b?.let { Flash(page.id, it.x, it.y, it.w, it.h) }
+    }
     internal var sheet by mutableStateOf<ReadSheet?>(null)
     internal var pick by mutableStateOf<Pick?>(null)
     /** 긋거나 끄는 중에는 창을 띄우지 않는다 */
@@ -191,7 +208,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.openBook(id, page)
     }
 
-    private fun leaveBook() { book.cameFrom = null; pick = null; query = ""; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
+    private fun leaveBook() { book.cameFrom = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
 
     /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
     internal fun arrived() {
@@ -263,6 +280,9 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal fun arrange(value: ReadLayout) { val at = book.current; layout = value; book.zoom = 1f; bookId?.let { prefs.edit { putInt("$it.layout", value.ordinal) } }; goal = Goal(at) }
     internal fun light(value: Tone) { tone = value; prefs.edit { putInt("tone", value.ordinal) } }
     internal fun rotate() { val id = bookId ?: return; turn = (turn + 90) % 360; prefs.edit { putInt("$id.turn", turn) }; pick = null; goal = Goal(book.current) }
+    internal var sideRoom by mutableStateOf(prefs.getFloat("side.w", 332f))
+        private set
+    internal fun sideRoom(value: Float) { sideRoom = value; prefs.edit { putFloat("side.w", value) } }
     internal fun showSide(value: Boolean) { side = value; prefs.edit { putBoolean("side", value) } }
     internal fun immerse(value: Boolean) { full = value; pick = null; panel = false }
 
@@ -276,7 +296,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal suspend fun read(page: Page): ReadText {
         texts[page.id]?.let { return it }
         val rows = if (page.pdfId == null) emptyList() else withContext(book.renderer.textWorker) {
-            try { if (app.cacheText(page)) app.cachedRows(page) else emptyList() } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            try { app.pageRows(page) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
         }
         return ReadText(rows).also { texts[page.id] = it }
     }

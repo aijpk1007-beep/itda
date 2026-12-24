@@ -136,7 +136,7 @@ fun NoteSide(s: CalState, x: PageText) {
     val d = s.sideDay(x); val timed = remember(x.text) { kr.ocrnote.core.note.timeLines(x.text).isNotEmpty() }
     val here = x.material.noteId
     fun go(e: Event) { if (!e.holiday) { s.side = null; books.write(e) } }
-    Column(Modifier.width(288.dp).fillMaxHeight().background(p.bg).drawBehind { drawLine(p.ln, Offset.Zero, Offset(0f, size.height), 1.dp.toPx()) }) {
+    Column(Modifier.fillMaxSize().background(p.bg).drawBehind { drawLine(p.ln, Offset.Zero, Offset(0f, size.height), 1.dp.toPx()) }) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 10.dp, top = 4.dp, bottom = 24.dp)) {
         DayTitle(s, x, d)
         if (timed) SmallGrid(s, d, s.newLines(x, d), ::go) else {

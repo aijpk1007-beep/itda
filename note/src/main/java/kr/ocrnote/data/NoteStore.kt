@@ -256,11 +256,23 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
             search.clearContent(id)
             search.insertEntries(listOf(titleEntry(doc.note)) + contentEntries(doc.note, doc.sheets))
         }
+        // 예전에는 쪽 이름과 목차를 찾지 않았다
+        search.unnamedPages().mapNotNull(::pageEntry).chunked(200).forEach { search.insertEntries(it) }
         for (page in search.unindexedPdfPages()) {
             val rows = pdfEntries(filesDir, page)
             if (rows.isNotEmpty()) search.insertEntries(rows)
         }
     }
+
+    /** 막 읽은 한 쪽을 찾을 수 있게 한다 */
+    internal fun indexPdf(page: Page) {
+        if (search.pdfEntries(page.id) > 0) return
+        val rows = pdfEntries(filesDir, page); if (rows.isEmpty()) return
+        // 읽는 사이에 문서가 지워졌을 수 있다
+        db.runInTransaction { if (dao.page(page.id) != null && search.pdfEntries(page.id) == 0) search.insertEntries(rows) }
+    }
+    internal fun pagesOf(id: String): List<Page> = dao.pages(id).filter { it.pdfId != null }
+    internal fun page(id: String): Page? = dao.page(id)
 
     fun ensureTags() = db.runInTransaction {
         DEFAULT_TAGS.forEachIndexed { i, (name, color) -> search.insertTag(Tag("default-$i", name, color, i)) }

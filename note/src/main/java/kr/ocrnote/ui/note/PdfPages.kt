@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 import kr.ocrnote.data.*
 import kr.ocrnote.pdf.cacheText
+import kr.ocrnote.pdf.pageRows
 import kr.ocrnote.pdf.cachedRows
 import kr.ocrnote.core.note.*
 import kr.ocrnote.scan.recognizeRows
@@ -181,7 +182,7 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
             if (!fitting) delay(300)
             val rows = withContext(renderer.textWorker) {
                 runCatching {
-                    if (context.cacheText(page)) context.cachedRows(page) else emptyList()
+                    context.pageRows(page)
                 }.getOrDefault(emptyList())
             }
             ink.textRows[page.id] = rows
@@ -196,7 +197,8 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
         }
         val status = when {
             text == null && fitting -> "글자 위치 확인 중"
-            text == false && !fitting -> "글자 없음"
+            // Viewer는 스캔한 문서를 따로 묻고 읽는다
+            text == false && !fitting && !model.reading -> "글자 없음"
             else -> null
         }
         if (status != null) Muted(status, Modifier.align(androidx.compose.ui.Alignment.BottomEnd)

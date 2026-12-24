@@ -120,6 +120,9 @@ internal fun Photo(file: File, limit: Int = 1600, cover: Boolean = false, linked
     )
 }
 
+/** 옆 패널을 접기 전의 너비를 기억한다 */
+private class Stay(var room: androidx.compose.ui.unit.Dp, var width: androidx.compose.ui.unit.Dp, var zoom: Float, var whole: Boolean) { var hold: androidx.compose.ui.unit.Dp? = null }
+
 internal enum class PageView(val label: String) { SINGLE("한 쪽"), DOUBLE("두 쪽"), CONTINUOUS("세로 이어보기") }
 
 @Composable
@@ -177,7 +180,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 model.current = row * columns
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).palmGuard().nestedScroll(pull)
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).nestedScroll(pull)
         .pointerInput(Unit) {
             val taps = TwoFingerTaps()
             awaitEachGesture {
@@ -225,12 +228,19 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         }) {
         val page = doc.sheets[model.current].page
         // 두 쪽 보기에서도 바깥 여백은 양끝에 한 번씩만 둔다.
-        val column = (maxWidth.value - 2 * PAGE_GUTTER - 6 * (columns - 1)) / columns + 2 * PAGE_GUTTER
+        // 옆 패널을 접어도 쓰던 글씨가 움직이거나 커지지 않게 접기 전 너비로 놓는다. 쪽을 다시 맞추면 넓어진 자리를 쓴다
+        val room = LocalSideRoom.current
+        val stay = remember(doc.note.id) { Stay(room, maxWidth, model.zoom, model.wholePage) }
+        if (room < stay.room && stay.hold == null) stay.hold = stay.width
+        if (stay.hold?.let { maxWidth < it } == true || model.wholePage != stay.whole || model.zoom != stay.zoom && model.zoom == 1f) stay.hold = null
+        stay.room = room; stay.width = maxWidth; stay.zoom = model.zoom; stay.whole = model.wholePage
+        val area = stay.hold ?: maxWidth
+        val column = (area.value - 2 * PAGE_GUTTER - 6 * (columns - 1)) / columns + 2 * PAGE_GUTTER
         val layout = pageFit(column, maxHeight.value, page.width, page.height)
         SideEffect { fit.floatValue = layout.wholeZoom }
         val width = layout.width.dp * (if (model.wholePage) layout.wholeZoom else model.zoom)
         val rowWidth = width * columns + 6.dp * (columns - 1)
-        val margin = maxOf(PAGE_GUTTER.dp, (maxWidth - rowWidth) / 2)
+        val margin = maxOf(PAGE_GUTTER.dp, (area - rowWidth) / 2)
         val density = LocalDensity.current
         val jump = model.jump
         LaunchedEffect(list, horizontal, width, margin, columns) {
@@ -275,7 +285,8 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 }
             }
         }
-        Box(Modifier.horizontalScroll(horizontal, enabled = !model.pinned)) {
+        // 쪽 위에 뜨는 메뉴는 펜을 뗀 바로 뒤에도 손가락으로 눌러야 하므로 쪽만 지킨다
+        Box(Modifier.palmGuard().horizontalScroll(horizontal, enabled = !model.pinned)) {
             val paged = mode != PageView.CONTINUOUS && model.wholePage
             val viewport = this@BoxWithConstraints.maxHeight - (PAGE_GUTTER * 2).dp
             LazyColumn(Modifier.width(rowWidth + margin * 2), state = list, userScrollEnabled = !model.pinned,

@@ -86,14 +86,19 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
         if (r.query.isNotEmpty()) IconTap(Glyph.CLOSE, "찾는 말 지우기", size = 16.dp, color = p.mut) { r.query = "" }
     }
     if (r.query.isNotBlank()) {
-        T(if (hits.isNotEmpty()) "${hits.size}곳" + if (seeking) ", 찾는 중" else "" else if (seeking) "찾는 중" else "찾는 말이 없어요.", 14.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp), p.mut)
+        T(if (hits.isNotEmpty()) "${hits.size}곳" + if (seeking) ", 찾는 중" else "" else if (seeking) "찾는 중" else "찾은 곳이 없어요", 14.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp), p.mut)
+        if (!seeking) FindNote(r, hits.isEmpty(), Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
         LazyColumn(body, contentPadding = PaddingValues(bottom = 20.dp)) {
-            items(hits) { h ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).under().tap {
-                    val b = h.boxes.around(); val page = doc.sheets[h.index].page
-                    go(h.index, b.y / page.height - .3f, b.x / page.width); r.flash = Flash(page.id, b.x, b.y, b.w, b.h)
-                }.padding(horizontal = 6.dp, vertical = 7.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                    T(found(h.text, r.query), 15.sp, Modifier.weight(1f), lines = 3); T((if (h.memo) "스티커메모, " else "") + "${h.index + 1}쪽", 13.sp, color = p.mut)
+            for (k in HitKind.entries) {
+                val from = hits.indexOfFirst { it.kind == k }; if (from < 0) continue
+                val l = hits.filter { it.kind == k }
+                if (l.size < hits.size) item(key = k.name) { Head(k.label) }
+                itemsIndexed(l) { n, h ->
+                    val i = from + n; val on = i == r.hit; val page = doc.sheets.getOrNull(h.index)?.page
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) p.viewB else Color.Transparent).tap { r.show(h, i) }.semantics(mergeDescendants = true) { contentDescription = "${h.index + 1}쪽, ${h.text}" }.padding(horizontal = 6.dp, vertical = 7.dp)) {
+                        if (h.kind == HitKind.TEXT && page != null) { T("${h.index + 1}쪽", 13.sp, Modifier.padding(bottom = 3.dp), if (on) p.view else p.mut); HitPicture(r.book, page, h.boxes) }
+                        else Row(Modifier.heightIn(min = 34.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T(found(h.text, r.query), 15.sp, Modifier.weight(1f), lines = 3); T("${h.index + 1}쪽", 13.sp, color = p.mut) }
+                    }
                 }
             }
         }
@@ -190,6 +195,13 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
         }
         Head("종이 색")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (t in Tone.entries) Chip(t.label, r.tone == t) { r.light(t) } }
+        if (r.scan.want != ScanReader.Want.NONE) {
+            Head("스캔한 글자")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                val on = r.scan.want == ScanReader.Want.ON; Chip("찾을 수 있게 읽기", on) { r.scan.answer(!on) }
+                T(if (r.scan.failed) "인터넷에 연결한 뒤 다시 열어 주세요." else r.scan.progress?.let { "${it.first} / ${it.second}쪽 읽음" } ?: if (on) "다 읽었어요." else "기기 안에서만 읽어요.", 13.sp, Modifier.weight(1f), p.mut)
+            }
+        }
         Head("크기")
         Row(verticalAlignment = Alignment.CenterVertically) {
             BarTap(Glyph.LESS, "작게", enabled = book.zoom > 1f) { book.zoom = (book.zoom - .25f).coerceAtLeast(1f) }
@@ -202,6 +214,7 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
             for (b in r.opened.mapNotNull { id -> shelf.find { it.id == id } }) BookRow(b, b.id == doc.note.id) { r.sheet = null; if (b.id != doc.note.id) r.open(b.id) }
             Wide("다른 문서 열기", Glyph.ADD) { r.sheet = ReadSheet.Books }
         }
+        if (outside != null) Wide("일정이나 날짜에 잇기", Glyph.TIE) { r.sheet = null; outside.tie(r.materials()) }
         Head("내보내기")
         Row {
             Tile(Glyph.PDF, "PDF", Modifier.weight(1f)) { r.sheet = null; book.export.open(doc.note.id, false, doc, book.current) }

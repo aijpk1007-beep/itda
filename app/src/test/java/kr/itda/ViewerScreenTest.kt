@@ -81,7 +81,7 @@ class ViewerScreenTest {
         c.onNodeWithText("문서 p.2", substring = true).performClick(); waitFor { s.tab == 3 }; ready(); assertEquals("book", notes.reader.bookId)
     }
     @Test fun `일부분만 일정에 잇는다`() {
-        val s = open(); text("발췌"); drag(26, 118, 334, 184); c.onAllNodesWithText("잇기").onFirst().performClick(); settle()
+        val s = open(); text("발췌"); drag(26, 118, 334, 184); c.onNodeWithText("잇기").performClick(); settle()
         val x = (s.sheet as Sheet.PlaceBook).options.single(); assertEquals("book-1", x.pageId); assertNotNull(x.area); shot("v-tie")
         c.runOnIdle { s.tie(x, kr.itda.ui.cal.Target("d")) }; settle(); shot("v-tied")
         assertEquals(1, s.parts("book", "book-1").size); assertEquals("소방설비기사 문서 2쪽 일부", s.links.last().title)
@@ -108,8 +108,24 @@ class ViewerScreenTest {
     }
     @Test fun `교재에서 찾는다`() {
         open(); tap("목차와 쪽 보기"); c.onNodeWithContentDescription("이 문서에서 찾기").performTextInput("전체 저항")
-        waitFor { c.onAllNodesWithText("2곳").fetchSemanticsNodes().isNotEmpty() }; shot("v-find")
-        text("나란히 이으면 전체 저항은 작아진다."); c.onAllNodesWithText("3쪽").onFirst().assertExists(); shot("v-found")
+        waitFor { c.onAllNodesWithText("3곳").fetchSemanticsNodes().isNotEmpty() }; shot("v-find")
+        // 고르면 찾기 칸이 뜨고 화살표로 넘어간다
+        c.onAllNodesWithContentDescription("3쪽, 나란히", substring = true).onLast().performClick(); settle(); c.onNodeWithText("3 / 3").assertExists(); shot("v-found")
+        tap("다음 결과"); c.onNodeWithText("1 / 3").assertExists(); tap("찾기 닫기"); assertEquals("", notes.reader.query())
+    }
+    private fun kr.ocrnote.ui.note.Reader.query() = javaClass.methods.first { it.name.startsWith("getQuery$") }.invoke(this) as String
+    @Test fun `목차와 칠한 곳에서도 찾는다`() {
+        open(); tap("글자 찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("옴의 법칙"); waitFor { c.onAllNodesWithText("찾는 중").fetchSemanticsNodes().isEmpty() }; settle(); shot("v-findbar")
+        tap("찾은 곳 모두 보기"); c.onNodeWithText("목차와 책갈피").assertExists(); c.onNodeWithText("본문").assertExists(); shot("v-findlist")
+    }
+    @Test fun `스캔한 문서의 글자를 읽고 찾는다`() {
+        val s = open(null); BookSample.scan(c.activity, notes, listOf(kr.ocrnote.core.note.PaperBox(28f, 67f, 240f, 17f) to "전류는 전압에 비례하고 저항에 반비례한다."))
+        c.runOnIdle { s.tab = 3; notes.reader.open("scan", null) }; ready(); waitFor { c.onAllNodesWithText("할게요").fetchSemanticsNodes().isNotEmpty() }; shot("v-ask")
+        text("할게요"); waitFor { (0..3).count { BookSample.scanned(c.activity, it) } == 4 }; settle()
+        tap("글자 찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("저항에 반비례"); waitFor { c.onAllNodesWithText("4곳").fetchSemanticsNodes().isNotEmpty() }
+        tap("찾은 곳 모두 보기"); shot("v-scanlist"); c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); settle(); shot("v-scanhit")
+        tap("찾기 닫기"); tap("문서 닫고 뒤로"); tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("반비례"); waitFor { c.onAllNodesWithText("스캔한 기출, 4곳").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("vh-words")
+        c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); ready(); assertEquals("반비례", notes.reader.query())
     }
     @Test fun `몰입 보기와 더보기`() {
         open(); tap("더보기"); shot("v-more"); text("미색"); text("밀어서"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; shot("v-sepia")
@@ -134,7 +150,7 @@ class ViewerScreenTest {
         // 다른 탭에 다녀와도 보던 쪽 그대로다
         c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 3 }; ready(); assertFalse(notes.reader.home)
         tap("문서 닫고 뒤로"); assertTrue(notes.reader.home); c.onNodeWithText("이어 읽기").assertExists()
-        tap("문서 찾기"); c.onNodeWithContentDescription("문서 이름으로 찾기").performTextInput("소방"); settle(); shot("vh-find"); text("소방설비기사 문서"); ready(); assertEquals("book", notes.reader.bookId)
+        tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("소방"); settle(); shot("vh-find"); text("소방설비기사 문서"); ready(); assertEquals("book", notes.reader.bookId)
         back(); assertTrue(notes.reader.home); settle(); shot("vh-more"); c.onNodeWithText("최근 문서").assertExists()
         // 일정에서 열면 일정으로 돌아간다
         c.runOnIdle { s.tab = 0 }; settle(); c.runOnIdle { s.tab = 3; notes.reader.open("book") }; ready(); c.onNodeWithText("소방설비기사 문서").performClick(); settle(); shot("vh-recent"); text("전체 문서"); assertTrue(notes.reader.home)

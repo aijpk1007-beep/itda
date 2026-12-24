@@ -98,7 +98,7 @@ private fun CarriedBar(settings: InkSettings, few: Boolean) {
 
 @Composable
 internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Composable () -> Unit,
-    horizontal: @Composable () -> Unit, verticalTools: @Composable ColumnScope.() -> Unit, side: @Composable () -> Unit = {}, pill: @Composable BoxScope.() -> Unit,
+    horizontal: @Composable () -> Unit, verticalTools: @Composable ColumnScope.() -> Unit, side: @Composable (@Composable () -> Unit) -> Unit = { it() }, pill: @Composable BoxScope.() -> Unit,
     small: @Composable () -> Unit, few: Boolean, pages: @Composable () -> Unit) {
     val drag = remember { BarDrag() }
     val bar = settings.bar
@@ -110,8 +110,8 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
         }) {
             Column {
                 if (!model.full) Column(Modifier.fillMaxWidth().zIndex(1f).onSizeChanged { drag.head = it.height.toFloat() }.background(MaterialTheme.colorScheme.background)) { header() }
-                Row(Modifier.weight(1f).fillMaxWidth()) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) { side {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
                     val side = 52.dp
                     val shown = !model.full
                     Row(Modifier.padding(start = if (shown && bar.dock == Dock.LEFT) side else 0.dp,
@@ -128,8 +128,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                         }
                     }
                 }
-                if (!model.full) side()
-                }
+                } }
                 if (!model.full && bar.dock == Dock.BOTTOM) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { horizontal() }
             }
             if (!model.full && bar.dock == Dock.FLOAT) {

@@ -126,6 +126,29 @@ internal fun Context.cacheText(page: Page): Boolean {
     }
 }
 
+/** 스캔한 쪽에서 읽은 글자. 원본의 글자와 섞지 않고 따로 둔다. 빈 파일은 읽었지만 글자가 없다는 뜻이다 */
+internal fun Context.scanned(page: Page) = scannedFile(filesDir, page)
+internal fun scannedFile(files: File, page: Page) = File(files, "pdfs/${page.pdfId}/${page.pdfPage}.ocr.boxes")
+
+/** 이 쪽의 글자. 원본에 없으면 스캔에서 읽어 둔 것을 쓴다 */
+internal fun Context.pageRows(page: Page): List<List<PdfBox>> =
+    if (cacheText(page)) cachedRows(page) else scanned(page).let { if (it.length() > 0) readCachedRows(it) else emptyList() }
+
+/** 읽는 사이에 문서가 지워졌으면 저장하지 않는다 */
+internal fun Context.writeScanned(page: Page, rows: List<List<PdfBox>>): Boolean {
+    if (!pdfFile(filesDir, page.pdfId!!).exists()) return false
+    val target = scanned(page); target.parentFile!!.mkdirs()
+    val temp = File.createTempFile("ocr", null, target.parentFile)
+    try {
+        val cells = rows.flatten()
+        if (cells.isNotEmpty()) java.io.DataOutputStream(temp.outputStream().buffered()).use { out ->
+            out.writeInt(cells.size)
+            for (b in cells) { val t = b.text.toByteArray(); out.writeInt(t.size); out.write(t); for (v in listOf(b.left, b.top, b.right, b.bottom)) out.writeFloat(v) }
+        }
+        return temp.renameTo(target)
+    } finally { temp.delete() }
+}
+
 internal fun Context.cachedRows(page: Page): List<List<PdfBox>> =
     readCachedRows(File(filesDir, "pdfs/${page.pdfId}/${page.pdfPage}.v2.boxes"))
 

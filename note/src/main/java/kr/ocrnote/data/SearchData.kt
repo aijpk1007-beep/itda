@@ -4,7 +4,7 @@ import androidx.room.*
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
-enum class SearchKind { TITLE, TEXT, OCR, LINK, PDF }
+enum class SearchKind { TITLE, TEXT, OCR, LINK, PDF, PAGE }
 
 // 저장하거나 고칠 때 함께 갱신하는 미리 만든 색인. norm은 띄어쓰기를 없앤 소문자, cho는 초성이다.
 @Entity(foreignKeys = [ForeignKey(Note::class, ["id"], ["noteId"], onDelete = ForeignKey.CASCADE)],
@@ -63,6 +63,11 @@ interface SearchDao {
         AND noteId NOT IN (SELECT snapshotId FROM Excerpt)
         AND NOT EXISTS (SELECT 1 FROM SearchEntry s WHERE s.pageId=Page.id AND s.kind='PDF')""")
     fun unindexedPdfPages(): List<Page>
+    @Query("SELECT COUNT(*) FROM SearchEntry WHERE pageId=:page AND kind='PDF'") fun pdfEntries(page: String): Int
+    @Query("""SELECT * FROM Page WHERE (bookmark IS NOT NULL OR outline IS NOT NULL)
+        AND noteId IN (SELECT noteId FROM SearchEntry WHERE kind='TITLE')
+        AND NOT EXISTS (SELECT 1 FROM SearchEntry s WHERE s.pageId=Page.id AND s.kind='PAGE')""")
+    fun unnamedPages(): List<Page>
 
     @Query("""SELECT s.*, n.title AS title, p.position + 1 AS pageNumber FROM SearchEntry s
         JOIN Note n ON n.id=s.noteId LEFT JOIN Page p ON p.id=s.pageId

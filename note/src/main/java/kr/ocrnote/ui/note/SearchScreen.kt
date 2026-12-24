@@ -49,6 +49,7 @@ private fun SearchKind.label() = when (this) {
     SearchKind.OCR -> "그림 글자"
     SearchKind.LINK -> "이음"
     SearchKind.PDF -> "문서"
+    SearchKind.PAGE -> "쪽 이름"
 }
 
 @Composable
@@ -82,7 +83,7 @@ internal fun SearchScreen(model: NotesModel, back: () -> Unit) {
     }
     Spacer(Modifier.height(8.dp))
     val groups = remember(hits) { hits.groupBy { it.entry.noteId }.values.toList() }
-    if (query.isNotBlank() && groups.isEmpty()) Muted("찾은 내용이 없습니다.", Modifier.padding(16.dp))
+    if (query.isNotBlank() && groups.isEmpty()) Column(Modifier.padding(16.dp)) { Muted("찾은 내용이 없습니다."); Muted("손글씨는 찾지 못해요. 쪽 이름을 붙여 두면 찾을 수 있어요. 스캔한 문서는 Viewer에서 글자를 읽어 둔 것만 찾아요.") }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp)) {
             for (group in groups) {
@@ -100,7 +101,8 @@ internal fun SearchScreen(model: NotesModel, back: () -> Unit) {
                         model.go(hit.entry.noteId, hit.entry.pageId, hit.flash())
                     }.padding(vertical = 8.dp, horizontal = 4.dp)) {
                         Muted((hit.pageNumber?.let { "${it}쪽 · " } ?: "") + hit.entry.kind.label())
-                        Highlighted(hit, query)
+                        val at = hit.entry
+                        if (at.kind == SearchKind.PDF) HitPicture(model, at.pageId, at.text, query, kr.ocrnote.core.note.PaperBox(at.x, at.y, at.w, at.h), Modifier.padding(top = 4.dp)) else Highlighted(hit, query)
                     }
                     Spacer(Modifier.height(8.dp))
                 }

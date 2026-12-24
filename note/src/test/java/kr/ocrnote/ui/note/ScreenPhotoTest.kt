@@ -950,7 +950,7 @@ class ScreenPhotoTest {
     private fun saved() = ui.waitUntil(10000) { ui.waitForIdle(); model.document != null && !model.busy && model.isSaved }
 
     private fun secondaryTool(label: String) {
-        if (label == "쪽 추가") { ui.onNodeWithContentDescription("넣기").performClick(); ui.onNodeWithText("새 쪽").performClick(); return }
+        if (label == "쪽 추가") { ui.onNodeWithContentDescription("넣기").performClick(); ui.onAllNodesWithText("새 쪽").onLast().performClick(); return }
         ui.onNodeWithContentDescription("더보기").performClick()
         ui.waitForIdle()
         if (label != "쪽 보기 방식") ui.onNode(hasText(label) and hasClickAction()).performScrollTo().performClick()
@@ -1782,6 +1782,8 @@ class ScreenPhotoTest {
         }
     }
 
+    /** 펜을 뗀 지 0.7초까지는 손가락이 쪽에 듣지 않는다(필기 보호) */
+    private fun afterPen() = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(800))
     private fun stylus(a: Offset, b: Offset? = null, c: Offset? = null, button: Boolean = false, cancel: Boolean = false) {
         stylusPath(listOfNotNull(a, b, c), button, cancel)
     }
@@ -2034,7 +2036,7 @@ class ScreenPhotoTest {
         photos("$prefix-add", "도형")
         closePanel()
         ui.onNodeWithText("1/1쪽").performClick()
-        ui.onNodeWithText("새 쪽").performClick()
+        ui.onAllNodesWithText("새 쪽").onLast().performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); model.current == 1 }
         ui.onNodeWithText("2/2쪽").performClick()
         photos("$prefix-pages", "쪽 2")
@@ -2110,6 +2112,7 @@ class ScreenPhotoTest {
             model.replay(true)
         }
         ui.onNodeWithText("자르기").assertDoesNotExist()
+        afterPen()
         photo.performTouchInput { click() }
         ui.onNodeWithText("자르기").performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); check(model.importing !is ImportStep.Failure); model.importing is ImportStep.Crop }
@@ -2254,6 +2257,7 @@ class ScreenPhotoTest {
             model.ink.useFinger(true)
         }
         photos("ink-zoom", note.title)
+        afterPen()
         photo.performTouchInput { swipe(topLeft + Offset(60f, 60f), topLeft + Offset(200f, 80f)) }
         ui.runOnIdle { check(strokes().size == 8) }
     }
