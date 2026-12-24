@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>에어 커맨드 시안</title>
+<meta name="claude:search" content="it:da 노트의 S펜 빠른 메뉴를 종이 위에서 직접 열어 보고 써 보는 시안. 종이를 짧게 누르면 펜 끝에서 둥근 메뉴가 열리고, 가운데 펜을 누르면 펜 다섯 자루가 부채처럼 펼쳐진다. 색과 굵기는 같은 자리에서 고리로 피어난다. 에어 커맨드, 빠른 메뉴, 라디얼 메뉴.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf7,#1c1f25);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#5b6571,#a9b2bd);--ln:light-dark(#dfe4e8,#3a424c);--sf:light-dark(#fff,#2a2f37);--pp:light-dark(#fffefb,#23272e);--acc:light-dark(#8a5024,#e8b98f);--accb:light-dark(#f8e9d9,#452f1d);--on:light-dark(#fff,#2a1a0c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",Roboto,system-ui,sans-serif;word-break:keep-all;height:100dvh;min-height:560px;display:flex;flex-direction:column;overflow-x:clip}
+header{padding:14px 16px 10px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:800}header p{margin:0;flex:1 1 280px;color:var(--mut);font-size:15px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:flex;border:1px solid var(--ln);border-radius:13px;padding:3px}.seg button{min-height:44px;padding:0 13px;border-radius:10px}.seg [aria-pressed=true]{background:var(--acc);color:var(--on);font-weight:700}
+#paper{position:relative;flex:1;background:var(--pp);border-top:1px solid var(--ln);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;cursor:crosshair}
+#paper canvas{position:absolute;inset:0;width:100%;height:100%}
+#say{position:absolute;left:50%;bottom:18px;translate:-50% 0;max-width:calc(100% - 32px);background:#292e36;color:#fff;border-radius:13px;padding:10px 16px;font-size:15px;pointer-events:none;text-align:center;width:max-content}
+#m{position:absolute;width:0;height:0;display:none}#m.up{display:block}
+.disc{position:absolute;left:-84px;top:-84px;width:168px;height:168px;border-radius:50%;background:var(--sf);border:1px solid var(--ln);box-shadow:0 10px 32px #0003;animation:pop .16s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{scale:.72;opacity:0}}
+.s{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;display:grid;place-items:center;transition:scale .12s,background .12s}
+.s svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.s.hot,.c.hot{background:var(--accb);scale:1.14}.s.on{background:var(--acc);color:var(--on)}
+.mid{position:absolute;width:64px;height:64px;margin:-32px;border-radius:50%;display:grid;place-items:center;transition:background .12s}.mid.hot{background:var(--accb)}.mid svg{height:54px}
+.ring{position:absolute;transition:none}.c{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;display:grid;place-items:center;transition:scale .12s;animation:out .22s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes out{from{translate:var(--x) var(--y);scale:.3;opacity:0}}
+.c i{display:block;border-radius:50%;box-shadow:0 1px 4px #0004}.c.on{outline:2.5px solid var(--acc);outline-offset:-4px}
+.pen{position:absolute;width:58px;height:112px;margin:-56px -29px;display:grid;place-items:center;border-radius:20px;background:var(--sf);border:1px solid var(--ln);box-shadow:0 6px 18px #0002;transition:left .16s,top .16s,scale .12s,opacity .16s}
+.pen svg{height:80px}.pen span{position:absolute;bottom:3px;font-size:13px;white-space:nowrap}.pen.hot{scale:1.12;background:var(--accb);z-index:2}.pen.on{border:2.5px solid var(--acc)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+</head><body>
+<header><h1>에어 커맨드</h1><p>종이를 짧게 누르면 그 자리에서 메뉴가 열립니다. 밀면 글씨가 써집니다. S펜에서는 펜 단추를 누르는 자리입니다.</p>
+<div class="seg" id="how"><button data-h="tap">눌러서 고르기</button><button data-h="hold">누른 채 밀고 떼기</button></div></header>
+<div id="paper"><canvas id="cv"></canvas><div id="m" role="dialog" aria-label="빠른 메뉴"></div><div id="say" role="status">종이 아무 데나 짧게 눌러 보세요</div></div>
+<script>
+{
+const $=i=>document.getElementById(i),P=$('paper'),M=$('m'),cv=$('cv'),g=cv.getContext('2d');
+const NIBS=[['볼펜',1],['만년필',1.3],['붓펜',2.4],['연필',1],['형광펜',6]];
+const COL=['#292e36','#4964a5','#2f7fc4','#2f6d54','#4f9d4c','#b14456','#d9632f','#c08a12','#7349a0','#8a5024'],MM=[1.5,2.5,3.5,5,7,10];
+let nib=1,col=1,mm=2,erase=false,how='tap',strokes=[],undone=[],open=null,page='main',off=0,timer,fav=0;
+const FAV=[[0,0,1],[2,5,3],[4,7,4]];
+const inkOf=()=>COL[col];
+// 펜은 종류마다 몸통과 촉 모양이 다르고 띠는 지금 색이다
+function pen(n,c){const tip=['<path d="M9 62l4 14 4-14z" fill="#9aa3ad"/>',`<path d="M8 58h10l-3 12-2 8-2-8z" fill="#c9a24b"/><path d="M13 64v12" stroke="#6d531a"/>`,`<path d="M8 58h10c1 8-3 14-5 20-2-6-6-12-5-20z" fill="${c}"/>`,`<path d="M7 58h12l-6 20z" fill="#e3c39a"/><path d="M11 71l2 7 2-7z" fill="${c}"/>`,`<path d="M7 58h12v8l-3 9h-6l-3-6z" fill="${c}" opacity=".75"/>`][n],
+ b=['#5a6472','#22262d','#6b3d2a','#d8a53a','#f1f3f5'][n];return `<svg viewBox="0 0 26 80" aria-hidden="true"><rect x="6" y="3" width="14" height="56" rx="${n==3?1:5}" fill="${b}" stroke="#0003"/><rect x="6" y="${n==4?10:44}" width="14" height="${n==4?30:8}" fill="${c}"/>${n<3?'<rect x="17" y="8" width="3" height="24" rx="1.500" fill="#ffffff70"/>':''}${tip}</svg>`}
+const IC={undo:'M8 5L4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11H9',redo:'M16 5l4 4-4 4M20 9H10a5.500 5.500 0 0 0 0 11h5',star:'M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z',pens:'M4 20l1.200-4.600L16.500 4.100a2 2 0 0 1 2.900 0l.5.5a2 2 0 0 1 0 2.900L8.600 18.800z',eraser:'M9 19l-5-5a1.600 1.600 0 0 1 0-2.300L12.700 3.500a1.600 1.600 0 0 1 2.300 0L20.500 9a1.600 1.600 0 0 1 0 2.300L13 19zM8 8.200l7.700 7.700M9 19h11'};
+const at=(a,r)=>[Math.cos(a*Math.PI/180)*r,Math.sin(a*Math.PI/180)*r],pos=(a,r)=>{const[x,y]=at(a,r);return`left:${x}px;top:${y}px;--x:${-x*.6}px;--y:${-y*.6}px`};
+// 자리는 어느 화면에서도 바뀌지 않는다
+const SLOT=[['undo',-135,'실행 취소'],['redo',-45,'다시 실행'],['color',0,'색'],['eraser',45,'지우개'],['pens',90,'펜 종류'],['star',135,'내 펜'],['width',180,'굵기']];
+function draw(){
+ if(!open){M.className='';M.innerHTML='';return}
+ M.className='up';M.style.left=open.x+'px';M.style.top=open.y+'px';
+ let h=`<div class="disc" ${open.fresh?'':'style="animation:none"'}></div><button class="mid" data-a="pens" aria-label="펜 펼치기">${pen(nib,inkOf())}</button>`;
+ h+=SLOT.map(([k,a,l])=>`<button class="s ${k=='eraser'&&erase?'on':''}" data-a="${k}" aria-label="${l}" style="${pos(a,58)}">${k=='color'?`<i style="width:23px;height:23px;border-radius:50%;background:${inkOf()};border:2px solid var(--sf);box-shadow:0 0 0 1px var(--mut)"></i>`:k=='width'?`<i style="width:${4+MM[mm]*1.700}px;height:${4+MM[mm]*1.700}px;border-radius:50%;background:var(--ink)"></i>`:`<svg viewBox="0 0 24 24"><path d="${IC[k]}"/></svg>`}</button>`).join('');
+ if(page=='color')h+=COL.map((c,i)=>`<button class="c ${i==col?'on':''}" data-a="c${i}" aria-label="색 ${i+1}" style="${pos(-90+i*36,112)};animation-delay:${i*8}ms"><i style="width:28px;height:28px;background:${c}"></i></button>`).join('');
+ if(page=='width')h+=MM.map((w,i)=>`<button class="c ${i==mm?'on':''}" data-a="w${i}" aria-label="굵기 ${i+1}" style="${pos(180-62+i*25,112)};animation-delay:${i*8}ms"><i style="width:${4+w*2}px;height:${4+w*2}px;background:${inkOf()}"></i></button>`).join('');
+ if(page=='star')h+=FAV.map(([n,c,w],i)=>`<button class="pen" data-a="f${i}" aria-label="내 펜 ${i+1}" style="${fan(i+1,3)}">${pen(n,COL[c])}<span>${NIBS[n][0]}</span></button>`).join('');
+ if(page=='pens')h+=NIBS.map(([n],i)=>`<button class="pen ${i==nib&&!erase?'on':''}" data-a="p${i}" aria-label="${n}" style="${fan(i,5)}">${pen(i,inkOf())}<span>${n}</span></button>`).join('');
+ M.innerHTML=h;open.fresh=false}
+// 펜 다섯 자루가 위로 펼쳐진다. 위가 좁으면 아래로 간다
+function fan(i,n){const k=i-(5-1)/2,up=open.up?-1:1,R=Math.min(270,P.clientWidth*.72);const a=k*15*Math.PI/180+off;return`left:${Math.sin(a)*R}px;top:${up*(150-(1-Math.cos(a))*R*.55)}px`}
+function clamp(x,y){const w=P.clientWidth,hh=P.clientHeight,mx=Math.min(150,w/2-4);return[Math.max(mx,Math.min(w-mx,x)),Math.max(92,Math.min(hh-92,y))]}
+function show(x,y){[x,y]=clamp(x,y);open={x,y,fresh:true,px:x,py:y,live:false,up:y>215};page='main';off=0;draw();say('가운데 펜을 누르거나 색, 굵기로 가 보세요')}
+function hide(){open=null;draw()}
+function say(t){$('say').textContent=t;$('say').style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>$('say').style.opacity=0,2600)}
+function buzz(){try{navigator.vibrate&&navigator.vibrate(8)}catch{}}
+function act(a){buzz();const k=a[0],i=+a.slice(1);
+ if(a=='undo'){if(strokes.length)undone.push(strokes.pop());paint();return draw()}
+ if(a=='redo'){if(undone.length)strokes.push(undone.pop());paint();return draw()}
+ if(a=='eraser'){erase=!erase;hide();return say(erase?'지우개. 줄을 지나가면 지워집니다':'다시 펜입니다')}
+ if(['color','width','pens','star'].includes(a)){page=page==a?'main':a;return draw()}
+ erase=false;
+ if(k=='c')col=i;if(k=='w')mm=i;if(k=='p')nib=i;if(k=='f')[nib,col,mm]=FAV[i];
+ hide();say(`${NIBS[nib][0]}. 바로 써 보세요`)}
+// 쓰기
+function paint(){const d=devicePixelRatio||1,w=P.clientWidth,h=P.clientHeight;if(cv.width!=Math.round(w*d)||cv.height!=Math.round(h*d)){cv.width=Math.round(w*d);cv.height=Math.round(h*d)}
+ g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,h);const dark=getComputedStyle(P).backgroundColor.match(/\d+/)[0]<90;g.strokeStyle=dark?'#343b45':'#e6ebf1';g.lineWidth=1;for(let y=56.5;y<h;y+=34){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
+ for(const s of strokes)line(s,dark)}
+function line(s,dark){const p=s.p;g.lineCap=s.n==4?'butt':'round';g.lineJoin='round';g.strokeStyle=dark&&s.c=='#292e36'?'#e8ebf0':s.c;g.globalAlpha=s.n==4?.35:s.n==3?.72:1;
+ if(s.n==4||s.n==0||p.length<3){g.lineWidth=s.w*NIBS[s.n][1];g.beginPath();g.moveTo(p[0][0],p[0][1]);for(const q of p)g.lineTo(q[0]+.01,q[1]);g.stroke()}
+ else{let w=s.w;for(let i=1;i<p.length;i++){const v=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);w+=(s.w*NIBS[s.n][1]*Math.max(.35,1.25-v/ (s.n==2?16:34))-w)*.3;g.lineWidth=w;g.beginPath();g.moveTo(p[i-1][0],p[i-1][1]);g.lineTo(p[i][0],p[i][1]);g.stroke()}}
+ g.globalAlpha=1}
+let down=null,cur=null,hot=null;
+const spot=e=>{const r=P.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+function under(e){const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('#m [data-a]');if(b!==hot){hot?.classList.remove('hot');hot=b;if(b){b.classList.add('hot');buzz()}}return b}
+P.addEventListener('pointerdown',e=>{if(e.button==2)return;const[x,y]=spot(e);
+ if(open){const b=e.target.closest('[data-a]');down={x,y,b,menu:true,off};if(!b){if(Math.hypot(x-open.x,y-open.y)>90){hide();down={x,y,t:Date.now(),was:true}}else down=null}if(down)try{P.setPointerCapture(e.pointerId)}catch{}return}
+ down={x,y,t:Date.now()};try{P.setPointerCapture(e.pointerId)}catch{}
+ if(how=='hold')down.wait=setTimeout(()=>{if(down&&!cur){down.held=true;show(x,y);buzz()}},260)});
+P.addEventListener('pointermove',e=>{const[x,y]=spot(e);
+ if(open){
+  if(!open.live){if(Math.hypot(x-open.px,y-open.py)>12||down?.menu)open.live=true;else return}
+  // 펜 줄은 옆으로 밀면 따라온다
+  if(down?.menu&&down.b&&/^p\d/.test(down.b.dataset.a)&&Math.abs(x-down.x)>6){down.slid=true;off=Math.max(-.5,Math.min(.5,down.off+(x-down.x)/260));M.querySelectorAll('.pen').forEach((b,i)=>b.style.cssText=fan(i,5));return}
+  const b=under(e);
+  if(down?.held&&b&&['color','width','pens','star'].includes(b.dataset.a)&&page!=b.dataset.a){page=b.dataset.a;draw();hot=null}
+  return}
+ if(!down)return;
+ if(!cur&&Math.hypot(x-down.x,y-down.y)>5){clearTimeout(down.wait);cur={p:[[down.x,down.y]],c:inkOf(),w:MM[mm],n:nib,e:erase};if(!erase){strokes.push(cur);undone=[]}}
+ if(cur){cur.p.push([x,y]);if(cur.e)strokes=strokes.filter(s=>!s.p.some(q=>Math.hypot(q[0]-x,q[1]-y)<12));paint()}});
+function up(e){const d=down;down=null;if(!d)return;clearTimeout(d.wait);
+ if(cur){cur=null;return}
+ if(d.held){const b=under(e);hot=null;if(b)act(b.dataset.a);return}
+ if(d.menu){const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('#m [data-a]');if(!d.slid&&b&&d.b&&b.dataset.a==d.b.dataset.a)act(b.dataset.a);return}
+ if(d.was)return;if(how=='tap'&&Date.now()-d.t<500)show(d.x,d.y);else if(how=='hold')say('누른 채로 잠깐 기다리면 열립니다')}
+P.addEventListener('pointerup',up);P.addEventListener('pointercancel',()=>{if(down)clearTimeout(down.wait);down=cur=null});
+P.addEventListener('contextmenu',e=>{e.preventDefault();show(...spot(e))});
+M.addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&e.target.dataset.a){e.preventDefault();act(e.target.dataset.a)}});
+addEventListener('keydown',e=>{if(e.key=='Escape')hide()});
+function seg(){for(const b of $('how').children)b.setAttribute('aria-pressed',b.dataset.h==how)}
+$('how').onclick=e=>{const b=e.target.closest('button');if(b){how=b.dataset.h;hide();seg();say(how=='tap'?'종이를 짧게 누르세요':'종이를 누른 채 기다렸다가, 원하는 데로 밀고 떼세요')}};
+const ro=new ResizeObserver(paint);ro.observe(P);new MutationObserver(paint).observe(document.documentElement,{attributes:true});
+seg();paint();
+}
+</script></body></html>

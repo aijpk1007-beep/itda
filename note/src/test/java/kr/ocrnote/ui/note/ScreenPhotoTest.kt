@@ -1204,6 +1204,12 @@ class ScreenPhotoTest {
             ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
             ui.onNodeWithContentDescription(dot).performClick()
         }
+        /** 펜이 메뉴 위에 머무는 동안 찍고, 다시 손가락으로 고를 수 있게 펜을 뗀다 */
+        fun shot(name: String) {
+            ui.runOnIdle { event(MotionEvent.ACTION_HOVER_MOVE, 0, root.center) }
+            photos(name, note.title)
+            ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
+        }
         // 호버 버튼 신호 → 기다리지 않고 첫 프레임에 둥근 메뉴가 보인다
         press(root.center)
         ui.onNodeWithContentDescription("빠른 메뉴").assertIsDisplayed()
@@ -1217,19 +1223,20 @@ class ScreenPhotoTest {
         check(menu.left >= 0f && menu.top >= 0f && menu.right <= root.right && menu.bottom <= root.bottom)
         // 손바닥(펜 근처의 손가락)은 무시, 펜이 떠나면 손가락도 고를 수 있다
         ui.onNodeWithContentDescription("펜 종류").performClick()
-        ui.onNodeWithContentDescription("펜 볼펜").assertDoesNotExist()
+        ui.onNodeWithContentDescription("펜 붓펜").assertDoesNotExist()
+        press(root.center)
         ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
         ui.onNodeWithContentDescription("펜 종류").performClick()
-        photos("$prefix-round-pens", note.title)
-        again("펜 종류", "펜 볼펜")
-        ui.onNodeWithContentDescription("펜 볼펜").performClick()
-        ui.runOnIdle { check(ink.brush.nib == Nib.BALL && !ink.panel) }
+        shot("$prefix-round-pens")
+        again("펜 종류", "펜 붓펜")
+        ui.onNodeWithContentDescription("펜 붓펜").performClick()
+        ui.runOnIdle { check(ink.brush.nib == Nib.BRUSH && !ink.panel) }
         // 항목을 고르면 메뉴가 닫힌다
         ui.onNodeWithContentDescription("빠른 메뉴").assertDoesNotExist()
         press(root.center)
         ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
         ui.onNodeWithContentDescription("색 고르기").performClick()
-        photos("$prefix-round-colors", note.title)
+        shot("$prefix-round-colors")
         val colors = (ink.recent + ink.custom + kr.ocrnote.ui.PaperColors.palette).distinct().take(10)
         again("색 고르기", "고리 색 5")
         ui.onNodeWithContentDescription("고리 색 5").performClick()
@@ -1238,8 +1245,8 @@ class ScreenPhotoTest {
         press(root.center)
         ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
         ui.onNodeWithContentDescription("굵기 고르기").performClick()
-        ui.onNodeWithContentDescription("굵기 호").performTouchInput { swipe(centerRight - Offset(40f, 80f), centerRight - Offset(20f, -80f), 100) }
-        photos("$prefix-round-width", note.title)
+        ui.onNodeWithContentDescription("굵기 호").performTouchInput { swipe(center + Offset(-width * .28f, width * .29f), center + Offset(-width * .28f, -width * .29f), 100) }
+        shot("$prefix-round-width")
         ui.runOnIdle { check(ink.brush.width != 2f && ink.brush.tenths > 0) }
         if (ui.onAllNodesWithContentDescription("펜 모양으로 돌아가기").fetchSemanticsNodes().isNotEmpty()) ui.onNodeWithContentDescription("펜 모양으로 돌아가기").performClick()
         else press(root.center)
@@ -1348,6 +1355,23 @@ class ScreenPhotoTest {
         // 길게 누르기
         hoverPress(PEN_SHORT_PRESS_MS + 100)
         menu(false)
+        // 누른 채 가만히 있으면 열리고, 가리킨 곳에서 떼면 그것이 골라진다. 움직이기 전에는 아무것도 고르지 않는다
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, center)
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, center, 520)
+        menu(true)
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, center + Offset(20f, 20f))
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, center + Offset(41f, 41f))
+        pen(MotionEvent.ACTION_HOVER_MOVE, false, center + Offset(41f, 41f))
+        menu(false)
+        ui.runOnIdle { check(model.ink.erasing); model.ink.erasing = false }
+        // 누른 채 열렸어도 그대로 닿으면 지우개다
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, from)
+        pen(MotionEvent.ACTION_HOVER_MOVE, true, from, 520)
+        menu(true)
+        pressedLine(null)
+        check(count() == 0) { "erase after hold ${count()}" }
+        line()
+        line()
         // 메뉴가 열린 채 버튼을 누르고 닿으면 메뉴는 닫히고 지워진다
         hoverPress(100)
         menu(true)
