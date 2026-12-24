@@ -33,5 +33,5 @@ object Sample {
     private fun m(id: String, d: Int, t: String) = Memo(id, t, LocalDate.of(2026, 12, d), d * 100L + id.last().digitToInt())
     val memos = listOf(m("n1", 21, "우유, 건전지"), m("n2", 22, "펌프 소음 물어보기"), m("n3", 22, "드라이버 챙기기"), m("n4", 20, "지난번 점검\n- 2번 차단기 헐거움\n- 접지 다시").copy(eventId = "d"), m("n5", 19, "1. 압력 0.6 넘는지\n2. 밸브 잠금").copy(eventId = "h"))
     var saved = Change()
-    fun state(prefs: ViewPrefs = ViewPrefs(dutyAnchor = LocalDate.of(2026, 12, 22))) = CalState(prefs, now, {}) { saved = it }.also { it.events = events; it.memos = memos }
+    fun state(prefs: ViewPrefs = ViewPrefs(plans = listOf(kr.itda.core.threeTwo(LocalDate.of(2026, 12, 22))))) = CalState(prefs, now, {}) { saved = it }.also { it.events = events; it.memos = memos }
 }

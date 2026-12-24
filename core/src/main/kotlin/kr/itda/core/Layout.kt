@@ -103,19 +103,19 @@ fun Show.keeps(e: Event): Boolean = this != Show.DUTY || e.holiday
 
 /** 목록 보기의 한 덩어리. 빈 날이 이어지면 하나로 묶는다. 자료를 이은 날은 빈 날이 아니다 */
 sealed interface ListItem {
-    data class Day(val day: LocalDate, val events: List<Event>, val shift: Shift?) : ListItem
+    data class Day(val day: LocalDate, val events: List<Event>, val work: DayWork?) : ListItem
     data class Gap(val from: LocalDate, val to: LocalDate) : ListItem
 }
 
-fun monthList(month: YearMonth, all: List<Event>, cycle: ShiftCycle?, show: Show, tied: Set<LocalDate> = emptySet()): List<ListItem> = buildList {
+fun monthList(month: YearMonth, all: List<Event>, work: WorkBook, show: Show, tied: Set<LocalDate> = emptySet()): List<ListItem> = buildList {
     var gap: LocalDate? = null
     for (i in 1..month.lengthOfMonth()) {
         val d = month.atDay(i)
         val e = eventsOn(d, all).filter(show::keeps)
-        val shift = cycle?.on(d)
-        if (e.isEmpty() && d !in tied && !(show == Show.DUTY && shift?.works == true)) { if (gap == null) gap = d; continue }
+        val w = work.takeIf { it.used }?.on(d)
+        if (e.isEmpty() && d !in tied && !(show == Show.DUTY && (w?.works == true || w?.records?.isNotEmpty() == true))) { if (gap == null) gap = d; continue }
         gap?.let { add(ListItem.Gap(it, d.minusDays(1))) }; gap = null
-        add(ListItem.Day(d, e, shift))
+        add(ListItem.Day(d, e, w))
     }
     gap?.let { add(ListItem.Gap(it, month.atEndOfMonth())) }
 }

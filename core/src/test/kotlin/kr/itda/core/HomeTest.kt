@@ -83,12 +83,12 @@ class HomeTest {
         assertEquals(listOf("p", "q"), MemoGuess.of("내일 할 것", all, today, 580).events.map { it.id })
     }
     @Test fun `오늘 한 문장`() {
-        val c = ShiftCycle(today); val all = listOf(e("a", today, 600, 720, "전기설비 점검"), e("b", today.plusDays(1), 1050, 1110, "펌프실 순회"))
+        val c = three(today); val all = listOf(e("a", today, 600, 720, "전기설비 점검"), e("b", today.plusDays(1), 1050, 1110, "펌프실 순회"))
         assertEquals("20분 뒤 전기설비 점검이 있어요. 근무는 7시간 20분 남았어요.", said(sayToday(all, c, today, 580)))
         assertEquals("지금은 전기설비 점검, 1시간 남았어요. 근무는 6시간 남았어요.", said(sayToday(all, c, today, 660)))
         assertEquals("오늘 일정은 끝났어요. 내일은 야간근무, 첫 일정이 17:30 펌프실 순회예요.", said(sayToday(all, c, today, 1100)))
-        assertEquals("오늘은 적어 둔 일정이 없어요.", said(sayToday(emptyList(), null, today, 1100)))
-        assertEquals("오늘은 적어 둔 일정이 없어요. 내일은 비번이에요.", said(sayToday(emptyList(), ShiftCycle(today.minusDays(1)), today, 1100)))
+        assertEquals("오늘은 적어 둔 일정이 없어요.", said(sayToday(emptyList(), WorkBook(), today, 1100)))
+        assertEquals("오늘은 적어 둔 일정이 없어요. 내일은 비번이에요.", said(sayToday(emptyList(), three(today.minusDays(1)), today, 1100)))
     }
     @Test fun `다가오는 일정에 공휴일이 함께 나온다`() {
         val all = listOf(e("a", today.plusDays(3), 600, 660), e("b", today.plusDays(1), 600, 660), e("t", today, 1200, 1260))

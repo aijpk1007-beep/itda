@@ -28,6 +28,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kr.itda.core.*
+import kr.itda.data.Quick
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -96,9 +98,56 @@ class DataTest {
     }
 
     @Test fun `보기 설정을 기억한다`() {
-        val v = ViewPrefs(Show.DUTY, 1, true, mondayFirst = true, dutyAnchor = LocalDate.of(2026, 12, 22), threeDays = false)
+        val v = ViewPrefs(Show.DUTY, 1, true, mondayFirst = true, plans = listOf(threeTwo(LocalDate.of(2026, 12, 22)), WorkPlan(LocalDate.of(2027, 1, 1), WorkForm.FOUR_TWO, "B")), threeDays = false,
+            turn = DutyTurn(LocalDate.of(2026, 12, 23), 3, alarm = 60), official = true, cuts = mapOf("보올" to "보고서 올리기"), hideTitles = true, later = Later.HALF)
         v.save(app); assertEquals(v, ViewPrefs.load(app))
-        v.copy(dutyAnchor = null).save(app); assertNull(ViewPrefs.load(app).dutyAnchor)
+        v.copy(plans = emptyList(), turn = null).save(app); assertEquals(emptyList<WorkPlan>(), ViewPrefs.load(app).plans); assertNull(ViewPrefs.load(app).turn)
+    }
+    @Test fun `예전 판에서 고른 오늘 근무가 3조 2교대로 넘어온다`() {
+        app.getSharedPreferences("view", 0).edit().clear().putLong("duty", LocalDate.of(2026, 12, 22).toEpochDay()).commit()
+        val b = WorkBook(ViewPrefs.load(app).plans)
+        assertEquals(listOf("주간", "야간", "비번", "주간"), (22..25).map { b.base(LocalDate.of(2026, 12, it))!!.label }); assertEquals("비번", b.base(LocalDate.of(2020, 1, 1).let { d -> generateSequence(d) { it.plusDays(1) }.first { x -> b.base(x)!!.tone == Tone.OFF } })!!.label)
+        app.getSharedPreferences("view", 0).edit().clear().commit()
+    }
+
+    @Test fun `다섯째 판에서 넘어와도 일정과 이음이 남고 할 일과 기록이 저장된다`() {
+        val name = "five.db"; app.deleteDatabase(name)
+        val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/5.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n ->
+                val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } }
+            } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO memo VALUES('m','펌프 소리',20000,1,NULL,20001)"); db.execSQL("INSERT INTO board VALUES('e','','')"); db.version = 5
+        }
+        val d = LocalDate.of(2026, 12, 24)
+        val t = Todo("t", "점검표", d, 840, LocalDateTime.of(2026, 12, 24, 14, 3, 5), null, LocalDateTime.of(2026, 12, 24, 15, 0), true, TodoRepeat.DUTY, 7, "r:start")
+        val r = WorkRecord("r", RecordKind.SWAP, d, d.plusDays(1), "교환", kr.itda.core.Shift.NIGHT, d.plusDays(3), 600, 700, 30, "적음")
+        Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
+            runBlocking { events().change(emptyList(), emptyList(), todos = listOf(t.row(), t.copy(id = "u").row()), records = listOf(r.row())); events().change(emptyList(), emptyList(), todosGone = listOf("u")) }
+            assertEquals("펌프 소리", runBlocking { events().memos().first() }.single().text); assertEquals("e", runBlocking { events().boards().first() }.single().eventId)
+            assertEquals(listOf(t), runBlocking { events().todos().first() }.map { it.todo() }); assertEquals(listOf(r), events().recordList().map { it.record() }); close()
+        }
+    }
+
+    @Test fun `할 일 알림은 완료와 미루기가 되고 출장은 끝을 묻는다`() {
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val dao = Store.get(app).events(); val at = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES).minusMinutes(1)
+        val day = at.toLocalDate(); val m = at.hour * 60 + at.minute
+        val trip = WorkRecord("r", RecordKind.TRIP, day, start = m)
+        runBlocking { dao.change(emptyList(), emptyList(), records = listOf(trip.row()), todos = (trip.todos(null) + Todo("a", "약 먹기", day, m, repeat = TodoRepeat.DAILY, order = 3)).map { it.row() }) }
+        fun away(f: () -> Unit) = runBlocking(kotlinx.coroutines.Dispatchers.IO) { f() }
+        away { Reminders.fire(app) }
+        val shown = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.associateBy { it.extras.getString("android.title") }
+        assertEquals(setOf("출장 시작", "약 먹기"), shown.keys); assertEquals(listOf("완료", "5분 뒤", "다른 시간"), shown["약 먹기"]!!.actions.map { "${it.title}" })
+        away {
+            val q = Quick(app); q.later("a", Later.TEN); assertEquals(Later.TEN, ViewPrefs.load(app).later); assertEquals(q.now.plusMinutes(10), Quick(app).todo("a")!!.again)
+            assertEquals("r", Quick(app).finish("r:start")); assertNull(Quick(app).finish("a"))
+            val l = dao.todoList("2000-01-01T00:00").map { it.todo() }.filter { it.name == "약 먹기" }; assertEquals(2, l.size); assertEquals(day.plusDays(1), l.single { it.done == null }.day)
+            // 되돌리면 다음 차례가 없어지고 반복이 돌아온다
+            Quick(app).finish("a"); assertEquals(listOf("a" to TodoRepeat.DAILY), dao.todoList("2000-01-01T00:00").map { it.todo() }.filter { it.name == "약 먹기" }.map { it.id to it.repeat })
+        }
     }
 
     /** 자정 근처에 돌려도 같은 날 안에 있는 시각을 고른다 */

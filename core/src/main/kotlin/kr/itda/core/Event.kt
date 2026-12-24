@@ -60,13 +60,13 @@ fun overlapping(draft: Event, all: List<Event>): Event? = if (draft.allDay) null
     all.filter { !it.allDay && it.id != draft.id && it.day == draft.day && it.start < draft.end && it.end > draft.start }.minByOrNull { it.start }
 
 /** 반복해서 넣을 날짜. 첫날을 포함해 [until]까지 */
-fun repeatDays(first: LocalDate, repeat: Repeat, cycle: ShiftCycle?, until: LocalDate = first.plusYears(1)): List<LocalDate> {
+fun repeatDays(first: LocalDate, repeat: Repeat, work: WorkBook, until: LocalDate = first.plusYears(1)): List<LocalDate> {
     if (repeat == Repeat.NONE) return listOf(first)
     val all = generateSequence(first) { it.plusDays(1) }.takeWhile { it <= until }
     return when (repeat) {
         Repeat.WEEKLY -> all.filter { it.dayOfWeek == first.dayOfWeek }
-        Repeat.DAY_SHIFT -> all.filter { cycle?.on(it) == Shift.DAY }
-        else -> all.filter { cycle?.on(it) == Shift.NIGHT }
+        Repeat.DAY_SHIFT -> all.filter { work.has(it, Tone.DAY) }
+        else -> all.filter { work.has(it, Tone.NIGHT) }
     }.toList()
 }
 

@@ -119,7 +119,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             val gutter = if (single) 50.dp else 38.dp
             val off = if (single) offDay(days[0]) else null
             val rest = if (off != null) 19.dp else 0.dp
-            val duty = rest + if (single && s.prefs.cycle != null && s.prefs.show != Show.EVENTS) 28.dp else 0.dp
+            val duty = rest + if (single && s.book.used && s.prefs.show != Show.EVENTS) 28.dp else 0.dp
             val col = (maxWidth - gutter - duty) / days.size
             val inset = if (single) 4.dp else if (days.size > 3) 5.dp else 7.dp
             val px = density.density
@@ -222,8 +222,8 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             }
             // 근무
             if (s.prefs.show != Show.EVENTS) days.forEachIndexed { i, d ->
-                s.prefs.cycle?.spans(d)?.forEach { z ->
-                    val night = z.shift == Shift.NIGHT
+                s.book.spans(d).forEach { z ->
+                    val night = z.shift.night
                     val y = axis.y(z.start).dp; val h = axis.y(z.end).dp - y
                     if (single) Box(Modifier.offset(gutter + rest, y).size(24.dp, h).clip(RoundedCornerShape(5.dp)).background(if (night) p.nightFill else p.dayFill)) {
                         Box(Modifier.fillMaxHeight().width(4.dp).background(if (night) p.nightBar else p.dayBar))

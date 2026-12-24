@@ -131,6 +131,12 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
         is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("노트나 문서 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(Target(x.eventId)) }; Photos(Target(x.eventId)) }
+        is Sheet.TodoNew -> kr.itda.ui.cal.TodoNew(s, x)
+        is Sheet.TodoEdit -> s.todo(x.id)?.let { kr.itda.ui.cal.TodoEditor(s, it) }
+        Sheet.TodoSettings -> kr.itda.ui.cal.TodoSettings(s)
+        Sheet.Cuts -> kr.itda.ui.cal.CutsSheet(s)
+        is Sheet.Work -> kr.itda.ui.cal.WorkSheet(s, x)
+        is Sheet.TripEnd -> kr.itda.ui.cal.TripEnd(s, x.id)
         is Sheet.Photo -> {
             Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)
             Next("사진 빼기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) }
@@ -140,15 +146,15 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
 }
 
 @Composable
-private fun Title(t: String) = T(t, 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
+internal fun Title(t: String) = T(t, 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
 @Composable
-private fun Sub(t: String) = T(t, 13.sp, Modifier.padding(top = 14.dp, bottom = 8.dp), LocalPalette.current.mut, FontWeight.Medium)
+internal fun Sub(t: String) = T(t, 13.sp, Modifier.padding(top = 14.dp, bottom = 8.dp), LocalPalette.current.mut, FontWeight.Medium)
 @Composable
-private fun Help(t: String) = T(t, 13.sp, Modifier.padding(vertical = 8.dp), LocalPalette.current.mut)
+internal fun Help(t: String) = T(t, 13.sp, Modifier.padding(vertical = 8.dp), LocalPalette.current.mut)
 @Composable
 private fun Modifier.over(): Modifier { val c = LocalPalette.current.ln; return drawBehind { drawLine(c, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) } }
 @Composable
-private fun Next(t: String, g: Glyph = Glyph.RIGHT, onClick: () -> Unit) =
+internal fun Next(t: String, g: Glyph = Glyph.RIGHT, onClick: () -> Unit) =
     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).over().tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { T(t, 15.sp, Modifier.weight(1f), lines = 2); Icon(g, 18.dp, LocalPalette.current.mut) }
 
 @Composable
@@ -374,7 +380,7 @@ private fun MonthPick(s: CalState, m: YearMonth, onMonth: (YearMonth) -> Unit, o
     } } }
 }
 
-private fun name(s: CalState, t: Target) = s.event(t.eventId)?.name ?: t.day?.let { nearDay(it, s.today) }.orEmpty()
+private fun name(s: CalState, t: Target) = s.event(t.eventId)?.name ?: s.nameOf(t.eventId) ?: t.day?.let { nearDay(it, s.today) }.orEmpty()
 
 @OptIn(ExperimentalLayoutApi::class)
 /** 사진과 스캔으로 잇기 */
@@ -438,7 +444,7 @@ private fun Ties(s: CalState, t: Target) {
                 T(tiedTitle(m), 15.sp, weight = FontWeight.Medium, lines = 1)
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     if (e != null) Act(if (s.inFlow(m, e)) "flow에서 빼기" else "flow에 넣기") { if (s.inFlow(m, e)) s.outOfFlow(m, e) else s.intoFlow(m, e) }
-                    else Act("일정으로 옮기기") { moving = if (moving == m.id) null else m.id }
+                    else if (t.day != null) Act("일정으로 옮기기") { moving = if (moving == m.id) null else m.id }
                     Act("이음 풀기", p.mut) { s.untie(m) }
                 }
             }

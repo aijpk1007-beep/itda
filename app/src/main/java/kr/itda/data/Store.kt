@@ -22,7 +22,17 @@ import kr.itda.core.EventColor
 import kr.itda.core.Memo
 import kr.itda.core.Past
 import kr.itda.core.Reminder
-import kr.itda.core.ShiftCycle
+import kr.itda.core.DutyTurn
+import kr.itda.core.Later
+import kr.itda.core.RecordKind
+import kr.itda.core.Shift
+import kr.itda.core.Todo
+import kr.itda.core.TodoRepeat
+import kr.itda.core.WorkBook
+import kr.itda.core.WorkPlan
+import kr.itda.core.WorkRecord
+import kr.itda.core.threeTwo
+import java.time.LocalDateTime
 import kr.itda.core.Show
 import kr.itda.core.Tie
 
@@ -71,6 +81,20 @@ data class BoardRow(@PrimaryKey val eventId: String, val spots: String, val line
 }
 fun Board.row() = BoardRow(eventId, spotText(), lineText())
 
+/** 할 일. 때는 '2026-12-24T14:00'처럼 적는다 */
+@Entity(tableName = "todo", indices = [Index("day"), Index("done")])
+data class TodoRow(@PrimaryKey val id: String, val name: String, val day: Long?, val time: Int?, val done: String?, val before: Int?, val again: String?, val loud: Boolean, val repeat: String, val order: Long, val source: String?) {
+    fun todo() = Todo(id, name, day?.let(LocalDate::ofEpochDay), time, done?.let(LocalDateTime::parse), before, again?.let(LocalDateTime::parse), loud, TodoRepeat.entries.firstOrNull { it.name == repeat } ?: TodoRepeat.NONE, order, source)
+}
+fun Todo.row() = TodoRow(id, name, day?.toEpochDay(), time, done?.toString(), before, again?.toString(), loud, repeat.name, order, from)
+
+/** 휴가, 대직, 출장처럼 근무표에 얹는 기록 */
+@Entity(tableName = "work_record", indices = [Index("day")])
+data class RecordRow(@PrimaryKey val id: String, val kind: String, val day: Long, val lastDay: Long, val name: String, val shift: String?, val other: Long?, val start: Int?, val end: Int?, val minutes: Int, val note: String) {
+    fun record(): WorkRecord? = RecordKind.entries.firstOrNull { it.name == kind }?.let { WorkRecord(id, it, LocalDate.ofEpochDay(day), LocalDate.ofEpochDay(lastDay), name, shift?.let(Shift::decode), other?.let(LocalDate::ofEpochDay), start, end, minutes, note) }
+}
+fun WorkRecord.row() = RecordRow(id, kind.name, day.toEpochDay(), lastDay.toEpochDay(), name, shift?.encode(), other?.toEpochDay(), start, end, minutes, note)
+
 fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
 @Dao
@@ -89,7 +113,8 @@ interface EventDao {
 
     /** 넣기와 지우기를 한 번에 한다. 한꺼번에 많이 지워도 되도록 나눠서 지운다 */
     @Transaction
-    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList(), ties: List<TieRow> = emptyList(), tiesGone: List<String> = emptyList(), boards: List<BoardRow> = emptyList()) {
+    suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList(), ties: List<TieRow> = emptyList(), tiesGone: List<String> = emptyList(), boards: List<BoardRow> = emptyList(),
+        todos: List<TodoRow> = emptyList(), todosGone: List<String> = emptyList(), records: List<RecordRow> = emptyList(), recordsGone: List<String> = emptyList()) {
         remove.chunked(500).forEach { remove(it) }
         put(put)
         memosGone.chunked(500).forEach { removeMemos(it) }
@@ -97,7 +122,38 @@ interface EventDao {
         tiesGone.chunked(500).forEach { removeTies(it) }
         putTies(ties)
         putBoards(boards)
+        todosGone.chunked(500).forEach { removeTodos(it) }
+        putTodos(todos)
+        recordsGone.chunked(500).forEach { removeRecords(it) }
+        putRecords(records)
     }
+
+    @Query("SELECT * FROM todo")
+    fun todos(): Flow<List<TodoRow>>
+
+    @Query("SELECT * FROM todo WHERE done IS NULL OR done >= :since")
+    fun todoList(since: String): List<TodoRow>
+
+    @Query("SELECT * FROM event WHERE lastDay >= :from AND day <= :to")
+    fun eventList(from: Long, to: Long): List<EventRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putTodos(rows: List<TodoRow>)
+
+    @Query("DELETE FROM todo WHERE id IN (:ids)")
+    suspend fun removeTodos(ids: List<String>)
+
+    @Query("SELECT * FROM work_record")
+    fun records(): Flow<List<RecordRow>>
+
+    @Query("SELECT * FROM work_record")
+    fun recordList(): List<RecordRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putRecords(rows: List<RecordRow>)
+
+    @Query("DELETE FROM work_record WHERE id IN (:ids)")
+    suspend fun removeRecords(ids: List<String>)
 
     @Query("SELECT * FROM memo")
     fun memos(): Flow<List<MemoRow>>
@@ -131,8 +187,8 @@ interface EventDao {
     suspend fun sweepBoards()
 }
 
-/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class], version = 5, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class], version = 6, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 
@@ -152,16 +208,24 @@ data class ViewPrefs(
     val past: Past = Past.FADE,
     val dutyText: Boolean = true,
     val mondayFirst: Boolean = false,
-    /** 주간근무인 날 하루. 없으면 근무를 표시하지 않는다 */
-    val dutyAnchor: LocalDate? = null,
+    /** 근무표. 비어 있으면 근무를 표시하지 않는다 */
+    val plans: List<WorkPlan> = emptyList(),
+    val turn: DutyTurn? = null,
     val threeDays: Boolean = true,
     val memos: Boolean = true,
     /** Home에서 마지막에 보던 쪽 */
     val homeNotes: Boolean = false,
     /** 이음을 꾹 누르는 안내를 보인 횟수 */
     val tieHints: Int = 0,
+    /** 휴가 이름을 공무원 복무규정대로 고를지 */
+    val official: Boolean = false,
+    /** 사용자가 정한 줄임말. 처음에는 비어 있다 */
+    val cuts: Map<String, String> = emptyMap(),
+    /** 위젯에서 제목을 가린다 */
+    val hideTitles: Boolean = false,
+    /** 알림에서 마지막에 고른 미루기 */
+    val later: Later = Later.FIVE,
 ) {
-    val cycle: ShiftCycle? get() = dutyAnchor?.let(::ShiftCycle)
 
     companion object {
         private fun file(c: Context) = c.getSharedPreferences("view", Context.MODE_PRIVATE)
@@ -169,7 +233,11 @@ data class ViewPrefs(
             ViewPrefs(
                 Show.entries.getOrElse(getInt("show", 0)) { Show.ALL }, getInt("lines", 2), getBoolean("solid", false),
                 Past.entries.getOrElse(getInt("past", 0)) { Past.FADE }, getBoolean("dutyText", true), getBoolean("monday", false),
-                if (contains("duty")) LocalDate.ofEpochDay(getLong("duty", 0)) else null, getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getInt("tieHints", 0),
+                // 0.1.9까지는 주간근무인 날 하루만 적어 두었다
+                getString("plans", null)?.split('\n')?.mapNotNull(WorkPlan::decode) ?: if (contains("duty")) listOf(threeTwo(LocalDate.ofEpochDay(getLong("duty", 0)))) else emptyList(),
+                getString("turn", null)?.let(DutyTurn::decode), getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getInt("tieHints", 0),
+                getBoolean("official", false), getString("cuts", "")!!.split('\n').mapNotNull { it.split('\t').takeIf { l -> l.size == 2 } }.associate { it[0] to it[1] }, getBoolean("hideTitles", false),
+                Later.entries.getOrElse(getInt("later", 0)) { Later.FIVE },
             )
         }
     }
@@ -177,6 +245,7 @@ data class ViewPrefs(
     fun save(c: Context) = file(c).edit().apply {
         putInt("show", show.ordinal); putInt("lines", lines); putBoolean("solid", solid); putInt("past", past.ordinal)
         putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes); putInt("tieHints", tieHints)
-        if (dutyAnchor != null) putLong("duty", dutyAnchor.toEpochDay()) else remove("duty")
+        putString("plans", plans.joinToString("\n") { it.encode() }); if (turn != null) putString("turn", turn.encode()) else remove("turn")
+        putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
     }.apply()
 }

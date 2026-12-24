@@ -82,6 +82,7 @@ import kr.itda.core.Holidays
 import kr.itda.core.Past
 import kr.itda.core.Shift
 import kr.itda.core.Show
+import kr.itda.core.line
 import kr.itda.core.bands
 import kr.itda.core.clock
 import kr.itda.core.keeps
@@ -227,10 +228,10 @@ private fun Week(
                         .semantics(mergeDescendants = true) { contentDescription = "${dateText(d)} ${nameOf(d)}요일, 일정 ${list.size}개" + if (tied > 0) ", 이음 ${tied}개" else ""; selected = on }
                         .padding(bottom = 4.dp),
                 ) {
-                    val shift = o.cycle?.on(d)
+                    val w = s.work(d); val duty = w?.let(::cellText).orEmpty()
                     Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .7f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (shift != null && shift.works && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
-                            T(if (wide || tied < 2) shift.label else shift.label.take(1), 12.sp, color = if (shift == Shift.DAY) p.dayText else p.nightText, lines = 1, tight = true)
+                        if (duty.isNotEmpty() && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
+                            T(if (wide || tied < 2 && duty.length < 4) duty else if (w!!.duty) duty.take(1) + "★" else duty.take(1), 12.sp, color = p.tone(w), lines = 1, tight = true)
                         Spacer(Modifier.weight(1f))
                         if (tied > 0) { Icon(Glyph.TIE, 12.dp, p.mut); if (tied > 1) T("$tied", 12.sp, color = p.mut, lines = 1, tight = true) }
                         val now = d == s.today
@@ -243,6 +244,8 @@ private fun Week(
                         androidx.compose.runtime.DisposableEffect(e, d) { onDispose { offChip(e, d) } }
                         Chip(e, s, wide, Modifier.onGloballyPositioned { onChip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
                     }
+                    if (o.show != Show.DUTY) s.todosOn(d).forEach { TodoChip(it, wide) }
+                    if (o.show != Show.EVENTS) w?.records.orEmpty().filter { it.line }.forEach { r -> Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(p.s2).padding(horizontal = 4.dp, vertical = 2.dp)) { T(r.title, 12.sp, color = p.ink, lines = 1) } }
                     if (o.memos) s.memosOn(d).let { l ->
                         if (l.isNotEmpty()) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
                         l.take(2).forEach { HandText(it.title, 14.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 1.dp).background(p.slip).padding(horizontal = 3.dp), p.note, 1) }
@@ -277,12 +280,10 @@ private fun Chip(e: Event, s: CalState, wide: Boolean, modifier: Modifier) {
 private fun DayBand(s: CalState, d: LocalDate) {
     val p = LocalPalette.current
     val all = s.shown(d); val timed = all.filter { !it.allDay }; val whole = all.filter { it.allDay }
-    val shift = s.prefs.cycle?.on(d)
     Column(Modifier.fillMaxWidth().background(p.wd).drawBehind { drawLine(p.ln, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }.padding(top = 4.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             T("${d.dayOfMonth}일 ${nameOf(d)}요일", 17.sp, color = p.dateColor(d), weight = FontWeight.Bold, lines = 1)
-            shift?.let { T(it.title, 13.5.sp, Modifier.padding(start = 8.dp), p.mut) }
-            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f).padding(start = 8.dp)) { WorkTap(s, d, brief = true) }
             Box(Modifier.height(48.dp).tap { s.dayOpen = true }.padding(horizontal = 10.dp), Alignment.Center) { T("하루 보기", 14.sp, color = p.cal, weight = FontWeight.Bold) }
             IconTap(Glyph.CLOSE, "접기", color = p.cal) { s.band = false }
         }
@@ -295,6 +296,7 @@ private fun DayBand(s: CalState, d: LocalDate) {
             T("이음", 13.sp, Modifier.padding(top = 10.dp), p.mut, lines = 1)
             TieStrip(s, Target(day = d), tied)
         }
+        DayTodos(s, d, Modifier.padding(horizontal = 16.dp))
         if (timed.isNotEmpty()) {
             val scroll = rememberScrollState()
             val focus = timed.firstOrNull { !s.past(it) } ?: timed.first()
@@ -328,8 +330,9 @@ private fun DayBand(s: CalState, d: LocalDate) {
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
             Foot(Glyph.ADD, "일정", p.cal) { s.create(d) }
+            Foot(Glyph.ADD, "할 일", p.cal) { s.sheet = Sheet.TodoNew(d) }
             Foot(Glyph.ADD, "자료", p.cal) { s.sheet = Sheet.Attach(Target(day = d)) }
-            if (timed.isEmpty() && tied.isEmpty()) T("시간이 정해진 일정이 없어요", 13.sp, Modifier.weight(1f), p.mut, lines = 1, align = TextAlign.End)
+            if (timed.isEmpty() && tied.isEmpty() && s.todosOn(d).isEmpty()) T("시간 정한 일정 없음", 13.sp, Modifier.weight(1f), p.mut, lines = 1, align = TextAlign.End)
         }
     }
 }

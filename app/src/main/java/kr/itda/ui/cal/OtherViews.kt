@@ -1,5 +1,6 @@
 package kr.itda.ui.cal
 
+import kr.itda.core.DAY_MINUTES
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -86,7 +87,7 @@ fun WeekView(s: CalState, wide: Boolean) {
         }
         Row(Modifier.fillMaxWidth().padding(start = 38.dp)) {
             days.forEach { d ->
-                val now = d == s.today; val shift = s.prefs.cycle?.on(d)
+                val now = d == s.today; val w = s.work(d)
                 Column(Modifier.weight(1f).tap { s.openDay(d, true) }.padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         T(nameOf(d), 12.5.sp, color = p.dateColor(d).let { if (it == p.ink) p.mut else it })
@@ -95,7 +96,7 @@ fun WeekView(s: CalState, wide: Boolean) {
                     Box(Modifier.size(32.dp, 26.dp).clip(RoundedCornerShape(7.dp)).background(if (now) p.cal else Color.Transparent), Alignment.Center) {
                         T("${d.dayOfMonth}", 17.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now) FontWeight.Bold else FontWeight.Medium)
                     }
-                    if (s.prefs.cycle != null) T(if (shift != null && shift.works && s.prefs.show != Show.EVENTS) shift.label else " ", 12.sp, color = if (shift == Shift.DAY) p.dayText else p.nightText)
+                    if (s.book.used) T(if (w != null && s.prefs.show != Show.EVENTS) cellText(w).ifEmpty { " " } else " ", 12.sp, color = p.tone(w), lines = 1)
                 }
             }
         }
@@ -117,8 +118,8 @@ fun WeekView(s: CalState, wide: Boolean) {
 @Composable
 fun ListView(s: CalState, month: YearMonth, wide: Boolean) {
     val p = LocalPalette.current; val show = s.prefs.show
-    val tied = s.links.filter { it.eventId == null }.mapNotNull { it.day }.toSet() + s.memos.filter { s.free(it) }.mapNotNull { it.day }
-    val items = remember(month, s.events, s.prefs, tied) { monthList(month, s.events, s.prefs.cycle, show, if (show == Show.DUTY) emptySet() else tied) }
+    val tied = s.links.filter { it.eventId == null }.mapNotNull { it.day }.toSet() + s.memos.filter { s.free(it) }.mapNotNull { it.day } + s.todos.filter { it.from == null }.mapNotNull { it.day }
+    val items = remember(month, s.events, s.prefs, s.records, tied) { monthList(month, s.events, s.book, show, if (show == Show.DUTY) emptySet() else tied) }
     val state = rememberLazyListState()
     LaunchedEffect(month) {
         val i = items.indexOfFirst { when (it) { is ListItem.Day -> it.day >= s.today; is ListItem.Gap -> it.to >= s.today } }
@@ -137,17 +138,18 @@ fun ListView(s: CalState, month: YearMonth, wide: Boolean) {
                         T("${it.day.dayOfMonth}", 48.sp, Modifier.weight(1f), if (it.day == s.today) p.cal else p.dateColor(it.day), FontWeight.Bold, height = 1.em, tight = true)
                         Column(horizontalAlignment = Alignment.End) {
                             T("${nameOf(it.day)}요일", 15.sp, color = p.dateColor(it.day), weight = FontWeight.Bold)
-                            if (show != Show.EVENTS) it.shift?.let { x -> T(x.title, 13.5.sp, color = p.mut) }
+                            if (show != Show.EVENTS) it.work?.let { x -> T(x.text, 13.5.sp, color = p.mut) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    val shift = it.shift; val ties = s.ties(Target(day = it.day))
+                    val shift = it.work?.main; val ties = s.ties(Target(day = it.day))
                     if (ties.isNotEmpty()) TieStrip(s, Target(day = it.day), ties)
-                    if (show == Show.DUTY && shift?.works == true) ListRow(clock(shift.start), shift.title, if (shift == Shift.DAY) "17:00까지" else "다음 날 08:00까지", if (shift == Shift.DAY) p.dayText else p.nightText, false) { s.openDay(it.day, !wide) }
+                    if (show == Show.DUTY && shift?.works == true) ListRow(clock(shift.start), shift.title, if (shift.end > DAY_MINUTES) "다음 날 ${clock(shift.end - DAY_MINUTES)}까지" else "${clock(shift.end)}까지", p.tone(it.work), false) { s.openDay(it.day, !wide) }
                     it.events.forEach { e ->
                         val time = when { e.holiday -> "공휴일"; e.multiDay -> "${ChronoUnit.DAYS.between(e.day, it.day) + 1}/${ChronoUnit.DAYS.between(e.day, e.lastDay) + 1}일"; e.allDay -> "종일"; else -> clock(e.start) }
                         ListRow(time, e.name, e.ddayLabel(s.today)?.takeIf { _ -> e.day == it.day }.orEmpty(), p.of(e), s.past(e)) { s.edit(e) }
                     }
+                    if (show != Show.DUTY) DayTodos(s, it.day)
                 }
             }
         }
@@ -177,7 +179,7 @@ fun YearView(s: CalState, wide: Boolean) {
             val key = if (s.heatDuty) listOf(p.dayBar.copy(alpha = .42f) to "주간", p.nightBar.copy(alpha = .42f) to "야간") else listOf(p.cal.copy(alpha = .13f) to "한가함", p.cal.copy(alpha = .62f) to "바쁨")
             key.forEach { (c, t) -> Box(Modifier.size(16.dp).clip(CircleShape).background(c)); T(t, 13.sp, color = p.mut) }
         }
-        if (s.heatDuty && s.prefs.cycle == null) Hint("보기 설정에서 오늘 근무를 고르면 근무가 채워져요") { s.settingsOpen = true }
+        if (s.heatDuty && !s.book.used) Hint("근무 형태를 고르면 근무가 채워져요") { s.workOpen = true }
         LazyVerticalGrid(GridCells.Adaptive(300.dp), Modifier.fillMaxSize(), grid, PaddingValues(start = 16.dp, end = 16.dp, bottom = 90.dp), horizontalArrangement = Arrangement.spacedBy(34.dp)) {
             items(12) { i ->
                 val m = YearMonth.of(year, i + 1)
@@ -200,8 +202,8 @@ fun YearView(s: CalState, wide: Boolean) {
 private fun YearDay(s: CalState, d: LocalDate, wide: Boolean) {
     val p = LocalPalette.current
     val level = if (s.heatDuty) 0 else busy(d, s.events)
-    val shift = if (s.heatDuty) s.prefs.cycle?.on(d) else null
-    val fill = when { shift == Shift.DAY -> p.dayBar.copy(alpha = .42f); shift == Shift.NIGHT -> p.nightBar.copy(alpha = .42f); else -> p.cal.copy(alpha = floatArrayOf(0f, .13f, .26f, .42f, .84f)[level]) }
+    val shift = if (s.heatDuty) s.work(d)?.main?.takeIf { it.works } else null
+    val fill = when { shift != null && !shift.night -> p.dayBar.copy(alpha = .42f); shift != null -> p.nightBar.copy(alpha = .42f); else -> p.cal.copy(alpha = floatArrayOf(0f, .13f, .26f, .42f, .84f)[level]) }
     val now = d == s.today
     Box(
         Modifier.size(44.dp).tap { s.openDay(d, !wide) }.semantics(mergeDescendants = true) { contentDescription = dateText(d) }.padding(1.dp)

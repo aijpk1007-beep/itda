@@ -1,0 +1,37 @@
+package kr.itda.data
+
+import android.content.Context
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import kr.itda.core.Event
+import kr.itda.core.Later
+import kr.itda.core.Todo
+import kr.itda.core.WorkBook
+import kr.itda.core.rolled
+import kr.itda.core.toggled
+
+/** 앱 화면 없이 읽고 고치는 곳. 위젯, 알림, 작은 창이 쓴다. 화면을 막지 않는 곳에서 부른다 */
+class Quick(private val c: Context, val now: LocalDateTime = LocalDateTime.now()) {
+    private val dao = Store.get(c).events()
+    val today: LocalDate = now.toLocalDate()
+    val prefs = ViewPrefs.load(c)
+    val book by lazy { WorkBook(prefs.plans, prefs.turn, dao.recordList().mapNotNull { it.record() }) }
+    /** 남은 것과 [since]부터 끝낸 것. 지나간 되풀이는 다음 차례로 넘겨 보인다 */
+    fun todos(since: LocalDateTime = now): List<Todo> = dao.todoList(since.toString()).map { it.todo().rolled(today, book) }
+    fun events(from: LocalDate, to: LocalDate): List<Event> = dao.eventList(from.toEpochDay(), to.toEpochDay()).map { it.event() }
+    fun todo(id: String) = todos(LocalDateTime.of(2000, 1, 1, 0, 0)).firstOrNull { it.id == id }
+
+    fun put(t: Todo) = runBlocking { dao.change(emptyList(), emptyList(), todos = listOf(t.row())) }
+    /** 끝내거나 되돌린다. 끝나는 때를 물어야 할 출장이면 그 번호를 돌려준다 */
+    fun finish(id: String): String? {
+        val all = todos(LocalDateTime.of(2000, 1, 1, 0, 0)); val t = all.firstOrNull { it.id == id } ?: return null
+        val (put, gone) = all.toggled(t, now, book) { UUID.randomUUID().toString() }
+        runBlocking { dao.change(emptyList(), emptyList(), todos = put.map { it.row() }, todosGone = gone) }
+        val trip = t.from?.takeIf { t.done == null && it.endsWith(":start") }?.removeSuffix(":start")
+        return book.records.firstOrNull { it.id == trip && it.end == null }?.id
+    }
+    fun later(id: String, how: Later) { todo(id)?.let { put(it.copy(again = how.from(now, it))) }; prefs.copy(later = how).save(c) }
+    fun at(id: String, time: LocalDateTime) { todo(id)?.let { put(it.copy(again = time)) } }
+}

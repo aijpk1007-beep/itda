@@ -107,8 +107,8 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
             else Row(verticalAlignment = Alignment.CenterVertically) {
                 Big(clock(e.start), d.field == Field.START) { field(Field.START) }; T(" – ", 28.sp, weight = FontWeight.Bold); Big(clock(e.end), d.field == Field.END) { field(Field.END) }
             }
-            val clash = overlapping(e, s.events); val shift = s.prefs.cycle?.on(e.day)
-            T(clash?.let { "${clock(it.start)} – ${clock(it.end)} ${it.name}, 시간이 겹쳐요" } ?: shift?.let(::shiftText).orEmpty(), 14.sp, color = if (clash != null) p.sun else p.mut)
+            val clash = overlapping(e, s.events); val shift = s.work(e.day)
+            T(clash?.let { "${clock(it.start)} – ${clock(it.end)} ${it.name}, 시간이 겹쳐요" } ?: shift?.let(::workText).orEmpty(), 14.sp, color = if (clash != null) p.sun else p.mut)
             Spacer(Modifier.height(12.dp)); Rule()
             Line(Glyph.TAG, "색") {
                 EventColor.entries.forEachIndexed { i, c ->
@@ -227,7 +227,7 @@ private fun DayPick(s: CalState, value: LocalDate, onPick: (LocalDate) -> Unit) 
                 val name = p.dateColor(d)
                 T(nameOf(d), 12.5.sp, color = if (on || name == p.ink) c else if (name == p.sun) Color(0xFFF1A3AE) else Color(0xFFA3C3EF))
                 T("${d.dayOfMonth}", 23.sp, color = c, weight = if (on) FontWeight.Bold else FontWeight.Normal, align = TextAlign.Center)
-                T(s.prefs.cycle?.on(d)?.takeIf { it.works }?.label ?: " ", 12.5.sp, color = c)
+                T(s.work(d)?.let(::cellText)?.ifEmpty { null } ?: " ", 12.5.sp, color = c)
             }
         }
     }

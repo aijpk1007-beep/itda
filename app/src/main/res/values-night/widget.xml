@@ -1,0 +1,12 @@
+<resources>
+    <color name="w_bg">#1F2328</color>
+    <color name="w_ink">#E8EBF0</color>
+    <color name="w_mut">#A9B2BD</color>
+    <color name="w_ln">#343B44</color>
+    <color name="w_cal">#97D2B7</color>
+    <color name="w_calb">#213F33</color>
+    <color name="w_sun">#F1A3AE</color>
+    <color name="w_day">#A9C6EA</color>
+    <color name="w_night">#E9ADB5</color>
+    <color name="w_s2">#2B3138</color>
+</resources>

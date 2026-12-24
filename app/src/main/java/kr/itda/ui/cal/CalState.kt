@@ -1,5 +1,17 @@
 package kr.itda.ui.cal
 
+import kr.itda.core.todos
+import kr.itda.core.rolled
+import kr.itda.core.on
+import kr.itda.core.toggled
+import kr.itda.core.WorkRecord
+import kr.itda.core.WorkPlan
+import kr.itda.core.WorkBook
+import kr.itda.core.TodoText
+import kr.itda.core.Todo
+import kr.itda.core.RecordKind
+import kr.itda.core.DutyTurn
+import kr.itda.core.DayWork
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -47,9 +59,10 @@ class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, 
 
 /** 저장할 것. 되돌리기도 이것 하나로 한다 */
 class Change(val put: List<Event> = emptyList(), val remove: List<String> = emptyList(), val memos: List<Memo> = emptyList(), val memosGone: List<String> = emptyList(),
-    val ties: List<Tie> = emptyList(), val tiesGone: List<String> = emptyList(), val boards: List<Board> = emptyList())
+    val ties: List<Tie> = emptyList(), val tiesGone: List<String> = emptyList(), val boards: List<Board> = emptyList(),
+    val todos: List<Todo> = emptyList(), val todosGone: List<String> = emptyList(), val records: List<WorkRecord> = emptyList(), val recordsGone: List<String> = emptyList())
 
-/** 이음이 걸리는 곳. 일정이거나 날짜 자체다 */
+/** 이음이 걸리는 곳. 일정이거나 날짜 자체다. 할 일은 "todo:번호", 휴가 종류는 "leave:이름"으로 적는다 */
 data class Target(val eventId: String? = null, val day: LocalDate? = null)
 
 /** 아래에서 올라오는 창 */
@@ -74,6 +87,15 @@ sealed interface Sheet {
     data class BoardAdd(val eventId: String) : Sheet
     /** 원본이 없어진 이음. 함께 저장해 둔 그림을 보인다 */
     data class Kept(val tie: Tie) : Sheet
+    /** 할 일 적기. [text]는 미리 채울 글 */
+    data class TodoNew(val day: LocalDate? = null, val text: String = "") : Sheet
+    data class TodoEdit(val id: String) : Sheet
+    data object TodoSettings : Sheet
+    data object Cuts : Sheet
+    /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */
+    data class Work(val day: LocalDate, val kind: RecordKind? = null, val id: String? = null, val start: Int? = null, val name: String = "") : Sheet
+    /** 출장을 시작했을 때 끝나는 시각을 묻는다 */
+    data class TripEnd(val id: String) : Sheet
     /** 이은 사진을 크게 본다 */
     data class Photo(val tie: Tie) : Sheet
 }
@@ -88,6 +110,13 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     var memos by mutableStateOf(emptyList<Memo>())
     var links by mutableStateOf(emptyList<Tie>())
     var boards by mutableStateOf(emptyList<Board>())
+    var todos by mutableStateOf(emptyList<Todo>())
+    var records by mutableStateOf(emptyList<WorkRecord>())
+    val book: WorkBook by derivedStateOf { WorkBook(this.prefs.plans, this.prefs.turn, records) }
+    /** 그날의 근무. 근무를 쓰지 않으면 null */
+    fun work(d: LocalDate): DayWork? = book.takeIf { it.used }?.on(d)
+    /** 근무 설정 화면 */
+    var workOpen by mutableStateOf(false)
     /** 펼쳐 놓은 이음 판의 일정 */
     var board by mutableStateOf<String?>(null)
     /** 일정에서 연 공책 (일정, 공책). 여기에 쓰면 저절로 이어진다 */
@@ -121,7 +150,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun tick(t: LocalDateTime) {
         val was = today
         now = t
-        if (today != was) { if (home == was) home = today; if (day == was) select(today) }
+        if (today != was) { if (home == was) home = today; if (day == was) select(today); roll() }
     }
 
     fun set(p: ViewPrefs) { prefs = p; savePrefs(p) }
@@ -154,6 +183,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
             draft != null -> draft = null
             board != null -> board = null
             timeline -> timeline = false
+            workOpen -> workOpen = false
             tab != 1 -> return false
             settingsOpen -> settingsOpen = false
             dayOpen -> dayOpen = false
@@ -178,8 +208,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         val name = d.event.name.trim()
         if (name.isEmpty()) { draft = d.copy(problem = "일정 이름을 적어 주세요"); return false }
         val e = d.event.let { it.copy(name = name, start = if (it.allDay) 0 else it.start, end = if (it.allDay) DAY_MINUTES else it.end, lastDay = if (it.allDay) maxOf(it.day, it.lastDay) else it.day) }
-        val days = if (d.isNew) repeatDays(e.day, d.repeat, prefs.cycle) else listOf(e.day)
-        if (days.isEmpty()) { draft = d.copy(problem = "먼저 보기 설정에서 오늘 근무를 골라 주세요"); return false }
+        val days = if (d.isNew) repeatDays(e.day, d.repeat, book) else listOf(e.day)
+        if (days.isEmpty()) { draft = d.copy(problem = "먼저 보기 설정의 근무에서 형태를 골라 주세요"); return false }
         val series = if (days.size > 1) UUID.randomUUID().toString() else e.series
         val put = days.mapIndexed { i, x -> e.movedTo(x).copy(id = if (i == 0) e.id else UUID.randomUUID().toString(), series = series) }
         val memo = memo(d.memoId)
@@ -234,7 +264,11 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     }
 
     // ---- 메모와 이음
-    fun free(m: Memo) = m.eventId == null || event(m.eventId) == null
+    fun free(m: Memo) = m.eventId == null || !known(m.eventId)
+    /** 이음이 걸린 곳이 아직 있는지 */
+    private fun known(id: String?) = id != null && (event(id) != null || todo(id) != null || id.startsWith("leave:"))
+    /** 이음이 걸린 곳의 이름 */
+    fun nameOf(id: String?): String? = event(id)?.let { "${nearDay(it.day, today)} ${it.name}" } ?: todo(id)?.name ?: id?.takeIf { it.startsWith("leave:") }?.drop(6)
     /** 오늘은 아직 잇지 않은 메모 모두, 다른 날은 그날 쓴 것 */
     fun slips(d: LocalDate) = memos.filter { free(it) && it.day == null && (d == today || it.written == d) }.sortedByDescending { it.order }
     fun ties(t: Target): List<Tied> = (memos.filter { if (t.eventId != null) it.eventId == t.eventId else free(it) && it.day == t.day } + links.filter { it.at(t) }).sortedBy { it.order }
@@ -257,7 +291,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun dropMemo(m: Memo, say: String = "메모를 뗐어요") { sheet = null; doing(say, Change(memosGone = listOf(m.id))) }
     fun tie(x: Tied, t: Target) {
         sheet = null
-        val to = event(t.eventId)?.let { "${nearDay(it.day, today)} ${it.name}" }
+        val to = nameOf(t.eventId)
         when (x) {
             is Memo -> doing(to?.let { "${it}에 이었어요" } ?: "${nearDay(t.day!!, today)}에 두었어요", Change(memos = listOf(x.copy(eventId = t.eventId, day = t.day))))
             is Tie -> if (tied(x, t)) notice = Notice("이미 이어져 있어요") else doing("${to ?: nearDay(t.day!!, today)}에 이었어요", Change(ties = listOf(x.copy(eventId = t.eventId, day = t.day))))
@@ -266,9 +300,9 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     }
     /** 고른 사진을 한꺼번에 잇는다 */
     fun tiePhotos(l: List<Tie>, t: Target) {
-        val e = event(t.eventId); if (l.isEmpty() || e == null && t.day == null) return
+        val e = event(t.eventId); if (l.isEmpty() || !known(t.eventId) && t.day == null) return
         sheet = null
-        doing("${e?.let { "${nearDay(it.day, today)} ${it.name}" } ?: nearDay(t.day!!, today)}에 사진 ${l.size}장을 이었어요", Change(ties = l.map { it.copy(eventId = t.eventId, day = t.day) }))
+        doing("${nameOf(t.eventId) ?: nearDay(t.day!!, today)}에 사진 ${l.size}장을 이었어요", Change(ties = l.map { it.copy(eventId = t.eventId, day = t.day) }))
         if (e != null && board == null) open(e)
     }
     fun tied(x: Tie, t: Target) = links.any { it.at(t) && it.same(x) }
@@ -299,11 +333,12 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         doing("${e.name}에 이었어요", Change(ties = listOf(x.copy(eventId = id, day = null))))
     }
     /** 이 공책이나 쪽이 이어진 곳. 지운 일정은 뺀다 */
-    fun places(noteId: String, pageId: String? = null) = links.filter { it.noteId == noteId && (pageId == null || it.pageId == null || it.pageId == pageId) && (it.eventId == null || event(it.eventId) != null) }
+    fun places(noteId: String, pageId: String? = null) = links.filter { it.noteId == noteId && (pageId == null || it.pageId == null || it.pageId == pageId) && (it.eventId == null || known(it.eventId)) }
         .sortedBy { it.day ?: event(it.eventId)?.day }
-    fun placeName(x: Tie) = event(x.eventId)?.let { "${nearDay(it.day, today)} ${it.name}" } ?: x.day?.let { nearDay(it, today) }.orEmpty()
+    fun placeName(x: Tie) = nameOf(x.eventId) ?: x.day?.let { nearDay(it, today) }.orEmpty()
     /** 이어진 일정이나 날로 간다 */
     fun goTo(x: Tie) {
+        todo(x.eventId)?.let { sheet = Sheet.TodoEdit(it.id); return }
         val e = event(x.eventId); val d = e?.day ?: x.day ?: return
         sheet = null; timeline = false; board = null; tab = 0; select(d); set(prefs.copy(homeNotes = false)); e?.let(::open)
     }
@@ -337,6 +372,42 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         create(today)
         draft = draft?.copy(material = x)
     }
+
+    // ---- 할 일
+    /** 알림에서 연 할 일. 앱이 막 떠서 아직 못 읽었어도 읽는 대로 열린다 */
+    fun open(todo: String) { sheet = Sheet.TodoEdit(todo) }
+    /** 번호나 이음에 적힌 "todo:번호"로 찾는다 */
+    fun todo(id: String?): Todo? = id?.removePrefix("todo:")?.let { k -> todos.firstOrNull { it.id == k } }
+    /** 달력에 보이는 할 일. 출장이 만든 알림은 출장 줄이 대신한다 */
+    fun todosOn(d: LocalDate) = todos.on(d).filter { it.from == null }
+    /** 방금 끝낸 것. 줄을 그은 채로 잠깐 남아 있다 */
+    var fading by mutableStateOf(emptySet<String>())
+    fun read(text: String) = TodoText.read(text, now, prefs.cuts, book)
+    fun addTodo(t: Todo, say: String? = null) { sheet = null; doing(say ?: ((t.day?.let { nearDay(it, today) + (t.time?.let { m -> " " + clock(m) } ?: "") + "에 " } ?: "") + "할 일을 넣었어요"), Change(todos = listOf(t))) }
+    fun saveTodo(t: Todo) { if (todo(t.id) != t) apply(Change(todos = listOf(t))) }
+    fun dropTodo(t: Todo) { sheet = null; doing("할 일을 지웠어요", Change(todosGone = listOf(t.id), tiesGone = links.filter { it.eventId == "todo:${t.id}" }.map { it.id })) }
+    fun finish(t: Todo) {
+        fading = if (t.done == null) fading + t.id else fading - t.id
+        todos.toggled(t, now, book) { UUID.randomUUID().toString() }.let { (put, gone) -> apply(Change(todos = put, todosGone = gone)) }
+        // 끝나는 때를 모르고 떠난 출장은 시작할 때 한 번 묻는다
+        if (t.done == null) t.from?.takeIf { it.endsWith(":start") }?.removeSuffix(":start")?.let { id -> records.firstOrNull { it.id == id && it.end == null }?.let { sheet = Sheet.TripEnd(id) } }
+    }
+    fun lateToToday(l: List<Todo>) = doing("할 일 ${l.size}개를 오늘로 옮겼어요", Change(todos = l.map { it.copy(day = today, time = it.time?.takeIf { m -> m > minute }, again = null) }))
+    /** 못 하고 지나간 되풀이는 다음 차례로 넘긴다 */
+    fun roll() { val l = todos.mapNotNull { t -> t.rolled(today, book).takeIf { it != t } }; if (l.isNotEmpty()) apply(Change(todos = l)) }
+    /** 여러 번 적은 이름 */
+    fun oftenTodos() = todos.filter { it.from == null }.groupingBy { it.name }.eachCount().filter { it.value > 1 }.entries.sortedByDescending { it.value }.map { it.key }.take(6)
+
+    // ---- 근무 기록
+    fun putRecord(r: WorkRecord) {
+        sheet = null
+        doing("${nearDay(r.day, today)}에 넣었어요: ${r.title}", Change(records = listOf(r), todos = recordTodos(r), todosGone = recordTodoIds(r.id) - recordTodos(r).map { it.id }.toSet()))
+    }
+    fun dropRecord(r: WorkRecord) { sheet = null; doing("${r.title} 기록을 지웠어요", Change(recordsGone = listOf(r.id), todosGone = recordTodoIds(r.id))) }
+    fun tripEnds(id: String, end: Int, day: LocalDate = today) { val r = records.firstOrNull { it.id == id } ?: return; putRecord(r.copy(end = end, lastDay = maxOf(r.day, day))) }
+    private fun recordTodoIds(id: String) = todos.filter { it.from?.substringBeforeLast(':') == id }.map { it.id }
+    private fun recordTodos(r: WorkRecord) = r.todos(work(r.day)?.base, todos)
+    fun setWork(plans: List<WorkPlan>, turn: DutyTurn? = prefs.turn) { set(prefs.copy(plans = plans.sortedBy { it.from }, turn = turn)); roll() }
 
     // ---- 이음 판
     fun openBoard(id: String) { sheet = null; board = id }
@@ -423,7 +494,10 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         val ids = c.put.mapTo(HashSet()) { it.id } + c.remove; val mids = c.memos.mapTo(HashSet()) { it.id } + c.memosGone
         val old = events.filter { it.id in ids }; val oldM = memos.filter { it.id in mids }
         val tids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; val oldT = links.filter { it.id in tids }
-        val back = Change(old, c.put.map { it.id } - old.mapTo(HashSet()) { it.id }, oldM, c.memos.map { it.id } - oldM.mapTo(HashSet()) { it.id }, oldT, c.ties.map { it.id } - oldT.mapTo(HashSet()) { it.id })
+        val dids = c.todos.mapTo(HashSet()) { it.id } + c.todosGone; val oldD = todos.filter { it.id in dids }
+        val rids = c.records.mapTo(HashSet()) { it.id } + c.recordsGone; val oldR = records.filter { it.id in rids }
+        val back = Change(old, c.put.map { it.id } - old.mapTo(HashSet()) { it.id }, oldM, c.memos.map { it.id } - oldM.mapTo(HashSet()) { it.id }, oldT, c.ties.map { it.id } - oldT.mapTo(HashSet()) { it.id },
+            todos = oldD, todosGone = c.todos.map { it.id } - oldD.mapTo(HashSet()) { it.id }, records = oldR, recordsGone = c.records.map { it.id } - oldR.mapTo(HashSet()) { it.id })
         apply(c)
         notice = Notice(say) { apply(back) }
     }
@@ -435,6 +509,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         if (c.put.isNotEmpty() || c.remove.isNotEmpty()) { val ids = c.put.mapTo(HashSet()) { it.id } + c.remove; events = events.filter { it.id !in ids } + c.put }
         if (c.memos.isNotEmpty() || c.memosGone.isNotEmpty()) { val ids = c.memos.mapTo(HashSet()) { it.id } + c.memosGone; memos = memos.filter { it.id !in ids } + c.memos }
         if (c.ties.isNotEmpty() || c.tiesGone.isNotEmpty()) { val ids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; links = links.filter { it.id !in ids } + c.ties }
+        if (c.todos.isNotEmpty() || c.todosGone.isNotEmpty()) { val ids = c.todos.mapTo(HashSet()) { it.id } + c.todosGone; todos = todos.filter { it.id !in ids } + c.todos }
+        if (c.records.isNotEmpty() || c.recordsGone.isNotEmpty()) { val ids = c.records.mapTo(HashSet()) { it.id } + c.recordsGone; records = records.filter { it.id !in ids } + c.records }
         if (c.boards.isNotEmpty()) { val ids = c.boards.mapTo(HashSet()) { it.eventId }; boards = boards.filter { it.eventId !in ids } + c.boards }
         change(c)
     }

@@ -36,19 +36,19 @@ class CalendarTest {
     }
 
     @Test fun `근무는 사흘마다 돌고 야간은 다음 날 아침까지 이어진다`() {
-        val c = ShiftCycle.from(d("2026-12-23"), Shift.NIGHT)
-        assertEquals(listOf(Shift.DAY, Shift.NIGHT, Shift.OFF, Shift.DAY), (22..25).map { c.on(d("2026-12-$it")) })
-        assertEquals(Shift.OFF, c.on(d("2026-12-21")))
+        val c = three(d("2026-12-22"))
+        assertEquals(listOf(Shift.DAY, Shift.NIGHT, Shift.OFF, Shift.DAY), (22..25).map { c.base(d("2026-12-$it")) })
+        assertEquals(Shift.OFF, c.base(d("2026-12-21")))
         assertEquals(listOf(ShiftSpan(Shift.NIGHT, 0, 480)), c.spans(d("2026-12-24")))
         assertEquals(listOf(ShiftSpan(Shift.NIGHT, 1020, 1440)), c.spans(d("2026-12-23")))
     }
 
     @Test fun `반복은 요일이나 근무를 따른다`() {
-        val c = ShiftCycle(d("2026-12-22"))
-        assertEquals(listOf("2026-12-22", "2026-12-29"), repeatDays(d("2026-12-22"), Repeat.WEEKLY, null, d("2027-01-04")).map { "$it" })
+        val c = three(d("2026-12-22"))
+        assertEquals(listOf("2026-12-22", "2026-12-29"), repeatDays(d("2026-12-22"), Repeat.WEEKLY, WorkBook(), d("2027-01-04")).map { "$it" })
         assertEquals(listOf("2026-12-22", "2026-12-25"), repeatDays(d("2026-12-22"), Repeat.DAY_SHIFT, c, d("2026-12-26")).map { "$it" })
         assertEquals(listOf("2026-12-23", "2026-12-26"), repeatDays(d("2026-12-22"), Repeat.NIGHT_SHIFT, c, d("2026-12-26")).map { "$it" })
-        assertEquals(emptyList<LocalDate>(), repeatDays(d("2026-12-22"), Repeat.DAY_SHIFT, null))
+        assertEquals(emptyList<LocalDate>(), repeatDays(d("2026-12-22"), Repeat.DAY_SHIFT, WorkBook()))
     }
 
     @Test fun `디데이는 켠 일정만, 지나면 사라진다`() {
@@ -98,10 +98,10 @@ class CalendarTest {
     @Test fun `목록은 빈 날을 묶고 근무만 볼 때도 공휴일을 남긴다`() {
         val x = e("a", "2026-12-03", 600, 660)
         val m = YearMonth.of(2026, 12)
-        assertEquals(listOf("1-2", "3", "4-24", "25", "26-31"), monthList(m, listOf(x), null, Show.ALL).map {
+        assertEquals(listOf("1-2", "3", "4-24", "25", "26-31"), monthList(m, listOf(x), WorkBook(), Show.ALL).map {
             when (it) { is ListItem.Day -> "${it.day.dayOfMonth}"; is ListItem.Gap -> "${it.from.dayOfMonth}-${it.to.dayOfMonth}" }
         })
-        val duty = monthList(m, listOf(x), ShiftCycle(d("2026-12-22")), Show.DUTY).filterIsInstance<ListItem.Day>()
+        val duty = monthList(m, listOf(x), three(d("2026-12-22")), Show.DUTY).filterIsInstance<ListItem.Day>()
         assertTrue(duty.all { it.events.all(Event::holiday) }); assertTrue(duty.any { it.day == d("2026-12-25") })
     }
 
@@ -111,7 +111,7 @@ class CalendarTest {
 
     @Test fun `하루 목록에 빈 시간, 근무 끝, 지금이 순서대로 들어간다`() {
         val a = e("a", "2026-12-22", 600, 720); val b = e("b", "2026-12-22", 720, 780); val c = e("c", "2026-12-22", 1140, 1200)
-        val spans = ShiftCycle(d("2026-12-22")).spans(d("2026-12-22"))
+        val spans = three(d("2026-12-22")).spans(d("2026-12-22"))
         fun rows(now: Int?) = dayRows(listOf(a, b, c), spans, now).map {
             when (it) {
                 is DayRow.Item -> it.event.id + if (it.showEnd) "+" else ""

@@ -86,7 +86,7 @@ private fun DayTitle(s: CalState, x: PageText, d: LocalDate) = Row(verticalAlign
     val near = nearDay(d, s.today); val date = dateText(d)
     Column(Modifier.weight(1f)) {
         T(near, 20.sp, color = p.dateColor(d), weight = FontWeight.Bold, lines = 1)
-        T(listOfNotNull((if (near == date) "" else "$date ") + nameOf(d) + "요일", s.prefs.cycle?.on(d)?.label).joinToString(", "), 13.sp, color = p.mut, lines = 1)
+        T(listOfNotNull((if (near == date) "" else "$date ") + nameOf(d) + "요일", s.work(d)?.text?.ifEmpty { null }).joinToString(", "), 13.sp, color = p.mut, lines = 1)
     }
     IconTap(Glyph.LEFT, "앞 날", size = 18.dp, box = 44.dp) { s.turn(x, -1) }
     IconTap(Glyph.RIGHT, "다음 날", size = 18.dp, box = 44.dp) { s.turn(x, 1) }

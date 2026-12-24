@@ -1,5 +1,7 @@
 package kr.itda.ui.cal
 
+import androidx.compose.foundation.layout.heightIn
+import kr.itda.ui.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,26 +40,44 @@ import kr.itda.ui.LocalPalette
 import kr.itda.ui.Segments
 import kr.itda.ui.T
 import kr.itda.ui.tap
+import kr.itda.core.DayWork
+import kr.itda.core.Tone
 
 fun shiftText(s: Shift) = if (s.works) "${s.title} ${clock(s.start)} – ${if (s.end > DAY_MINUTES) "다음 날 " + clock(s.end - DAY_MINUTES) else clock(s.end)}" else s.title
+
+/** 하루의 근무를 한 줄로. 바뀐 것이 없으면 시각까지, 바뀐 날은 무엇이 어떻게 바뀌었는지 */
+fun workText(w: DayWork) = if (w.records.isEmpty() && w.shifts.size == 1) shiftText(w.shifts[0]) + (if (w.duty) " · 당번" else "") else w.text
+/** 좁은 칸에 쓰는 글자. 쉬는 날은 비운다. 당번은 별을 단다 */
+fun cellText(w: DayWork) = (if (w.works || w.away != null) w.label else "") + if (w.duty) "★" else ""
+fun kr.itda.ui.Palette.tone(w: DayWork?) = when { w == null -> mut; w.away != null -> cal; w.shifts.any { it.tone == Tone.NIGHT || it.tone == Tone.FULL } -> nightText; else -> dayText }
+
+/** 근무를 누르면 그날의 휴가, 대직, 출장을 적는다 */
+@Composable
+fun WorkTap(s: CalState, d: LocalDate, modifier: Modifier = Modifier, brief: Boolean = false) {
+    val p = LocalPalette.current; val w = s.work(d) ?: return; val t = (if (brief) cellText(w).ifEmpty { w.label } else workText(w)).ifEmpty { "근무 적기" }
+    Row(modifier.heightIn(min = 44.dp).tap("근무 적기") { s.sheet = Sheet.Work(d) }, verticalAlignment = Alignment.CenterVertically) {
+        T(t, 13.5.sp, Modifier.weight(1f, false), p.mut, lines = 2); Icon(Glyph.RIGHT, 13.dp, p.mut)
+    }
+}
 
 /** 하루 목록. 태블릿은 옆에, 휴대폰은 아래 창에 나온다 */
 @Composable
 fun DayPanel(s: CalState, d: LocalDate) {
     val p = LocalPalette.current
-    val list = s.shown(d); val shift = s.prefs.cycle?.on(d)
+    val list = s.shown(d)
     Column(Modifier.fillMaxWidth().padding(bottom = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T("${dateText(d)} ${nameOf(d)}요일", 24.sp, color = p.dateColor(d), weight = FontWeight.Bold, tight = true)
                 val count = list.count { !it.holiday }
-                T(listOfNotNull(shift?.let(::shiftText), if (count > 0) "일정 $count" else null).joinToString(", ").ifEmpty { "일정이 없는 날" }, 13.5.sp, Modifier.padding(top = 2.dp), p.mut)
+                if (!s.book.used || count == 0 && s.work(d)?.text.isNullOrEmpty()) T(if (count > 0) "일정 $count" else "일정이 없는 날", 13.5.sp, Modifier.padding(top = 2.dp), p.mut)
+                if (s.book.used) WorkTap(s, d)
             }
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(p.calB)) { IconTap(Glyph.ADD, "일정 넣기", color = p.cal) { s.create(d) } }
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
-        DayRows(s, d, list, if (s.prefs.show == Show.EVENTS) emptyList() else s.prefs.cycle?.spans(d).orEmpty(), p.cal)
+        DayRows(s, d, list, if (s.prefs.show == Show.EVENTS) emptyList() else s.book.spans(d), p.cal)
     }
 }
 
@@ -72,7 +92,7 @@ fun Timeline(s: CalState) {
             IconTap(Glyph.LEFT, "돌아가기") { s.timeline = false }
             Column(Modifier.weight(1f)) {
                 T(if (tied) "${d.dayOfMonth}일 ${nameOf(d)}" else "${dateText(d)} ${nameOf(d)}요일", 18.sp, color = p.dateColor(d), weight = FontWeight.Bold, lines = 1)
-                s.prefs.cycle?.on(d)?.let { T(if (tied) it.title else shiftText(it), 12.5.sp, color = p.mut, lines = 1) }
+                s.work(d)?.let { T(if (tied) it.text else workText(it), 12.5.sp, color = p.mut, lines = 1) }
             }
             if (tied) Segments(listOf(false to "flow", true to "이음"), pane, Modifier.padding(end = 4.dp)) { pane = it }
             IconTap(Glyph.LEFT, "앞 날", size = 18.dp, color = p.mut) { s.select(d.minusDays(1)) }
@@ -93,6 +113,7 @@ private fun Hours(s: CalState, d: LocalDate, pane: Boolean) {
                 T(e.name, 14.sp, Modifier.weight(1f), p.of(e), FontWeight.Bold); T(if (e.holiday) "공휴일" else "종일", 13.sp, color = p.of(e))
             }
         }
+        DayTodos(s, d, Modifier.padding(horizontal = 12.dp))
         s.ties(Target(day = d)).takeIf { it.isNotEmpty() }?.let { l ->
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { T("이 날", 12.5.sp, Modifier.width(38.dp), p.mut); TieStrip(s, Target(day = d), l) }
         }

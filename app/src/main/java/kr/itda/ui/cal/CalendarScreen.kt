@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import java.time.YearMonth
 import kr.itda.core.Past
 import kr.itda.core.Shift
-import kr.itda.core.ShiftCycle
 import kr.itda.core.Show
 import kr.itda.ui.BottomSheet
 import kr.itda.ui.Ease
@@ -102,7 +101,7 @@ private fun Main(s: CalState, wide: Boolean, modifier: Modifier) = Box(modifier)
             Spacer(Modifier.weight(1f))
             Pill(listOf(Mode.MONTH, Mode.WEEK, Mode.LIST).map { it to it.label }, s.mode, p.cal, pad = if (wide) 16.dp else 11.dp) { s.show(it) }
         }
-        if (s.prefs.cycle == null && s.prefs.show == Show.DUTY) Hint("오늘 근무를 고르면 근무가 달력에 채워져요") { s.settingsOpen = true }
+        if (!s.book.used && s.prefs.show == Show.DUTY) Hint("근무 형태를 고르면 근무가 달력에 채워져요") { s.workOpen = true }
         when (s.mode) {
             Mode.MONTH -> {
                 WeekdayHeader(s.prefs.mondayFirst)
@@ -128,15 +127,23 @@ private fun Settings(s: CalState) {
     val o = s.prefs
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
         T("보기 설정", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
-        Setting("오늘 근무") { Segments(listOf<Pair<Shift?, String>>(null to "없음") + Shift.entries.map { it to it.label }, o.cycle?.on(s.today)) { v -> s.set(o.copy(dutyAnchor = v?.let { ShiftCycle.from(s.today, it).anchor })) } }
+        Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { s.settingsOpen = false; s.workOpen = true }
+        Go("할 일과 알림", "") { s.settingsOpen = false; s.sheet = Sheet.TodoSettings }
         Setting("볼 것") { Segments(Show.entries.map { it to it.label }, o.show) { s.set(o.copy(show = it)) } }
         Setting("일정 이름") { Segments(listOf(1 to "한 줄", 2 to "두 줄"), o.lines) { s.set(o.copy(lines = it)) } }
         Setting("일정 색") { Segments(listOf(false to "옅게", true to "진하게"), o.solid) { s.set(o.copy(solid = it)) } }
         Setting("지난 일정") { Segments(Past.entries.map { it to it.label }, o.past) { s.set(o.copy(past = it)) } }
-        Setting("근무 글자") { Segments(listOf(true to "보임", false to "숨김"), o.dutyText) { s.set(o.copy(dutyText = it)) } }
         Setting("메모") { Segments(listOf(true to "보임", false to "숨김"), o.memos) { s.set(o.copy(memos = it)) } }
         Setting("한 주의 시작") { Segments(listOf(false to "일", true to "월"), o.mondayFirst) { s.set(o.copy(mondayFirst = it)) } }
     }
+}
+
+/** 따로 된 화면으로 가는 설정 줄 */
+@Composable
+private fun Go(name: String, now: String, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { T(name, 15.sp, Modifier.weight(1f)); T(now, 14.sp, color = p.cal, weight = FontWeight.Medium, lines = 1); Icon(Glyph.RIGHT, 16.dp, p.mut) }
 }
 
 @Composable

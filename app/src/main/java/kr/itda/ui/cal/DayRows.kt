@@ -75,19 +75,21 @@ private val glyphs = listOf(
 
 /** 차오르는 하루 목록. Home과 Calendar의 하루가 함께 쓴다. [said]면 위에서 이미 비었다고 말했다 */
 @Composable
-fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color, said: Boolean = false) {
+fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color, said: Boolean = false, /** Home은 할 일을 따로 보인다 */ home: Boolean = false) {
     val p = LocalPalette.current
     val rows = dayRows(list, spans, if (d == s.today) s.minute else null)
     val tied = s.ties(Target(day = d))
     val whole = list.count { it.allDay }
-    if (rows.isEmpty() && !said) T(s.prefs.cycle?.on(d)?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
+    if (rows.isEmpty() && !said) T(s.work(d)?.main?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
     rows.forEachIndexed { i, r ->
         if (i == whole && tied.isNotEmpty()) DayTies(s, d)
         RowOf(s, d, r, accent)
     }
     if (rows.size == whole && tied.isNotEmpty()) DayTies(s, d)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
+    if (!home) DayTodos(s, d)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
+        if (!home) Foot(Glyph.ADD, "할 일", accent) { s.sheet = Sheet.TodoNew(d) }
         Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }
         Spacer(Modifier.weight(1f))
         Row(Modifier.height(48.dp).tap { s.openTimeline(d) }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T("하루 시간표", 14.sp, color = accent, weight = FontWeight.Medium, lines = 1); Icon(Glyph.RIGHT, 15.dp, accent) }

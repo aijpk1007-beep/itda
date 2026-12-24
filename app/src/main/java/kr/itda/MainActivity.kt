@@ -126,10 +126,10 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     /** 바꾼 순서대로 저장한다 */
     private val order = Mutex()
     private var writing = 0
-    val state: CalState = CalState(ViewPrefs.load(app), LocalDateTime.now(), { it.save(app) }) { c ->
+    val state: CalState = CalState(ViewPrefs.load(app), LocalDateTime.now(), { it.save(app); viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) } }) { c ->
         writing++
         viewModelScope.launch {
-            order.withLock { withContext(Dispatchers.IO) { dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone, c.boards.map { it.row() }); Reminders.schedule(app) } }
+            order.withLock { withContext(Dispatchers.IO) { dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone, c.boards.map { it.row() }, c.todos.map { it.row() }, c.todosGone, c.records.map { it.row() }, c.recordsGone); Reminders.refresh(app) } }
             writing--
         }
     }
@@ -142,7 +142,9 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.memos().collect { rows -> if (writing == 0) state.memos = rows.map { it.memo() } } }
         viewModelScope.launch { dao.ties().collect { rows -> if (writing == 0) state.links = rows.map { it.tie() } } }
         viewModelScope.launch { withContext(Dispatchers.IO) { dao.sweepBoards() }; dao.boards().collect { rows -> if (writing == 0) state.boards = rows.map { it.board() } } }
-        viewModelScope.launch(Dispatchers.IO) { Reminders.schedule(app) }
+        viewModelScope.launch { dao.records().collect { rows -> if (writing == 0) state.records = rows.mapNotNull { it.record() } } }
+        viewModelScope.launch { dao.todos().collect { rows -> if (writing == 0) { state.todos = rows.map { it.todo() }; state.roll() } } }
+        viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) }
         viewModelScope.launch(Dispatchers.IO) { kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet()) }
     }
 }
@@ -168,6 +170,8 @@ class MainActivity : ComponentActivity() {
     private fun openDay(intent: Intent) {
         if (intent.action == REVIEW_ACTION) { model.state.tab = 2; notes.reviewing = true }
         if (intent.action == Intent.ACTION_VIEW) { model.state.tab = 2; notes.arrived++ }
+        intent.getStringExtra("todo")?.let { model.state.open(it) }
+        intent.getStringExtra("trip")?.let { model.state.sheet = Sheet.TripEnd(it) }
         if (intent.hasExtra("day")) { model.state.tab = 1; model.state.mode = Mode.MONTH; model.state.openDay(LocalDate.ofEpochDay(intent.getLongExtra("day", 0)), true) }
     }
 }
@@ -265,15 +269,16 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
     val wrote = notes.written()
     LaunchedEffect(wrote?.noteId) { wrote?.let { s.written(it.tie()) } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (!ok) s.notice = kr.itda.ui.cal.Notice("휴대폰 설정에서 it:da 알림을 켜야 알림이 와요") }
+    val askNotify: () -> Unit = { if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     LifecycleResumeEffect(Unit) { s.tick(time()); onPauseOrDispose { } }
     LaunchedEffect(Unit) { while (true) { delay(60_000 - System.currentTimeMillis() % 60_000); s.tick(time()) } }
     LaunchedEffect(s.notice) { if (s.notice != null) { delay(5000); s.notice = null } }
     BackHandler(tab == 3 && seen >= 0) { val to = seen; seen = -1; s.tab = to }
-    BackHandler(open || s.sheet != null || s.finder != null || s.draft != null || s.board != null || s.timeline || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
+    BackHandler(open || s.sheet != null || s.finder != null || s.draft != null || s.board != null || s.timeline || s.workOpen || tab == 1 && (s.settingsOpen || s.dayOpen || s.mode == Mode.YEAR)) { if (open) open = false else s.back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
         val wide = maxWidth >= 600.dp
-        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.cal.LocalPhotos provides photos) {
+        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !wide) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
@@ -281,8 +286,9 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         } else Modifier)) {
             when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 244.dp else 52.dp), LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } }
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
+            AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.board = null; from = -1; seen = -1; s.tab = it }, !editing && !viewing) {
+        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; from = -1; seen = -1; s.tab = it }, !editing && !viewing) {
             if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
@@ -303,9 +309,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), time: () -> LocalDateTime 
         AnimatedVisibility(s.draft != null, Modifier.align(Alignment.Center), slideInVertically(tween(350, easing = Ease)) { it }, slideOutVertically(tween(280, easing = Ease)) { it }) {
             val d = last ?: return@AnimatedVisibility
             Box(if (wide) Modifier.widthIn(max = 460.dp).heightIn(max = 760.dp).padding(vertical = 16.dp).clip(RoundedCornerShape(24.dp)).hold() else Modifier.fillMaxSize()) {
-                EventSheet(s, d, WindowInsets.isImeVisible) {
-                    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+                EventSheet(s, d, WindowInsets.isImeVisible, askNotify)
             }
         }
         // 내려가는 동안에도 내용이 남아 있어야 한다
