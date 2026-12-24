@@ -44,7 +44,9 @@ fun sayToday(all: List<Event>, work: WorkBook, today: LocalDate, now: Int): List
     else { add(Said("지금은 ")); add(Said(next.name, true)); add(Said(", ${duration(next.end - now)} 남았어요.")) }
     if (duty?.carried == true) return@buildList
     val start = spans.firstOrNull { !it.off && it.start > now }
-    if (duty != null) { if (duty.end < DAY_MINUTES || !duty.shift.night) { add(Said(" 근무는 ")); add(Said(duration(duty.left), true)); add(Said(" 남았어요.")) } }
+    val leave = spans.firstOrNull { it.off && it.start > now }
+    if (duty != null && leave != null && spans.none { !it.off && it.start >= leave.end }) { add(Said(" ${clock(leave.start)}에 ")); add(Said(leave.record!!.name.ifBlank { "휴가" }, true)); add(Said((leave.record.name.ifBlank { "휴가" }).let { it.josa("으로", "로").drop(it.length) } + " 나가요.")) }
+    else if (duty != null) { if (duty.end < DAY_MINUTES || !duty.shift.night) { add(Said(" 근무는 ")); add(Said(duration(duty.left), true)); add(Said(" 남았어요.")) } }
     else if (away != null) {
         val name = away.record!!.name.ifBlank { "휴가" }
         add(Said(" 지금은 ")); add(Said(name, true)); add(Said(if (start?.start == away.end) ", ${clock(away.end)}에 다시 근무예요." else " 시간이에요."))
@@ -52,7 +54,16 @@ fun sayToday(all: List<Event>, work: WorkBook, today: LocalDate, now: Int): List
     else if (start != null) { add(Said(" 근무는 ")); add(Said(clock(start.start), true)); add(Said("에 시작해요.")) }
 }
 
-/** 다가오는 일정. 공휴일도 넣고 시작하는 날에 한 번만 센다 */
-fun upcoming(all: List<Event>, today: LocalDate, max: Int = 4): List<Event> =
-    (all.filter { it.day > today } + (1L..60L).mapNotNull { holidayEvent(today.plusDays(it)) })
-        .sortedWith(compareBy({ it.day }, { !it.holiday }, { !it.allDay }, { it.start })).take(max)
+/** 다가오는 것 하나. 이어진 연휴는 [until]까지 한 줄이다 */
+data class Coming(val event: Event, val until: LocalDate? = null)
+
+/** 다가오는 일정. 내 일정이 먼저고, 공휴일은 이어진 쉬는 날끼리 묶어 뒤에 하나 둔다. 시작하는 날에 한 번만 센다 */
+fun upcoming(all: List<Event>, today: LocalDate, max: Int = 4): List<Coming> {
+    val own = all.filter { it.day > today }.sortedWith(compareBy({ it.day }, { !it.allDay }, { it.start })).take(max)
+    fun rest(d: LocalDate) = d.dayOfWeek.value > 5 || holidayEvent(d) != null
+    val first = (1L..60L).map { today.plusDays(it) }.firstOrNull { holidayEvent(it) != null } ?: return own.map { Coming(it) }
+    var a = first; while (a.minusDays(1) > today && rest(a.minusDays(1))) a = a.minusDays(1)
+    var b = first; while (rest(b.plusDays(1))) b = b.plusDays(1)
+    val h = holidayEvent(first)!!; val long = ChronoUnit.DAYS.between(a, b) >= 2
+    return own.map { Coming(it) } + if (long) Coming(h.copy(name = h.name.removeSuffix(" 연휴") + " 연휴", day = a), b) else Coming(h)
+}

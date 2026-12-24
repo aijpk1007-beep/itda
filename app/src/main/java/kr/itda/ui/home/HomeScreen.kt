@@ -76,6 +76,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -122,33 +126,33 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
     val p = LocalPalette.current; val list = s.homeList
     val needs = remember(s.events, s.links, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start), s.links.filter { t -> t.eventId == it.id }.mapTo(HashSet()) { t -> t.noteId }) } }
     if (maxWidth >= 840.dp && maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true) }
+        Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true, doors.quick) }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(.663f).fillMaxHeight()) {
-            Pill(listOf(false to "노트", true to "이음"), s.prefs.homeTies, p.home, Modifier.padding(horizontal = 16.dp).width(260.dp), fill = true) { s.set(s.prefs.copy(homeTies = it)) }
+            Words(listOf(false to "노트", true to "이음"), s.prefs.homeTies, Modifier.padding(horizontal = 18.dp)) { s.set(s.prefs.copy(homeTies = it)) }
             if (s.prefs.homeTies) HomeTies(s, true) else HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) }
     } else Column(Modifier.fillMaxSize()) {
-        Pill(listOf(0 to "오늘", 1 to "노트", 2 to "이음"), if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, p.home, Modifier.padding(horizontal = 16.dp).fillMaxWidth(), fill = true) { s.set(s.prefs.copy(homeNotes = it == 1, homeTies = it == 2)) }
+        Words(listOf(0 to "오늘", 1 to "노트", 2 to "이음"), if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, Modifier.padding(horizontal = 18.dp)) { s.set(s.prefs.copy(homeNotes = it == 1, homeTies = it == 2)) }
         Spacer(Modifier.height(8.dp))
-        if (s.prefs.homeTies) HomeTies(s, false) else if (s.prefs.homeNotes) HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) else TodaySide(s, false)
+        if (s.prefs.homeTies) HomeTies(s, false) else if (s.prefs.homeNotes) HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) else TodaySide(s, false, doors.quick)
     }
 }
 
 @Composable
-private fun TodaySide(s: CalState, one: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun TodaySide(s: CalState, one: Boolean, pen: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val p = LocalPalette.current; val scroll = s.homeScroll; val scope = rememberCoroutineScope()
     fun top() { scope.launch { scroll.animateScrollTo(0, tween(300, easing = Ease)) } }
     if (!one && maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 40.dp)) { Today(s) }
+        Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 40.dp)) { Today(s, pen) }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 40.dp)) { Beside(s) { top() } }
     } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 40.dp)) {
-        Today(s); Spacer(Modifier.height(12.dp)); Beside(s) { top() }
+        Today(s, pen); Spacer(Modifier.height(12.dp)); Beside(s) { top() }
     }
 }
 
 @Composable
-private fun Today(s: CalState) {
+private fun Today(s: CalState, pen: () -> Unit) {
     val p = LocalPalette.current; val d = s.home
     Column(Modifier.fillMaxWidth().pointerInput(Unit) {
         // 옆으로 밀면 어제와 내일
@@ -162,13 +166,15 @@ private fun Today(s: CalState) {
         }, label = "home day") { day ->
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp)) {
                 if (day == s.today) {
-                    Text(buildAnnotatedString { sayToday(s.events, s.book, s.today, s.minute).forEach { x -> if (x.strong) withStyle(SpanStyle(p.cal, fontWeight = FontWeight.Bold)) { append(x.text) } else append(x.text) } },
-                        Modifier.padding(start = 2.dp, bottom = 6.dp), p.ink, 17.sp, fontWeight = FontWeight.Medium, lineHeight = 1.45.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
+                    Text(buildAnnotatedString { sayToday(s.events, s.book, s.today, s.minute).forEach { x -> if (x.strong) withStyle(SpanStyle(p.ink, fontWeight = FontWeight.ExtraBold)) { append(kr.itda.ui.keepWords(x.text)) } else append(x.text) } },
+                        Modifier.padding(start = 2.dp, top = 10.dp), p.ink, 20.sp, fontWeight = FontWeight.Medium, lineHeight = 1.45.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
+                }
+                Memos(s, day, pen)
+                if (day == s.today) {
                     val near = ddays(s.events, s.today).take(3)
                     if (near.isNotEmpty()) Dday(s, near)
                 }
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
+                Spacer(Modifier.height(14.dp))
                 DayRows(s, day, s.on(day), s.book.spans(day), p.home, said = day == s.today, home = true)
             }
         }
@@ -188,10 +194,10 @@ private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
 @Composable
 private fun Head(s: CalState, d: LocalDate) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        T("${d.dayOfMonth}", 74.sp, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
+    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("${d.dayOfMonth}", 64.sp, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
-            T("${d.monthValue}월 ${nameOf(d)}요일", 13.sp, color = p.mut, lines = 1)
+            T("${d.monthValue}월 ${nameOf(d)}요일", 15.sp, color = p.mut, lines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (s.book.used) kr.itda.ui.cal.WorkTap(s, d, Modifier.padding(end = 8.dp).weight(1f, false), brief = s.work(d)?.records.isNullOrEmpty())
                 if (d != s.today) Box(Modifier.tap { s.select(s.today) }.padding(vertical = 4.dp)) { T("오늘로", 13.sp, color = p.home, weight = FontWeight.Bold, lines = 1) }
@@ -222,20 +228,20 @@ private fun WeekStrip(s: CalState, d: LocalDate) {
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { if (mine) tick() } }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { if (mine && it != weekPage(s.home)) s.select(dayOnPage(it, s.home, s.today)); mine = false } }
     val used = s.book.used
-    HorizontalPager(pager, Modifier.fillMaxWidth().height(if (used) 88.dp else 68.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = 12.dp), pageSpacing = 12.dp) { page ->
+    HorizontalPager(pager, Modifier.fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = 12.dp), pageSpacing = 12.dp) { page ->
         val monday = weekMonday(page)
         Row(Modifier.fillMaxWidth()) {
             repeat(7) { i ->
                 val x = monday.plusDays(i.toLong()); val on = x == d; val c = p.dateColor(x)
                 Column(
-                    Modifier.weight(1f).height(if (used) 80.dp else 60.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.homeB else Color.Transparent).tap { if (!on) tick(); s.select(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기"; selected = on },
+                    Modifier.weight(1f).height(if (used) 88.dp else 68.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).tap { if (!on) tick(); s.select(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기"; selected = on },
                     Arrangement.Center, Alignment.CenterHorizontally,
                 ) {
                     val text = if (c == p.sun) p.sun else if (on) p.home else p.mut
                     T(nameOf(x), 12.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
-                    // 오늘은 진한 동그라미, 고른 날은 옅은 칸
-                    Box(Modifier.padding(vertical = 1.dp).size(26.dp).clip(CircleShape).background(if (x == s.today) p.home else Color.Transparent), Alignment.Center) {
-                        T("${x.dayOfMonth}", 15.sp, color = if (x == s.today) p.bg else if (c == p.sun) p.sun else if (on) p.home else p.ink, weight = if (on || x == s.today) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
+                    // 고른 날은 진한 동그라미, 오늘은 옅은 동그라미
+                    Box(Modifier.padding(vertical = 1.dp).size(32.dp).clip(CircleShape).background(if (on) p.home else if (x == s.today) p.homeB else Color.Transparent), Alignment.Center) {
+                        T("${x.dayOfMonth}", 17.sp, color = if (on) p.bg else if (c == p.sun) p.sun else if (x == s.today) p.home else p.ink, weight = if (on || x == s.today) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
                     }
                     if (used) { val w = s.work(x); T(w?.let { (if (it.works || it.away != null) it.label.take(1) else "") + if (it.duty) "★" else "" }.orEmpty(), 12.sp, Modifier.height(17.dp), p.tone(w), lines = 1, tight = true) }
                     Row(Modifier.height(5.dp), Arrangement.spacedBy(2.dp)) { s.on(x).map { p.of(it) }.distinct().take(4).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(it)) } }
@@ -263,29 +269,15 @@ private fun Beside(s: CalState, toTop: () -> Unit) {
                 }
             }
         }
-        Column {
-            Heading(if (s.home == s.today) "메모" else "${s.home.dayOfMonth}일 메모")
-            var hint by remember { mutableStateOf<String?>(null) }
-            Quick(s) { hint = it.id }
-            s.memo(hint)?.takeIf { s.free(it) && it.day == null }?.let { Suggest(s, it, Modifier.padding(top = 10.dp)) }
-            FlowRow(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                s.slips(s.home).forEach { m ->
-                    Row(
-                        Modifier.shadow(2.dp, RoundedCornerShape(3.dp, 3.dp, 12.dp, 3.dp)).background(p.slip).tap { s.sheet = Sheet.MemoEdit(m.id) }.heightIn(min = 46.dp).padding(horizontal = 13.dp, vertical = 6.dp),
-                        Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
-                    ) { HandText(MemoText.preview(m.text), 21.sp, Modifier.weight(1f, false)); if (m.written != s.today) T(if (m.written.month == s.today.month) "${m.written.dayOfMonth}일" else "${m.written.monthValue}/${m.written.dayOfMonth}", 12.sp, color = p.mut, lines = 1) }
-                }
-            }
-        }
         val next = upcoming(s.events, s.today)
         if (next.isNotEmpty()) Column {
             Heading("다가오는 일정")
-            next.forEach { e ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).then(line).tap { s.select(e.day); if (!e.holiday) s.open(e); toTop() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            next.forEach { (e, until) ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).tap { s.select(e.day); if (!e.holiday) s.open(e); toTop() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
                     DateMark(e.day, s.today)
-                    val more = listOfNotNull(if (e.holiday) "공휴일" else if (e.allDay) "종일" else clock(e.start), s.work(e.day)?.label?.ifEmpty { null }, e.steps.size.takeIf { it > 0 }?.let { "flow $it" }, s.ties(Target(e.id)).size.takeIf { it > 0 }?.let { "이음 $it" })
-                    Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.Medium, lines = 1); T(more.joinToString(", "), 12.sp, color = p.mut, lines = 1) }
-                    T(howFar(e.day, s.today), 13.sp, color = p.mut, lines = 1)
+                    val more = if (e.holiday) listOfNotNull(howFar(e.day, s.today), until?.let { (if (it.month == e.day.month) "${it.dayOfMonth}일" else "${it.monthValue}월 ${it.dayOfMonth}일") + "까지" })
+                        else listOfNotNull(howFar(e.day, s.today), if (e.allDay) "종일" else clock(e.start), s.work(e.day)?.label?.ifEmpty { null }, e.steps.size.takeIf { it > 0 }?.let { "flow $it" }, s.ties(Target(e.id)).size.takeIf { it > 0 }?.let { "이음 $it" })
+                    Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.SemiBold, lines = 1); T(more.joinToString(", "), 13.sp, color = p.mut, lines = 1) }
                 }
             }
         }
@@ -305,9 +297,39 @@ fun DateMark(d: LocalDate, today: LocalDate) {
 @Composable
 private fun Heading(t: String) = Box(Modifier.height(44.dp), Alignment.CenterStart) { T(t, 17.sp, weight = FontWeight.Bold) }
 
-/** 한 줄 메모. 번호나 점, 네모로 시작하면 여러 줄 창이 열려 이어 쓴다 */
+/** 글자로만 된 갈래. 고른 것이 진하다 */
 @Composable
-private fun Quick(s: CalState, onAdd: (Memo) -> Unit) {
+private fun <X> Words(items: List<Pair<X, String>>, value: X, modifier: Modifier = Modifier, onPick: (X) -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.selectableGroup(), Arrangement.spacedBy(6.dp)) {
+        items.forEach { (k, t) -> Box(Modifier.height(48.dp).selectable(k == value, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(k) }.padding(end = 16.dp), Alignment.CenterStart) { T(t, 18.sp, color = if (k == value) p.ink else p.mut, weight = if (k == value) FontWeight.ExtraBold else FontWeight.Normal, lines = 1) } }
+    }
+}
+
+/** 노란 한 줄 메모와 붙여 둔 것 두 장 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Memos(s: CalState, d: LocalDate, pen: () -> Unit) {
+    val p = LocalPalette.current; var hint by remember { mutableStateOf<String?>(null) }; var all by rememberSaveable { mutableStateOf(false) }
+    val slips = s.slips(d)
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Quick(s, pen) { hint = it.id }
+        s.memo(hint)?.takeIf { s.free(it) && it.day == null }?.let { Suggest(s, it, Modifier.padding(top = 10.dp)) }
+        @Composable fun slip(m: Memo, modifier: Modifier = Modifier) = Box(modifier.heightIn(min = 44.dp).tap { s.sheet = Sheet.MemoEdit(m.id) }, Alignment.CenterStart) {
+            Row(Modifier.clip(RoundedCornerShape(8.dp)).background(p.slip).padding(horizontal = 11.dp, vertical = 5.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+                HandText(MemoText.preview(m.text), 20.sp, Modifier.weight(1f, false), lines = if (all) 3 else 1)
+                if (all && m.written != s.today) T(if (m.written.month == s.today.month) "${m.written.dayOfMonth}일" else "${m.written.monthValue}/${m.written.dayOfMonth}", 12.sp, color = p.slipMut, lines = 1)
+            }
+        }
+        @Composable fun more(t: String) = Box(Modifier.height(44.dp).tap { all = !all }.padding(horizontal = 4.dp), Alignment.Center) { T(t, 14.sp, color = p.mut, lines = 1) }
+        if (all) FlowRow(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp)) { slips.forEach { slip(it) }; more("접기") }
+        else if (slips.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { slips.take(2).forEach { slip(it, Modifier.weight(1f, false)) }; if (slips.size > 2) more("더 보기") }
+    }
+}
+
+/** 한 줄 메모. 번호나 점, 네모로 시작하면 여러 줄 창이 열려 이어 쓴다. 오른쪽 펜은 손으로 쓰는 메모다 */
+@Composable
+private fun Quick(s: CalState, pen: () -> Unit, onAdd: (Memo) -> Unit) {
     val p = LocalPalette.current
     var text by rememberSaveable { mutableStateOf("") }
     fun add() {
@@ -317,13 +339,14 @@ private fun Quick(s: CalState, onAdd: (Memo) -> Unit) {
         val m = s.addMemo(list ?: t)
         if (list != null) s.sheet = Sheet.MemoEdit(m.id, more = true) else onAdd(m)
     }
-    Row(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(p.slipInput), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.slip), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(
-            text, { text = it.replace("\n", "").take(200) }, Modifier.weight(1f).padding(horizontal = 14.dp).semantics { contentDescription = "메모 적기" },
+            text, { text = it.replace("\n", "").take(200) }, Modifier.weight(1f).padding(horizontal = 16.dp).semantics { contentDescription = "메모 적기" },
             textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand), cursorBrush = SolidColor(p.note), singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { add() },
-        ) { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) HandText("메모 적기", 23.sp, color = p.mut, lines = 1); inner() } }
-        if (text.isNotBlank()) Box(Modifier.height(50.dp).tap { add() }.padding(horizontal = 14.dp), Alignment.Center) { T("붙이기", 14.sp, color = p.note, weight = FontWeight.Bold, lines = 1) }
+        ) { inner -> Box(contentAlignment = Alignment.CenterStart) { if (text.isEmpty()) HandText("메모 적기", 23.sp, color = p.slipMut, lines = 1); inner() } }
+        if (text.isNotBlank()) Box(Modifier.height(48.dp).tap { add() }.padding(horizontal = 14.dp), Alignment.Center) { T("붙이기", 14.sp, color = p.note, weight = FontWeight.Bold, lines = 1) }
+        else Box(Modifier.size(48.dp).tap(onClick = pen).semantics { contentDescription = "손으로 쓰기" }, Alignment.Center) { Icon(Glyph.PEN, 21.dp, p.slipMut) }
     }
 }
 

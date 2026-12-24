@@ -140,7 +140,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
             // 손가락으로 쓰는 동안에는 두 손가락으로 넘긴다
             if (paged && !book.pinned && book.zoom <= 1.05f && r.root.ink.finger && r.tool != ReadTool.HAND && abs(grown - 1) < .12f && abs(far.x) > 90.dp.toPx() && abs(far.x) > abs(far.y)) { book.zoom = 1f; r.step(if (far.x < 0) 1 else -1) }
         }
-    }.pointerInput(Unit) { detectTapGestures { o -> area?.let { a -> if (!taps.edge(a, o)) { if (r.pick != null) r.pick = null else if (r.full) r.immerse(false) else if (r.tool == ReadTool.HAND && r.mode == ReadMode.BOOK && !r.beside && taps.center(a, o)) r.immerse(true) } } } }) {
+    }.pointerInput(Unit) { detectTapGestures { o -> area?.let { a -> if (!taps.edge(a, o)) { if (r.pick != null) r.pick = null else if (r.full) r.immerse(false) } } } }) {
         val roomW = maxWidth; val roomH = maxHeight
         val turned = r.turn % 180 != 0
         /** 돌린 뒤 보이는 가로 나누기 세로 */
@@ -430,7 +430,6 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             under(p)?.let { return r.choose(it) }
             if (r.frames[id]?.let { doors.edge(it, o) } == true) return
             if (r.full) return r.immerse(false)
-            if (r.tool == ReadTool.HAND && r.mode == ReadMode.BOOK && !r.beside && r.frames[id]?.let { doors.center(it, o) } == true) r.immerse(true)
         }
 
         /** 손을 뗄 때까지 따라간다. 두 손가락이 되면 그만둔다 */

@@ -72,12 +72,12 @@ class HomeScreenTest {
 
     @Test fun `flow를 하나씩 끝낸다`() {
         val s = open()
-        tapText("작업 전 확인 완료"); assertTrue(event(s, "d").steps[0].done); tapText("차단기 내리기 완료"); tapText("절연저항 재기 완료")
+        tapLabel("작업 전 확인"); assertTrue(event(s, "d").steps[0].done); tapLabel("차단기 내리기"); tapLabel("절연저항 재기")
         c.onNodeWithText("다 했어요.").assertExists(); shot("h-done")
         assertFalse(event(s, "d").steps[3].done)
         tapLabel("절연저항 재기, 했음"); assertFalse(event(s, "d").steps[2].done)
         c.onNodeWithText("업무 회의").performScrollTo().performClick(); c.waitForIdle(); shot("h-open-other")
-        tapText("예산표 챙기기 완료"); assertTrue(event(s, "f").steps.all { it.done })
+        tapLabel("예산표 챙기기"); assertTrue(event(s, "f").steps.all { it.done })
     }
 
     @Test fun `flow 만들기`() {
@@ -115,7 +115,7 @@ class HomeScreenTest {
     }
 
     @Test fun `메모를 적으면 이을 곳을 알려 준다`() {
-        val s = open(); toText("다가오는 일정")
+        val s = open()
         type("메모 적기", "내일 펌프 소리 녹음"); shot("h-typing"); tapText("붙이기"); shot("h-suggest")
         tapText("내일 펌프실 순회에 잇기")
         val m = s.memos.first { it.text == "내일 펌프 소리 녹음" }; assertEquals("h", m.eventId); assertEquals(s.today, m.written)
@@ -126,7 +126,7 @@ class HomeScreenTest {
     }
 
     @Test fun `번호로 시작하면 여러 줄 메모가 열린다`() {
-        val s = open(); toText("다가오는 일정"); type("메모 적기", "1. 우유"); tapText("붙이기")
+        val s = open(); type("메모 적기", "1. 우유"); tapText("붙이기")
         c.onNodeWithText("1. 우유\n2. ").assertExists(); type("메모 내용", "빵"); shot("h-memo")
         tapText("체크"); s.sheet = null; c.waitForIdle()
         assertEquals("1. 우유\n[ ] 빵", s.memos.maxBy { it.order }.text)

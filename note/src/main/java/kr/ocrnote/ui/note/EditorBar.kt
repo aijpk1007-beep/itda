@@ -153,7 +153,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         }
     }
     val sides: @Composable (Modifier) -> Unit = { m ->
-        Pill(if (phone) listOf(Side.BOOK to "문서", Side.NOTE to "노트") else listOf(Side.BOOK to "문서", Side.BOTH to "나란히", Side.NOTE to "노트"),
+        kr.itda.ui.Pair2(if (phone) listOf(Side.BOOK to "문서", Side.NOTE to "노트") else listOf(Side.BOOK to "문서", Side.BOTH to "나란히", Side.NOTE to "노트"),
             side, p.note, m, fill = phone) { show(it) }
     }
 

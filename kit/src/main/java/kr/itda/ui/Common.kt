@@ -199,6 +199,20 @@ fun <X> Pill(items: List<Pair<X, String>>, value: X, accent: Color, modifier: Mo
     }
 }
 
+/** 문서와 노트처럼 함께 보는 짝. 테두리 없이 고른 쪽만 떠오른다 */
+@Composable
+fun <X> Pair2(items: List<Pair<X, String>>, value: X, accent: Color, modifier: Modifier = Modifier, fill: Boolean = false, onPick: (X) -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.height(48.dp).padding(vertical = 3.dp).clip(RoundedCornerShape(13.dp)).background(if (p.dark) p.s2 else p.wd).padding(3.dp).selectableGroup()) {
+        items.forEach { (k, t) ->
+            val on = k == value
+            Box((if (fill) Modifier.weight(1f) else Modifier).height(36.dp).clip(RoundedCornerShape(10.dp)).background(if (!on) Color.Transparent else if (p.dark) p.bg else p.sf).selectable(on, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(k) }.padding(horizontal = 12.dp), Alignment.Center) {
+                T(t, 14.sp, color = if (on) accent else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1)
+            }
+        }
+    }
+}
+
 /** 설정과 거르기의 회색 칸 */
 @Composable
 fun <X> Segments(items: List<Pair<X, String>>, value: X?, modifier: Modifier = Modifier, fill: Boolean = false, onPick: (X) -> Unit) {

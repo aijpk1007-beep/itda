@@ -65,19 +65,11 @@ import kr.itda.ui.tap
 fun EventBody(s: CalState, e: Event) {
     val p = LocalPalette.current; val ties = s.ties(Target(e.id))
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        if (e.steps.isEmpty()) Wide("flow 추가", Glyph.ADD, true) { s.sheet = Sheet.FlowEdit(e.id) }
-        else {
-            FlowLine(e) { s.toggleStep(e, it) }
-            val next = Flow.next(e.steps)
-            if (next != null) Wide("${e.steps[next].text} 완료", Glyph.OK, false) { s.toggleStep(e, next) }
-            else if (e.steps.any { it.kind != StepKind.DOT }) T("다 했어요.", 15.sp, Modifier.padding(vertical = 8.dp), p.cal, FontWeight.Bold)
+        if (e.steps.isNotEmpty()) {
+            Column(Modifier.padding(top = 4.dp)) { FlowSteps(e) { s.toggleStep(e, it) } }
+            if (Flow.next(e.steps) == null && e.steps.any { it.kind != StepKind.DOT }) T("다 했어요.", 14.sp, Modifier.padding(vertical = 4.dp), p.cal, FontWeight.Bold)
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
-            if (e.steps.isNotEmpty()) Small("flow 고치기") { s.sheet = Sheet.FlowEdit(e.id) }
-            Small("일정 수정") { s.sheet = null; s.edit(e) }
-            LocalBooks.current?.let { b -> Small("노트에 쓰기") { b.write(e) } }
-            if (ties.isEmpty()) Small("자료 잇기") { s.sheet = Sheet.Attach(Target(e.id)) }
-        }
+        EventDoors(s, e)
         if (ties.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 T("이음 ${ties.size}", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold)
@@ -89,8 +81,17 @@ fun EventBody(s: CalState, e: Event) {
     }
 }
 
+/** 일정 아래의 작은 글자 단추 */
 @Composable
-private fun Small(t: String, onClick: () -> Unit) = Box(Modifier.height(46.dp).tap(onClick = onClick), Alignment.Center) { T(t, 13.sp, color = LocalPalette.current.mut, lines = 1) }
+fun EventDoors(s: CalState, e: Event) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
+    Small(if (e.steps.isEmpty()) "+ flow" else "flow 고치기") { s.sheet = Sheet.FlowEdit(e.id) }
+    Small("일정 수정") { s.sheet = null; s.edit(e) }
+    LocalBooks.current?.let { b -> Small("노트에 쓰기") { b.write(e) } }
+    if (s.ties(Target(e.id)).isEmpty()) Small("잇기") { s.sheet = Sheet.Attach(Target(e.id)) }
+}
+
+@Composable
+private fun Small(t: String, onClick: () -> Unit) = Box(Modifier.height(44.dp).tap(onClick = onClick), Alignment.Center) { T(t, 13.sp, color = LocalPalette.current.mut, lines = 1) }
 
 @Composable
 fun Wide(t: String, g: Glyph, lead: Boolean, modifier: Modifier = Modifier, solid: Boolean = false, onClick: () -> Unit) {
@@ -102,45 +103,23 @@ fun Wide(t: String, g: Glyph, lead: Boolean, modifier: Modifier = Modifier, soli
     }
 }
 
-/** 노선도처럼 이어진 점. 네 개씩 한 줄이고, 다른 flow는 새 줄에서 시작한다 */
+/** 할 순서. 줄을 누르면 바로 체크된다 */
 @Composable
-fun FlowLine(e: Event, onStep: (Int) -> Unit) {
+fun FlowSteps(e: Event, onStep: (Int) -> Unit) {
     val p = LocalPalette.current; val all = e.steps; val next = Flow.next(all)
-    val groups = mutableListOf<MutableList<Int>>()
-    all.indices.forEach { if (it == 0 || Flow.splits(all, it)) groups += mutableListOf(it) else groups.last() += it }
-    Column(Modifier.fillMaxWidth()) {
-        groups.forEach { g -> g.chunked(4).forEachIndexed { line, row ->
-            Row(Modifier.fillMaxWidth()) {
-                row.forEachIndexed { k, i ->
-                    val st = all[i]; val on = i == next
-                    Column(
-                        Modifier.weight(1f).drawBehind {
-                            if (k > 0) drawLine(if (st.done || on) p.cal else p.ln, Offset(-size.width / 2 + 15.dp.toPx(), 20.dp.toPx()), Offset(size.width / 2 - (if (st.kind == StepKind.DOT) 10 else 15).dp.toPx(), 20.dp.toPx()), 4.dp.toPx())
-                        }.then(if (st.kind == StepKind.DOT) Modifier else Modifier.tap { onStep(i) }).semantics(mergeDescendants = true) { contentDescription = st.text + if (st.done) ", 했음" else "" }.padding(start = 2.dp, end = 2.dp, top = 5.dp, bottom = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        StepMark(all, i, on, 30.dp)
-                        Spacer(Modifier.height(6.dp))
-                        T(keepWords(st.text), 12.5.sp, color = if (on || st.kind == StepKind.DOT) p.ink else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 3, align = TextAlign.Center)
-                    }
+    all.forEachIndexed { i, st ->
+        val dot = st.kind == StepKind.DOT; val on = i == next
+        Row(Modifier.fillMaxWidth().padding(top = if (i > 0 && Flow.splits(all, i)) 10.dp else 0.dp).then(if (dot) Modifier else Modifier.tap { onStep(i) }).heightIn(min = if (dot) 32.dp else 42.dp)
+            .semantics(mergeDescendants = true) { contentDescription = st.text + if (st.done) ", 했음" else "" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            val shape = if (st.kind == StepKind.CHECK) RoundedCornerShape(7.dp) else CircleShape
+            Box(Modifier.size(22.dp), Alignment.Center) {
+                if (dot) Box(Modifier.size(6.dp).clip(CircleShape).background(p.mut))
+                else Box(Modifier.size(22.dp).clip(shape).background(if (st.done) p.cal else Color.Transparent).then(if (st.done) Modifier else Modifier.border(1.8.dp, if (on) p.cal else p.mut.copy(alpha = .55f), shape)), Alignment.Center) {
+                    if (st.done) Icon(Glyph.OK, 14.dp, p.bg, 2.6f)
+                    else if (st.kind == StepKind.NUMBER) T("${Flow.number(all, i)}", 12.sp, color = if (on) p.cal else p.mut, weight = FontWeight.Bold, lines = 1, tight = true)
                 }
-                if (line > 0) repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }
-        } }
-    }
-}
-
-@Composable
-private fun StepMark(all: List<kr.itda.core.Step>, i: Int, on: Boolean, size: Dp) {
-    val p = LocalPalette.current; val st = all[i]
-    val shape = if (st.kind == StepKind.CHECK) RoundedCornerShape(9.dp) else CircleShape
-    Box(Modifier.size(size), Alignment.Center) {
-        when {
-            st.kind == StepKind.DOT -> Box(Modifier.size(20.dp).clip(CircleShape).background(p.bg), Alignment.Center) { Box(Modifier.size(12.dp).clip(CircleShape).background(p.mut)) }
-            st.done -> Box(Modifier.size(size).clip(shape).background(p.cal), Alignment.Center) { Icon(Glyph.OK, 17.dp, p.bg, 2.4f) }
-            else -> Box(Modifier.size(size).clip(shape).background(p.bg).border(3.dp, if (on) p.cal else p.ln, shape), Alignment.Center) {
-                if (st.kind == StepKind.NUMBER) T("${Flow.number(all, i)}", 14.sp, color = if (on) p.cal else p.mut, weight = FontWeight.Bold)
-            }
+            T(keepWords(st.text), 15.sp, Modifier.weight(1f), if (st.done || dot) p.mut else p.ink, if (on) FontWeight.Bold else FontWeight.Normal, 3)
         }
     }
 }
@@ -158,7 +137,7 @@ fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
                 T(if (m is Memo) (if (m.written == s.today) "오늘" else "${m.written.dayOfMonth}일") + " 메모" else tiedTitle(m).let { if (it == s.event(t.eventId)?.name) "노트" else it }, 12.sp, Modifier.padding(top = 4.dp).fillMaxWidth(), p.mut, lines = 1, align = TextAlign.Center)
             }
         }
-        Box(Modifier.size(if (small) 44.dp else 52.dp, h).clip(RoundedCornerShape(8.dp)).border(1.5.dp, p.ln, RoundedCornerShape(8.dp)).tap { s.sheet = Sheet.Attach(t) }.semantics { contentDescription = "자료 잇기" }, Alignment.Center) { Icon(Glyph.ADD, 19.dp, p.mut) }
+        Box(Modifier.size(44.dp, h).tap { s.sheet = Sheet.Attach(t) }.semantics { contentDescription = "자료 잇기" }, Alignment.Center) { Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(p.wd), Alignment.Center) { Icon(Glyph.ADD, 16.dp, p.mut) } }
     }
         // 날짜에 이은 것이 둘부터는 판으로도 편다. 일정은 이음 제목 옆에 있다
         if (small && ties.size > 1) Box(Modifier.padding(top = 8.dp).height(h).tap { s.openBoard(t) }.padding(horizontal = 4.dp), Alignment.Center) { T("펼쳐 보기", 13.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }

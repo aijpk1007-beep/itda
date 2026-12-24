@@ -65,14 +65,14 @@ class ViewerScreenTest {
     }
     @Test fun `길게 눌러 글을 고르고 칠한다`() {
         open(); hold(30, 97, 140, 97); shot("v-pick")
-        c.onNodeWithText("붙일 노트").assertExists(); tap("형광펜 초록")
+        c.onNodeWithText("새 노트").assertDoesNotExist(); c.onNodeWithContentDescription("되돌리기").assertDoesNotExist(); tap("형광펜 초록")
         waitFor { marks().size == 3 }
         val m = marks().last(); assertEquals(MarkStyle.FILL, m.style); assertEquals(17, m.tint); assertEquals("이 관계를 옴의 법칙이라고", m.quote)
         tap("되돌리기"); waitFor { marks().size == 2 }
         tap("다시 하기"); waitFor { marks().size == 3 }
     }
     @Test fun `둘러싸서 공책에 붙이고 원문으로 돌아온다`() {
-        val s = open(); text("발췌"); drag(26, 118, 334, 184); shot("v-clip"); text("노트에")
+        val s = open(); tap("발췌"); drag(26, 118, 334, 184); shot("v-clip"); text("노트에"); shot("v-into"); text("전기 공부")
         waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }
         val e = saved("study")!!.sheets.flatMap { it.elements }.single { it.link != null }
         assertEquals("book-1", e.link!!.pageId); assertNotNull(e.imagePath); assertEquals(.072f, e.link!!.left, .02f)
@@ -81,7 +81,7 @@ class ViewerScreenTest {
         c.onNodeWithText("문서 p.2", substring = true).performClick(); waitFor { s.tab == 3 }; ready(); assertEquals("book", notes.reader.bookId)
     }
     @Test fun `일부분만 일정에 잇는다`() {
-        val s = open(); text("발췌"); drag(26, 118, 334, 184); c.onNodeWithText("잇기").performClick(); settle()
+        val s = open(); tap("발췌"); drag(26, 118, 334, 184); c.onNodeWithText("잇기").performClick(); settle()
         val x = (s.sheet as Sheet.PlaceBook).options.single(); assertEquals("book-1", x.pageId); assertNotNull(x.area); shot("v-tie")
         c.runOnIdle { s.tie(x, kr.itda.ui.cal.Target("d")) }; settle(); shot("v-tied")
         assertEquals(1, s.parts("book", "book-1").size); assertEquals("소방설비기사 문서 2쪽 일부", s.links.last().title)
@@ -129,7 +129,7 @@ class ViewerScreenTest {
     }
     @Test fun `몰입 보기와 더보기`() {
         open(); tap("더보기"); shot("v-more"); text("미색"); text("밀어서"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; shot("v-sepia")
-        tap("몰입 보기"); assertTrue(notes.reader.full); shot("v-full")
+        tap("크게 보기"); assertTrue(notes.reader.full); shot("v-full")
         c.onNodeWithTag("book-1").performTouchInput { click() }; settle(); assertFalse(notes.reader.full)
     }
     @Test fun `교재가 없으면 고르게 한다`() { val s = open(null); c.runOnIdle { s.tab = 3 }; settle(); shot("v-empty"); text("펌프 매뉴얼"); ready(); assertEquals("pump", notes.reader.bookId) }
@@ -179,12 +179,14 @@ class ViewerScreenTest {
         stylus("book-1", Offset(30 * k, 97 * k), Offset(140 * k, 97 * k), 600)
         assertEquals(y, top("book-1"), 1f); c.onAllNodesWithText("복사").onFirst().assertExists()
     }
-    @Test fun `읽어 내려가면 메뉴가 사라지고 글은 그대로다`() {
+    @Test fun `읽어 내려가도 메뉴는 그대로다`() {
         open("book", "book-0"); val y = top("book-0")
         c.onNodeWithTag("reader").performTouchInput { val x = width * .5f; swipe(Offset(x, height * .8f), Offset(x, height * .6f), 3000) }; settle()
-        assertTrue(notes.reader.full); shot("v-hidden"); val moved = top("book-0"); assertTrue(moved < y)
-        c.onNodeWithTag("book-0").performTouchInput { click(Offset(width * .5f, height * .8f)) }; settle(); assertFalse(notes.reader.full); assertEquals(moved, top("book-0"), 1f)
-        c.runOnIdle { notes.reader.full = true }; back(); assertFalse(notes.reader.full); assertFalse(notes.reader.home)
+        assertFalse(notes.reader.full); shot("v-scrolled"); assertTrue(top("book-0") < y)
+        // 쪽 가운데를 눌러도 치우지 않는다. 크게 보기에서는 누르면 돌아온다
+        c.onNodeWithTag("book-0").performTouchInput { click(Offset(width * .5f, height * .8f)) }; settle(); assertFalse(notes.reader.full); val moved = top("book-0")
+        tap("크게 보기"); assertTrue(notes.reader.full); assertEquals(moved, top("book-0"), 1f)
+        back(); assertFalse(notes.reader.full); assertFalse(notes.reader.home)
     }
     @Test fun `책장을 넘긴다`() {
         open("book", "book-0"); tap("더보기"); text("책처럼"); back(); shot("v-curl")
@@ -216,7 +218,7 @@ class ViewerScreenTest {
     }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 발췌를 끌어다 놓는다`() {
         val s = open(); text("나란히"); waitFor { notes.editingBook && !notes.busy }; settle()
-        text("발췌"); drag(26, 118, 334, 184); shot("vt-pick")
+        tap("발췌"); drag(26, 118, 334, 184); shot("vt-pick")
         c.onNodeWithTag("book-1").performTouchInput { down(at(180, 150)); for (i in 1..6) { advanceEventTime(16); moveBy(Offset(150f, 10f)) }; up() }; waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }
         shot("vt-dropped")
     }

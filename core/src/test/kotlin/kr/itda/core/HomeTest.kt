@@ -90,8 +90,11 @@ class HomeTest {
         assertEquals("오늘은 적어 둔 일정이 없어요.", said(sayToday(emptyList(), WorkBook(), today, 1100)))
         assertEquals("오늘은 적어 둔 일정이 없어요. 내일은 비번이에요.", said(sayToday(emptyList(), three(today.minusDays(1)), today, 1100)))
     }
-    @Test fun `다가오는 일정에 공휴일이 함께 나온다`() {
+    @Test fun `다가오는 일정은 내 것이 먼저고 연휴는 한 줄이다`() {
         val all = listOf(e("a", today.plusDays(3), 600, 660), e("b", today.plusDays(1), 600, 660), e("t", today, 1200, 1260))
-        assertEquals(listOf("b", "크리스마스", "a", "새해 첫날"), upcoming(all, today).map { it.name })
+        assertEquals(listOf("b", "a", "크리스마스 연휴"), upcoming(all, today).map { it.event.name })
+        assertEquals(today.plusDays(5), upcoming(all, today).last().until)
+        // 하루짜리 공휴일은 그대로
+        assertEquals(listOf("삼일절 연휴", "어린이날"), listOf(LocalDate.of(2027, 2, 20), LocalDate.of(2027, 5, 3)).map { upcoming(emptyList(), it).single().event.name })
     }
 }
