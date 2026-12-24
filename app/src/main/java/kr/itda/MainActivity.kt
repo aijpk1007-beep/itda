@@ -248,9 +248,10 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     val context = androidx.compose.ui.platform.LocalContext.current
     // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
     val shelf by notes.books.collectAsStateWithLifecycle(null)
-    val books = remember(shelf, texts, s) {
+    val words by notes.firstWords.collectAsStateWithLifecycle(emptyMap())
+    val books = remember(shelf, texts, words, s) {
         val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
-        Books(notes, all, pdfs, { x ->
+        Books(notes, all, words, pdfs, { x ->
             if (x.photo) { s.sheet = Sheet.Photo(x); return@Books }
             val gone = all?.get(x.noteId).let { it == null || it.trashed }
             if (gone && x.area != null && x.picture(context).exists()) s.sheet = Sheet.Kept(x)

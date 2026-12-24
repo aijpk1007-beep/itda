@@ -81,7 +81,6 @@ import kr.itda.core.Memo
 import kr.itda.core.Tie
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.semantics.selected
-import kr.ocrnote.ui.note.displayTitle
 import kr.itda.core.Tied
 import kr.itda.core.MemoGuess
 import kr.itda.core.MemoText
@@ -107,7 +106,6 @@ import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.TieCard
 import kr.itda.ui.cal.tie
 import kr.itda.ui.cal.tiedTitle
-import kr.ocrnote.ui.note.CoverPicture
 import kr.ocrnote.ui.note.material
 import androidx.compose.runtime.produceState
 import kr.itda.ui.cal.Target

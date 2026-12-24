@@ -71,10 +71,9 @@ import kr.itda.ui.T
 import kr.itda.ui.hold
 import kr.itda.ui.tap
 import kr.ocrnote.data.Note
-import kr.ocrnote.ui.note.CoverPicture
+import kr.ocrnote.ui.note.NoteFace
 import kr.ocrnote.ui.note.PageText
 import kr.ocrnote.ui.note.dayOf
-import kr.ocrnote.ui.note.displayTitle
 import kr.ocrnote.ui.note.openIds
 
 // ---- 옆줄: 공책 옆의 그날 일정
@@ -170,7 +169,7 @@ fun NoteSide(s: CalState, x: PageText) {
         val near = rest.filter { b -> now != null && (now.folderId != null && b.folderId == now.folderId || tags(b).any { it in tags(now) }) }.take(3)
         @Composable
         fun row(b: Note, why: String) = Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(10.dp)).tap { s.side = null; books.model.openBook(b.id) }.padding(4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            CoverPicture(b.cover, Modifier.size(24.dp, 31.dp)); Column(Modifier.weight(1f)) { T(b.displayTitle, 15.sp, lines = 1); T(why, 12.sp, color = p.mut, lines = 1) }
+            NoteFace(books.model, b, b.id in books.texts, Modifier.size(24.dp, 31.dp)); Column(Modifier.weight(1f)) { T(books.name(b), 15.sp, lines = 1); T(why, 12.sp, color = p.mut, lines = 1) }
         }
         if (near.isNotEmpty()) { Head("함께 볼 노트"); near.forEach { b -> row(b, tags(b).firstOrNull { now != null && it in tags(now) }?.let { "#$it" } ?: "같은 폴더") } }
         val last = rest.filter { it !in near }.take(3)
@@ -270,8 +269,8 @@ fun BoxScope.BookFinder(s: CalState, wide: Boolean, onNew: (LocalDate) -> Unit) 
                     if (f.memo != null) { s.finder = null; s.sheet = Sheet.MemoEdit(f.memo.id) }
                     else { s.side = null; if (!on) { s.written = f.note!!.id to d; books.model.openBook(f.note.id) }; if (!wide) s.finder = null }
                 }.padding(6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    if (f.note != null) CoverPicture(f.note.cover, Modifier.size(28.dp, 36.dp)) else Box(Modifier.size(28.dp, 36.dp).background(p.slip).border(1.dp, p.ln))
-                    Column(Modifier.weight(1f)) { T(f.note?.displayTitle ?: f.memo!!.title, 15.sp, weight = FontWeight.Medium, lines = 1); T(f.why, 12.sp, color = p.mut, lines = 1) }
+                    if (f.note != null) NoteFace(books.model, f.note, f.note.id in books.texts, Modifier.size(28.dp, 36.dp)) else Box(Modifier.size(28.dp, 36.dp).background(p.slip).border(1.dp, p.ln))
+                    Column(Modifier.weight(1f)) { T(f.note?.let(books::name) ?: f.memo!!.title, 15.sp, weight = FontWeight.Medium, lines = 1); T(f.why, 12.sp, color = p.mut, lines = 1) }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.noteB).tap { onNew(d) }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.ADD, 18.dp, p.note); T("이 날 새 노트", 15.sp, color = p.note, weight = FontWeight.Bold) }

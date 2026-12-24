@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.compose.runtime.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -25,17 +26,19 @@ import kr.ocrnote.data.*
 import kr.ocrnote.scan.*
 import kr.ocrnote.pdf.*
 
+/** 표지로 고른 사진. 보일 자리는 나중에도 바꿀 수 있게 통째로 두고 크기만 줄인다. 원본은 건드리지 않는다 */
 internal fun Context.coverBitmap(key: String): Bitmap = withImportFile { file ->
-    val uri = Uri.parse(key.removePrefix("pending:"))
+    val uri = Uri.parse(key.removePrefix(CoverShot.PENDING))
     checkNotNull(contentResolver.openInputStream(uri)).use { input ->
         file.outputStream().use { input.copyTo(it) }
     }
-    val source = readPhoto(file)
-    val result = Bitmap.createBitmap(710, 1000, Bitmap.Config.ARGB_8888)
-    val scale = maxOf(710f / source.width, 1000f / source.height)
+    val source = readPhoto(file); val scale = 1600f / maxOf(source.width, source.height)
+    val w = if (scale < 1) (source.width * scale).toInt().coerceAtLeast(1) else source.width; val h = if (scale < 1) (source.height * scale).toInt().coerceAtLeast(1) else source.height
+    val result = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     Canvas(result).apply {
-        translate((710 - source.width * scale) / 2, (1000 - source.height * scale) / 2)
-        scale(scale, scale)
+        // 투명한 그림도 흰 종이 위에 놓는다
+        drawColor(-1)
+        scale(w.toFloat() / source.width, h.toFloat() / source.height)
         drawBitmap(source, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
     }
     source.recycle()
@@ -104,7 +107,9 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal val linkedPages = db.notes().linkedPages().inModel()
     internal fun backlinks(id: String) = db.notes().backlinks(id).inModel()
     internal var jump by mutableStateOf<Backlink?>(null)
-    internal val tabs = db.notes().tabs().inModel()
+    /** 이름 없는 노트에 대신 보일 첫 줄 */
+    val firstWords = db.notes().firstWords().map { l -> l.mapNotNull { w -> w.title?.lines()?.firstOrNull(String::isNotBlank)?.trim()?.let { w.id to it } }.toMap() }.inModel()
+    internal val tabs = db.notes().tabs().combine(firstWords) { l, words -> l.map { if (kr.itda.core.withoutEmoji(it.title).isBlank()) it.copy(title = kr.itda.core.withEmoji(kr.itda.core.emojiOf(it.title), words[it.member.noteId] ?: "제목 없음")) else it } }.inModel()
     internal val bundles = db.notes().bundles().inModel()
     internal var paired by mutableStateOf(false)
     internal val links = LinkSession(this)
@@ -253,7 +258,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     fun keepNew() { untouched = null }
     /** 일정 이름으로 새 공책을 열고 그 번호를 돌려준다 */
     fun startBook(title: String): String {
-        val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED, cover = freshCover())
+        val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED, cover = "none")
         if (document == null) { open(newBook = Document(note, listOf(firstPage(note)))); untouched = note.id }
         else perform("노트를 만들 수 없습니다.") {
             withContext(Dispatchers.IO) { withCover(note) { store.save(Document(it, listOf(firstPage(it)))) } }
@@ -275,7 +280,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val items = listOf(kr.ocrnote.core.note.Content(text))
         val now = document?.takeIf { if (into != null) it.note.id == into else kr.itda.core.withoutEmoji(it.note.title) == MEMO_BOOK }
         val old = now ?: withContext(Dispatchers.IO) { (into ?: db.notes().endingWith(MEMO_BOOK).firstOrNull { kr.itda.core.withoutEmoji(it.title) == MEMO_BOOK }?.id)?.let(store::load) }
-        val base = old ?: Document(Note(title = MEMO_BOOK, cover = freshCover(), paper = kr.ocrnote.data.Paper.LINED))
+        val base = old ?: Document(Note(title = MEMO_BOOK, cover = "none", paper = kr.ocrnote.data.Paper.LINED))
         val next = base.insert(base.sheets.lastIndex, items).first
         val note = base.note.id
         if (now != null) change(next) else withContext(Dispatchers.IO) { if (old == null) withCover(next.note) { store.save(next.copy(note = it)) } else store.save(next.copy(note = next.note.copy(updatedAt = System.currentTimeMillis()))) }
@@ -303,6 +308,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     val editingBook get() = document != null
     /** 책장의 스크롤. 노트를 닫거나 다른 탭에 다녀와도 보던 자리다 */
     internal val shelf = androidx.compose.foundation.lazy.grid.LazyGridState()
+    internal var shelfSpot = 0 to 0
     /** 지금 보는 쪽 */
     val here get() = document?.let { it.sheets.getOrNull(current)?.page?.id }
     fun openBook(id: String, page: String? = null) = if (document == null) open(id, page = page) else switchTo(id, page)
@@ -357,7 +363,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         viewModelScope.launch { while (busy) delay(16); switchTo(book) }
     }
 
-    fun quickNote() = Note(folderId = folder, cover = freshCover(), paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
+    fun quickNote() = Note(folderId = folder, cover = "none", paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
     /** 휴대폰에서는 글씨가 작아지지 않게 폭이 좁은 쪽으로 만든다 */
     private val phone get() = getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
     private fun firstPage(note: Note) = Sheet(if (phone) Page(noteId = note.id, position = 0, paper = note.paper, width = PHONE_WIDTH, height = PHONE_HEIGHT) else Page(noteId = note.id, position = 0, paper = note.paper))
@@ -405,10 +411,6 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             replaceSheet(doc, edit.apply(sheet, false))
         }
 
-    /** 새 노트의 표지. 만들 때마다 다음 색이다 */
-    internal fun freshCover(): String { val i = views.getInt("coverTurn", 0); views.edit().putInt("coverTurn", i + 1).apply(); return Cover.turns[i % Cover.turns.size].key }
-    /** 이름 없는 노트에 대신 보일 첫 줄 */
-    internal val firstWords = db.notes().firstWords().map { l -> l.mapNotNull { w -> w.title?.lines()?.firstOrNull(String::isNotBlank)?.trim()?.let { w.id to it } }.toMap() }.inModel()
 
     fun enter(id: String?) {
         folder = id
@@ -420,12 +422,12 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     private fun <T> withCover(note: Note, save: (Note) -> T): T {
-        if (!note.cover.startsWith("pending:")) return save(note)
-        val key = store.copyCover(getApplication<Application>().coverBitmap(note.cover))
+        val shot = CoverShot.parse(note.cover)?.takeIf { !it.saved } ?: return save(note)
+        val kept = shot.copy(source = store.copyCover(getApplication<Application>().coverBitmap(shot.source)))
         try {
-            return save(note.copy(cover = key))
+            return save(note.copy(cover = kept.encode()))
         } catch (e: Exception) {
-            store.image(key.removePrefix("photo:")).delete()
+            store.image(kept.path!!).delete()
             throw e
         }
     }

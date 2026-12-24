@@ -79,7 +79,7 @@ fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, ti
                             }
                             if (!row.isNull("imagePath")) picture(row.getString("imagePath"))
                             val cover = row.optString("cover")
-                            if (cover.startsWith("photo:")) picture(cover.removePrefix("photo:"))
+                            CoverShot.parse(cover)?.path?.let(::picture)
                             if (table == "Recording") {
                                 val path = recordingPath(row.getString("id"))
                                 if (File(root, path).isFile) files.add(path)
@@ -118,9 +118,9 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, tick: () ->
             runInTransaction {
                 val sql = openHelper.writableDatabase
                 if (replace) {
-                    sql.query("SELECT imagePath FROM Element UNION SELECT substr(cover,7) FROM Note WHERE cover LIKE 'photo:%'").use {
+                    sql.query("SELECT imagePath FROM Element UNION SELECT cover FROM Note WHERE cover LIKE 'photo:%'").use {
                         while (it.moveToNext()) if (!it.isNull(0)) {
-                            val path = imagePath(it.getString(0))
+                            val path = imagePath(it.getString(0).let { p -> CoverShot.parse(p)?.path ?: p })
                             obsolete.add(File(root, path))
                             obsolete.add(File(root, "$path.original"))
                         }
@@ -169,7 +169,7 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, tick: () ->
                                 }
                                 key == "id" -> ids.map(table, value as String)
                                 key == "imagePath" -> picture(value as String)
-                                key == "cover" && (value as String).startsWith("photo:") -> "photo:" + picture(value.removePrefix("photo:"))
+                                key == "cover" && (value as String).startsWith("photo:") -> CoverShot.parse(value)!!.path!!.let { p -> value.replaceFirst(p, picture(p)) }
                                 key == "pdfId" -> {
                                     val path = pdfFile(root, value as String).relativeTo(root).path
                                     paths[path] = path

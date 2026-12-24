@@ -127,6 +127,17 @@ class ScreenTest {
         assertEquals(LocalDate.of(2026, 12, 23) to 14 * 60, s.events.first { it.id == "f" }.let { it.day to it.start })
     }
 
+    @Test fun `월에서 연 날에 복무를 넣는다`() {
+        val s = open(); tapText("복무"); assertEquals(kr.itda.ui.cal.Sheet.Work(LocalDate.of(2026, 12, 22)), s.sheet); shot("p-month-work")
+    }
+
+    @Test fun `주에서 빈 칸을 누르면 일정과 복무가 나온다`() {
+        val s = open(); tapText("주"); c.waitForIdle()
+        val b = c.onNodeWithContentDescription("업무 회의 14:00 – 15:00").fetchSemanticsNode().boundsInRoot; val at = Offset(b.center.x, b.bottom + 40 * c.density.density)
+        c.onRoot().performTouchInput { click(at) }; c.mainClock.advanceTimeBy(500); c.waitForIdle(); shot("p-week-slot"); tapText("복무")
+        val x = s.sheet as kr.itda.ui.cal.Sheet.Work; assertEquals(LocalDate.of(2026, 12, 22), x.day); assertEquals(15 * 60, x.start); assertEquals(16 * 60, x.end)
+    }
+
     @Test fun `빈 칸은 두 번 눌러야 새 일정`() {
         val s = open(); s.timeline = true; c.waitForIdle()
         val box = c.onNodeWithContentDescription("업무 회의 14:00 – 15:00").fetchSemanticsNode().boundsInRoot

@@ -88,35 +88,37 @@ fun NotesScreen(model: NotesModel = viewModel(), startReview: Boolean = false) {
     }
 }
 
-@Composable
-internal fun Photo(file: File, limit: Int = 1600, cover: Boolean = false, linkedPng: Boolean = false) {
-    val bitmap by produceState<android.graphics.Bitmap?>(null, file, limit) {
-        value = withContext(Dispatchers.IO) {
-            try {
-                if (!linkedPng && Build.VERSION.SDK_INT >= 28) {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
-                        decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / limit).coerceAtLeast(1))
-                    }
-                } else {
-                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(file.path, options)
-                    options.inJustDecodeBounds = false
-                    while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > (if (limit == 1600) 2048 else limit)) {
-                        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
-                    }
-                    BitmapFactory.decodeFile(file.path, options)
+/** 앱 안의 사진을 [limit] 언저리로 줄여 읽는다 */
+internal suspend fun photoBitmap(file: File, limit: Int, linkedPng: Boolean = false): android.graphics.Bitmap? =
+    withContext(Dispatchers.IO) {
+        try {
+            if (!linkedPng && Build.VERSION.SDK_INT >= 28) {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
+                    decoder.setTargetSampleSize((maxOf(info.size.width, info.size.height) / limit).coerceAtLeast(1))
                 }
-            } catch (_: Exception) {
-                null
+            } else {
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, options)
+                options.inJustDecodeBounds = false
+                while (maxOf(options.outWidth, options.outHeight) / options.inSampleSize.coerceAtLeast(1) > (if (limit == 1600) 2048 else limit)) {
+                    options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
+                }
+                BitmapFactory.decodeFile(file.path, options)
             }
+        } catch (_: Exception) {
+            null
         }
     }
+
+@Composable
+internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, file, limit) { value = photoBitmap(file, limit, linkedPng) }
     val photo = bitmap
     if (photo == null) Muted("사진 미리보기 없음")
     else Image(
-        photo.asImageBitmap(), if (cover) "사진 표지" else "사진",
+        photo.asImageBitmap(), "사진",
         Modifier.fillMaxSize(),
-        contentScale = if (cover) ContentScale.Crop else ContentScale.Fit,
+        contentScale = ContentScale.Fit,
     )
 }
 

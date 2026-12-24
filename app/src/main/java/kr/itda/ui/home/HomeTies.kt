@@ -51,7 +51,7 @@ import kr.itda.ui.cal.TieCard
 import kr.itda.ui.cal.tieOpener
 import kr.itda.ui.cal.tiedTitle
 import kr.itda.ui.tap
-import kr.ocrnote.ui.note.CoverPicture
+import kr.ocrnote.ui.note.NoteFace
 import kr.ocrnote.ui.note.displayTitle
 
 /** Home의 이음 쪽. 오늘의 판, 최근에 이은 것, 많이 이어진 노트, 안 이은 노트 */
@@ -96,8 +96,8 @@ internal fun HomeTies(s: CalState, wide: Boolean) {
         fun many() { val l = notes.filter { (counts[it.id] ?: 0) > 0 }.sortedByDescending { counts[it.id] }.take(5); if (l.isNotEmpty()) Column {
             Head("많이 이어진 노트")
             l.forEach { n -> Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).topLine().tap { books?.open?.invoke(Tie("", n.id, null, 0, n.displayTitle, false, 0)) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                CoverPicture(n.cover, Modifier.size(32.dp, 42.dp)); T(n.displayTitle, 16.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
-                Row(Modifier.heightIn(min = 48.dp).tap { s.sheet = Sheet.Knots(n.id, false) }.semantics(mergeDescendants = true) { contentDescription = "${n.displayTitle} 이음 ${counts[n.id]}개 보기" }.padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Icon(Glyph.TIE, 16.dp, p.cal); T("${counts[n.id]}", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+                books?.let { NoteFace(it.model, n, n.id in it.texts, Modifier.size(32.dp, 42.dp)) }; T(books?.name(n) ?: n.displayTitle, 16.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
+                Row(Modifier.heightIn(min = 48.dp).tap { s.sheet = Sheet.Knots(n.id, false) }.semantics(mergeDescendants = true) { contentDescription = "${books?.name(n) ?: n.displayTitle} 이음 ${counts[n.id]}개 보기" }.padding(horizontal = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Icon(Glyph.TIE, 16.dp, p.cal); T("${counts[n.id]}", 14.sp, color = p.cal, weight = FontWeight.Bold) }
             } }
         } }
         @Composable
@@ -106,10 +106,10 @@ internal fun HomeTies(s: CalState, wide: Boolean) {
             if (books?.all != null && loose.isEmpty()) Help(if (notes.isEmpty()) "아직 노트가 없어요." else "모두 이었어요.")
             (if (all) loose else loose.take(5)).forEach { n -> Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).topLine(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).tap { books?.open?.invoke(Tie("", n.id, null, 0, n.displayTitle, false, 0)) }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    CoverPicture(n.cover, Modifier.size(32.dp, 42.dp))
-                    Column { T(n.displayTitle, 16.sp, weight = FontWeight.Medium, lines = 1); T(nearDay(Instant.ofEpochMilli(n.updatedAt).atZone(ZoneId.systemDefault()).toLocalDate(), s.today), 12.sp, color = p.mut) }
+                    books?.let { NoteFace(it.model, n, n.id in it.texts, Modifier.size(32.dp, 42.dp)) }
+                    Column { T(books?.name(n) ?: n.displayTitle, 16.sp, weight = FontWeight.Medium, lines = 1); T(nearDay(Instant.ofEpochMilli(n.updatedAt).atZone(ZoneId.systemDefault()).toLocalDate(), s.today), 12.sp, color = p.mut) }
                 }
-                Row(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(p.calB).tap { s.sheet = Sheet.PlaceBook(listOf(Tie(UUID.randomUUID().toString(), n.id, null, 0, n.displayTitle, false, System.currentTimeMillis()))) }.semantics(mergeDescendants = true) { contentDescription = "${n.displayTitle} 잇기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Icon(Glyph.TIE, 16.dp, p.cal); T("잇기", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+                Row(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(p.calB).tap { s.sheet = Sheet.PlaceBook(listOf(Tie(UUID.randomUUID().toString(), n.id, null, 0, n.displayTitle, false, System.currentTimeMillis()))) }.semantics(mergeDescendants = true) { contentDescription = "${books?.name(n) ?: n.displayTitle} 잇기" }.padding(horizontal = 13.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Icon(Glyph.TIE, 16.dp, p.cal); T("잇기", 14.sp, color = p.cal, weight = FontWeight.Bold) }
             } }
             if (!all && loose.size > 5) Next("${loose.size}권 모두 보기", Glyph.DOWN) { all = true }
         }

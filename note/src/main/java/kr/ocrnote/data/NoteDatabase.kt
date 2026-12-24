@@ -252,7 +252,7 @@ interface NoteDao {
     fun summaries(): Flow<List<Summary>>
 
     @Query("SELECT * FROM Note WHERE id=:id") fun note(id: String): Note?
-    @Query("SELECT EXISTS(SELECT 1 FROM Note WHERE cover='photo:' || :path)") fun coverUsed(path: String): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM Note WHERE cover='photo:' || :path OR instr(cover, 'photo:' || :path || '|')=1)") fun coverUsed(path: String): Boolean
     @Query("SELECT * FROM Page WHERE noteId=:id ORDER BY position LIMIT 1") fun firstPage(id: String): Page?
     @Query("SELECT * FROM Page WHERE noteId=:id ORDER BY position") fun pages(id: String): List<Page>
     @Query("SELECT * FROM Layer WHERE pageId=:id ORDER BY position") fun layers(id: String): List<Layer>

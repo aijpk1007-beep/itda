@@ -99,37 +99,10 @@ class PenWidthTest {
         assertEquals(900 to 700, roundMenuCenter(999, 799, 200, 1000, 800))
     }
 
-    @Test fun menuClosesWhenThePenLeaves() {
-        assertFalse(menuFarAway(100f, 100f, 100f, 100f, 88f))
-        assertFalse(menuFarAway(100f + 130f, 100f, 100f, 100f, 88f))
-        assertTrue(menuFarAway(100f + 133f, 100f, 100f, 100f, 88f))
-    }
-
     @Test fun zeroSmoothingKeepsEveryPoint() {
         val points = List(20) { InkPoint(it * 3f, (it % 3) * 2f, .4f, 4) }
         var previous: InkPoint? = null
         val out = points.map { p -> stabilize(previous, p, 0).also { previous = it } }
         assertEquals(points, out)
-    }
-}
-
-class RadialMenuStateTest {
-    @Test fun farHoverClosesNearHoverKeeps() {
-        val menu = RadialMenuState()
-        menu.open(200f, 200f, 70f)
-        assertFalse(menu.hover(250f, 220f))
-        assertTrue(menu.open)
-        assertTrue(menu.hover(200f + 106f, 200f))
-        assertFalse(menu.open)
-    }
-
-    @Test fun writingOutsideClosesButMenuTapsKeepItOpen() {
-        val menu = RadialMenuState()
-        menu.open(200f, 200f, 70f)
-        assertFalse(menu.penDown(true))
-        assertTrue(menu.open)
-        assertTrue(menu.penDown(false))
-        assertFalse(menu.open)
-        assertFalse(menu.penDown(false))
     }
 }

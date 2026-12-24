@@ -1,6 +1,5 @@
 package kr.ocrnote.core.note
 
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /** 1pt = 0.3528mm. Stored stroke widths are in page points, so mm is only a display unit. */
@@ -42,11 +41,6 @@ fun decodePresets(text: String?, kind: WidthKind): List<Float> {
     return if (values.size == kind.defaults.size) values.map(kind::clamp) else kind.defaults
 }
 
-/** The round menu closes when the pen is farther than 1.5 menu radii from its centre. */
-const val MENU_CLOSE_FACTOR = 1.5f
-fun menuFarAway(px: Float, py: Float, cx: Float, cy: Float, radius: Float): Boolean =
-    hypot(px - cx, py - cy) > radius * MENU_CLOSE_FACTOR
-
 /** Centre of a round menu of [size] opened on the pen tip: only pushed inward at the screen edge. */
 fun roundMenuCenter(x: Int, y: Int, size: Int, width: Int, height: Int): Pair<Int, Int> {
     fun axis(p: Int, limit: Int): Int {
@@ -54,36 +48,4 @@ fun roundMenuCenter(x: Int, y: Int, size: Int, width: Int, height: Int): Pair<In
         return if (limit <= size) limit / 2 else p.coerceIn(half, limit - half)
     }
     return axis(x, width) to axis(y, height)
-}
-
-/**
- * Open/close rules of the pen-tip round menu. Hovering far away or lifting the pen out of range closes it;
- * a pen contact outside the menu closes it as well (the stroke itself is not touched by this).
- */
-class RadialMenuState {
-    var open = false
-        private set
-    private var cx = 0f
-    private var cy = 0f
-    private var radius = 0f
-
-    fun open(x: Float, y: Float, radius: Float) {
-        open = true
-        cx = x; cy = y; this.radius = radius
-    }
-
-    fun resize(radius: Float) { this.radius = radius }
-    fun close() { open = false }
-
-    /** Returns true when this hover position closed the menu. */
-    fun hover(x: Float, y: Float): Boolean {
-        if (open && menuFarAway(x, y, cx, cy, radius)) { open = false; return true }
-        return false
-    }
-
-    /** Returns true when a pen contact at this place closed the menu. */
-    fun penDown(insideMenu: Boolean): Boolean {
-        if (open && !insideMenu) { open = false; return true }
-        return false
-    }
 }

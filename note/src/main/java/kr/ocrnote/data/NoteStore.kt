@@ -357,7 +357,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         val sources = mutableListOf<String>()
         val removed = db.runInTransaction<List<String>> {
             sources += dao.sources(id)
-            val cover = dao.note(id)?.cover?.takeIf { it.startsWith("photo:") }?.removePrefix("photo:")
+            val cover = dao.note(id)?.cover?.let { CoverShot.parse(it)?.path }
             val old = (dao.paths(id) + listOfNotNull(cover)).distinct()
             write()
             old.filterNot { dao.used(it) || dao.coverUsed(it) }

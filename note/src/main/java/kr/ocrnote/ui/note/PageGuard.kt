@@ -79,10 +79,8 @@ internal fun BackChip(from: Int?, modifier: Modifier, tint: androidx.compose.ui.
     }
 }
 
-/** 아무것도 쓰지 않은 쪽 */
-internal fun Sheet.isEmpty() = strokes.isEmpty() && elements.none { it.type != BlockType.TEXT || it.text.isNotBlank() } && marks.isEmpty()
-/** 마지막 쪽에서 당기거나 눌러 새 쪽을 만들 수 있는가. PDF는 더보기에서만 넣는다 */
-internal fun Document.growable() = sheets.lastOrNull()?.let { it.page.pdfId == null && !it.isEmpty() } == true
+/** 마지막 쪽에서 당기거나 눌러 새 쪽을 만들 수 있는가. 비어 있어도 된다. PDF는 더보기에서만 넣는다 */
+internal fun Document.growable() = sheets.lastOrNull()?.let { it.page.pdfId == null } == true
 
 /** 마지막 쪽에서 더 당긴 만큼 */
 @Stable

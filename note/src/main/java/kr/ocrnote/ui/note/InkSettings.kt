@@ -127,12 +127,12 @@ internal class InkSettings(context: Context) {
         prefs.edit { putString("penButton", mode.name) }
     }
 
-    var menuHintSeen by mutableStateOf(prefs.getBoolean("menuHint", false))
+    var menuHintSeen by mutableStateOf(prefs.getBoolean("menuHint2", false))
         private set
 
     fun seeMenuHint() {
         menuHintSeen = true
-        prefs.edit { putBoolean("menuHint", true) }
+        prefs.edit { putBoolean("menuHint2", true) }
     }
 
     private val presetStore = mutableStateMapOf<WidthKind, List<Float>>().also { map ->
@@ -417,7 +417,9 @@ internal class InkSettings(context: Context) {
 
     /** 펜 종류로 쥔다. 필통에 그 펜이 있으면 그것을 쥐고, 없으면 필통의 다른 펜은 그대로 두고 쓰던 색으로 쥔다 */
     fun take(nib: Nib) {
-        fun MyPen.fits() = !laser && brush.tool == InkTool.PEN && brush.nib == nib
+        // 펜을 쥐고 있었으면 색은 그대로다. 필통의 같은 종류는 색까지 같을 때만 쥔다
+        val same = brush.color.takeIf { brush.tool == InkTool.PEN }
+        fun MyPen.fits() = !laser && brush.tool == InkTool.PEN && brush.nib == nib && (same == null || brush.color == same)
         val at = if (pen?.fits() == true) penAt else pens.indexOfFirst { it.fits() }
         if (at >= 0) return press(at, false)
         if (brush.tool != InkTool.PEN) brush = prefs.readBrush(InkTool.PEN.name, Brush())
@@ -426,6 +428,13 @@ internal class InkSettings(context: Context) {
         laser = false
         prefs.edit { putInt("penAt", -1) }
         applyBrush(withNib(nib))
+    }
+
+    /** 에어 커맨드에서 [nib]를 고르면 쥐게 될 붓. 부채의 펜은 이 색으로 보인다 */
+    fun likely(nib: Nib): Brush {
+        val tool = if (nib == Nib.HIGHLIGHT) InkTool.HIGHLIGHTER else InkTool.PEN
+        if (brush.tool == tool) return if (tool == InkTool.PEN) brush.copy(nib = nib) else brush
+        return pens.firstOrNull { !it.laser && it.brush.tool == tool && (tool != InkTool.PEN || it.brush.nib == nib) }?.brush ?: prefs.readBrush(tool.name, if (tool == InkTool.PEN) Brush() else marker).copy(nib = nib)
     }
 
     fun applyBrush(next: Brush) {

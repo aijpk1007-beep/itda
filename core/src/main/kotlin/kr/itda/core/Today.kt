@@ -49,7 +49,7 @@ fun sayToday(all: List<Event>, work: WorkBook, today: LocalDate, now: Int): List
     else if (duty != null) { if (duty.end < DAY_MINUTES || !duty.shift.night) { add(Said(" 근무는 ")); add(Said(duration(duty.left), true)); add(Said(" 남았어요.")) } }
     else if (away != null) {
         val name = away.record!!.name.ifBlank { "휴가" }
-        add(Said(" 지금은 ")); add(Said(name, true)); add(Said(if (start?.start == away.end) ", ${clock(away.end)}에 다시 근무예요." else " 시간이에요."))
+        add(Said(" 지금은 ")); add(Said(name, true)); add(Said(if (start?.start == away.end) ", ${clock(away.end)}에 다시 근무예요." else if (name.endsWith("시간")) "이에요." else " 시간이에요."))
     }
     else if (start != null) { add(Said(" 근무는 ")); add(Said(clock(start.start), true)); add(Said("에 시작해요.")) }
 }

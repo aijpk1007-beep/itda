@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -89,26 +90,40 @@ internal val Folder.tint get() = folderColors.find { it.toArgb() == color } ?: f
 internal val Folder.plainName get() = withoutEmoji(name).ifBlank { "이름 없음" }
 
 private fun path(d: String) = PathParser().parsePathString(d).toPath()
-private val folderBack: Path by lazy { path("M0 12a9 9 0 0 1 9-9h32q5 0 8 4l5 7h55a9 9 0 0 1 9 9v66a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9z") }
-private val folderFront: Path by lazy { path("M0 34a8 8 0 0 1 8-8h102a8 8 0 0 1 8 8v55a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9z") }
-private val folderEdge: Path by lazy { path("M1 34a7 7 0 0 1 7-7h102a7 7 0 0 1 7 7") }
+private val folderBack: Path by lazy { path("M0 14a9 9 0 0 1 9-9h27q5 0 8 4l5 7h42a9 9 0 0 1 9 9v96a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9z") }
+private val folderFront: Path by lazy { path("M0 38a8 8 0 0 1 8-8h84a8 8 0 0 1 8 8v83a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9z") }
+private val folderEdge: Path by lazy { path("M1 38a7 7 0 0 1 7-7h84a7 7 0 0 1 7 7") }
 
-/** 작은 색깔 폴더. 책을 끌어 올리면([over]) 테두리가 생긴다 */
+/** 세워 둔 서류철. 노트와 너비도 높이도 같다. 책을 끌어 올리면([over]) 테두리가 생긴다 */
 @Composable
 internal fun FolderFace(name: String, tint: Color, modifier: Modifier, over: Boolean = false) {
     val p = LocalPalette.current
-    BoxWithConstraints(modifier.aspectRatio(1.18f).drawBehind {
-        scale(size.width / 118f, size.height / 100f, Offset.Zero) {
+    BoxWithConstraints(modifier.aspectRatio(COVER).drawBehind {
+        scale(size.width / 100f, size.height / 130f, Offset.Zero) {
             // 바닥에 닿은 엷은 그림자
-            for (i in 1..4) drawRoundRect(Color(0xFF4A3F2A).copy(alpha = .035f), Offset(-i * .5f, 22f + i), Size(118f + i, 76f + i * .8f), CornerRadius(11f))
-            drawPath(folderBack, tint); drawPath(folderBack, Color.Black.copy(alpha = .12f)); drawPath(folderFront, tint)
-            drawPath(folderEdge, Color.White.copy(alpha = .5f), style = Stroke(1.4f))
-            if (over) { drawPath(folderBack, p.note, style = Stroke(3f)); drawPath(folderFront, p.noteB.copy(alpha = .55f)) }
+            for (i in 1..3) drawRoundRect(Color(0xFF4A3F2A).copy(alpha = .04f), Offset(-i * .3f, 26f + i), Size(100f + i * .6f, 104f + i * .5f), CornerRadius(10f))
+            drawPath(folderBack, tint); drawPath(folderBack, Color.Black.copy(alpha = .12f))
+            // 사이에 꽂힌 종이
+            drawRoundRect(Color.White.copy(alpha = .85f), Offset(6f, 23f), Size(88f, 40f), CornerRadius(4f))
+            drawPath(folderFront, tint); drawPath(folderEdge, Color.White.copy(alpha = .5f), style = Stroke(1.2f))
+            if (over) { drawPath(folderBack, p.note, style = Stroke(2.6f)); drawPath(folderFront, p.noteB.copy(alpha = .55f)) }
         }
     }) {
         val e = emojiOf(name)
-        val size = with(LocalDensity.current) { (maxWidth * .24f).toSp() }; val top = maxHeight * .26f
+        val size = with(LocalDensity.current) { (maxWidth * .3f).toSp() }; val top = maxHeight * .23f
         if (e.isNotEmpty()) Box(Modifier.padding(top = top).fillMaxSize(), Alignment.Center) { T(e, size, lines = 1) }
+    }
+}
+
+/** 폴더와 노트를 나누는 작은 제목. [open]이 있으면 눌러서 접고 편다 */
+@Composable
+internal fun ShelfHead(text: String, count: Int, open: Boolean? = null, toggle: () -> Unit = {}) {
+    val p = LocalPalette.current
+    // 칸 사이가 넓어서 제목은 제 아래 것에 가까이 붙인다
+    Row(Modifier.layout { m, c -> val box = m.measure(c); layout(box.width, (box.height - 14.dp.roundToPx()).coerceAtLeast(0)) { box.place(0, 0) } }.height(40.dp).then(if (open == null) Modifier else Modifier.tap(onClick = toggle).semantics(mergeDescendants = true) { contentDescription = if (open) "$text 접기" else "$text $count, 펴기" }), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        T(text, 14.sp, color = p.mut, weight = FontWeight.Medium, lines = 1)
+        if (open == false) T("$count", 14.sp, color = p.mut, lines = 1)
+        if (open != null) Icon(if (open) Glyph.DOWN else Glyph.RIGHT, 13.dp, p.mut)
     }
 }
 
@@ -126,10 +141,9 @@ internal fun FolderTile(f: Folder, count: String, list: Boolean, modifier: Modif
     val p = LocalPalette.current
     val press = modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = "폴더 메뉴", onLongClick = menu, onClick = open).semantics { contentDescription = "폴더 ${f.plainName}, $count" }
     if (list) Row(press.fillMaxWidth().heightIn(min = 64.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        FolderFace(f.name, f.tint, Modifier.width(42.dp), over); T(f.plainName, 16.sp, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1); T(count, 13.sp, color = p.mut)
+        Box(Modifier.width(42.dp), Alignment.Center) { FolderFace(f.name, f.tint, Modifier.width(38.dp), over) }; T(f.plainName, 16.sp, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1); T(count, 13.sp, color = p.mut)
     } else Column(press) {
-        // 표지와 바닥을 맞춘다
-        Box(Modifier.fillMaxWidth().aspectRatio(COVER), Alignment.BottomCenter) { FolderFace(f.name, f.tint, Modifier.fillMaxWidth(), over) }
+        FolderFace(f.name, f.tint, Modifier.fillMaxWidth(), over)
         ShelfLabel(f.plainName, false, f.plainName) { T(count, 12.sp, color = p.mut, lines = 1) }
     }
 }
@@ -137,21 +151,29 @@ internal fun FolderTile(f: Folder, count: String, list: Boolean, modifier: Modif
 /** 표지가 첫 쪽이면 이모지를 이름 앞에 적는다 */
 internal fun Note.showsPage(book: Boolean, big: Boolean) = Cover.paged(cover, book) || big && !cover.startsWith("photo:")
 
+/** 노트의 표지 없음. 흰 종이에 줄 하나를 긋고 쓴 것을 보인다. 이모지는 아래에 작게 놓인다 */
+internal fun Note.white(book: Boolean) = cover == "none" && !book
+
 /** 책 한 권의 앞모습: 고른 표지, 문서는 첫 쪽, 크게 볼 때는 쓴 자리 */
 @Composable
 internal fun BookFace(note: Note, model: NotesModel, book: Boolean, big: Boolean, modifier: Modifier = Modifier) {
-    if (!note.showsPage(book, big)) return BookCover(note.cover, null, modifier, note.emoji)
+    if (!note.showsPage(book, big)) return BookCover(note.cover, null, modifier, note.emoji, note.line)
     val shape = RoundedCornerShape(4.dp, 10.dp, 10.dp, 4.dp)
     val first by produceState<Sheet?>(null, note.id, note.updatedAt) { value = model.firstSheet(note.id) }
     BoxWithConstraints(modifier.aspectRatio(COVER).shadow(2.dp, shape).clip(shape).background(kr.ocrnote.ui.PaperColors.sheet).clipToBounds(), Alignment.TopStart) {
-        first?.let { sheet ->
+        val white = note.white(book); val blank = white && first?.let { it.page.pdfId == null && it.written() == null } == true
+        // 아직 쓴 것이 없으면 흰 종이에 이름만 작게 적는다
+        if (blank && note.plainTitle.isNotBlank()) { val size = with(LocalDensity.current) { (maxWidth * .1f).toSp() }; T(note.plainTitle, size, Modifier.padding(start = maxWidth * .14f, top = maxHeight * .1f, end = maxWidth * .08f), kr.ocrnote.ui.PaperColors.ink, lines = 3) }
+        else if (!blank) first?.let { sheet ->
             val zoom = remember(sheet) { if (sheet.page.pdfId != null) null else sheet.written() }
-            val width = maxWidth * (zoom?.let { (sheet.page.width / it.w).coerceIn(1f, 2.4f) } ?: 1f)
+            // 흰 표지에서는 쓴 것이 왼쪽 줄에 가리지 않게 비켜 놓는다
+            val left = if (white) maxWidth * .055f else 0.dp; val room = maxWidth - left
+            val width = room * (zoom?.let { (sheet.page.width / it.w).coerceIn(1f, 2.4f) } ?: 1f)
             val k = width / sheet.page.width
-            val x = zoom?.let { minOf(k * it.x, width - maxWidth) } ?: 0.dp; val y = zoom?.let { minOf(k * it.y, (k * sheet.page.height - maxHeight).coerceAtLeast(0.dp)) } ?: 0.dp
-            Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(-x, -y)) { PaperSheet(sheet, model, width, preview = true) }
+            val x = zoom?.let { minOf(k * it.x, width - room) } ?: 0.dp; val y = zoom?.let { minOf(k * it.y, (k * sheet.page.height - maxHeight).coerceAtLeast(0.dp)) } ?: 0.dp
+            Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(left - x, -y)) { PaperSheet(sheet, model, width, preview = true) }
         }
-        Box(Modifier.fillMaxHeight().fillMaxWidth(.05f).background(Color.Black.copy(alpha = .05f)))
+        if (white) { CoverLine(note.line); CoverEmoji(note.emoji) } else Box(Modifier.fillMaxHeight().fillMaxWidth(.05f).background(Color.Black.copy(alpha = .05f)))
     }
 }
 
@@ -166,7 +188,7 @@ internal fun Sheet.written(): PaperBox? {
 /** 목록의 작은 표지 */
 @Composable
 internal fun SmallFace(note: Note, model: NotesModel, book: Boolean, modifier: Modifier) =
-    if (note.showsPage(book, false)) BookFace(note, model, book, false, modifier) else BookCover(note.cover, null, modifier)
+    if (note.showsPage(book, false)) BookFace(note, model, book, false, modifier) else BookCover(note.cover, null, modifier, line = note.line)
 
 /** 책장 밖에서 쓰는 작은 표지 */
 @Composable

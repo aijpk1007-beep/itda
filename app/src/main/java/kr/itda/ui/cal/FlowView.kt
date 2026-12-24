@@ -84,7 +84,9 @@ fun EventBody(s: CalState, e: Event) {
 /** 일정 아래의 작은 글자 단추 */
 @Composable
 fun EventDoors(s: CalState, e: Event) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp)) {
-    Small(if (e.steps.isEmpty()) "+ flow" else "flow 고치기") { s.sheet = Sheet.FlowEdit(e.id) }
+    // 아직 없을 때만 색을 넣는다. 만든 뒤에는 단계가 바로 보인다
+    if (e.steps.isEmpty()) LocalPalette.current.let { p -> Box(Modifier.height(44.dp).tap { s.sheet = Sheet.FlowEdit(e.id) }, Alignment.Center) { T("+ flow", 13.sp, Modifier.clip(RoundedCornerShape(15.dp)).background(p.calB).padding(horizontal = 13.dp, vertical = 6.dp), p.cal, FontWeight.Bold, 1) } }
+    else Small("flow 고치기") { s.sheet = Sheet.FlowEdit(e.id) }
     Small("일정 수정") { s.sheet = null; s.edit(e) }
     LocalBooks.current?.let { b -> Small("노트에 쓰기") { b.write(e) } }
     if (s.ties(Target(e.id)).isEmpty()) Small("잇기") { s.sheet = Sheet.Attach(Target(e.id)) }

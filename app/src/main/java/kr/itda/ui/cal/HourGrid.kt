@@ -286,7 +286,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
             slot?.takeIf { !single }?.let { (d, a, b) ->
                 val i = days.indexOf(d)
                 if (i >= 0) Box(Modifier.offset(left(i) + inset, axis.y(a).dp).size(col - inset - 3.dp, axis.y(b).dp - axis.y(a).dp).clip(RoundedCornerShape(9.dp)).background(p.calB), Alignment.Center) {
-                    T(if (days.size > 3) "+" else "${clock(a)}, 한 번 더 누르면 일정", 13.sp, color = p.cal, align = TextAlign.Center)
+                    T(if (days.size > 3) "+" else "${clock(a)} – ${if (b == 1440) "24:00" else clock(b)}", 13.sp, color = p.cal, align = TextAlign.Center)
                 }
             }
             days.indices.forEach { i -> boxes[i].forEach { l ->
@@ -304,6 +304,16 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                 }
                 if (e.id in open && lift?.event?.id != e.id) FlowStrip(s, e, tiesOnly, h, Modifier.offset(left(i, l) + box(l) - 2.dp, top(e)).width(wide(l) - box(l) + 5.dp))
             } }
+            // 여러 날을 볼 때는 칸이 좁아서 고른 칸 위에 따로 띄운다. 칸을 한 번 더 누르면 일정이다
+            slot?.takeIf { !single && it.day in days }?.let { x ->
+                val i = days.indexOf(x.day); val w = 126.dp; val y = axis.y(x.start).dp
+                val at = (left(i) + col / 2 - w / 2).coerceIn(left(0), maxOf(left(0), left(days.lastIndex) + col - w - 3.dp))
+                Row(Modifier.offset(at, if (y < 52.dp) axis.y(x.end).dp + 6.dp else y - 50.dp).size(w, 44.dp).shadow(4.dp, RoundedCornerShape(13.dp)).background(p.bg, RoundedCornerShape(13.dp)), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).fillMaxHeight().tap { slot = null; s.create(x.day, x.start, x.end - x.start) }, Alignment.Center) { T("일정", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+                    Box(Modifier.size(1.dp, 16.dp).background(p.cal.copy(alpha = .35f)))
+                    Box(Modifier.weight(1f).fillMaxHeight().tap { slot = null; s.sheet = Sheet.Work(x.day, start = x.start, end = x.end) }, Alignment.Center) { T("복무", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+                }
+            }
             slot?.takeIf { single }?.let { SlotBox(s, it, axis, left(0) + inset, col - inset - 3.dp) { x -> slot = x } }
             // 지금
             days.indexOf(s.today).takeIf { it >= 0 }?.let { i ->

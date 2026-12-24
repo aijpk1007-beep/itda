@@ -211,7 +211,7 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
         }
         if (!wide) {
             Head("열어 둔 문서")
-            for (b in r.opened.mapNotNull { id -> shelf.find { it.id == id } }) BookRow(b, b.id == doc.note.id) { r.sheet = null; if (b.id != doc.note.id) r.open(b.id) }
+            for (b in r.opened.mapNotNull { id -> shelf.find { it.id == id } }) BookRow(b, r.root, b.id == doc.note.id) { r.sheet = null; if (b.id != doc.note.id) r.open(b.id) }
             Wide("다른 문서 열기", Glyph.ADD) { r.sheet = ReadSheet.Books }
         }
         if (outside != null) {
@@ -244,7 +244,7 @@ private fun Wide(t: String, g: Glyph, go: () -> Unit) {
 @Composable
 internal fun ColumnScope.RecentSheet(r: Reader, shelf: List<Note>, import: () -> Unit) {
     T("최근 문서", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
-    LazyColumn(Modifier.weight(1f, false)) { items(r.recent(shelf).take(5), key = { it.id }) { b -> BookRow(b, b.id == r.bookId) { r.sheet = null; if (b.id != r.bookId) r.open(b.id) } } }
+    LazyColumn(Modifier.weight(1f, false)) { items(r.recent(shelf).take(5), key = { it.id }) { b -> BookRow(b, r.root, b.id == r.bookId) { r.sheet = null; if (b.id != r.bookId) r.open(b.id) } } }
     Wide("전체 문서", Glyph.BOOK) { r.toHome() }
     Wide("PDF 가져오기", Glyph.PDF, import); Spacer(Modifier.height(16.dp))
 }
@@ -252,14 +252,14 @@ internal fun ColumnScope.RecentSheet(r: Reader, shelf: List<Note>, import: () ->
 @Composable
 internal fun ColumnScope.BooksSheet(r: Reader, shelf: List<Note>, import: () -> Unit) {
     T("문서 열기", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
-    LazyColumn(Modifier.weight(1f, false)) { items(shelf.filter { it.formId == null }, key = { it.id }) { b -> BookRow(b, b.id == r.bookId) { r.sheet = null; if (b.id != r.bookId) r.open(b.id) } } }
+    LazyColumn(Modifier.weight(1f, false)) { items(shelf.filter { it.formId == null }, key = { it.id }) { b -> BookRow(b, r.root, b.id == r.bookId) { r.sheet = null; if (b.id != r.bookId) r.open(b.id) } } }
     Wide("PDF 가져오기", Glyph.PDF, import); Spacer(Modifier.height(16.dp))
 }
 
 @Composable
-internal fun ColumnScope.NotesSheet(x: ReadSheet.Notes, books: List<Note>, now: String?) {
+internal fun ColumnScope.NotesSheet(model: NotesModel, x: ReadSheet.Notes, books: List<Note>, now: String?) {
     T(if (x.open) "함께 볼 노트" else "어느 노트에 붙일까요", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
-    LazyColumn(Modifier.weight(1f, false)) { items(books, key = { it.id }) { b -> BookRow(b, b.id == now) { x.chosen(b.id) } } }
+    LazyColumn(Modifier.weight(1f, false)) { items(books, key = { it.id }) { b -> BookRow(b, model, b.id == now, false) { x.chosen(b.id) } } }
     Wide("새 노트", Glyph.ADD) { x.chosen(null) }; Spacer(Modifier.height(16.dp))
 }
 

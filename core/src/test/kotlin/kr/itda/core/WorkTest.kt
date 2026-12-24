@@ -83,6 +83,10 @@ class WorkTest {
         assertEquals(Duty(Shift.NIGHT, 480, 300, true), w.nowOn(d(3), 180))
         assertEquals(listOf(Triple("반차 시작", d(2), 1320), Triple("다시 근무", d(3), 120)), r.todos(Shift.NIGHT).map { Triple(it.name, it.day, it.time) })
     }
+    @Test fun `이름이 시간으로 끝나면 시간을 두 번 말하지 않는다`() {
+        fun say(name: String) = book.copy(records = listOf(WorkRecord("a", RecordKind.LEAVE, d(1), name = name, start = 900, minutes = 120))).let { w -> sayToday(emptyList(), w, d(1), 960).joinToString("") { it.text } }
+        assertTrue(say("육아시간").endsWith("지금은 육아시간이에요."), say("육아시간")); assertTrue(say("외출").endsWith("지금은 외출 시간이에요."), say("외출"))
+    }
     @Test fun `시작을 안 적은 휴가는 퇴근을 당긴다`() {
         val r = WorkRecord("a", RecordKind.LEAVE, d(2), name = "육아시간", minutes = 120); val w = book.copy(records = listOf(r))
         assertEquals(listOf(DutyMark(360, "육아시간 2시간, 퇴근")), w.marks(d(3)).filter { it.text != "근무 끝" })

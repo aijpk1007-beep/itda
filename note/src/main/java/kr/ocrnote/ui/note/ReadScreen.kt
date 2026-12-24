@@ -294,7 +294,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
                 ReadSheet.Contents -> { T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp, bottom = 10.dp), weight = FontWeight.Bold, lines = 1); Contents(r, doc, hits, seeking, false) }
                 ReadSheet.More -> MoreRead(r, doc, wide, spread, shelf, outside, folders)
                 ReadSheet.Books -> RecentSheet(r, shelf, import)
-                is ReadSheet.Notes -> NotesSheet(x, books.orEmpty().filter { !it.trashed && it.formId == null && it.id !in pdfs }, target?.id)
+                is ReadSheet.Notes -> NotesSheet(r.root, x, books.orEmpty().filter { !it.trashed && it.formId == null && it.id !in pdfs }, target?.id)
                 is ReadSheet.Memo -> MemoSheet(r, x.pick)
                 ReadSheet.Uses -> UsesSheet(r, doc.note, books.orEmpty(), outside)
                 ReadSheet.Written -> WrittenSheet(r, doc.note, books.orEmpty(), outside)
@@ -505,7 +505,8 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
             Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(p.ln))
             @Composable
             fun into(g: Glyph, t: String, say: String, go: () -> Unit) = Row(Modifier.fillMaxWidth().height(46.dp).tap(say, onClick = go).padding(horizontal = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(g, 18.dp, p.note); T(t, 15.sp, Modifier.weight(1f), lines = 1) }
-            (listOfNotNull(target) + recent.filter { it.id != target?.id }).take(3).forEach { n -> into(Glyph.NOTE, n.displayTitle, "${n.displayTitle}에 붙이기") { r.useNote(n.id); attach(n) } }
+            val words = r.root.words()
+            (listOfNotNull(target) + recent.filter { it.id != target?.id }).take(3).forEach { n -> val name = n.called(words[n.id]); into(Glyph.NOTE, name, "${name}에 붙이기") { r.useNote(n.id); attach(n) } }
             into(Glyph.ADD, "새 노트", "새 노트에 붙이기") { r.useNote(""); attach(null) }
             if (recent.size > 3) into(Glyph.RIGHT, "다른 노트", "다른 노트 고르기", notes)
         }
@@ -636,17 +637,17 @@ private fun NoBook(r: Reader, shelf: List<Note>, import: () -> Unit) {
             if (!r.busy && shelf.isEmpty()) T("PDF를 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
             Spacer(Modifier.height(16.dp)) }
         if (!r.busy) {
-            items(shelf, key = { it.id }) { b -> Box(Modifier.widthIn(max = 460.dp)) { BookRow(b, false) { r.open(b.id) } } }
+            items(shelf, key = { it.id }) { b -> Box(Modifier.widthIn(max = 460.dp)) { BookRow(b, r.root, false) { r.open(b.id) } } }
             item { Row(Modifier.padding(vertical = 16.dp).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.viewB).tap(onClick = import).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.PDF, 20.dp, p.view); T("PDF 가져오기", 15.sp, color = p.view, weight = FontWeight.Bold) } }
         }
     }
 }
 
 @Composable
-internal fun BookRow(b: Note, on: Boolean, go: () -> Unit) {
+internal fun BookRow(b: Note, model: NotesModel, on: Boolean, book: Boolean = true, go: () -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).tap(onClick = go).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        BookCover(b.cover, null, Modifier.width(36.dp)); T(b.displayTitle, 15.sp, Modifier.weight(1f), weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 2)
+        SmallFace(b, model, book, Modifier.width(36.dp)); T(b.called(model.words()[b.id]), 15.sp, Modifier.weight(1f), weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 2)
         if (on) Icon(Glyph.OK, 20.dp, p.view)
     }
 }

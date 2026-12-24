@@ -678,7 +678,7 @@ private fun PiecePicker(root: NotesModel, pick: (String?) -> Unit) {
     val list = books.filter { it.id in pdfs.orEmpty() && !it.trashed && it.formId == null }
     kr.ocrnote.ui.GuardedAlert({ pick(null) }, { T("어느 문서에서 가져올까요", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp)) { pick(null) } }, text = {
         if (list.isEmpty()) T("책장에 PDF 문서가 없어요. Viewer에서 PDF를 먼저 가져와 주세요.", 14.sp, color = p.mut)
-        else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { for (b in list) BookRow(b, false) { pick(b.id) } }
+        else Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) { for (b in list) BookRow(b, root, false) { pick(b.id) } }
     })
 }
 

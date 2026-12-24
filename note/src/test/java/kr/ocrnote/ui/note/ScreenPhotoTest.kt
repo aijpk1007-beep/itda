@@ -1242,58 +1242,62 @@ class ScreenPhotoTest {
         press(root.center)
         ui.onNodeWithContentDescription("빠른 메뉴").assertIsDisplayed()
         photos("$prefix-round", note.title)
+        // 연 직후에 또 누른 것은 무시하고, 조금 뒤에 누르면 닫는다
         press(root.center)
+        ui.onNodeWithContentDescription("빠른 메뉴").assertIsDisplayed()
+        fun wait() = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(600))
+        wait(); press(root.center)
         ui.onNodeWithContentDescription("빠른 메뉴").assertDoesNotExist()
         press()
         ui.onNodeWithContentDescription("빠른 메뉴").assertIsDisplayed()
         photos("$prefix-round-edge", note.title)
         val menu = ui.onNodeWithContentDescription("빠른 메뉴").fetchSemanticsNode().boundsInRoot
         check(menu.left >= 0f && menu.top >= 0f && menu.right <= root.right && menu.bottom <= root.bottom)
-        // 손바닥(펜 근처의 손가락)은 무시, 펜이 떠나면 손가락도 고를 수 있다
-        /** 가운데에 새로 연다 */
-        fun fresh(away: Boolean = true) {
-            if (ui.onAllNodesWithContentDescription("빠른 메뉴").fetchSemanticsNodes().isNotEmpty()) press(Offset(4f, 4f))
-            if (ui.onAllNodesWithContentDescription("빠른 메뉴").fetchSemanticsNodes().isNotEmpty()) press(Offset(4f, 4f))
-            press(root.center); if (away) ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
-        }
-        fresh(false)
         fun menu() = ui.onNodeWithContentDescription("빠른 메뉴")
-        /** 메뉴 가운데에서 잰 dp 자리를 손가락으로 누른다 */
-        fun tap(x: Float, y: Float) = menu().performTouchInput { val u = width / 292f; click(Offset((146 + x) * u, (156 + y) * u)) }
-        val held = ink.brush.color
-        tap(102f * .37f, 102f * .93f)
-        ui.runOnIdle { check(ink.brush.color == held) { "palm" } }
-        // 부채 끝에 두면 나머지 펜이 굴러 나온다
-        val far = Offset(root.center.x + 120f * ui.density.density, root.center.y - 60f * ui.density.density)
-        ui.runOnIdle { event(MotionEvent.ACTION_HOVER_MOVE, 0, root.center); event(MotionEvent.ACTION_HOVER_MOVE, 0, far) }
-        photos("$prefix-round-rolled", note.title)
-        ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }
-        ui.waitForIdle()
+        /** 가운데에 새로 연다 */
+        fun fresh() {
+            if (ui.onAllNodesWithContentDescription("빠른 메뉴").fetchSemanticsNodes().isNotEmpty()) { wait(); press(Offset(4f, 4f)) }
+            press(root.center); menu().assertIsDisplayed()
+        }
+        /** 메뉴 가운데에서 잰 dp 자리 */
+        fun at(x: Float, y: Float) = menu().fetchSemanticsNode().boundsInRoot.let { b -> val u = b.width / 292f; b.topLeft + Offset((146 + x) * u, (156 + y) * u) }
+        fun tap(x: Float, y: Float) { stylus(at(x, y)); ui.waitForIdle() }
+        fun ring(i: Int) = Math.toRadians(78.0 - i * 14).let { (106 * kotlin.math.cos(it)).toFloat() to (106 * kotlin.math.sin(it)).toFloat() }
+        fun strokes() = model.document!!.sheets.single().strokes
+        val before = strokes().size
         fresh()
+        // 손가락과 손바닥에는 아무 일도 없다. 펜이 멀리 있어도 같다
+        val held = ink.brush.color; val pen = ink.brush.nib
+        ui.runOnIdle { event(MotionEvent.ACTION_HOVER_EXIT, 0) }; wait(); wait()
+        for ((x, y) in listOf(ring(3), 60f to -70f, 0f to 0f)) menu().performTouchInput { val u = width / 292f; click(Offset((146 + x) * u, (156 + y) * u)) }
+        ui.onRoot().performTouchInput { click(Offset(root.width - 20f, root.height * .5f)) }
+        menu().assertIsDisplayed(); ui.runOnIdle { check(ink.brush.color == held && ink.brush.nib == pen) { "palm" } }
+        // 골라도 떠 있어서 펜, 색, 굵기를 이어서 고른다
         ui.onNodeWithContentDescription("펜 붓펜").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         ui.runOnIdle { check(ink.brush.nib == Nib.BRUSH && !ink.panel) }
-        // 항목을 고르면 메뉴가 닫힌다
-        menu().assertDoesNotExist()
-        fresh()
+        menu().assertIsDisplayed(); ui.waitForIdle()
         val colors = (ink.recent + ink.custom + kr.ocrnote.ui.PaperColors.palette).distinct().take(7)
-        val spot = Math.toRadians(68.0 - 4 * 15); tap((102 * kotlin.math.cos(spot)).toFloat(), (102 * kotlin.math.sin(spot)).toFloat())
+        ring(4).let { tap(it.first, it.second) }
         ui.runOnIdle { check(ink.brush.color == colors[4]) }
-        menu().assertDoesNotExist()
-        fresh()
         tap(-88f, 0f)
         ui.runOnIdle { check(kotlin.math.abs(ink.brush.mm - ink.presets(ink.brush.kind)[0]) < .01f) { "${ink.brush.mm}" } }
+        menu().assertIsDisplayed(); photos("$prefix-round-picked", note.title)
+        // 가운데 맨 위에 온 펜 옆의 빈틈을 찍으면 가까운 펜이다. 밀면 돌기만 하고 고르지 않는다
+        val list = Nib.entries; val here = list.indexOf(Nib.BRUSH)
+        tap(24f, -100f); ui.runOnIdle { check(ink.brush.nib == list[here + 1] && ink.brush.color == colors[4]) { "${ink.brush.nib} ${ink.brush.color} ${colors[4]}" } }
+        stylus(at(-50f, -90f), at(0f, -100f), at(50f, -90f)); ui.waitForIdle()
+        ui.runOnIdle { check(ink.brush.nib == list[here + 1]) }; photos("$prefix-round-rolled", note.title)
+        tap(0f, -100f); ui.runOnIdle { check(list.indexOf(ink.brush.nib) < here + 1) { "손을 따라 돈다 ${ink.brush.nib}" }; check(ink.brush.color == colors[4]) { "색 ${ink.brush.nib} ${ink.brush.color} ${colors[4]}" } }
         // 가운데를 누르면 내 펜이 나온다
-        fresh()
         tap(0f, 0f); ui.onNodeWithContentDescription("내 펜 1").assertExists(); photos("$prefix-round-mine", note.title)
-        fresh(false)
-        // 메뉴 바깥에 바로 쓰면 메뉴가 닫히고 고른 색으로 써진다
-        val before = model.document!!.sheets.single().strokes.size
-        stylus(root.center - Offset(420f, 0f), root.center - Offset(360f, 0f), root.center - Offset(300f, 0f))
-        ui.onNodeWithContentDescription("빠른 메뉴").assertDoesNotExist()
-        ui.runOnIdle {
-            val strokes = model.document!!.sheets.single().strokes
-            check(strokes.size == before + 1 && strokes.last().color == colors[4]) { "color ${strokes.lastOrNull()?.color}" }
-        }
+        tap(0f, 0f)
+        // 메뉴 밖에 대면 닫히기만 한다. 미끄러져도 종이에 남지 않는다
+        ui.runOnIdle { check(strokes().size == before) }
+        val out = listOf(at(0f, 0f) - Offset(420f, 0f), at(0f, 0f) - Offset(360f, 0f), at(0f, 0f) - Offset(300f, 0f)).map { Offset(it.x.coerceAtLeast(12f), at(0f, 190f).y) }
+        stylus(out[0], out[1], out[2]); ui.waitForIdle(); menu().assertDoesNotExist()
+        ui.runOnIdle { check(strokes().size == before) { "닫은 펜이 획을 남겼다" } }
+        stylus(out[0], out[0] + Offset(60f, 0f), out[0] + Offset(110f, 0f))
+        ui.runOnIdle { check(strokes().size == before + 1 && strokes().last().color == colors[4]) { "color ${strokes().lastOrNull()?.color}" } }
         if (prefix == "020-phone") {
             val centers = listOf("글로 쓰기", "필통", "지우개", "올가미", "넣기").map {
                 ui.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y
@@ -1344,7 +1348,10 @@ class ScreenPhotoTest {
             pen(MotionEvent.ACTION_MOVE, false, to)
             pen(MotionEvent.ACTION_UP, false, to)
         }
+        /** 연 직후의 누름은 무시하므로 조금 기다린다 */
+        fun rest() = org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(600))
         fun hoverPress(held: Long) {
+            rest()
             pen(MotionEvent.ACTION_HOVER_MOVE, false)
             pen(MotionEvent.ACTION_HOVER_MOVE, true)
             menu(false)
@@ -1408,6 +1415,7 @@ class ScreenPhotoTest {
         // 메뉴가 열린 채 버튼을 누르고 닿으면 메뉴는 닫히고 지워진다
         hoverPress(100)
         menu(true)
+        rest()
         pressedLine(null)
         check(count() == 0) { "erase under menu ${count()}" }
 
@@ -1713,7 +1721,7 @@ class ScreenPhotoTest {
             val file = model.store.image("note-images/illustration")
             val app = model.getApplication<android.app.Application>()
             val cropped = app.coverBitmap("pending:${android.net.Uri.fromFile(file)}")
-            check(cropped.width == 710 && cropped.height == 1000)
+            check(maxOf(cropped.width, cropped.height) <= 1600)
             val key = model.store.copyCover(cropped)
             model.store.save(Document(Note(title = "여행 일지", cover = key)))
         }

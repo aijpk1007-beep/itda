@@ -184,5 +184,3 @@ fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any
     }
 }
 
-@Composable
-fun CoverPicture(cover: String, modifier: Modifier) = Box(modifier) { BookCover(cover, null, Modifier.fillMaxSize()) }

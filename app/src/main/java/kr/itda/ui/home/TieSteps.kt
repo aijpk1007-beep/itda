@@ -58,7 +58,7 @@ import kr.itda.ui.cal.tie
 import kr.itda.ui.cal.tiedTitle
 import kr.itda.ui.tap
 import kr.ocrnote.data.Note
-import kr.ocrnote.ui.note.CoverPicture
+import kr.ocrnote.ui.note.NoteFace
 import kr.ocrnote.ui.note.Material
 import kr.ocrnote.ui.note.displayTitle
 import kr.ocrnote.ui.note.material
@@ -201,7 +201,7 @@ internal fun Shelf(except: String? = null, whole: Boolean = true, pick: (Materia
     if (b == null) {
         val live = books.live.filter { it.id != except }
         if (live.isEmpty()) return Help("아직 노트나 문서가 없어요.")
-        (if (all) live else live.take(8)).forEach { n -> Pick(n.displayTitle, if (n.id in books.texts) "문서" else "노트", { CoverPicture(n.cover, Modifier.size(38.dp, 50.dp)) }) { book = n } }
+        (if (all) live else live.take(8)).forEach { n -> Pick(books.name(n), if (n.id in books.texts) "문서" else "노트", { NoteFace(books.model, n, n.id in books.texts, Modifier.size(38.dp, 50.dp)) }) { book = n } }
         if (!all && live.size > 8) Next("${live.size}권 모두 보기", Glyph.DOWN) { all = true }
         return
     }
@@ -216,7 +216,7 @@ internal fun PagePick(b: Note, whole: Boolean, back: () -> Unit, /** 누르는 �
     var most by remember(b.id) { mutableIntStateOf(12) }
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.height(44.dp).tap(onClick = back).semantics { contentDescription = "다른 문서나 노트 고르기" }.padding(end = 8.dp), Alignment.Center) { Icon(Glyph.LEFT, 18.dp, p.mut) }
-        T(b.displayTitle, 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+        T(books.name(b), 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
         if (whole && !text) Choice("노트 전체") { pick(Material(b.id, null, 0, b.displayTitle, false)) }
     }
     val l = pages ?: return

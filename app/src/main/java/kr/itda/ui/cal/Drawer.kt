@@ -66,7 +66,7 @@ import kr.itda.ui.tap
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.encodeArea
 import kr.ocrnote.data.Note
-import kr.ocrnote.ui.note.CoverPicture
+import kr.ocrnote.ui.note.NoteFace
 import kr.ocrnote.ui.note.Material
 import kr.ocrnote.ui.note.displayTitle
 import kr.ocrnote.ui.note.findPages
@@ -160,7 +160,7 @@ internal fun DrawerView(s: CalState, t: Target, drawer: Drawer, side: Boolean, m
             val word = drawer.word.trim()
             if (word.isNotEmpty()) {
                 val hits by produceState<List<Material>?>(null, word) { delay(250); value = books.model.findPages(word, books.texts).filter { m -> books.all?.get(m.noteId)?.trashed == false } }
-                val names = books.live.filter { b -> b.displayTitle.filterNot { it.isWhitespace() }.contains(word.filterNot { it.isWhitespace() }, true) }
+                val names = books.live.filter { b -> books.name(b).filterNot { it.isWhitespace() }.contains(word.filterNot { it.isWhitespace() }, true) }
                 if (names.isNotEmpty()) { Label("이름"); names.take(5).forEach { Book(it, books) { drawer.word = ""; drawer.all = true; drawer.book = it } } }
                 hits?.let { l -> if (l.isNotEmpty()) { Label("찾은 쪽 ${l.size}"); grid(l) } else if (names.isEmpty()) T("찾은 곳이 없어요. 글자를 읽어 두지 않은 스캔 문서와 손글씨는 이름으로만 찾아요.", 14.sp, Modifier.padding(top = 18.dp), p.mut) }
                 return@Column
@@ -189,7 +189,7 @@ internal fun DrawerView(s: CalState, t: Target, drawer: Drawer, side: Boolean, m
 @Composable
 private fun Label(t: String) = T(t, 13.sp, Modifier.padding(top = 16.dp, bottom = 8.dp), LocalPalette.current.mut, FontWeight.Medium)
 @Composable
-private fun Book(b: Note, books: Books, go: () -> Unit) = Pick(b.displayTitle, if (b.id in books.texts) "문서" else "노트", { CoverPicture(b.cover, Modifier.size(34.dp, 45.dp)) }, onClick = go)
+private fun Book(b: Note, books: Books, go: () -> Unit) = Pick(books.name(b), if (b.id in books.texts) "문서" else "노트", { NoteFace(books.model, b, b.id in books.texts, Modifier.size(34.dp, 45.dp)) }, onClick = go)
 
 /** 같은 이름의 다른 일정에 이었던 쪽이 먼저고, 이미 이은 것과 같은 책에서 이은 쪽이 다음이다 */
 internal fun nearby(s: CalState, books: Books, t: Target): List<Material> {

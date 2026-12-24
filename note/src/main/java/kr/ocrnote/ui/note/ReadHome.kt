@@ -72,6 +72,7 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
     var view by remember { mutableStateOf(prefs.shelfView("viewer.view")) }
     var order by remember { mutableStateOf(ReadOrder.entries.find { it.name == prefs.getString("viewer.order", null) } ?: ReadOrder.READ) }
     var turned by remember { mutableStateOf(prefs.getBoolean("viewer.turned", false)) }
+    var shut by remember { mutableStateOf(prefs.getBoolean("viewer.folders.shut", false)) }
     var reading by rememberSaveable { mutableStateOf(Reading.ALL) }
     var up by rememberSaveable { mutableStateOf("") }
     var folderMenu by rememberSaveable { mutableStateOf<String?>(null) }
@@ -167,8 +168,11 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
                 item("bar", { GridItemSpan(maxLineSpan) }) { bar() }
                 if (reading == Reading.ALL) {
                     // 노트만 든 폴더는 Note에서 보인다
-                    items(folders.filter { f -> books.any { it.folderId == f.id } || every.none { it.folderId == f.id } }, { "f" + it.id }) { f -> FolderTile(f, "문서 ${books.count { it.folderId == f.id }}", list, open = { folder = f.id }) { folderMenu = f.id } }
-                    covers(sorted(books.filter { it.folderId == null || it.folderId !in known }))
+                    val shelves = folders.filter { f -> books.any { it.folderId == f.id } || every.none { it.folderId == f.id } }; val loose = sorted(books.filter { it.folderId == null || it.folderId !in known })
+                    if (shelves.isNotEmpty()) item("folders", { GridItemSpan(maxLineSpan) }) { ShelfHead("폴더", shelves.size, !shut) { shut = !shut; prefs.edit().putBoolean("viewer.folders.shut", shut).apply() } }
+                    if (!shut) items(shelves, { "f" + it.id }) { f -> FolderTile(f, "문서 ${books.count { it.folderId == f.id }}", list, open = { folder = f.id }) { folderMenu = f.id } }
+                    if (shelves.isNotEmpty() && loose.isNotEmpty()) item("books", { GridItemSpan(maxLineSpan) }) { ShelfHead("문서", loose.size) }
+                    covers(loose)
                 } else sorted(books.filter { state(it) == reading }).let { l -> if (l.isEmpty()) wide("no") { T("이 조건에 맞는 문서가 없어요", 15.sp, Modifier.padding(top = 20.dp), p.mut) } else covers(l) }
             }
         } }

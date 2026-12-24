@@ -56,6 +56,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
     val all by model.books.collectAsStateWithLifecycle(null)
     val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
     val folders by model.folders.collectAsStateWithLifecycle(emptyList())
+    val words by model.firstWords.collectAsStateWithLifecycle(emptyMap())
     val books = remember(all) { all?.filterNot { it.trashed || it.formId != null } } ?: return
     val texts = remember(pdfs) { pdfs.toSet() }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -81,7 +82,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                     Heading("이어 보기", "새로 쓰기", Glyph.PEN, quick)
                     if (books.isEmpty()) T("쓰던 노트와 문서가 여기에 모여요.", 14.sp, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), p.mut)
                     else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(13.dp)) {
-                        books.take(7).forEachIndexed { i, note -> key(note.id) { Recent(note, model, i == 0, wide, note.id in texts, today) { open(note.id) } } }
+                        books.take(7).forEachIndexed { i, note -> key(note.id) { Recent(note, model, words[note.id], i == 0, wide, note.id in texts, today) { open(note.id) } } }
                     }
                     Spacer(Modifier.height(26.dp))
                 }
@@ -90,7 +91,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                     val across = (room / 220.dp).toInt().coerceIn(1, 3)
                     used.chunked(across).forEach { row ->
                         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
-                            row.forEach { (need, use) -> Used(need, use, texts, Modifier.weight(1f)) { openFor(need, (use.firstOrNull { it.id !in texts } ?: use.first()).id) } }
+                            row.forEach { (need, use) -> Used(need, use, model, words, texts, Modifier.weight(1f)) { openFor(need, (use.firstOrNull { it.id !in texts } ?: use.first()).id) } }
                             repeat(across - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
@@ -104,7 +105,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(16.dp)) {
                         row.forEach { note ->
                             if (note == null) New(Modifier.weight(1f), create)
-                            else Book(note, note.id in texts, Modifier.weight(1f)) { open(note.id) }
+                            else Book(note, model, words[note.id], note.id in texts, Modifier.weight(1f)) { open(note.id) }
                         }
                         repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -129,7 +130,7 @@ private fun Heading(title: String, action: String? = null, glyph: Glyph? = null,
 
 /** 마지막에 보던 쪽을 실제 그대로 작게 보인다. 맨 앞은 넓게 */
 @Composable
-private fun Recent(note: Note, model: NotesModel, big: Boolean, wide: Boolean, textbook: Boolean, today: LocalDate, open: () -> Unit) {
+private fun Recent(note: Note, model: NotesModel, words: String?, big: Boolean, wide: Boolean, textbook: Boolean, today: LocalDate, open: () -> Unit) {
     val p = LocalPalette.current
     val seen by produceState<Sheet?>(null, note.id, note.updatedAt) { value = model.lastSheet(note.id) }
     val height = if (wide) 194.dp else 124.dp
@@ -137,13 +138,13 @@ private fun Recent(note: Note, model: NotesModel, big: Boolean, wide: Boolean, t
     val shape = RoundedCornerShape(5.dp, 10.dp, 10.dp, 5.dp)
     Column(Modifier.width(width).tap(onClick = open)) {
         Row(Modifier.fillMaxWidth().height(height).shadow(2.dp, shape).background(p.sf).border(1.dp, p.ln, shape)) {
-            Box(Modifier.width(if (wide) 7.dp else 6.dp).fillMaxHeight().background(Cover.find(note.cover).spine))
+            Box(Modifier.width(if (wide) 7.dp else 6.dp).fillMaxHeight().background(if (note.cover == "none") note.line else kr.ocrnote.core.note.CoverShot.parse(note.cover)?.line?.let { androidx.compose.ui.graphics.Color(it) } ?: Cover.find(note.cover).spine))
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), Alignment.TopStart) {
                 val room = maxWidth
                 seen?.let { sheet -> Box(Modifier.wrapContentHeight(Alignment.Top, true)) { PaperSheet(sheet, model, room, preview = true) } }
             }
         }
-        T(note.displayTitle, 14.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Bold, lines = 1)
+        T(note.called(words), 14.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Bold, lines = 1)
         val page = seen?.page?.position?.plus(1)
         T(if (big) (if (textbook) "이어 읽기" else "이어 쓰기") else if (textbook && page != null) "${page}쪽 보는 중" else dayName(dayOf(note.updatedAt), today),
             12.sp, Modifier.padding(top = 1.dp), if (big) p.note else p.mut, if (big) FontWeight.Bold else FontWeight.Normal, lines = 1)
@@ -151,11 +152,11 @@ private fun Recent(note: Note, model: NotesModel, big: Boolean, wide: Boolean, t
 }
 
 @Composable
-private fun Used(need: Need, books: List<Note>, texts: Set<String>, modifier: Modifier, open: () -> Unit) {
+private fun Used(need: Need, books: List<Note>, model: NotesModel, words: Map<String, String>, texts: Set<String>, modifier: Modifier, open: () -> Unit) {
     val p = LocalPalette.current
     Row(modifier.heightIn(min = 66.dp).drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.tap(onClick = open), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Box(Modifier.width(56.dp).height(47.dp)) {
-            books.take(2).forEachIndexed { i, b -> BookCover(b.cover, null, Modifier.offset(x = (18 * i).dp).size(36.dp, 47.dp)) }
+            books.take(2).forEachIndexed { i, b -> SmallFace(b, model, b.id in texts, Modifier.offset(x = (18 * i).dp).size(36.dp, 47.dp)) }
         }
         Column(Modifier.weight(1f)) {
             T(need.name, 16.sp, weight = FontWeight.Medium, lines = 1)
@@ -190,14 +191,14 @@ private fun New(modifier: Modifier, create: () -> Unit) {
 }
 
 @Composable
-private fun Book(note: Note, textbook: Boolean, modifier: Modifier, open: () -> Unit) {
+private fun Book(note: Note, model: NotesModel, words: String?, textbook: Boolean, modifier: Modifier, open: () -> Unit) {
     val p = LocalPalette.current
     Column(modifier.tap(onClick = open).semantics(mergeDescendants = true) { }, horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            BookCover(note.cover, null, Modifier.fillMaxWidth())
+            BookFace(note, model, textbook, false, Modifier.fillMaxWidth())
             if (textbook) TextbookMark(Modifier.align(Alignment.BottomEnd).padding(8.dp))
         }
-        T(note.displayTitle, 13.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Medium, lines = 1, align = TextAlign.Center)
+        T(if (note.showsPage(textbook, false) && !note.white(textbook)) note.called(words) else note.plainTitle.ifBlank { words ?: "제목 없음" }, 13.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Medium, lines = 1, align = TextAlign.Center)
     }
 }
 

@@ -45,6 +45,8 @@ import kr.ocrnote.core.note.PageSpec
 import kr.ocrnote.core.note.PAGE_HEIGHT
 import kr.ocrnote.core.note.PAGE_WIDTH
 import kr.ocrnote.core.note.PaperSets
+import kr.ocrnote.core.note.CoverShape
+import kr.ocrnote.core.note.CoverShot
 import kr.ocrnote.core.note.CornellTheme
 import kr.ocrnote.core.note.LegalPaper
 import kr.ocrnote.core.note.PlannerTheme
@@ -56,6 +58,13 @@ import kr.ocrnote.ui.*
 val Note.displayTitle get() = if (plainTitle.isBlank()) kr.itda.core.withEmoji(emoji, "제목 없음") else title
 /** 이모지를 뺀 이름. 없으면 빈 글이다 */
 internal val Note.plainTitle get() = kr.itda.core.withoutEmoji(title)
+/** 이름이 없으면 첫 글을 이름처럼 보인다 */
+fun Note.called(words: String?) = if (plainTitle.isBlank() && !words.isNullOrBlank()) kr.itda.core.withEmoji(emoji, words) else displayTitle
+/** 이름 없는 노트의 첫 글 */
+@Composable
+internal fun NotesModel.words(): Map<String, String> { val l by firstWords.collectAsStateWithLifecycle(emptyMap()); return l }
+/** 흰 표지의 왼쪽 줄 색. 노트마다 다르고 바뀌지 않는다 */
+internal val Note.line get() = Cover.turns[id.hashCode().mod(Cover.turns.size)].spine
 internal val Note.emoji get() = kr.itda.core.emojiOf(title)
 
 internal enum class Cover(val key: String, val label: String, val color: Color) {
@@ -149,32 +158,37 @@ private fun DrawScope.pattern(style: Cover) {
     }
 }
 
+/** 흰 표지의 왼쪽 줄 하나 */
 @Composable
-internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifier, emoji: String = "") {
+internal fun CoverLine(color: Color) = Box(Modifier.fillMaxHeight().fillMaxWidth(.055f).background(color))
+
+/** 흰 표지 왼쪽 아래의 작은 이모지 */
+@Composable
+internal fun BoxWithConstraintsScope.CoverEmoji(emoji: String) {
+    if (emoji.isEmpty()) return
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth * .15f).toSp() }
+    kr.itda.ui.T(emoji, size, Modifier.align(Alignment.BottomStart).padding(start = maxWidth * .11f, bottom = maxHeight * .035f), lines = 1)
+}
+
+@Composable
+internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifier, emoji: String = "", line: Color = Cover.SEA.spine) {
     val style = Cover.find(key)
-    val photo = key.startsWith("photo:") || key.startsWith("pending:")
+    val shot = remember(key) { CoverShot.parse(key) }
+    val white = key == "none" || shot != null && shot.shape != CoverShape.FULL
     // 책등 쪽은 조금만, 펼치는 쪽은 많이 둥글다
     val shape = RoundedCornerShape(4.dp, 10.dp, 10.dp, 4.dp)
     val label = RoundedCornerShape(8.dp)
-    val context = LocalContext.current
     Box(modifier.aspectRatio(.77f).shadow(2.dp, shape).background(PaperColors.sheet, shape)) {
-        Box(Modifier.matchParentSize().clip(shape).background(style.color)) {
-            if (key.startsWith("photo:")) {
-                val path = key.removePrefix("photo:")
-                Photo(java.io.File(context.filesDir, path), 400, cover = true)
-            } else if (photo) {
-                val draft by produceState<android.graphics.Bitmap?>(null, key) {
-                    value = withContext(Dispatchers.IO) { runCatching { context.coverBitmap(key) }.getOrNull() }
-                }
-                draft?.let { Image(it.asImageBitmap(), "사진 표지", Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            }
-            Canvas(Modifier.matchParentSize()) {
-                if (!photo) pattern(style)
+        Box(Modifier.matchParentSize().clip(shape).background(if (white) PaperColors.sheet else style.color)) {
+            if (shot != null) CoverPhoto(shot)
+            if (white) CoverLine(shot?.line?.let { Color(it) } ?: line)
+            else Canvas(Modifier.matchParentSize()) {
+                if (shot == null) pattern(style)
                 drawRect(PaperColors.ink.copy(.15f), size = Size(size.width * .075f, size.height))
             }
             if (emoji.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxSize()) {
                 val size = with(androidx.compose.ui.platform.LocalDensity.current) { (maxWidth * .22f).toSp() }
-                kr.itda.ui.T(emoji, size, Modifier.padding(start = maxWidth * .13f, top = maxHeight * .06f), lines = 1)
+                if (white) CoverEmoji(emoji) else kr.itda.ui.T(emoji, size, Modifier.padding(start = maxWidth * .13f, top = maxHeight * .06f), lines = 1)
             }
             if (title != null) BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 val compact = maxWidth < 86.dp
@@ -191,46 +205,51 @@ internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifie
     }
 }
 
+/** 표지 고르기. [book]이면 표지 없음은 첫 쪽이다. 사진은 보일 자리와 모양을 먼저 정한다 */
 @Composable
-internal fun Covers(title: String?, key: String, grid: Boolean = false, choose: (String) -> Unit) {
+internal fun Covers(title: String?, key: String, grid: Boolean = false, book: Boolean = false, choose: (String) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) choose("pending:$uri")
+        if (uri != null) editing = "${CoverShot.PENDING}$uri"
     }
-    val photo = key.contains(':')
+    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val photo = CoverShot.parse(key) != null
     val options = Cover.entries
+    editing?.let { now -> return PhotoCover(now, pick, { editing = null }) { editing = null; choose(it) } }
     val preview: @Composable (Int) -> Unit = { index ->
         if (index == 0) {
-            PreviewChoice(photo, { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }) {
+            // 지금 사진 표지이면 그 사진의 자리를 다시 고른다
+            PreviewChoice(photo, { if (photo) editing = key else pick() }) {
                 if (photo) BookCover(key, title, Modifier.fillMaxWidth())
-                else Box(Modifier.fillMaxWidth().aspectRatio(.71f).background(MaterialTheme.colorScheme.surfaceContainer),
+                else Box(Modifier.fillMaxWidth().aspectRatio(.77f).background(MaterialTheme.colorScheme.surfaceContainer),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.AddPhotoAlternate, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Muted("사진으로")
+                Muted(if (photo) "사진 고치기" else "사진으로")
             }
         } else {
-            val cover = options[index - 1]
-            PreviewChoice(cover.key == key.removeSuffix("!"), { choose(cover.key) }) {
+            val cover = options.getOrNull(index - 2); val value = cover?.key ?: "none"; val on = value == key.removeSuffix("!")
+            PreviewChoice(on, { choose(value) }) {
                 Box {
-                    BookCover(cover.key, title, Modifier.fillMaxWidth())
-                    if (cover.key == key.removeSuffix("!")) PreviewCheck()
+                    BookCover(value, title, Modifier.fillMaxWidth())
+                    if (on) PreviewCheck()
                 }
-                Muted(cover.label)
+                Muted(cover?.label ?: if (book) "첫 쪽" else "표지 없음")
             }
         }
     }
     if (grid) BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = (maxWidth / 86.dp).toInt().coerceAtLeast(1)
         Column {
-            (0..options.size).chunked(columns).forEach { row ->
+            (0..options.size + 1).chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { row.forEach { preview(it) } }
             }
         }
     } else {
-        val state = androidx.compose.foundation.lazy.rememberLazyListState(Cover.find(key).ordinal)
+        val state = androidx.compose.foundation.lazy.rememberLazyListState(if (photo || key == "none") 0 else Cover.find(key).ordinal + 1)
         LaunchedEffect(photo) { if (photo) state.scrollToItem(0) }
         androidx.compose.foundation.lazy.LazyRow(state = state) {
-            items(options.size + 1) { preview(it) }
+            items(options.size + 2) { preview(it) }
         }
     }
 }
@@ -375,7 +394,7 @@ internal fun android.content.Context.screenPaperHeight(): Float {
 internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
     val prefs = LocalContext.current.getSharedPreferences("book_defaults", 0)
     var title by rememberSaveable { mutableStateOf("") }
-    var cover by rememberSaveable { mutableStateOf(model.freshCover()) }
+    var cover by rememberSaveable { mutableStateOf("none") }
     var paper by rememberSaveable { mutableStateOf(Paper.entries.find { it.name == prefs.getString("paper", null) } ?: Paper.BLANK) }
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     // 태블릿은 예전 "format" 기억(A4가 기본이던 값)을 쓰지 않아 처음에 화면 맞춤이 선택된다.
@@ -384,7 +403,6 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
         mutableStateOf(Format.entries.find { it.name == saved } ?: if (tablet) Format.SCREEN else Format.A4)
     }
     var landscape by rememberSaveable { mutableStateOf(prefs.getBoolean("landscape", false)) }
-    var useCover by rememberSaveable { mutableStateOf(true) }
     var editingCover by rememberSaveable { mutableStateOf(true) }
     var tags by rememberSaveable { mutableStateOf("") }
     var tagging by rememberSaveable { mutableStateOf(false) }
@@ -424,7 +442,7 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
                 defaults.putString("paper", paper.name).putString("size", format.name)
                     .putBoolean("landscape", landscape).apply()
                 val chosen = set.takeIf { custom == null }
-                val note = Note(title = title.trim(), cover = if (useCover) cover else "none",
+                val note = Note(title = title.trim(), cover = cover,
                     paper = if (chosen != null) Paper.SET else paper, folderId = model.folder, tagNames = tags, language = language)
                 val page = Page(noteId = note.id, position = 0, paper = paper, width = w, height = h, paperColor = tint)
                 if (custom != null && pdf) model.bookPdf(custom, note)
@@ -437,8 +455,7 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
             Column(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                     Box(Modifier.width(96.dp)) {
-                        if (useCover) BookCover(cover, null, Modifier.fillMaxWidth())
-                        else PaperPreview(if (set != null) Paper.SET else paper, tint, w, h, set?.let { PaperSets.plan(it).first().encode() })
+                        BookCover(cover, null, Modifier.fillMaxWidth())
                     }
                     Column(Modifier.weight(1f)) {
                         EditField(title, "이름", true, true) { title = it }
@@ -474,9 +491,9 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
                             }
                         }
                     }
-                } else SmallAction(if (useCover) "✓ 표지 사용" else "표지 사용 안 함") { useCover = !useCover }
+                }
                 when {
-                    editingCover -> Covers(null, cover, grid = true) { cover = it; useCover = true }
+                    editingCover -> Covers(null, cover, grid = true) { cover = it }
                     source == "내가 만든 종이" -> {
                         SmallAction("PDF를 속지로") { file.launch(arrayOf("application/pdf")) }
                         SmallAction("그림을 속지로") { image.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }

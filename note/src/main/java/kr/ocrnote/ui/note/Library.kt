@@ -166,10 +166,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
             if (note.trashed) model.delete(note.id) else model.update(note.copy(trashed = true))
             cancel()
         }
-        Action.COVER -> ShelfSheet("표지 바꾸기", cancel) { 
-            Covers(null, note.cover) { update(note.copy(cover = Cover.picked(it, note.id in pdfs))) }
-            Wide("첫 쪽을 표지로", Glyph.PAGES) { update(note.copy(cover = "none")) }
-        }
+        Action.COVER -> ShelfSheet("표지 바꾸기", cancel) { Covers(null, note.cover, book = note.id in pdfs) { update(note.copy(cover = Cover.picked(it, note.id in pdfs))) } }
         Action.MOVE -> ShelfSheet("폴더로 옮기기", cancel) { FolderChips(folders, model, note.folderId, true) { update(note.copy(folderId = it)) } }
         Action.MENU -> ShelfSheet("", cancel) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -254,7 +251,7 @@ private fun BookTile(note: Note, model: NotesModel, shelf: StudyShelf, view: She
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { signs(); T(date, 13.sp, color = p.mut, lines = 1) }
     } else Column(press) {
         Box { if (beside > 0 && !big) BundleCover(note, model, shelf) else BookFace(note, model, textbook, big, Modifier.fillMaxWidth()); if (picked != null) mark(false) }
-        ShelfLabel(if (note.showsPage(textbook, big) && note.emoji.isNotEmpty()) "${note.emoji} $name" else name, none, note.displayTitle) { signs(); T((listOf(date) + more).joinToString(", "), 12.sp, color = p.mut, lines = 1) }
+        ShelfLabel(if (note.showsPage(textbook, big) && !note.white(textbook) && note.emoji.isNotEmpty()) "${note.emoji} $name" else name, none, note.displayTitle) { signs(); T((listOf(date) + more).joinToString(", "), 12.sp, color = p.mut, lines = 1) }
     }
 }
 
@@ -298,7 +295,8 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     val shelf = remember(books, pages, tabs, linked) {
         StudyShelf(books.associateBy { it.id }, pages.groupBy { it.noteId }, tabs.groupBy { it.member.bookId }, linked.toSet())
     }
-    val folders by model.folders.collectAsStateWithLifecycle(initialValue = emptyList())
+    val shelved by model.folders.collectAsStateWithLifecycle<List<Folder>?>(null)
+    val folders = shelved.orEmpty()
     val outside = LocalOutside.current
     var creating by model::creating
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -377,7 +375,19 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     var drag by remember { mutableStateOf<Pair<Note, Offset>?>(null) }
     val spots = remember { mutableStateMapOf<String, Rect>() }
     val haptic = LocalHapticFeedback.current
-    LaunchedEffect(fresh, folders) { val i = folders.indexOfFirst { it.id == fresh }; if (i >= 0) { grid.animateScrollToItem(i + if (due.isNotEmpty()) 1 else 0); delay(1600); fresh = null } }
+    var folded by remember { mutableStateOf(prefs.getBoolean("folders.shut", false)) }
+    fun fold(v: Boolean) { folded = v; prefs.edit().putBoolean("folders.shut", v).apply() }
+    // 거르거나 폴더에 들어가면 맨 위부터 보인다. 첫 화면으로 돌아오면 보던 자리다
+    val place = listOf(trash, star, tag, kind, folderId); val seen = remember { mutableStateOf(place) }
+    SideEffect {
+        if (seen.value == place) return@SideEffect
+        val (i, o) = if (place == home) model.shelfSpot else 0 to 0
+        if (seen.value == home) model.shelfSpot = grid.firstVisibleItemIndex to grid.firstVisibleItemScrollOffset
+        seen.value = place; grid.requestScrollToItem(i, o)
+    }
+    // 맨 위를 보고 있었으면 뒤늦게 생긴 "오늘 복습"도 보이게 맨 위에 둔다
+    LaunchedEffect(due.isNotEmpty()) { if (due.isNotEmpty() && grid.firstVisibleItemIndex <= 1 && grid.firstVisibleItemScrollOffset == 0) grid.requestScrollToItem(0) }
+    LaunchedEffect(fresh, folders) { val i = folders.indexOfFirst { it.id == fresh }; if (i >= 0) { fold(false); grid.animateScrollToItem(i + if (due.isNotEmpty()) 2 else 1); delay(1600); fresh = null } }
     if (addingTag) NameDialog("새 태그", "", { addingTag = false }) { model.addTag(it.replace('\n', ' ').take(20), accent.toArgb(), tags.size) }
     if (addingFolder) NameDialog("폴더 추가", "", { addingFolder = false }) { fresh = Folder(name = it, position = (folders.maxOfOrNull { f -> f.position } ?: -1) + 1).also(model::addFolder).id; model.enter(null); tag = null; star = false; kind = Shown.ALL }
     fun chosen() = all.filter { it.id in picked.orEmpty() }
@@ -423,7 +433,8 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
             }
             val list = mode == ShelfView.LIST
             key(trash, star, tag, folderId, kind) {
-                LazyVerticalGrid(mode.cells(this@BoxWithConstraints.maxWidth), Modifier.fillMaxSize(), grid,
+                // 하나씩 읽히는 대로 놓으면 나중에 온 폴더가 위로 밀려나 숨는다. 다 읽고 한 번에 놓는다
+                if (loaded != null && shelved != null) LazyVerticalGrid(mode.cells(this@BoxWithConstraints.maxWidth), Modifier.fillMaxSize(), grid,
                     contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, if (picked != null) 100.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 24.dp)) {
                     if (due.isNotEmpty() && !trash && !narrowed && folderId == null) item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).tap { reviewing = true }.padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -431,7 +442,9 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
                         }
                     }
                     val shelves = if (trash || narrowed || folderId != null) emptyList() else folders
-                    items(shelves, key = { "f" + it.id }) { f ->
+                    // 폴더는 폴더끼리, 노트는 새 줄에서 노트끼리 모은다
+                    if (shelves.isNotEmpty()) item("folders", { GridItemSpan(maxLineSpan) }) { ShelfHead("폴더", shelves.size, !folded) { fold(!folded) } }
+                    if (!folded) items(shelves, key = { "f" + it.id }) { f ->
                         val within = books.filter { it.folderId == f.id }
                         DisposableEffect(f.id) { onDispose { spots.remove(f.id) } }
                         FolderTile(f, "${within.size}권", list, Modifier.onGloballyPositioned { spots[f.id] = it.boundsInRoot() }, over == f.id || fresh == f.id, { if (picked == null) model.enter(f.id) }) { if (picked == null) folderMenu = f.id }
@@ -443,6 +456,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
                                 .tap { up = Up.MAKE }, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(Glyph.ADD, 30.dp, p.note); T("만들기", 16.sp, weight = FontWeight.Bold) }
                         }
                     }
+                    if (shelves.isNotEmpty() && rows.isNotEmpty()) item("notes", { GridItemSpan(maxLineSpan) }) { ShelfHead("노트", rows.size) }
                     items(rows, key = { it.id }) { note ->
                         var at by remember { mutableStateOf(Offset.Zero) }
                         val menu = { if (picked == null) target = note.id }
@@ -527,6 +541,9 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     all.find { it.id == target }?.let { n -> BookActions(n, folders, model, n.id in pins, { pin(n.id) }) { target = null } }
 }
 
+/** 책장의 첫 화면: 거르지 않고 폴더 밖 */
+private val home = listOf(false, false, null, Shown.ALL, null)
+
 private data class StudyShelf(val books: Map<String,Note>, val pages: Map<String,List<StudyPage>>,
     val tabs: Map<String,List<TabInfo>>, val linked: Set<String>)
 
@@ -539,7 +556,7 @@ private fun BundleCover(note: Note, model: NotesModel, shelf: StudyShelf) {
         val spread = maxWidth * .14f; val width = maxWidth - spread
         for (i in shown.indices.reversed()) {
             val book = shelf.books[shown[i].member.noteId] ?: continue
-            BookCover(if (book.cover == "none") "plain" else book.cover, null, Modifier.align(Alignment.BottomStart).offset(x = spread * ((i + 1f) / shown.size)).width(width).scale(1f - .05f * (i + 1)))
+            BookCover(book.cover, null, Modifier.align(Alignment.BottomStart).offset(x = spread * ((i + 1f) / shown.size)).width(width).scale(1f - .05f * (i + 1)), line = book.line)
         }
         Box(Modifier.align(Alignment.BottomStart).width(width)) {
             BookFace(note, model, true, false, Modifier.fillMaxWidth())

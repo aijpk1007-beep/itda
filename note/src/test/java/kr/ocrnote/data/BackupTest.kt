@@ -37,7 +37,7 @@ class BackupTest {
         try {
             with(db.notes()) {
                 insert(Folder("f", "folder", position = 0))
-                put(Note("book", cover = "photo:$picture", folderId = "f"))
+                put(Note("book", cover = "photo:$picture|c,0.25,0.5,2.0,ff8fb0d6", folderId = "f"))
                 put(Note("member", favorite = true, language = "영어", tagNames = "강의"))
                 put(Note("snap"))
                 put(Note("extra"))
@@ -89,6 +89,12 @@ class BackupTest {
             copy.restore(target, file, false)
             fun count(query: String) = copy.openHelper.readableDatabase.query(query).use { it.moveToFirst(); it.getInt(0) }
             check(count("SELECT count(*) FROM Note") == 7)
+            // 사진 표지는 새 사진 이름이 되어도 보일 자리와 모양이 남는다
+            copy.openHelper.readableDatabase.query("SELECT cover FROM Note WHERE cover LIKE 'photo:%'").use {
+                val shots = buildList { while (it.moveToNext()) add(kr.ocrnote.core.note.CoverShot.parse(it.getString(0))!!) }
+                check(shots.size == 2 && shots.map { s -> s.path }.toSet().size == 2)
+                for (s in shots) check(s.shape == kr.ocrnote.core.note.CoverShape.CIRCLE && s.zoom == 2f && s.x == .25f && File(target, s.path!!).isFile) { "$s" }
+            }
             check(count("SELECT count(*) FROM Highlight h JOIN Page p ON p.id=h.pageId WHERE h.memo='시험' AND h.tint=2") == 2)
             // 더하기 복원은 같은 id의 녹음을 새 id로 들여오고, 새 획의 시점도 새 녹음을 가리킨다.
             check(count("SELECT count(*) FROM Recording") == 2)
@@ -113,9 +119,21 @@ class BackupTest {
             check(runCatching { copy.restore(target, broken, true) }.isFailure)
             check(target.walk().filter { it.isFile }.toSet() == before)
             check(count("SELECT count(*) FROM Note") == 7)
+            // 사진 표지는 새 사진 이름이 되어도 보일 자리와 모양이 남는다
+            copy.openHelper.readableDatabase.query("SELECT cover FROM Note WHERE cover LIKE 'photo:%'").use {
+                val shots = buildList { while (it.moveToNext()) add(kr.ocrnote.core.note.CoverShot.parse(it.getString(0))!!) }
+                check(shots.size == 2 && shots.map { s -> s.path }.toSet().size == 2)
+                for (s in shots) check(s.shape == kr.ocrnote.core.note.CoverShape.CIRCLE && s.zoom == 2f && s.x == .25f && File(target, s.path!!).isFile) { "$s" }
+            }
             var ticks = 0
             check(runCatching { copy.restore(target, file, true) { check(++ticks < 5) } }.isFailure)
             check(count("SELECT count(*) FROM Note") == 7)
+            // 사진 표지는 새 사진 이름이 되어도 보일 자리와 모양이 남는다
+            copy.openHelper.readableDatabase.query("SELECT cover FROM Note WHERE cover LIKE 'photo:%'").use {
+                val shots = buildList { while (it.moveToNext()) add(kr.ocrnote.core.note.CoverShot.parse(it.getString(0))!!) }
+                check(shots.size == 2 && shots.map { s -> s.path }.toSet().size == 2)
+                for (s in shots) check(s.shape == kr.ocrnote.core.note.CoverShape.CIRCLE && s.zoom == 2f && s.x == .25f && File(target, s.path!!).isFile) { "$s" }
+            }
             db.backup(root, BackupScope("member"), file.outputStream())
             check(ZipFile(file).use { it.preview().count } == 1)
         } finally {

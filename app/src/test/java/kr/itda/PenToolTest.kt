@@ -156,8 +156,8 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         hover(MotionEvent.ACTION_HOVER_MOVE); drag(.8f, .25f); assertEquals(1, pages())
         hover(MotionEvent.ACTION_HOVER_EXIT); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(800))
         drag(.8f, .25f, "new-pull"); assertEquals(2, pages())
-        // 빈 쪽이 끝에 있으면 더 만들지 않는다
-        repeat(3) { drag(.8f, .25f) }; assertEquals(2, pages()); shot("new-page")
+        // 비어 있어도 당길 때마다 하나씩 는다. 되돌리기 한 번에 하나씩 빠진다
+        repeat(6) { if (pages() < 3) drag(.8f, .25f) }; assertEquals(3, pages()); shot("new-page"); c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(2, pages())
         c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(1, pages())
     }
 
