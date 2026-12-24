@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>이음 묶음 시안</title>
+<meta name="claude:search" content="it:da 앱의 이음을 눌러 보는 시안. 한 메모를 여러 곳에 잇는 고리, Home의 이음 쪽, 이음 판 옆에서 여는 자료 서랍을 휴대폰과 태블릿 화면 안에서 직접 눌러 본다. 크림색 바탕에 초록, 보라, 갈색을 쓴다.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfece4,#16201b);--paper:light-dark(#fffdf7,#20232a);--sf:light-dark(#fff,#2a2f36);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#5b6571,#a9b2bd);--ln:light-dark(#e1e6eb,#3a424c);--s2:light-dark(#e9edf1,#2b3138);--cal:light-dark(#2f6d54,#97d2b7);--calB:light-dark(#e0f0e8,#213f33);--note:light-dark(#8a5024,#e8b98f);--noteB:light-dark(#f8e9d9,#452f1d);--view:light-dark(#7349a0,#cbb3ec);--viewB:light-dark(#eee6f8,#392d4b);--home:light-dark(#4964a5,#b3c3f3);--homeB:light-dark(#e3e9fb,#28345a);--on:light-dark(#fffdf7,#20232a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",Roboto,system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:32px;line-height:1.15;margin:0 0 14px;font-weight:800}
+h2{font-size:20px;margin:0}h3{font-size:14px;font-weight:500;color:var(--mut);margin:18px 0 6px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:start}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--cal);outline-offset:2px}
+.scenes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.scenes button{background:var(--sf);border-radius:14px;padding:10px 14px;min-height:52px;font-weight:700}.scenes [aria-pressed=true]{background:var(--cal);color:var(--on)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;margin-top:22px}
+.say ul{padding:0;margin:0;list-style:none}.say li{padding:10px 0;border-top:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+.phone{position:relative;width:100%;max-width:392px;height:800px;margin:0 auto;background:var(--paper);border-radius:34px;overflow:hidden;border:7px solid light-dark(#29302d,#4b5550)}
+.scr{height:100%;overflow-y:auto;padding:14px 14px 90px}
+.wrap{overflow-x:auto}.tab{position:relative;width:clamp(700px,100%,1130px);height:700px;margin:0 auto;background:var(--s2);border-radius:26px;overflow:hidden;border:9px solid light-dark(#29302d,#4b5550);display:flex;flex-direction:column}
+.row{display:flex;align-items:center;gap:10px}.sp{flex:1}.sm{font-size:13px;color:var(--mut)}.b{font-weight:700}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 14px;border-radius:13px;font-weight:700;font-size:15px;white-space:nowrap}
+.c{background:var(--calB);color:var(--cal)}.v{background:var(--viewB);color:var(--view)}.q{color:var(--mut);font-weight:500}.fill{background:var(--cal);color:var(--on)}
+.page{position:relative;margin-top:12px;background:light-dark(#fff,#f4f1ea);color:#292e36;border:1px solid var(--ln);border-radius:4px;height:560px;padding:22px 24px;overflow:hidden}
+.page h4{font-size:20px;font-weight:500;margin:0 0 10px}.page p{margin:0 0 8px}.page mark{background:#ffe36e}
+.fx{background:#eee6f8;color:#7349a0;text-align:center;font-size:26px;padding:14px;margin:12px 0}
+.dot{position:absolute;display:flex;align-items:center;gap:5px;min-height:44px;padding:0 6px;color:#2f6d54;font-weight:700;font-size:14px}
+.dot i{display:flex;align-items:center;gap:4px;background:#e0f0e8;border:1.5px solid #2f6d54;border-radius:14px;padding:3px 9px;font-style:normal}
+.stick{position:absolute;right:12px;width:44px;height:44px;display:grid;place-items:center}.stick i{width:25px;height:25px;background:#ffd84d;border:1.5px solid #b98a00;border-radius:4px}
+.part{outline:2px dashed #2f6d54aa;outline-offset:5px;border-radius:2px}
+.hand{font:22px/1.35 "Nanum Pen Script","Gaegu",cursive}
+.shade{position:absolute;inset:0;background:#0006;opacity:0;pointer-events:none;transition:opacity .2s}
+.sheet{position:absolute;inset:auto 0 0;background:var(--paper);border-radius:24px 24px 0 0;padding:18px 18px 20px;max-height:88%;overflow-y:auto;transform:translateY(105%);transition:transform .28s cubic-bezier(.25,.8,.25,1)}
+.open .shade{opacity:1;pointer-events:auto}.open .sheet{transform:none}
+textarea{width:100%;min-height:118px;border:0;border-radius:14px;padding:12px 14px;background:var(--noteB);color:inherit;resize:none;margin-top:10px}
+.it{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;border-top:1px solid var(--ln);padding:8px 2px}.it b{display:block;font-weight:600}.it .sm{display:block}
+.th{display:block;flex:none;width:66px;height:50px;border-radius:7px;border:1px solid var(--ln);background:#fff;color:#292e36;overflow:hidden;position:relative;font-size:9px;line-height:1.3;padding:5px 6px}
+.th.n{background:repeating-linear-gradient(#fff 0 11px,#dfe5ec 11px 12px);font:14px/12px "Nanum Pen Script",cursive}.th.e{background:var(--calB);color:var(--cal);font-size:15px;font-weight:700;display:grid;place-items:center}.th.p{background:linear-gradient(#cfd9d2 0 30%,#5e7280 30%);}
+.th u{position:absolute;inset:50% 12% 14%;background:#eee6f8;text-decoration:none;color:#7349a0;text-align:center}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1.5px solid var(--home);border-radius:24px;overflow:hidden;margin:14px 0 20px}.seg button{text-align:center;min-height:46px;border-radius:24px}.seg .on{background:var(--home);color:var(--on);font-weight:700}
+.mini{position:relative;display:block;width:100%;height:170px;border-radius:16px;background:var(--s2);overflow:hidden}
+.mini .th{position:absolute;width:auto;height:auto;font-size:11px}
+.lane{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;padding-bottom:4px}.lane button{flex:none;width:122px}.lane .th{width:122px;height:84px;font-size:12px;padding:8px}.lane .th.n{font-size:19px;line-height:12px}.lane b{display:block;font-size:14px;margin-top:5px}
+.bar{background:var(--paper);display:flex;align-items:center;gap:10px;padding:8px 14px;flex:none;min-height:62px}
+.body{flex:1;display:flex;min-height:0}.board{flex:1;position:relative;overflow:hidden;touch-action:none}
+.card{position:absolute;background:var(--sf);border-radius:10px;box-shadow:0 2px 6px #0002;overflow:hidden;cursor:grab;user-select:none;touch-action:none}.card .pic{display:block;background:#fff;color:#292e36;padding:12px 14px;font-size:14px;overflow:hidden}.card .pic.n{background:repeating-linear-gradient(#fff 0 25px,#dfe5ec 25px 26px)}.card>span:last-child{display:block;padding:7px 12px;font-size:14px}
+.card.new{outline:3px solid var(--cal)}
+.draw{width:0;flex:none;background:var(--paper);overflow:hidden;transition:width .26s cubic-bezier(.25,.8,.25,1);display:flex}.draw.on{width:372px}.draw>div{width:372px;flex:none;padding:12px 14px;overflow-y:auto}
+.find{width:100%;min-height:46px;border-radius:13px;border:1px solid var(--ln);background:var(--sf);color:inherit;font:inherit;padding:0 14px;margin-top:8px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.src{touch-action:none;user-select:none;position:relative;display:block;width:100%}.src .th{width:100%;height:124px;font-size:10px;padding:9px;border-radius:8px}.src .th.n{font-size:17px;line-height:12px}.src .sm{display:block;margin-top:3px;color:var(--ink)}.src em{position:absolute;right:5px;top:5px;font-style:normal;font-size:12px;font-weight:700;background:var(--cal);color:var(--on);border-radius:9px;padding:1px 7px}
+.big{height:430px;position:relative}.sel{position:absolute;border:2.5px dashed #2f6d54;background:#2f6d5422;touch-action:none;cursor:grab}
+.ghost{position:fixed;z-index:9;width:150px;pointer-events:none;opacity:.92;box-shadow:0 10px 24px #0004;border-radius:8px;transform:translate(-50%,-60%)}.ghost .th{width:150px;height:110px}
+.toast{position:absolute;inset:auto 14px 18px;margin:0 auto;max-width:420px;background:#292e36;color:#fff;border-radius:14px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:8px;font-size:15px;transform:translateY(140px);transition:transform .25s}.toast.up{transform:none}.toast button{color:#97d2b7;font-weight:700;min-height:44px;padding:0 12px}
+.back{position:absolute;left:14px;bottom:86px;background:var(--sf);box-shadow:0 4px 14px #0003;border-radius:14px}
+@media(min-width:900px){.stage.p{grid-template-columns:minmax(0,1fr) 392px;gap:56px;align-items:center}h1{font-size:42px}}
+@media(max-width:500px){.scenes button{padding:8px 10px;font-size:15px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+</head><body><main>
+<h1>한 번 쓰고, 여러 곳에서 꺼낸다</h1>
+<div class="scenes" id="scenes"></div>
+<div class="stage" id="stage"><section class="say" id="say"></section><div id="dev"></div></div>
+<p class="sm">문서, 메모, 일정은 모두 예시입니다.</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>s.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const ring='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" width="18" aria-hidden="true"><path d="M9.5 14.5l5-5M10.5 6.8l1.7-1.7a4.500 4.500 0 0 1 6.400 6.400l-1.700 1.700M13.500 17.200l-1.700 1.700a4.500 4.500 0 0 1-6.400-6.400l1.700-1.700"/></svg>';
+const scenes=[['many','고리 하나, 여러 곳'],['home','Home의 이음'],['draw','이음 판 자료 서랍']];
+const says={many:['초록 고리 3을 누르면 메모와 이은 곳 셋이 나옵니다.','메모를 고치면 세 곳에서 모두 바뀝니다.','이은 곳을 누르면 그리로 가고, ‘돌아가기’로 돌아옵니다.','‘여기서만 풀기’는 이 자리의 고리만 없앱니다. ‘메모 지우기’는 모든 곳에서 없앱니다.','노란 스티커메모는 붙인 자리에만 있습니다. ‘노트로 옮기기’를 누르면 고리로 바뀝니다.','위의 고리 단추는 이 문서의 이음 목록입니다. 다른 문서와 같이 쓰는 것만 볼 수 있습니다.'],home:['Home에 세 번째 쪽 ‘이음’이 생깁니다. 메인 탭은 그대로 넷입니다.','맨 위는 오늘 일정과 날짜에 이은 것을 펼친 판입니다.','어디에도 잇지 않은 노트를 아래에 모아 보여 줍니다. 누르면 바로 이을 수 있습니다.'],draw:['오른쪽 자료를 끌어 판에 놓으면 카드가 됩니다. 서랍은 열린 채로 남습니다.','자료를 누르면 크게 보입니다. 점선 상자를 끌면 그 부분만 놓입니다.','이미 놓은 쪽에는 ‘놓음’이 붙습니다.','판의 카드를 누르면 서랍에서 크게 열립니다.','서랍의 찾기는 문서와 노트 속 글자를 찾습니다. ‘저항’을 넣어 보세요.','휴대폰에서는 판을 보고 카드 순서를 바꿉니다. 자료는 잇기에서 판을 골라 넣습니다.']};
+let sc='many',m,h,d;
+const places0=()=>[{k:'doc',n:'소방설비기사 문서 2쪽',s:'옴의 법칙 부분',on:1},{k:'doc2',n:'전기 이론 문서 14쪽',s:'저항의 연결 부분',on:1},{k:'ev',n:'전기설비 점검',s:'오늘 10:00',on:1}];
+function reset(){m={at:'doc',text:'전류는 전압에 비례하고\n저항에는 반비례한다.\n점검 때 0.5 넘는지 보기',pl:places0(),open:null,moved:false,gone:false,back:false,only:false,stick:'그림 1은 시험에 자주 나옴'};h={open:null,tied:[]};d={on:true,view:null,q:'',cards:[{id:1,s:0,x:28,y:26,w:240},{id:2,s:3,x:296,y:26,w:240},{id:3,s:6,x:28,y:250,w:240}],n:4,last:0,sel:{x:18,y:104,w:250,h:92}}}
+const thumb=k=>k=='ev'?'<span class="th e">10:00</span>':k=='note'?'<span class="th n">전류는<br>전압에</span>':`<span class="th">${k=='doc'?'1. 직류회로':'2. 저항의 연결'}<u>${k=='doc'?'V = I R':'R1 + R2'}</u></span>`;
+const live=()=>m.pl.filter(p=>p.on);
+function many(){
+ const tied=!m.gone&&m.pl.find(p=>p.k==m.at)?.on,n=live().length,dot=(t)=>tied?`<button class="dot" style="${t}" data-a="memo" aria-label="이은 메모, ${n}곳"><i>${ring}${n}</i></button>`:'';
+ const head=(a,b)=>`<div class="row"><span style="font-size:24px">‹</span><span><span class="b">${a}</span><span class="sm" style="display:block">${b}</span></span><span class="sp"></span><button class="pill c" data-a="list" aria-label="이 문서의 이음">${ring}이음</button></div>`;
+ if(m.at=='ev')return `<div class="row"><span style="font-size:58px;font-weight:800;line-height:1">22</span><span class="sm">12월 화요일<br>주간</span></div><h3>10:00 - 12:00</h3><h2>전기설비 점검</h2><h3>이음 ${m.gone||!tied?0:1}</h3>${tied&&!m.gone?`<button data-a="memo" style="width:100%"><span style="display:block;background:var(--noteB);border-radius:14px;padding:14px;white-space:pre-line" class="hand">${esc(m.text)}</span><span class="row sm" style="margin-top:6px;color:var(--cal)">${ring}${n}곳에서 같이 써요</span></button>`:'<p class="sm">이은 것이 없어요.</p>'}`;
+ if(m.at=='doc2')return head('전기 이론 문서','14쪽')+`<div class="page"><h4>2. 저항의 연결</h4><p class="${tied?'part':''}">저항을 한 줄로 이으면 전체 저항은 합이 된다. 전류는 어디서나 같다.</p>${dot('right:14px;top:128px')}<div class="fx">R = R1 + R2</div><p>나란히 이으면 전체 저항은 가장 작은 저항보다 작다.</p></div>`;
+ return head('소방설비기사 문서','2쪽')+`<div class="page"><h4>1. 직류회로</h4><p class="${tied?'part':''}"><mark>전류는 전압에 비례하고 저항에 반비례한다.</mark> 이 관계를 옴의 법칙이라고 한다.</p>${dot('right:14px;top:128px')}<div class="fx" style="margin-top:${tied?44:12}px">V = I × R</div><p class="sm" style="color:#5b6571">그림 1. 기본 회로</p><svg viewBox="0 0 300 150" fill="none" stroke="#454c55" stroke-width="2.5" style="width:88%"><path d="M30 60V20h80l8-12 14 24 14-24 14 24 8-12h100v115H30V90M12 60h36M20 90h20"/></svg>${m.stick?(m.moved?`<button class="dot" style="right:14px;bottom:52px" data-a="stick" aria-label="노트로 옮긴 메모"><i>${ring}1</i></button>`:`<button class="stick" style="bottom:52px" data-a="stick" aria-label="스티커메모"><i></i></button>`):''}</div>`}
+function manySheet(){
+ if(m.open=='memo')return `<div class="row"><h2>이은 메모</h2><span class="sp"></span><button class="pill q" data-a="shut">닫기</button></div><textarea id="memoText" class="hand" aria-label="메모 내용">${esc(m.text)}</textarea><h3>이 메모를 쓰는 곳 ${live().length}</h3>${live().map(p=>`<button class="it" data-go="${p.k}">${thumb(p.k)}<span><b>${p.n}</b><span class="sm">${p.k==m.at?'지금 보는 곳':p.s}</span></span></button>`).join('')}<div class="two"><button class="pill c" data-a="off">여기서만 풀기</button><button class="pill q" data-a="kill">메모 지우기</button></div>`;
+ if(m.open=='stick')return m.moved?`<h2>노트로 옮긴 메모</h2><p class="hand" style="background:var(--noteB);border-radius:14px;padding:14px">${m.stick}</p><div class="it">${thumb('note')}<span><b>전기 공부 4쪽</b><span class="sm">새로 옮긴 자리</span></span></div>`:`<h2>스티커메모</h2><p class="sm" style="margin:2px 0 0">이 쪽에만 붙어 있어요</p><p class="hand" style="background:#fff0b0;color:#292e36;border-radius:4px;padding:14px">${m.stick}</p><button class="pill c" style="width:100%" data-a="move">노트로 옮기기</button>`;
+ const rows=[!m.gone&&m.pl.find(p=>p.k==m.at)?.on&&{t:m.text.split('\n')[0]||'빈 메모',n:live().length,a:'memo',k:'note'},m.at=='doc'&&m.stick&&m.moved&&{t:m.stick,n:1,a:'stick',k:'note'}].filter(Boolean).filter(r=>!m.only||r.n>1);
+ return `<h2>이 문서의 이음</h2><button class="pill ${m.only?'fill':'c'}" style="margin-top:12px" data-a="only" aria-pressed="${m.only}">다른 문서와 같이 쓰는 것만</button><div style="margin-top:12px">${rows.map(r=>`<button class="it" data-a="${r.a}">${thumb(r.k)}<span class="sp"><b>${esc(r.t)}</b><span class="sm">${m.at=='doc'?2:14}쪽</span></span><span class="row b" style="color:var(--cal);gap:4px">${ring}${r.n}</span></button>`).join('')||'<p class="sm">해당하는 이음이 없어요.</p>'}</div>`}
+const loose=[['여행 계획','12월 2일'],['오답 정리','11월 28일'],['펌프 메모','11월 20일']];
+function home(){return `<div class="row"><span style="font:italic 500 26px Roboto,sans-serif">Home</span><span class="sp"></span><span class="pill" style="background:var(--homeB);color:var(--home);font-size:24px">+</span></div><div class="seg"><button data-a="n1">오늘</button><button data-a="n2">노트</button><button class="on" aria-current="page">이음</button></div>
+<div class="row"><h2>오늘의 판</h2><span class="sp"></span><button class="pill" style="color:var(--home);padding:0" data-a="board">펼쳐 보기</button></div><button class="mini" data-a="board" aria-label="오늘의 판 펼쳐 보기"><span class="th" style="left:12px;top:14px;width:118px;height:84px">1. 직류회로<u>V = I R</u></span><span class="th n" style="left:142px;top:14px;width:104px;height:66px;font-size:17px">직렬 회로</span><span class="th p" style="left:258px;top:14px;width:78px;height:100px"></span><span class="th" style="left:142px;top:92px;width:104px;height:64px">할 일<br>압력계 읽기<br>누수 확인</span></button><p class="sm" style="margin:6px 0 0">전기설비 점검에 이은 것 3, 날짜에 이은 것 1</p>
+<h3 style="margin-top:26px">최근에 이은 것</h3><div class="lane">${[['','소방설비기사 2쪽','전기설비 점검'],['n','전기 공부 4쪽','소방설비기사 2쪽'],['p','분전반 사진','오늘']].map(([c,a,b])=>`<button data-go="${a}"><span class="th ${c}">${c=='n'?'전류는<br>전압에':c?'':'1. 직류회로<u>V = I R</u>'}</span><b>${a}</b><span class="sm">${b}에 이음</span></button>`).join('')}</div>
+<h3 style="margin-top:22px">많이 이어진 노트</h3>${[['전기 공부',7],['현장 점검',5],['업무 회의',3]].map(([n,c])=>`<button class="it" data-go="${n}">${thumb('note')}<b class="sp">${n}</b><span class="row b" style="color:var(--cal);gap:4px">${ring}${c}</span></button>`).join('')}
+<h3 style="margin-top:22px">안 이은 노트</h3>${loose.filter(l=>!h.tied.includes(l[0])).map(([n,t])=>`<div class="it">${thumb('note')}<span class="sp"><b>${n}</b><span class="sm">${t}</span></span><button class="pill c" data-tie="${n}">${ring}잇기</button></div>`).join('')||'<p class="sm">모두 이었어요.</p>'}`}
+const srcs=[['','소방설비기사 2쪽','1. 직류회로','V = I R','전류 전압 저항 옴'],['','소방설비기사 4쪽','3. 전력','P = V I','전력 전압'],['','전기 이론 14쪽','2. 저항의 연결','R1 + R2','저항 직렬 병렬'],['n','전기 공부 1쪽','직렬 회로','','직렬 저항'],['n','전기 공부 2쪽','저항<br>길수록 크고','','저항'],['n','현장 점검 3쪽','밸브 확인','','밸브 펌프'],['p','분전반 사진','','','사진']];
+const pic=([c,,t,f])=>`<span class="th ${c}">${t}${f?`<u>${f}</u>`:''}</span>`;
+const src=i=>`<button class="src" data-src="${i}" aria-label="${srcs[i][1]}">${pic(srcs[i])}${d.cards.some(c=>c.s==i)?'<em>놓음</em>':''}<span class="sm">${srcs[i][1]}</span></button>`;
+function drawer(){
+ if(d.view!=null){const s=srcs[d.view];return `<div class="row"><button class="pill q" style="padding:0 8px" data-a="dback">‹ 자료</button><span class="b">${s[1]}</span></div><div class="page big" id="big">${s[0]=='p'?'<div style="height:330px;background:linear-gradient(#cfd9d2 0 25%,#5e7280 25%)"></div>':`<h4 class="${s[0]=='n'?'hand':''}">${s[2]}</h4><p>전류는 전압에 비례한다.</p>${s[3]?`<div class="fx">${s[3]}</div>`:'<p class="hand">점검 때 다시 보기</p>'}<p>저항이 두 배가 되면 전류는 절반이 된다.</p>`}<div class="sel" id="sel" role="button" tabindex="0" aria-label="고른 부분" style="left:${d.sel.x}px;top:${d.sel.y}px;width:${d.sel.w}px;height:${d.sel.h}px"></div></div><div class="two"><button class="pill c" data-a="putall">쪽 전체 놓기</button><button class="pill fill" data-a="putpart">고른 부분 놓기</button></div>`}
+ const q=d.q.trim(),hit=srcs.map((s,i)=>i).filter(i=>!q||(srcs[i][1]+srcs[i][2]+srcs[i][4]).includes(q));
+ return `<div class="row"><h2>자료</h2><span class="sp"></span><button class="pill q" data-a="dshut">접기</button></div><input class="find" id="find" placeholder="문서와 노트에서 찾기" aria-label="자료 찾기" value="${esc(d.q)}"><div id="hits">${hits(q,hit)}</div>`}
+const hits=(q,hit)=>q?`<h3>찾은 쪽 ${hit.length}</h3><div class="grid">${hit.map(src).join('')}</div>`:`<h3>최근에 본 쪽</h3><div class="grid">${[0,3,2].map(src).join('')}</div><h3>이 일정과 가까운 자료</h3><div class="grid">${[1,4,5,6].map(src).join('')}</div>`;
+function cardHtml(c){const s=srcs[c.s];return `<div class="card ${c.id==d.last?'new':''}" data-card="${c.id}" role="button" tabindex="0" aria-label="${s[1]} 카드" style="left:${c.x}px;top:${c.y}px;width:${c.w}px"><span class="pic ${s[0]}" style="height:${c.part?74:142}px;${s[0]=='p'?'background:linear-gradient(#cfd9d2 0 25%,#5e7280 25%)':''}">${c.part?`<span class="fx" style="display:block;margin:0;padding:6px">${s[3]||s[2]}</span>`:`<span class="${s[0]=='n'?'hand':''}">${s[2]}</span>${s[3]?`<span class="fx" style="display:block;padding:10px;margin:14px 0 0">${s[3]}</span>`:''}`}</span><span>${s[1]}${c.part?' 일부':''}</span></div>`}
+const board=()=>`<div class="bar"><span style="font-size:26px">‹</span><span><span class="b">전기설비 점검</span><span class="sm" style="display:block">오늘 이음 ${d.cards.length}</span></span><span class="sp"></span><button class="pill ${d.on?'fill':'c'}" data-a="dopen" aria-expanded="${d.on}">+ 자료</button></div><div class="body"><div class="board" id="board">${d.cards.map(cardHtml).join('')}</div><div class="draw ${d.on?'on':''}" id="draw" ${d.on?'':'inert'}><div>${drawer()}</div></div></div><div class="toast" id="toast" role="status"></div>`;
+function draw(){
+ $('scenes').innerHTML=scenes.map(([k,n])=>`<button data-sc="${k}" aria-pressed="${k==sc}">${n}</button>`).join('');
+ $('say').innerHTML=`<ul>${says[sc].map(s=>`<li>${s}</li>`).join('')}</ul>`;$('stage').className='stage '+(sc=='draw'?'':'p');
+ if(sc=='draw'){if(!$('board'))$('dev').innerHTML=`<div class="wrap"><div class="tab" id="tab"></div></div>`;const first=!$('board'),t=$('toast')?.outerHTML;$('tab').innerHTML=board();if(t&&t.includes('up'))$('toast').outerHTML=t;$('stage').append($('say'));if(first)document.querySelector('.wrap').scrollLeft=9999;return}
+ $('stage').prepend($('say'));
+ if(!$('phone'))$('dev').innerHTML='<div class="phone" id="phone"><div class="scr" id="scr"></div><div id="bk"></div><div class="shade" id="shade"></div><div class="sheet" id="sheet" role="dialog" aria-label="이음"></div><div class="toast" id="toast" role="status"></div></div>';
+ const o=sc=='many'?m.open:h.open;$('scr').innerHTML=sc=='many'?many():home();$('bk').innerHTML=sc=='many'&&m.back?'<button class="pill back" data-a="ret">소방설비기사 2쪽으로 돌아가기</button>':'';
+ if(o)$('sheet').innerHTML=sc=='many'?manySheet():`<h2>${h.open}, 어디에 이을까요</h2><h3>오늘 일정</h3>${['전기설비 점검','업무 회의','전기 공부'].map((n,i)=>`<button class="it" data-pick="${n}"><span class="sm" style="width:46px">${['10:00','14:00','19:00'][i]}</span><b>${n}</b></button>`).join('')}`;
+ $('phone').classList.toggle('open',!!o);if(o)$('toast').className='toast';$('sheet').inert=!o}
+let undo;function toast(t,f){undo=f;$('toast').innerHTML=`<span class="sp">${t}</span>${f?'<button data-a="undo">되돌리기</button>':''}`;$('toast').className='toast up';clearTimeout(toast.t);toast.t=setTimeout(()=>{if($('toast'))$('toast').className='toast'},6000)}
+function put(i,x,y,part){const old=structuredClone(d.cards);if(x==null){x=30+(d.n*46)%300;y=60+(d.n*52)%300}d.last=d.n;d.cards.push({id:d.n++,s:i,x,y,w:part?210:240,part});draw();toast(`${srcs[i][1]}${part?' 일부':''}을 놓았어요`.replace(/([쪽부분진])을/,'$1을'),()=>{d.cards=old})}
+document.addEventListener('click',e=>{if(e.target.id=='shade'){m.open=h.open=null;draw();return}const b=e.target.closest('button');if(!b)return;const D=b.dataset,a=D.a;
+ if(D.sc){sc=D.sc;$('dev').innerHTML='';reset();draw();return}
+ if(a=='undo'){undo?.();$('toast').className='toast';draw();return}
+ if(sc=='many'){
+  if(D.go){m.back=D.go!=m.at&&D.go!='doc';m.at=D.go;m.open=null}
+  else if(a=='memo'||a=='list'||a=='stick')m.open=a;else if(a=='shut')m.open=null;else if(a=='only')m.only=!m.only
+  else if(a=='ret'){m.at='doc';m.back=false}
+  else if(a=='off'){const p=m.pl.find(p=>p.k==m.at);p.on=0;m.open=null;draw();toast('여기서만 풀었어요. 다른 곳에는 남아 있어요',()=>p.on=1);return}
+  else if(a=='kill'){m.gone=true;m.open=null;draw();toast(`메모를 ${live().length}곳에서 모두 지웠어요`,()=>m.gone=false);return}
+  else if(a=='move'){m.moved=true;m.open=null;draw();toast('전기 공부 노트로 옮겼어요',()=>m.moved=false);return}
+  draw();return}
+ if(sc=='home'){if(D.tie){h.open=D.tie;draw()}else if(D.pick){const n=h.open;h.tied.push(n);h.open=null;draw();toast(`${n}, ${D.pick}에 이었어요`,()=>h.tied=h.tied.filter(x=>x!=n))}else if(a=='board')toast('앱에서는 판이 열려요. 위의 ‘이음 판 자료 서랍’에서 볼 수 있어요');else if(D.go)toast(`앱에서는 ${D.go}, 그 자리가 열려요`);else if(a)toast('지금 앱에 있는 쪽이라 시안에서는 뺐어요');return}
+ if(a=='dopen'||a=='dshut'){d.on=a=='dopen'?!d.on:false;$('draw').classList.toggle('on',d.on);$('draw').inert=!d.on;const o=document.querySelector('[data-a=dopen]');o.className='pill '+(d.on?'fill':'c');o.ariaExpanded=d.on;return}
+ if(a=='dback'){d.view=null;draw()}else if(a=='putall')put(d.view);else if(a=='putpart')put(d.view,null,null,true);else if(D.src&&e.detail==0){d.view=+D.src;draw()}
+});
+document.addEventListener('input',e=>{if(e.target.id=='memoText')m.text=e.target.value;if(e.target.id=='find'){d.q=e.target.value;const q=d.q.trim();$('hits').innerHTML=hits(q,srcs.map((s,i)=>i).filter(i=>(srcs[i][1]+srcs[i][2]+srcs[i][4]).includes(q)))}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape'&&sc!='draw'){m.open=h.open=null;draw()}const c=e.target.closest?.('[data-card]');if(c&&e.key=='Enter'){d.view=d.cards.find(x=>x.id==c.dataset.card).s;d.on=true;draw()}});
+document.addEventListener('pointerdown',e=>{if(sc!='draw')return;const s=e.target.closest('[data-src]'),c=e.target.closest('[data-card]'),z=e.target.closest('#sel');if(!s&&!c&&!z)return;
+ const x0=e.clientX,y0=e.clientY;let g,mv=false;const card=c&&d.cards.find(x=>x.id==c.dataset.card),ox=card?.x,oy=card?.y,i=z?d.view:s?+s.dataset.src:null;if(z||c)e.preventDefault();
+ const move=ev=>{const dx=ev.clientX-x0,dy=ev.clientY-y0;if(!mv&&Math.hypot(dx,dy)<8)return;mv=true;if(card){card.x=Math.max(0,ox+dx);card.y=Math.max(0,oy+dy);c.style.left=card.x+'px';c.style.top=card.y+'px';return}if(!g){g=document.createElement('div');g.className='ghost';g.innerHTML=pic(srcs[i]);document.body.append(g)}g.style.left=ev.clientX+'px';g.style.top=ev.clientY+'px'};
+ const up=ev=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);g?.remove();if(ev.type=='pointercancel')return;if(!mv){if(card){d.view=card.s;d.on=true;draw()}else if(s){d.view=i;draw()}return}if(card)return;const r=$('board').getBoundingClientRect();if(ev.clientX>r.left&&ev.clientX<r.right&&ev.clientY>r.top&&ev.clientY<r.bottom)put(i,Math.max(8,ev.clientX-r.left-110),Math.max(8,ev.clientY-r.top-80),!!z)};
+ addEventListener('pointermove',move);addEventListener('pointerup',up);addEventListener('pointercancel',up)});
+reset();draw();
+}
+</script></body></html>
