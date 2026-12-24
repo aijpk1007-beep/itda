@@ -168,6 +168,10 @@ internal fun Sheet.written(): PaperBox? {
 internal fun SmallFace(note: Note, model: NotesModel, book: Boolean, modifier: Modifier) =
     if (note.showsPage(book, false)) BookFace(note, model, book, false, modifier) else BookCover(note.cover, null, modifier)
 
+/** 책장 밖에서 쓰는 작은 표지 */
+@Composable
+fun NoteFace(model: NotesModel, note: Note, book: Boolean, modifier: Modifier) = SmallFace(note, model, book, modifier)
+
 @Composable
 internal fun ShelfDot(color: Color, on: Boolean, label: String, go: () -> Unit) = Box(Modifier.size(52.dp).tap(onClick = go).semantics { contentDescription = label; selected = on }, Alignment.Center) {
     if (on) Box(Modifier.size(40.dp).border(2.dp, LocalPalette.current.ink, CircleShape)); Box(Modifier.size(30.dp).clip(CircleShape).background(color))

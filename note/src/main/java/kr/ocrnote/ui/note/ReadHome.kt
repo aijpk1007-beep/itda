@@ -75,19 +75,11 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
     var reading by rememberSaveable { mutableStateOf(Reading.ALL) }
     var up by rememberSaveable { mutableStateOf("") }
     var folderMenu by rememberSaveable { mutableStateOf<String?>(null) }
-    var finding by rememberSaveable { mutableStateOf(false) }
-    var word by rememberSaveable { mutableStateOf("") }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     val inside = folders.find { it.id == folder }
     // 이름뿐 아니라 읽어 둔 글자에서도 찾는다
-    val ids = remember(books) { books.mapTo(HashSet()) { it.id } }
-    var more by remember(word) { mutableStateOf(emptySet<String>()) }
-    val inText by produceState(emptyList<Pair<String, List<SearchHit>>>(), word, ids) {
-        if (word.isBlank()) { value = emptyList(); return@produceState }
-        delay(250); value = runCatching { root.search(word) }.getOrDefault(emptyList()).filter { it.entry.noteId in ids && it.entry.pageId != null && (it.entry.kind == SearchKind.PDF || it.entry.kind == SearchKind.PAGE) }.groupBy { it.entry.noteId }.toList()
-    }
     LaunchedEffect(Unit) { r.scan.resume() }
-    BackHandler(finding || inside != null || reading != Reading.ALL) { if (finding) { finding = false; word = "" } else if (reading != Reading.ALL) reading = Reading.ALL else folder = null }
+    BackHandler(inside != null || reading != Reading.ALL) { if (reading != Reading.ALL) reading = Reading.ALL else folder = null }
     books.find { it.id == menu }?.let { n -> BookActions(n, folders, root) { menu = null } }
     val recent = r.recent(books); val known = folders.mapTo(HashSet()) { it.id }
     /** 마지막에 보던 쪽 번호와 전체 쪽 수 */
@@ -126,40 +118,15 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
     }
     folders.find { it.id == folderMenu }?.let { f -> FolderMenu(f, root, every.filter { it.folderId == f.id }, { folder = f.id }) { folderMenu = null } }
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (inside != null && !finding) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (finding) {
-                val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { focus.requestFocus() }
-                Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).padding(start = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                    Icon(Glyph.FIND, 19.dp, p.mut)
-                    BasicTextField(word, { word = it.take(60) }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "문서와 글자 찾기" }, textStyle = TextStyle(p.ink, 16.sp), singleLine = true, cursorBrush = SolidColor(p.view)) { inner -> Box { if (word.isEmpty()) T("문서와 글자 찾기", 16.sp, color = p.mut); inner() } }
-                }
-                IconTap(Glyph.CLOSE, "찾기 닫기", box = 46.dp) { finding = false; word = "" }
-            } else {
-                if (inside != null && !LocalBarBack.current) BackTile("전체 문서로", p.view, p.viewB) { folder = null }
-                T(inside?.name ?: "내 문서", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
-                IconTap(Glyph.FIND, "문서 찾기", box = 46.dp) { finding = true }
-                if (books.isNotEmpty() && inside == null) IconTap(Glyph.FOLDER, "새 폴더", box = 46.dp) { up = "folder" }
-                IconTap(Glyph.ADD, "PDF 가져오기", size = 24.dp, box = 46.dp, onClick = import)
-            }
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (inside != null) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (inside != null && !LocalBarBack.current) BackTile("전체 문서로", p.view, p.viewB) { folder = null }
+            T(inside?.name ?: "내 문서", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+            IconTap(Glyph.FIND, "찾기", box = 46.dp) { outside?.find?.invoke() }
+            if (books.isNotEmpty() && inside == null) IconTap(Glyph.FOLDER, "새 폴더", box = 46.dp) { up = "folder" }
+            IconTap(Glyph.ADD, "PDF 가져오기", size = 24.dp, box = 46.dp, onClick = import)
         }
-        val words = word.filterNot { it.isWhitespace() }
-        BoxWithConstraints { LazyVerticalGrid(view.cells(maxWidth), Modifier.fillMaxSize(), r.shelf, contentPadding = PaddingValues(20.dp, 2.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list && words.isEmpty()) 0.dp else 22.dp)) {
-            if (words.isNotEmpty()) {
-                val l = books.filter { b -> b.displayTitle.filterNot { it.isWhitespace() }.contains(words, true) || b.tagNames.contains(word.trim(), true) }
-                if (l.isNotEmpty()) { head("이름"); covers(l) }
-                if (inText.isNotEmpty()) head("문서 속 글자")
-                for ((id, rows) in inText) { val b = books.find { it.id == id } ?: continue
-                    item("t$id", { GridItemSpan(maxLineSpan) }) { Column(Modifier.widthIn(max = 720.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-                        T("${b.displayTitle}, ${rows.size}곳", 15.sp, weight = FontWeight.Bold, lines = 1)
-                        for (h in rows.take(if (id in more) 60 else 3)) Column(Modifier.tap("찾은 곳 열기") { r.openFound(id, h.entry.pageId!!, h.entry.takeIf { it.kind == SearchKind.PDF }?.let { listOf(PaperBox(it.x, it.y, it.w, it.h)).encodeArea() }, word.trim()) }.semantics(mergeDescendants = true) { contentDescription = "${h.pageNumber}쪽, ${h.entry.text}" }) {
-                            T("${h.pageNumber}쪽" + if (h.entry.kind == SearchKind.PAGE) ", ${h.entry.text.lines().firstOrNull { findMatch(it, word) != null } ?: h.entry.text}" else "", 13.sp, Modifier.padding(bottom = 3.dp), p.mut, lines = 1)
-                            if (h.entry.kind == SearchKind.PDF) HitPicture(root, h.entry.pageId, h.entry.text, word, PaperBox(h.entry.x, h.entry.y, h.entry.w, h.entry.h))
-                        }
-                        if (rows.size > 3 && id !in more) T("${rows.size - 3}곳 더 보기", 14.sp, Modifier.tap { more = more + id }.padding(vertical = 8.dp), p.view, FontWeight.Bold)
-                    } }
-                }
-                wide("no") { T(if (l.isEmpty() && inText.isEmpty()) "찾은 곳이 없어요. 한 번도 열지 않은 문서와, 글자를 읽어 두지 않은 스캔 문서는 이름으로만 찾아요." else "한 번도 열지 않은 문서와, 글자를 읽어 두지 않은 스캔 문서는 이름으로만 찾아요.", 13.sp, Modifier.padding(top = 10.dp), p.mut) }
-            } else if (inside != null) {
+        BoxWithConstraints { LazyVerticalGrid(view.cells(maxWidth), Modifier.fillMaxSize(), r.shelf, contentPadding = PaddingValues(20.dp, 2.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 22.dp)) {
+            if (inside != null) {
                 val l = sorted(books.filter { it.folderId == inside.id && (reading == Reading.ALL || state(it) == reading) })
                 item("bar", { GridItemSpan(maxLineSpan) }) { bar() }
                 if (l.isEmpty()) wide("no") { T(if (reading == Reading.ALL) "이 폴더에는 문서가 없어요" else "이 조건에 맞는 문서가 없어요", 15.sp, Modifier.padding(top = 20.dp), p.mut) } else covers(l)

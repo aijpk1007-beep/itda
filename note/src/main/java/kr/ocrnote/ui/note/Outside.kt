@@ -79,6 +79,8 @@ class Outside(
     val today: () -> List<TodayBook> = { emptyList() },
     /** Viewer에서 온 곳으로 돌아간다. 일정에서 열었으면 일정이고, 아니면 첫 화면이다 */
     val leave: () -> Unit = {},
+    /** 일정과 노트와 문서를 한 번에 찾는 창 */
+    val find: (() -> Unit)? = null,
 )
 class TodayBook(val noteId: String, val pageId: String?, val title: String, val text: String, val go: () -> Unit)
 /** 쪽의 한 부분이 이어진 곳 */

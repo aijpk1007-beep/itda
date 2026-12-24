@@ -49,6 +49,7 @@ class Books(val model: NotesModel, val all: Map<String, Note>?, val texts: Set<S
     /** 이을 수 있는 공책과 교재. 최근 것이 앞이다 */
     val live = all.orEmpty().values.filter { !it.trashed }.sortedByDescending { it.updatedAt }
     fun lost(x: Tie) = !x.photo && x.memoId == null && all != null && all[x.noteId].let { it == null || it.trashed }
+    fun name(b: Note) = b.displayTitle.ifBlank { "제목 없음" }
     /** 이름을 바꿨으면 지금 이름으로 보인다 */
     fun title(x: Tie) = memo(x.memoId)?.title ?: (all?.get(x.noteId)?.let { x.copy(name = it.displayTitle) } ?: x).title
 }

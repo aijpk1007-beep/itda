@@ -124,8 +124,8 @@ class ViewerScreenTest {
         text("할게요"); waitFor { (0..3).count { BookSample.scanned(c.activity, it) } == 4 }; settle()
         tap("글자 찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("저항에 반비례"); waitFor { c.onAllNodesWithText("4곳").fetchSemanticsNodes().isNotEmpty() }
         tap("찾은 곳 모두 보기"); shot("v-scanlist"); c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); settle(); shot("v-scanhit")
-        tap("찾기 닫기"); c.runOnIdle { trail.restart() }; tap("뒤로"); tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("반비례"); waitFor { c.onAllNodesWithText("스캔한 기출, 4곳").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("vh-words")
-        c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); ready(); assertEquals("반비례", notes.reader.query())
+        tap("찾기 닫기"); c.runOnIdle { trail.restart() }; tap("뒤로"); tap("찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("반비례"); waitFor { c.onAllNodesWithContentDescription("3곳 더 보기").fetchSemanticsNodes().isNotEmpty() }; tap("3곳 더 보기"); shot("vh-words")
+        c.onNodeWithText("2쪽: 전류는", substring = true).performClick(); ready(); assertEquals("반비례", notes.reader.query())
     }
     @Test fun `몰입 보기와 더보기`() {
         open(); tap("더보기"); shot("v-more"); text("미색"); text("밀어서"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; shot("v-sepia")
@@ -151,8 +151,8 @@ class ViewerScreenTest {
         // 다른 탭에 다녀와도 보던 쪽 그대로다
         c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 3 }; ready(); assertFalse(notes.reader.home)
         c.runOnIdle { trail.restart() }; tap("뒤로"); assertTrue(notes.reader.home); c.onNodeWithText("이어 읽기").assertExists()
-        tap("문서 찾기"); c.onNodeWithContentDescription("문서와 글자 찾기").performTextInput("소방"); settle(); shot("vh-find"); text("소방설비기사 문서"); ready(); assertEquals("book", notes.reader.bookId)
-        back(); assertTrue(notes.reader.home); settle(); shot("vh-more"); c.onNodeWithText("오늘 날짜에 이음").assertExists()
+        tap("찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("소방"); waitFor { c.onAllNodesWithContentDescription("문서 1개").fetchSemanticsNodes().isNotEmpty() }; shot("vh-find"); text("소방설비기사 문서"); ready(); assertEquals("book", notes.reader.bookId)
+        back(); assertTrue(notes.reader.home); assertEquals(3, s.find); back(); assertNull(s.find); shot("vh-more"); c.onNodeWithText("오늘 날짜에 이음").assertExists()
         tap("보기 방식, 지금은 표지"); text("목록"); shot("vh-list"); tap("보기 방식, 지금은 목록"); text("표지"); text("거르기"); shot("vh-filter"); text("안 읽음"); settle(); shot("vh-new")
         c.onNodeWithText("이어 읽기").assertDoesNotExist(); back(); c.onNodeWithText("이어 읽기").assertExists(); tap("정렬, 최근 읽은 순"); text("이름순"); shot("vh-order"); c.onNode(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle()
         // 일정에서 열면 일정으로 돌아간다

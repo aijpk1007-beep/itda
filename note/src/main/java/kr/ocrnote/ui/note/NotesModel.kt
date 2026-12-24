@@ -930,6 +930,21 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         scrollTo = index + 1
     }
 
+    /** 통째로 든 줄을 찾고, 없으면 띄어 쓴 낱말이 모두 든 권을 찾는다 */
+    suspend fun findAll(query: String): List<SearchHit> {
+        val whole = search(query); val words = query.trim().split(Regex("\\s+"))
+        if (whole.isNotEmpty() || words.size < 2) return whole
+        val each = words.map { search(it) }; val all = each.map { l -> l.map { it.entry.noteId }.toSet() }.reduce(Set<String>::intersect)
+        return each.flatten().filter { it.entry.noteId in all }.distinctBy { it.entry.id }
+    }
+    /** 찾은 자리를 열고 비춘다. 문서는 Viewer에서 연다 */
+    fun openHit(id: String, doc: Boolean, hit: SearchHit?, word: String) {
+        val page = hit?.entry?.pageId
+        if (!doc) { if (hit == null) openBook(id) else go(id, page, hit.flash()) }
+        else if (page == null) reader.open(id)
+        else reader.openFound(id, page, hit.entry.takeIf { it.kind == SearchKind.PDF }?.let { listOf(PaperBox(it.x, it.y, it.w, it.h)).encodeArea() }, word.trim())
+    }
+
     internal suspend fun search(query: String, note: String? = null): List<SearchHit> =
         withContext(Dispatchers.IO) { store.find(query, note) }
 

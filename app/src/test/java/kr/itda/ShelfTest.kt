@@ -58,6 +58,12 @@ class ShelfTest {
         c.onNodeWithText("고정").assertExists(); c.onNodeWithText("인쇄").assertExists()
     }
 
+    @Test fun `일정 이름에 이모지를 붙인다`() {
+        val s = open(); c.runOnIdle { s.tab = 1; s.edit(s.event("e")!!) }; settle(); shot("em-event")
+        tap("이모지 붙이기"); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("소화기"); settle(); c.onNodeWithText("🧯").performClick(); settle(); shot("em-event-on")
+        assertEquals("🧯 점심 식사", s.draft!!.event.name); c.runOnIdle { assertTrue(s.save()) }; settle()
+        assertEquals("🧯 점심 식사", s.event("e")!!.name)
+    }
     @Test fun `이모지를 붙이고 떼고 폴더 색을 바꾼다`() {
         open(); fun menu() { c.onAllNodesWithText("펌프 점검표", substring = true).onFirst().performTouchInput { longClick() }; settle() }
         fun title() = kotlinx.coroutines.runBlocking { notes.nameOf("form") }

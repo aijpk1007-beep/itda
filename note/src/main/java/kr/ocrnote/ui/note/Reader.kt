@@ -107,7 +107,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     var coming by mutableStateOf<String?>(null)
         private set
     private var importing = false
-    fun toHome() { finish { book.settle() }; home = true; full = false; pick = null; panel = false; sheet = null; mode = ReadMode.BOOK; window = false; coming = null }
+    fun toHome() { if (fromList) stopFinding(); finish { book.settle() }; home = true; full = false; pick = null; panel = false; sheet = null; mode = ReadMode.BOOK; window = false; coming = null }
 
     /** 도구와 메인탭을 숨기고 쪽만 본다 */
     var full by mutableStateOf(false)
@@ -161,9 +161,11 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 지금 비추는 찾은 곳의 번호 */
     internal var hit by mutableIntStateOf(-1)
     internal val scan = ScanReader(root, book)
-    internal fun stopFinding() { finding = false; query = ""; hit = -1 }
+    internal fun stopFinding() { finding = false; fromList = false; query = ""; hit = -1 }
     /** 다른 문서까지 찾다가 고른 자리를 연다 */
-    internal fun openFound(id: String, page: String, area: String?, word: String) { open(id, page, area); query = word; hit = -1; finding = true }
+    internal fun openFound(id: String, page: String, area: String?, word: String) { open(id, page, area); query = word; hit = -1; finding = true; fromList = true }
+    /** 찾기 목록에서 왔으면 뒤로는 찾기 칸을 닫지 않고 바로 목록으로 간다 */
+    internal var fromList by mutableStateOf(false)
     internal fun learned(page: Page, rows: List<List<kr.ocrnote.core.note.PdfBox>>) { texts[page.id] = ReadText(rows).byColumns(page.width, page.height); split.remove(page.id) }
     internal fun show(h: Hit, i: Int) {
         val page = book.document?.sheets?.getOrNull(h.index)?.page ?: return

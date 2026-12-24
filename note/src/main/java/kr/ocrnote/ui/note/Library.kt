@@ -406,7 +406,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
                     T(inside.name, 20.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)
                 } else T(if (trash) "휴지통" else "내 노트", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
                 if (!trash) {
-                    IconTap(Glyph.FIND, "검색", box = 46.dp) { searching = true }
+                    IconTap(Glyph.FIND, "찾기", box = 46.dp) { outside?.find?.invoke() ?: run { searching = true } }
                     IconTap(Glyph.ADD, "추가", size = 24.dp, box = 46.dp) { up = Up.MAKE }
                     IconTap(Glyph.MORE, "책장 더보기", box = 46.dp) { up = Up.MORE }
                 }

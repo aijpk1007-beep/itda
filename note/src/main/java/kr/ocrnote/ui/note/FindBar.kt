@@ -130,6 +130,11 @@ internal fun HitPicture(model: NotesModel, page: Page, boxes: List<PaperBox>, mo
     }
 }
 
+/** 찾은 곳이 문서의 글이면 그 자리의 그림 */
+@Composable
+fun HitCrop(model: NotesModel, hit: kr.ocrnote.data.SearchHit, word: String) { val at = hit.entry
+    if (at.kind == kr.ocrnote.data.SearchKind.PDF) HitPicture(model, at.pageId, at.text, word, PaperBox(at.x, at.y, at.w, at.h)) }
+
 /** 줄의 자리만 아는 찾은 곳 */
 @Composable
 internal fun HitPicture(model: NotesModel, pageId: String?, text: String, query: String, line: PaperBox, modifier: Modifier = Modifier) {

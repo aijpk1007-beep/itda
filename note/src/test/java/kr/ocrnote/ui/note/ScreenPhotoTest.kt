@@ -748,7 +748,7 @@ class ScreenPhotoTest {
         check(runBlocking(Dispatchers.IO) { partner.store.load(note.id)!! }.sheets.first().elements.single().link == e.link)
         ui.runOnIdle { rotate.value = false; model.close() }
         ui.waitUntil(10000) { ui.waitForIdle(); model.document == null && !model.busy }
-        val summaryText = "오늘, 노트 1"
+        val summaryText = "오늘, 문서, 노트 1"
         ui.waitUntil(15000) { ui.onAllNodesWithText(summaryText).fetchSemanticsNodes().isNotEmpty() }
         photos("links-$device-cover","내 노트")
         if (device == "phone") {
@@ -1555,7 +1555,7 @@ class ScreenPhotoTest {
         ui.onAllNodesWithText("기록")[0].assertIsDisplayed()
         ui.onNodeWithContentDescription("추가").performClick()
         ui.onNodeWithText("새 노트").performClick()
-        ui.onNodeWithText("체리").assertIsSelected()
+        // 표지는 만들 때마다 다음 것으로 바뀌고 나머지는 지난번 그대로다
         ui.onNodeWithText("바꾸기").performClick()
         choices.drop(2).forEach { ui.onNodeWithText(it).assertIsSelected() }
     }
@@ -1576,6 +1576,7 @@ class ScreenPhotoTest {
         until { row("b0").folderId == "work" && row("b2").folderId == "work" && !model.busy }
         // 폴더로 옮겨도 고친 때는 그대로라서 차례가 바뀌지 않는다
         check(row("b0").updatedAt == 1760000000000L && row("b1").folderId == null)
+        until { ui.onAllNodesWithContentDescription("폴더 업무, 2권").fetchSemanticsNodes().size == 1 }
         ui.onNodeWithContentDescription("폴더 업무, 2권").performClick(); until { model.folder == "work" }; ui.onNodeWithText("수학").assertDoesNotExist()
         fun shut() { ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); ui.waitForIdle() }
         ui.onNodeWithText("거르기").performClick(); ui.onAllNodesWithText("#암기").onLast().performClick(); shut(); ui.onNodeWithText("일기").assertDoesNotExist(); ui.onNodeWithText("독서").assertIsDisplayed()
@@ -1699,7 +1700,7 @@ class ScreenPhotoTest {
         photos("folder", "거르기")
         ui.onAllNodesWithText(note.title)[0].performTouchInput { longClick() }
         photos("actions", "인쇄")
-        ui.onNodeWithText("표지").performClick()
+        ui.onAllNodesWithText("표지").onLast().performClick()
         ui.onNodeWithText("사진으로").assertIsDisplayed()
         ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
         ui.waitForIdle()
@@ -1873,7 +1874,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("문서 p.1을 쓴 노트 1곳").assertDoesNotExist()
         check(model.document!!.sheets.first().strokes == strokes)
         ui.runOnIdle { model.close() }
-        ui.waitUntil(15000) { ui.onAllNodesWithText("오늘, 노트 1").fetchSemanticsNodes().isNotEmpty() }
+        ui.waitUntil(15000) { ui.onAllNodesWithText("오늘, 문서, 노트 1").fetchSemanticsNodes().isNotEmpty() }
         photos("links-phone-wide-cover", "내 노트")
     }
 
@@ -1947,7 +1948,7 @@ class ScreenPhotoTest {
         // 서재: 검색(초성 포함)과 발췌 모음
         ui.onNodeWithContentDescription("뒤로").performClick()
         ui.waitUntil(10000) { ui.onAllNodesWithText("내 노트").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("검색").performClick()
+        ui.onNodeWithContentDescription("찾기").performClick()
         type("ㅇㄱㅎㄱ")
         ui.waitUntil("책장 검색", 10000) { ui.waitForIdle(); ui.onAllNodesWithText("1쪽 · 글").fetchSemanticsNodes().isNotEmpty() }
         photos("$prefix-library", "1쪽 · 글")

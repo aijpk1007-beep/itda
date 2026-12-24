@@ -228,7 +228,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val drops = remember { DropPages() }
     SideEffect { r.dropped = { p, at -> drops.at(at)?.let { attach(p, target, it) } } }
 
-    BackHandler(r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding) {
+    BackHandler(r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
         when { r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; else -> r.mode = ReadMode.BOOK }
     }
 

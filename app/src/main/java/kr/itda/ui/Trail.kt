@@ -15,8 +15,9 @@ data class Spot(
     val tab: Int, val note: String? = null, val page: String? = null, val doc: String? = null, val docPage: String? = null,
     val timeline: Boolean = false, val work: Boolean = false, val board: String? = null,
     val side: Int = 0, val home: LocalDate, val day: LocalDate, val month: YearMonth, val mode: Mode = Mode.MONTH, val dayOpen: Boolean = false,
+    /** 찾기 화면 */ val find: Int? = null,
 ) {
-    val key: List<Any?> get() = listOf(tab, note.takeIf { tab == 2 }, doc.takeIf { tab == 3 }, timeline && tab != 2, work && tab == 1, board.takeIf { tab < 2 })
+    val key: List<Any?> get() = listOf(tab, note.takeIf { tab == 2 }, doc.takeIf { tab == 3 }, timeline && tab != 2, work && tab == 1, board.takeIf { tab < 2 }, find != null)
     /** 앱을 다시 켰을 때 쓴다. 번호에는 '|'가 없다 */
     fun encode() = listOf(tab, note.takeIf { tab == 2 }.orEmpty(), page.orEmpty(), doc.takeIf { tab == 3 }.orEmpty(), docPage.orEmpty(), if (timeline) 1 else 0, side, home, day, month, mode.name).joinToString("|")
     companion object {
@@ -32,7 +33,7 @@ fun spot(s: CalState, notes: NotesModel): Spot? {
     val r = notes.reader
     if (s.tab == 2 && notes.busy || s.tab == 3 && !r.home && (r.busy || r.coming != null)) return null
     return Spot(s.tab, notes.document?.note?.id, notes.here, r.bookId.takeIf { !r.home }, r.here, s.timeline, s.workOpen, s.board,
-        if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, s.home, s.day, s.month, s.mode, s.dayOpen)
+        if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, s.home, s.day, s.month, s.mode, s.dayOpen, s.find)
 }
 
 /** 온 길. 뒤로 가기는 언제나 방금 있던 화면으로 간다. 메인탭을 직접 고르면 길을 새로 시작한다 */
@@ -60,7 +61,7 @@ fun restore(x: Spot, s: CalState, notes: NotesModel) {
     val r = notes.reader
     s.home = x.home; s.day = x.day; s.month = x.month; s.mode = x.mode
     s.set(s.prefs.copy(homeNotes = x.side == 1, homeTies = x.side == 2))
-    s.timeline = x.timeline; s.workOpen = x.work; s.board = x.board; s.dayOpen = x.dayOpen
+    s.timeline = x.timeline; s.workOpen = x.work; s.board = x.board; s.dayOpen = x.dayOpen; s.find = x.find
     s.tab = x.tab
     val now = notes.document?.note?.id
     if (now != x.note) { if (x.note == null) notes.close() else if (x.tab == 2) notes.openBook(x.note, x.page) }

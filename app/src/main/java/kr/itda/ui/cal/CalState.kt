@@ -127,6 +127,10 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun work(d: LocalDate): DayWork? = book.takeIf { it.used }?.on(d)
     /** 근무 설정 화면 */
     var workOpen by mutableStateOf(false)
+    /** 찾기를 어느 탭에서 열었는지. 닫혀 있으면 null이다 */
+    var find by mutableStateOf<Int?>(null)
+    val finding = kr.itda.ui.Finding()
+    fun startFinding(from: Int = tab) { finding.clear(); settingsOpen = false; find = from }
     /** 펼쳐 놓은 이음 판의 일정 */
     var board by mutableStateOf<String?>(null)
     /** 일정에서 연 공책 (일정, 공책). 여기에 쓰면 저절로 이어진다 */
@@ -195,6 +199,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
             sheet != null -> sheet = null
             finder != null -> finder = null
             draft != null -> closeDraft()
+            find != null -> find = null
             board != null -> board = null
             timeline -> timeline = false
             workOpen -> workOpen = false

@@ -84,6 +84,7 @@ import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
 import kr.itda.ui.ItdaTheme
+import kr.itda.ui.showFound
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.MainBar
 import kr.itda.ui.T
@@ -179,7 +180,7 @@ class MainActivity : ComponentActivity() {
     private fun resume(alive: Boolean = false) {
         val left = kept.getLong("at", 0); val s = model.state
         if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes) } }
-        else if (left != 0L && s.draft == null) { trail.restart(); s.sheet = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
+        else if (left != 0L && s.draft == null) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
     }
     override fun onStop() { super.onStop(); kr.itda.ui.spot(model.state, notes)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
     override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
@@ -187,6 +188,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openDay(intent) }
     /** 알림을 누르면 그날이나 복습을 열고, 공책 백업 파일을 열면 서재로 간다 */
     private fun openDay(intent: Intent) {
+        if (asked(intent)) model.state.find = null
         if (intent.action == REVIEW_ACTION) { model.state.tab = 2; notes.reviewing = true }
         if (intent.action == Intent.ACTION_VIEW) { model.state.tab = 2; notes.arrived++ }
         intent.getStringExtra("todo")?.let { model.state.open(it) }
@@ -196,7 +198,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /** 화면 위에 열려 있는 창. 뒤로는 이것부터 닫는다 */
-private fun covered(s: CalState) = s.sheet != null || s.finder != null || s.draft != null || s.tab == 1 && (s.settingsOpen || s.dayOpen && !s.timeline && !s.workOpen && s.board == null)
+private fun covered(s: CalState) = s.sheet != null || s.finder != null || s.draft != null || s.tab == 1 && s.find == null && (s.settingsOpen || s.dayOpen && !s.timeline && !s.workOpen && s.board == null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -212,7 +214,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val moving = notes.busy && s.tab == 2 || notes.reader.busy && s.tab == 3
         if (covered(s)) { s.back(); return }
         if (moving) return
-        if (s.tab == 1 && s.mode == Mode.YEAR && !s.timeline && !s.workOpen && s.board == null) { s.back(); return }
+        if (s.tab == 1 && s.find == null && s.mode == Mode.YEAR && !s.timeline && !s.workOpen && s.board == null) { s.back(); return }
         val to = trail.pop(); val was = s.tab
         when {
             to != null -> kr.itda.ui.restore(to, s, notes)
@@ -287,6 +289,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
                 kr.ocrnote.ui.note.TiedPart(k.area!!, one?.let(s::placeName) ?: "${k.count}곳", k.count) { if (one != null) s.goTo(one) else s.sheet = Sheet.Knot(k.hub, k.here?.id, k.here?.to ?: k.hub.place) } } },
             today = { s.booksToday().map { x -> kr.ocrnote.ui.note.TodayBook(x.noteId, x.pageId, x.title, s.event(x.eventId)?.let { e -> if (e.allDay) e.name else "${kr.itda.core.clock(e.start)} ${e.name}" } ?: "오늘 날짜에 이음") { toViewer(x.noteId, x.pageId, x.area, x.eventId) } } },
             leave = { leave() },
+            find = { s.startFinding() },
             knots = { n -> s.knots(n).size },
             list = { n, text -> s.sheet = Sheet.Knots(n, text) },
             quick = { l ->
@@ -356,13 +359,22 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
         if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, if (canBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, backRoom) {
-            if (tab == 0 && !(open && !wide)) Box(Modifier.padding(end = 6.dp).size(48.dp).clip(RoundedCornerShape(15.dp)).background(p.homeB).tap { s.sheet = Sheet.Add(s.home) }.semantics { contentDescription = "추가" }, Alignment.Center) { Icon(Glyph.ADD, 24.dp, p.home) }
+            if (tab == 0 && !(open && !wide)) { IconTap(Glyph.FIND, "찾기") { s.startFinding() }; IconTap(Glyph.ADD, "추가", size = 24.dp) { s.sheet = Sheet.Add(s.home) } }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
-                IconTap(Glyph.GEAR, "보기 설정") { s.settingsOpen = !s.settingsOpen }
+                IconTap(Glyph.FIND, "찾기", box = 44.dp) { s.startFinding() }
+                IconTap(Glyph.GEAR, "보기 설정", box = 44.dp) { s.settingsOpen = !s.settingsOpen }
             }
         }
         if (tab < 2) s.board?.let { id -> key(id) { kr.itda.ui.cal.BoardView(s, id, wide) } }
+        AnimatedVisibility(s.find != null, enter = androidx.compose.animation.fadeIn(tween(160)), exit = androidx.compose.animation.fadeOut(tween(140))) {
+            var from by remember { mutableIntStateOf(s.find ?: 0) }; s.find?.let { from = it }
+            kr.itda.ui.FindScreen(s, books, from, { goBack() }) { x, hit, word ->
+                if (x.kind != kr.itda.core.FindKind.NOTE && x.kind != kr.itda.core.FindKind.DOC) { s.showFound(x); return@FindScreen }
+                s.find = null; val doc = x.id in texts; s.timeline = false; s.watching = null; s.sheet = null; s.tab = if (doc) 3 else 2
+                notes.openHit(x.id, doc, hit, word)
+            }
+        }
         BookFinder(s, wide) { d ->
             // 만들면서 그 날짜에 잇는다. 빈 채로 닫아도 남는다
             val title = "${d.monthValue}월 ${d.dayOfMonth}일"
