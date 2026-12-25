@@ -38,6 +38,10 @@ figure{margin:0}figcaption{font-weight:600;margin-top:10px;font-size:15px}
 .ln .pk{display:flex;margin-left:auto;gap:2px;margin-right:-10px}.pk button{min-height:46px;padding:0 10px;font-size:14px;color:var(--mut)}.pk [aria-pressed=true]{color:var(--cal);font-weight:700}
 .bd{background:#1c1f24;color:#c9cfd7;padding:10px 0 18px;flex:none}.bt{display:flex;padding:0 12px;margin-bottom:8px}.bt button{height:48px;padding:0 12px}.bt [aria-pressed=true]{color:#fff;font-weight:700}.bt .r{margin-left:auto}.bt .r[aria-pressed=true]{color:#a6dcc1}
 .rl{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:4px 16px}.rl.w{flex-wrap:wrap}.rl button{flex:none;min-width:58px;height:48px;padding:0 11px;border-radius:9px;background:#2b2f36;text-align:center}.rl [aria-pressed=true]{background:#a6dcc1;color:#173426;font-weight:700}.rl .d{height:82px;font-size:12.5px;line-height:1.35}.rl .d b{display:block;font-size:23px;font-weight:400;line-height:1.3}.rl .d[aria-pressed=true] b{font-weight:700}.rl .s{color:#f1a3ae}.rl .t{color:#a3c3ef}.rl [aria-pressed=true] span{color:inherit}
+.wh{position:relative;display:flex;justify-content:center;gap:6px;height:144px;margin:4px 16px 0}.wh:before{content:"";position:absolute;left:0;right:0;top:48px;height:48px;border-radius:11px;background:#2f353d}
+.dr{position:relative;width:112px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;-webkit-mask:linear-gradient(#0007,#000 34%,#000 66%,#0007);mask:linear-gradient(#0007,#000 34%,#000 66%,#0007)}.dr:before,.dr:after{content:"";display:block;height:48px}
+.dr button{display:block;width:100%;height:48px;text-align:center;scroll-snap-align:center;font-size:17px;color:#aab2bc;font-variant-numeric:tabular-nums}.dr .in{font-size:23px;font-weight:700;color:#a6dcc1}.wh>span{align-self:center;position:relative;font-size:23px;font-weight:700;color:#a6dcc1}
+.ty{display:flex;align-items:center;gap:12px;height:144px;margin:4px 16px 0;flex-wrap:wrap;align-content:center}.ty input{flex:1;height:58px;border-radius:11px;background:#2f353d;color:#a6dcc1;font-size:28px;font-weight:700;text-align:center;letter-spacing:.04em;outline:2px solid #a6dcc1}.ty button{height:58px;padding:0 20px;border-radius:11px;background:#a6dcc1;color:#173426;font-weight:700}.ty i{flex-basis:100%;font-style:normal;font-size:14px;text-align:center}
 .bd p{margin:4px 20px 8px;font-size:14px}
 /* 달력과 처음 창 */
 .ch{display:flex;align-items:center;height:60px;padding:0 16px;gap:9px;font-size:20px;flex:none}.ch em{font-size:22px}.ch i{margin-left:auto;font-style:normal;font-size:15px;color:var(--cal)}
@@ -57,9 +61,11 @@ figure{margin:0}figcaption{font-weight:600;margin-top:10px;font-size:15px}
 <h2>달라지는 것</h2><table><thead><tr><th></th><th>지금</th><th>시안</th></tr></thead><tbody>
 <tr><th>크기</th><td>아래에서 올라오는 창</td><td>새 일정과 같은 전체 화면</td></tr>
 <tr><th>저장</th><td>맨 아래 ‘넣기’</td><td>오른쪽 위 초록 ✓</td></tr>
-<tr><th>시간</th><td>−, +로 10분씩</td><td>어두운 판에서 시와 분을 바로 누르기</td></tr>
+<tr><th>시간</th><td>−, +로 10분씩</td><td>어두운 판에서 시와 분을 굴리기. 가운데 숫자를 누르면 직접 치기</td></tr>
 <tr><th>휴가 종류</th><td>창 가운데 단추들</td><td>같은 어두운 판의 ‘종류’</td></tr>
 <tr><th>잘못 들어왔을 때</th><td>닫고 다시 열기</td><td>위에서 일정, 복무 바꾸기. 날짜와 시간은 그대로</td></tr></tbody></table>
+<h2>시간 넣기</h2><p>위아래로 굴리면 가운데 걸린 값이 고른 시간입니다. 한 칸마다 짧게 진동합니다. 분은 5분씩이고, 18:37 같은 시각은 가운데 숫자를 눌러 <b>1837</b>로 칩니다.</p>
+<h2>같은 방식으로 맞출 곳</h2><p>새 일정, 복무 여섯 가지, 할 일의 시각, 근무 설정의 시작과 끝, 출장이 끝난 시각 묻기, 위젯의 시각, 당번이 도는 횟수. 날짜는 요일과 근무가 함께 보이는 지금의 줄로 맞춥니다.</p>
 <h2>그대로 두는 것</h2><p>달력에서 처음 올라오는 창, 휴가 이름 목록과 직접 적기, 일찍 퇴근과 늦게 출근, 규정 문서 잇기, 출장이 끝나는 시각을 나중에 묻는 것.</p></div></div>
 <section id="pair"><h2>나란히 놓으면</h2><p>날짜, 시간, 저장, 아래 판의 자리가 같습니다.</p><div><figure><div class="fit"><div class="dev" id="p1" inert></div></div><figcaption>새 일정</figcaption></figure><figure><div class="fit"><div class="dev" id="p2" inert></div></div><figcaption>새 복무</figcaption></figure></div></section>
 </main><script>
@@ -113,7 +119,10 @@ function board(o){const T=o.tab,ev=o.mode==='ev';
  if(o.unk&&T==='끝')return '<p>시작할 때 알리고, 끝나는 시각을 한 번 물어요. 시각을 정하려면 ‘끝은 나중에’를 끄세요.</p>';
  const end=T==='끝',t=end?o.e:o.s,len=o.e-o.s,h=Math.floor(t/60);let q='';
  if(end){const L=[30,60,90,120,180,240,480];if(!L.includes(len)){L.push(len);L.sort((a,b)=>a-b)}q=rl('len',L.map(m=>btn('len:'+m,m===len,dur(m))))}
- const top=end?Math.max(24,h):23;return q+rl('h'+T,Array.from({length:top+1},(_,i)=>btn('h:'+i,i===h,i+'시')))+rl('mi',[0,10,20,30,40,50].map(m=>btn('m:'+m,m===t%60,two(m)+'분')))}
+ if(o.ty!=null)return q+`<div class="ty"><input data-t inputmode="numeric" maxlength="5" aria-label="${T} 시각" placeholder="${clk(t%D)}" value="${esc(o.ty)}"><button data-a="tyok">확인</button><i>${o.tyerr||'1830처럼 숫자만 치면 됩니다'}</i></div>`;
+ const top=end?Math.max(24,h):23,M=[0,5,10,15,20,25,30,35,40,45,50,55];if(!M.includes(t%60)){M.push(t%60);M.sort((a,b)=>a-b)}
+ const col=(k,l,v,f)=>`<div class="dr" data-w="${k}" tabindex="0" role="listbox" aria-label="${k==='h'?'시':'분'}">${l.map(n=>`<button tabindex="-1" role="option" aria-selected="${n===v}" data-v="${n}" class="${n===v?'in':''}">${f(n)}</button>`).join('')}</div>`;
+ return q+`<div class="wh">${col('h',Array.from({length:top+1},(_,i)=>i),h,two)}<span>:</span>${col('m',M,t%60,two)}</div>`}
 /* 달력 */
 const X=n=>`calc(36px + (100% - 36px)/3*${n-19})`,H=46,Y=m=>(m/60-6)*H+10;
 function calendar(){let q='';for(let i=6;i<22;i++)q+=`<div class="hr" style="top:${Y(i*60)}px"><span>${i}</span></div>`;
@@ -123,20 +132,23 @@ function calendar(){let q='';for(let i=6;i<22;i++)q+=`<div class="hr" style="top
   M.forEach(m=>{if(m.mode==='ev'||m.kind!=='근무 교환'){const c=m.kind==='대직'&&m.mode==='duty'?SH[m.shift]:m.all?[(w?SH[w][0]:540),0]:[m.s,m.unk?m.s+60:m.e];if(m.mode==='duty'&&m.kind==='초과근무')add(c[0],c[1],day);if(m.mode==='duty'&&m.kind==='대직')add(c[0],Math.min(c[1],D),m.shift==='주간'?day:nt,'add');b+=`<div class="ev" style="top:${Y(c[0])+1}px;height:${Math.max(26,m.all||m.kind==='대직'?26:(c[1]-c[0])/60*H-2)}px;${m.kind==='대직'&&m.mode==='duty'?'left:18px':''}">${esc(label(m))}</div>`}});
   q+=`<div class="col" role="button" tabindex="0" aria-label="${full(n)}" data-c="${n}" style="left:${X(n)}">${b}</div>`}
  return `<div class="ch"><em>Calendar</em>${g('down',18)}<i>오늘</i></div><div class="wd"><span></span>${[19,20,21].map(n=>`<span style="color:var(--${wn(n)==='일'?'sun':wn(n)==='토'?'day':'ink'})">${wn(n)}<b>${date(n).getDate()}</b><small style="color:var(--${work(n)==='야간'?'sun':'day'})">${work(n)||'&nbsp;'}</small></span>`).join('')}</div><div class="gr">${q}</div>${sheet?`<div class="dim" data-a="shut"></div><div class="sh"><h3>${full(S.day)}</h3><div>${wt(S.day)}</div><small>복무 추가</small><div class="cp">${KINDS.map(k=>`<button data-a="open:${k}">${k}</button>`).join('')}</div><div class="ln a" style="border-bottom:0"><span>근무 형태 바꾸기</span><i>${g('next',18)}</i></div></div>`:''}${toast?`<div class="ts" role="status">${esc(toast)}<button data-a="undo">되돌리기</button></div>`:''}`}
+/** 9 → 09:00, 930 → 09:30, 1830 → 18:30. 아니면 null */
+function clock4(x){x=(x||'').replace(/\D/g,'');if(!x||x.length>4)return null;const h=+(x.length<3?x:x.slice(0,-2)),m=x.length<3?0:+x.slice(-2);return m<60&&(h<24||h===24&&!m&&S.tab==='끝')?h*60+m:null}
 const label=m=>m.mode==='ev'?m.name:m.kind==='휴가'?m.name:m.kind==='대직'?m.shift+' 대직':m.kind==='초과근무'?'초과근무':m.name||m.kind;
 const app=document.getElementById('app');let now='';
 function draw(){const keep={},key=view==='form'?'form':'cal'+sheet,same=now===key;app.querySelectorAll('[data-r]').forEach(e=>keep[e.dataset.r]=[e.scrollLeft,e.scrollTop]);
  app.innerHTML=view==='form'?`<div class="go" ${same?'style="animation:none"':''}>${form(S)}</div>`:calendar();now=key;settle(app,keep)}
 /** 고른 칸이 보이게 하고, 이미 밀어 둔 줄은 그 자리에 둔다 */
-function settle(el,keep={}){el.querySelectorAll('[data-r]').forEach(e=>{const k=keep[e.dataset.r],p=e.querySelector('[aria-pressed=true]');if(k){e.scrollLeft=k[0];e.scrollTop=k[1]}if(p&&e.dataset.r!=='m'){const l=p.offsetLeft-e.offsetLeft;if(!k||l<e.scrollLeft||l+p.offsetWidth>e.scrollLeft+e.clientWidth)e.scrollLeft=l-126}})}
+function settle(el,keep={}){el.querySelectorAll('.dr').forEach(d=>{const p=d.querySelector('.in');if(p)d.scrollTop=[...d.children].indexOf(p)*48});const ti=el.querySelector('[data-t]');if(ti)ti.focus();el.querySelectorAll('[data-r]').forEach(e=>{const k=keep[e.dataset.r],p=e.querySelector('[aria-pressed=true]');if(k){e.scrollLeft=k[0];e.scrollTop=k[1]}if(p&&e.dataset.r!=='m'){const l=p.offsetLeft-e.offsetLeft;if(!k||l<e.scrollLeft||l+p.offsetWidth>e.scrollLeft+e.clientWidth)e.scrollLeft=l-126}})}
 function open(o,k){S=fresh(o);if(k)kind(k);view='form';sheet=false;toast=null}
-function act(a){const i=a.indexOf(':'),c=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1),n=+v;S.err='';
- const put=(t)=>{S.timed=true;const len=S.e-S.s,max=S.kind==='초과근무'?2880:D;if(S.tab==='끝')S.e=Math.min(max,Math.max(S.s+10,t));else{S.s=Math.min(D-10,t);S.e=Math.min(max,S.s+len)}};
+function act(a){const i=a.indexOf(':'),c=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1),n=+v;S.err='';if(c!=='tyok'){S.ty=null;S.tyerr=''}
+ const put=(t)=>{S.timed=true;const len=S.e-S.s,max=S.kind==='초과근무'?2880:D;if(S.tab==='끝')S.e=Math.min(max,Math.max(S.s+5,t));else{S.s=Math.min(D-5,t);S.e=Math.min(max,S.s+len)}};
  switch(c){case'x':view='cal';break;case'shut':sheet=false;break;case'open':open({day:S.day,last:S.day},v);break;
  case'tab':S.tab=v;break;case'kind':kind(v);break;
  case'ev':if(S.mode!=='ev'){S.mode='ev';if(OFTEN.concat(MORE).includes(S.name))S.name='';if(S.e>D){S.s=1020;S.e=1140}S.tab='시작';if(S.all)S.tab='날짜';S.timed=!S.all}break;case'duty':if(S.mode!=='duty'){S.mode='duty';S.timed=!S.all;const x=S.name;kind('휴가');S.name=OFTEN.includes(x)?x:''}break;
  case'day':{const d=n-S.day,w=work(S.day);S.day=n;S.last+=d;if(S.mode==='duty'&&S.kind==='초과근무'&&work(n)!==w)kind('초과근무');if(S.mode==='duty'&&(S.kind==='초과근무'||S.kind==='대직'))S.tab='날짜';if(S.kind==='근무 교환'&&work(n))S.shift=work(n);if(S.kind==='휴가'&&S.mode==='duty'&&!S.timed&&work(n)){S.e=SH[work(n)][1];S.s=S.e-120}break}
  case'other':S.other=n;break;case'last':S.last=Math.max(S.day,n);break;case'all':S.all=!S.all;S.timed=!S.all;S.last=S.day;if(S.all&&S.tab==='시작')S.tab='날짜';else if(!S.all&&S.tab!=='종류')S.tab='시작';break;case'unk':S.unk=!S.unk;if(S.unk)S.tab='끝';break;
+ case'tyok':{const x=clock4(S.ty);if(x==null){S.tyerr='09:30이나 1830처럼 적어 주세요';break}put(x);S.ty=null;break}
  case'h':put(n*60+(S.tab==='끝'?S.e:S.s)%60);break;case'm':{const t=S.tab==='끝'?S.e:S.s;put(t-t%60+n);break}case'len':S.e=S.s+n;S.timed=true;break;
  case'free':S.free=!S.free;S.name='';break;case'leave':S.free=false;S.name=v;if((v==='육아시간'||v==='모성보호시간')&&S.all){const r=SH[work(S.day)]||[540,1080];S.all=false;S.e=r[1];S.s=r[1]-120}else if(!S.timed)S.all=!(v==='육아시간'||v==='모성보호시간');break;case'more':S.more=!S.more;break;
  case'shift':S.shift=v;break;case'rep':S.rep=v;break;case'color':S.color=n;break;case'rem':S.rem=(S.rem+1)%4;break;case'dd':S.dd=!S.dd;break;
@@ -146,7 +158,14 @@ function act(a){const i=a.indexOf(':'),c=i<0?a:a.slice(0,i),v=i<0?'':a.slice(i+1
  case'undo':made.pop();toast=null;break}draw()}
 app.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)return act(b.dataset.a);const c=e.target.closest('[data-c]');if(c){const y=(e.clientY-c.getBoundingClientRect().top)/(app.getBoundingClientRect().width/390),t=Math.max(360,Math.min(1200,Math.floor(((y-10)/H+6)*2)*30))||540;open({mode:'ev',day:+c.dataset.c,last:+c.dataset.c,s:t,e:t+60,timed:true,tab:'시작'});draw()}});
 app.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button]')){e.preventDefault();e.target.click()}});
-app.addEventListener('input',e=>{if(e.target.matches('[data-n]'))S.name=e.target.value.slice(0,40)});
+let rest;
+app.addEventListener('scroll',e=>{const d=e.target;if(!d.matches?.('.dr'))return;const L=[...d.children],i=Math.max(0,Math.min(L.length-1,Math.round(d.scrollTop/48))),b=L[i];clearTimeout(rest);
+ if(!b.classList.contains('in')){L.forEach(x=>x.classList.toggle('in',x===b));navigator.vibrate?.(8);const v=+b.dataset.v,end=S.tab==='끝',o=end?S.e:S.s,n=d.dataset.w==='h'?v*60+o%60:o-o%60+v,len=S.e-S.s,max=S.mode==='duty'&&S.kind==='초과근무'?2880:D;S.timed=true;if(end)S.e=Math.min(max,Math.max(S.s+5,n));else{S.s=Math.min(D-5,n);S.e=Math.min(max,S.s+len)}
+  const x=document.createElement('div');x.innerHTML=form(S);app.querySelector('.mid').innerHTML=x.querySelector('.mid').innerHTML}
+ rest=setTimeout(()=>{if(app.contains(d)&&view==='form')draw()},260)},true);
+app.addEventListener('click',e=>{const b=e.target.closest('.dr button');if(!b)return;if(b.classList.contains('in')){S.ty='';S.tyerr='';draw()}else b.parentElement.scrollTo({top:[...b.parentElement.children].indexOf(b)*48,behavior:'smooth'})});
+app.addEventListener('keydown',e=>{const d=e.target;if(d.matches('.dr')&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();d.scrollBy({top:e.key==='ArrowDown'?48:-48})}if(d.matches('[data-t]')){if(e.key==='Enter')act('tyok');if(e.key==='Escape'){S.ty=null;draw()}}});
+app.addEventListener('input',e=>{if(e.target.matches('[data-t]')){S.ty=e.target.value;return}if(e.target.matches('[data-n]'))S.name=e.target.value.slice(0,40)});
 document.getElementById('jump').addEventListener('click',e=>{const j=e.target.dataset.j;if(!j)return;now='';if(j==='cal'){S=fresh({});view='cal';sheet=true;toast=null}else if(j==='ev')open({mode:'ev',tab:'시작',timed:true});else open({},j);draw();if(innerWidth<821)app.parentElement.scrollIntoView({behavior:'smooth',block:'start'})});
 const size=()=>document.querySelectorAll('.fit').forEach(f=>{const k=f.clientWidth/390;f.style.height=780*k+'px';f.firstElementChild.style.transform=`scale(${k})`});
 const a=fresh({mode:'ev',tab:'시작',name:'전기설비 점검',s:900,e:1020}),b=fresh({name:'연가',s:900,e:1020,timed:true});b.kind='휴가';b.tab='시작';
