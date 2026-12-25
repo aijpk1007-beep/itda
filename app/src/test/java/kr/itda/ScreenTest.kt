@@ -149,14 +149,14 @@ class ScreenTest {
     }
 
     @Test fun `월에서 연 날에 복무를 넣는다`() {
-        val s = open(); tapText("복무"); assertEquals(kr.itda.ui.cal.Sheet.Work(LocalDate.of(2026, 12, 22)), s.sheet); shot("p-month-work")
+        val s = open(); tapText("복무"); assertNull(s.sheet); assertEquals(LocalDate.of(2026, 12, 22) to kr.itda.core.RecordKind.LEAVE, s.work!!.record.let { it.day to it.kind }); shot("p-month-work")
     }
 
     @Test fun `주에서 빈 칸을 누르면 일정과 복무가 나온다`() {
         val s = open(); tapText("주"); c.waitForIdle()
         val b = c.onNodeWithContentDescription("업무 회의 14:00 – 15:00").fetchSemanticsNode().boundsInRoot; val at = Offset(b.center.x, b.bottom + 40 * c.density.density)
         c.onRoot().performTouchInput { click(at) }; c.mainClock.advanceTimeBy(500); c.waitForIdle(); shot("p-week-slot"); tapText("복무")
-        val x = s.sheet as kr.itda.ui.cal.Sheet.Work; assertEquals(LocalDate.of(2026, 12, 22), x.day); assertEquals(15 * 60, x.start); assertEquals(16 * 60, x.end)
+        assertNull(s.sheet); assertTrue(s.work!!.timed); s.work!!.record.let { assertEquals(listOf(LocalDate.of(2026, 12, 22), 15 * 60, 60), listOf(it.day, it.start, it.minutes)) }
     }
 
     @Test fun `빈 칸은 두 번 눌러야 새 일정`() {

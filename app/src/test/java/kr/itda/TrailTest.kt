@@ -78,7 +78,7 @@ class TrailTest {
     }
     @Test fun `노트 위에 열린 창부터 닫는다`() {
         val s = open(); c.runOnIdle { s.tab = 2; notes.openBook("study") }; waitFor { notes.editingBook && !notes.busy }; settle()
-        c.runOnIdle { s.sheet = Sheet.TodoNew(s.today) }; settle(); back(); assertNull(s.sheet); assertTrue(notes.editingBook)
+        c.runOnIdle { s.newTodo(s.today) }; settle(); back(); assertNull(s.task); assertTrue(notes.editingBook)
     }
     @Test fun `화면을 글로 담고 되돌린다`() {
         val x = Spot(3, "n", "p", "d", "q", side = 2, home = LocalDate.of(2026, 12, 1), day = LocalDate.of(2026, 12, 2), month = java.time.YearMonth.of(2026, 12))
@@ -100,8 +100,7 @@ class TrailTest {
         val px = c.density.density; val r = c.onRoot().fetchSemanticsNode().boundsInRoot
         c.onRoot().performTouchInput { click(Offset(r.width * .6f, r.height * .5f)) }; c.mainClock.advanceTimeBy(500); settle(); shot("d-slot")
         c.onNodeWithContentDescription("끝 끌기").performTouchInput { down(center); repeat(16) { moveBy(Offset(0f, 4 * px)) }; up() }; settle(); shot("d-slot-long")
-        c.onAllNodesWithText("복무").onLast().performClick(); settle(); c.onNodeWithText("복무 추가").assertExists(); val x = s.sheet as Sheet.Work; assertTrue("${x.start} ${x.end}", x.end!! - x.start!! >= 90); shot("d-kinds")
-        c.onNodeWithText("휴가").performClick(); settle(); assertTrue(s.work!!.timed && s.work!!.record.minutes >= 90); shot("d-edit")
+        c.onAllNodesWithText("복무").onLast().performClick(); settle(); assertNull(s.sheet); assertTrue(s.work!!.timed && s.work!!.record.minutes >= 90); shot("d-edit")
         c.runOnIdle { s.dropDraft() }; settle()
         c.runOnIdle { s.openWork(LocalDate.of(2026, 12, 23), RecordKind.LEAVE) }; settle(); c.onNodeWithText("반차").performClick(); settle(); c.onNodeWithText("근무 사이").performClick(); settle(); shot("d-half")
         c.runOnIdle { s.dropDraft(); s.sheet = Sheet.Add(s.today) }; settle(); shot("d-add")

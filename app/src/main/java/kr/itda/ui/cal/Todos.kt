@@ -113,7 +113,7 @@ fun TodoBlock(s: CalState) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             T(if (now) "할 일" else "${s.home.dayOfMonth}일 할 일", 17.sp, Modifier.weight(1f), weight = FontWeight.Bold)
-            IconTap(Glyph.ADD, "할 일 적기", color = p.home) { s.sheet = Sheet.TodoNew(s.home.takeIf { !now }) }
+            IconTap(Glyph.ADD, "할 일 적기", color = p.home) { s.newTodo(s.home.takeIf { !now }) }
         }
         if (late.isNotEmpty()) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).tap { s.lateToToday(late) }, verticalAlignment = Alignment.CenterVertically) {
             T("지난 할 일 ${late.size}개", 13.5.sp, Modifier.weight(1f), p.mut); T("모두 오늘로", 14.sp, color = p.cal, weight = FontWeight.Bold)
@@ -179,23 +179,6 @@ fun Heard(g: TodoGuess, day: LocalDate?, today: LocalDate) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun TodoNew(s: CalState, x: Sheet.TodoNew) {
-    var text by remember { mutableStateOf(x.text) }; val ask = LocalAsk.current; val focus = remember { FocusRequester() }
-    val g = s.read(text)
-    fun add() { if (g.name.isBlank()) return; if (g.time != null) ask(); s.addTodo(g.todo(x.day)) }
-    Title("할 일")
-    Input(text, "모레 아침 8시 퇴근", "할 일 적기", focus = focus, onDone = ::add) { text = it }
-    if (text.isNotBlank()) Heard(g, x.day, s.today) else Help("날짜와 시각을 함께 적으면 알아듣고 제목에서 뺍니다.")
-    val often = s.oftenTodos().filter { it != g.name }
-    FlowRow(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        if ("출장" in g.name) Choice("출장으로 넣기", Glyph.GO, LocalPalette.current.cal) { s.openWork(g.day ?: x.day ?: s.today, RecordKind.TRIP, start = g.time, name = g.name.takeIf { it != "출장" }.orEmpty()) }
-        often.forEach { n -> Choice(n) { text = if (g.name.isEmpty()) "$text $n".trim() else text.replace(g.name, n) } }
-    }
-    Wide("넣기", Glyph.OK, false, Modifier, true) { add() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-}
 fun TodoGuess.todo(day: LocalDate? = null) = Todo(UUID.randomUUID().toString(), name, this.day ?: day, time, repeat = repeat, order = System.currentTimeMillis())
 
 @OptIn(ExperimentalLayoutApi::class)

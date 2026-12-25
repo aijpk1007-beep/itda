@@ -92,8 +92,8 @@ fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>
     if (!home) { DayMemos(s, d, room = HOURS, end = true); DayTodos(s, d) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
-        if (!home) Foot(Glyph.ADD, "할 일", accent) { s.sheet = Sheet.TodoNew(d) }
-        Foot(Glyph.ADD, "복무", accent) { s.sheet = Sheet.Work(d) }
+        if (!home) Foot(Glyph.ADD, "할 일", accent) { s.newTodo(d) }
+        Foot(Glyph.ADD, "복무", accent) { s.openWork(d) }
         // 이은 것이 있으면 그림 옆의 +로 넣는다
         if (tied.isEmpty()) Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }
         Spacer(Modifier.weight(1f))

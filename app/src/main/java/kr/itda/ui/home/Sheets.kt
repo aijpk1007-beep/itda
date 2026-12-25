@@ -128,7 +128,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Quit -> { Title("그만 쓸까요?"); Help("적은 것은 저장되지 않아요."); Next("계속 쓰기", Glyph.PEN) { s.sheet = null }; Next("그만 쓰기", Glyph.TRASH) { s.sheet = null; s.dropDraft() } }
         is Sheet.Add -> {
             Title("${nearDay(x.day, s.today)}에 넣기")
-            Next("일정", Glyph.ADD) { s.sheet = null; s.create(x.day) }; Next("할 일", Glyph.ADD) { s.sheet = Sheet.TodoNew(x.day) }; Next("복무", Glyph.ADD) { s.sheet = Sheet.Work(x.day) }
+            Next("일정", Glyph.ADD) { s.sheet = null; s.create(x.day) }; Next("할 일", Glyph.ADD) { s.newTodo(x.day) }; Next("복무", Glyph.ADD) { s.openWork(x.day) }
         }
         is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> val g = t.to?.let(::On) ?: At(Target(t.eventId, t.day)); Pick(s.placeName(t), "", { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { s.goTo(t) } } }
         is Sheet.FlowInto -> kr.itda.ui.cal.FlowInto(s, x)
@@ -136,7 +136,6 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Attach -> Attach(s, x.to)
         is Sheet.Ties -> Ties(s, x.of)
         is Sheet.BoardAdd -> { Title("판에 넣기"); Next("메모 쓰기", Glyph.PEN) { s.memoOnBoard(x.eventId) }; Next("노트나 문서 잇기", Glyph.TIE) { s.sheet = Sheet.Attach(s.boardTarget(x.eventId)) }; Photos(s.boardTarget(x.eventId)) }
-        is Sheet.TodoNew -> kr.itda.ui.cal.TodoNew(s, x)
         is Sheet.TodoEdit -> s.todo(x.id)?.let { kr.itda.ui.cal.TodoEditor(s, it) }
         Sheet.TodoSettings -> kr.itda.ui.cal.TodoSettings(s)
         Sheet.Cuts -> kr.itda.ui.cal.CutsSheet(s)

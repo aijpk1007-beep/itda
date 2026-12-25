@@ -138,7 +138,7 @@ class WorkTodoTest {
     }
     private fun CalState.todosOnAll(d: LocalDate) = todos.filter { it.day == d }
     @Test fun `출장은 한 줄로 보이고 시작을 완료하면 끝을 묻는다`() {
-        val s = open(); s.sheet = Sheet.TodoNew(D); c.waitForIdle(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("내일 13시 출장"); hit("출장으로 넣기"); shot("w-trip"); label("넣기")
+        val s = open(); s.newTodo(D); c.waitForIdle(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("내일 13시 출장"); hit("출장으로 넣기"); shot("w-trip"); label("넣기")
         val r = s.records.single(); assertEquals(listOf(D.plusDays(1), 780, null), listOf(r.day, r.start, r.end)); assertEquals(listOf("출장 시작", "출장 종료"), s.todos.filter { it.from != null }.map { it.name })
         assertTrue(s.todosOn(r.day).none { it.from != null }); s.select(r.day); shot("w-trip-day")
         s.finish(s.todos.single { it.name == "출장 시작" }); assertEquals(Sheet.TripEnd(r.id), s.sheet); shot("w-trip-end"); label("종료 11:40"); shot("w-trip-end-wheel"); hit("이때 알리기")
@@ -147,11 +147,26 @@ class WorkTodoTest {
 
     @Test fun `할 일을 적고 끝낸다`() {
         val s = open(tab = 0); shot("t-home"); c.onAllNodes(hasText("소화기 압력 확인")).onLast().performScrollTo(); shot("t-home-todo")
-        label("할 일 적기"); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("모레 아침 8시 퇴근"); shot("t-new"); hit("넣기")
+        label("할 일 적기"); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("모레 아침 8시 퇴근"); shot("t-new"); label("넣기"); assertNull(s.task)
         s.todos.single { it.name == "퇴근" }.let { assertEquals(listOf(D.plusDays(2), 480), listOf(it.day, it.time)) }
         hit("모두 오늘로"); assertEquals(D, s.todo("1")!!.day)
         c.mainClock.autoAdvance = false; s.finish(s.todo("3")!!); assertEquals(1, s.todos.count { it.name == "우유 사기" && it.done == null }); s.finish(s.todo("3")!!); assertEquals(TodoRepeat.WEEKLY, s.todos.single { it.name == "우유 사기" }.repeat); c.mainClock.autoAdvance = true
     }
+    @Test fun `할 일도 일정과 같은 창에서 적고 셋을 오간다`() {
+        val s = open(); hit("할 일"); assertEquals(D, s.task!!.base); assertNull(s.sheet); shot("t-form"); label("넣기"); assertEquals("할 일을 적어 주세요", s.task!!.problem)
+        val box = c.onNodeWithContentDescription("할 일 적기"); box.performTextInput("내일 우유"); c.waitForIdle(); s.made(s.task!!).let { assertEquals(listOf("우유", D.plusDays(1), null), listOf(it.name, it.day, it.time)) }
+        // 판에서 고른 것이 글보다 앞서고, 글에 새로 적으면 글을 따른다
+        hit("시각 없음"); assertEquals(540, s.made(s.task!!).time); type("시각", "1830"); shot("t-form-time"); assertEquals(1110, s.made(s.task!!).time); label("할 일 적기"); box.performTextReplacement("모레 10시 우유"); c.waitForIdle(); s.made(s.task!!).let { assertEquals(listOf("우유", D.plusDays(2), 600), listOf(it.name, it.day, it.time)) }
+        hit("일정"); s.draft!!.event.let { assertEquals(listOf("우유", D.plusDays(2), 600, 660), listOf(it.name, it.day, it.start, it.end)) }; hit("복무"); s.work!!.record.let { assertEquals(D.plusDays(2), it.day) }; hit("할 일"); s.made(s.task!!).let { assertEquals(listOf("우유", D.plusDays(2), 600), listOf(it.name, it.day, it.time)) }
+        s.back(); assertEquals(Sheet.Quit, s.sheet); hit("계속 쓰기"); hit("반복"); hit("야간마다"); assertEquals(D.plusDays(4), s.made(s.task!!).day); hit("알림"); assertEquals(5, s.task!!.before); shot("t-form-repeat"); label("넣기")
+        s.todos.single { it.name == "우유" }.let { assertEquals(listOf(D.plusDays(4), 600, 5, TodoRepeat.NIGHT_SHIFT), listOf(it.day, it.time, it.before, it.repeat)) }
+        // 고르지 않은 일정 시각은 할 일의 알림이 되지 않고, 고치지 않았으면 묻지 않는다
+        s.create(D); c.waitForIdle(); hit("할 일"); assertNull(s.made(s.task!!).time); hit("일정"); s.back(); assertNull(s.sheet); assertTrue(!s.writing)
+        // 쉬는 날은 대직으로 연다. 이미 넣은 복무는 줄로 보인다
+        s.putRecord(WorkRecord("r", RecordKind.LEAVE, D, name = "연가", minutes = 60)); s.openWork(D); shot("w-again"); hit("넣은 복무: 연가 1시간"); assertEquals("r", s.work!!.record.id); s.back(); assertTrue(!s.writing)
+        val off = (0L..6L).map(D::plusDays).first { s.book.base(it)?.works == false }; s.openWork(off); assertEquals(RecordKind.COVER, s.work!!.record.kind); shot("w-off")
+    }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `태블릿 할 일 창`() { val s = open(dark = true); s.newTodo(D); shot("t-form-wide") }
     @Test fun `할 일을 고치고 자료를 잇는다`() {
         val s = open(); s.sheet = Sheet.TodoEdit("2"); shot("t-edit"); hit("10분 전"); assertEquals(10, s.todo("2")!!.before); hit("켬"); assertTrue(s.todo("2")!!.loud); hit("야간마다"); assertEquals(D.plusDays(1), s.todo("2")!!.day); label("시각 14:00"); wheel("시각 시", 15); assertEquals(900, s.todo("2")!!.time); wheel("시각 분", 7); assertEquals(935, s.todo("2")!!.time); type("시각", "1837"); assertEquals(18 * 60 + 37, s.todo("2")!!.time); shot("t-edit-wheel")
         s.tie(Sample.memos[1], Target("todo:2")); assertEquals("소화기 압력 확인", s.nameOf("todo:2")); s.dropTodo(s.todo("2")!!); assertTrue(s.free(s.memo("n2")!!))

@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity() {
     private fun resume(alive: Boolean = false) {
         val left = kept.getLong("at", 0); val s = model.state
         if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes) } }
-        else if (left != 0L && s.draft == null && s.work == null) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
+        else if (left != 0L && !s.writing) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
     }
     override fun onStop() { super.onStop(); kr.itda.ui.spot(model.state, notes)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
     override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
@@ -204,7 +204,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /** 화면 위에 열려 있는 창. 뒤로는 이것부터 닫는다 */
-private fun covered(s: CalState) = s.sheet != null || s.finder != null || s.draft != null || s.work != null || s.tab == 1 && s.find == null && (s.settingsOpen || s.dayOpen && !s.timeline && !s.workOpen && s.board == null)
+private fun covered(s: CalState) = s.sheet != null || s.finder != null || s.writing || s.tab == 1 && s.find == null && (s.settingsOpen || s.dayOpen && !s.timeline && !s.workOpen && s.board == null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -407,12 +407,12 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         }
         // 일정 창
         var last by remember { mutableStateOf<Any?>(null) }
-        (s.draft ?: s.work)?.let { last = it }; val writing = s.draft != null || s.work != null
+        (s.draft ?: s.work ?: s.task)?.let { last = it }; val writing = s.writing
         if (wide && writing) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { s.closeDraft() })
         AnimatedVisibility(writing, Modifier.align(Alignment.Center), slideInVertically(tween(350, easing = Ease)) { it }, slideOutVertically(tween(280, easing = Ease)) { it }) {
             val d = last ?: return@AnimatedVisibility
             Box(if (wide) Modifier.widthIn(max = 460.dp).heightIn(max = 760.dp).padding(vertical = 16.dp).clip(RoundedCornerShape(24.dp)).hold() else Modifier.fillMaxSize()) {
-                if (d is kr.itda.ui.cal.Draft) EventSheet(s, d, WindowInsets.isImeVisible, askNotify) else if (d is kr.itda.ui.cal.WorkDraft) kr.itda.ui.cal.WorkEntry(s, d, WindowInsets.isImeVisible)
+                if (d is kr.itda.ui.cal.Draft) EventSheet(s, d, WindowInsets.isImeVisible, askNotify) else if (d is kr.itda.ui.cal.WorkDraft) kr.itda.ui.cal.WorkEntry(s, d, WindowInsets.isImeVisible) else if (d is kr.itda.ui.cal.TodoDraft) kr.itda.ui.cal.TodoEntry(s, d, WindowInsets.isImeVisible)
             }
         }
         // 내려가는 동안에도 내용이 남아 있어야 한다

@@ -333,8 +333,8 @@ private fun DayBand(s: CalState, d: LocalDate) {
         if (timed.isEmpty() && tied.isEmpty() && s.todosOn(d).isEmpty()) T("시간 정한 일정 없음", 13.sp, Modifier.padding(start = 16.dp, top = 6.dp), p.mut, lines = 1)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
             Foot(Glyph.ADD, "일정", p.cal) { s.create(d) }
-            Foot(Glyph.ADD, "할 일", p.cal) { s.sheet = Sheet.TodoNew(d) }
-            Foot(Glyph.ADD, "복무", p.cal) { s.sheet = Sheet.Work(d) }
+            Foot(Glyph.ADD, "할 일", p.cal) { s.newTodo(d) }
+            Foot(Glyph.ADD, "복무", p.cal) { s.openWork(d) }
             if (tied.isEmpty()) Foot(Glyph.ADD, "자료", p.cal) { s.sheet = Sheet.Attach(Target(day = d)) }
         }
     }

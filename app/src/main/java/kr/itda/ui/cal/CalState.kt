@@ -42,6 +42,7 @@ import kr.itda.core.Tie
 import kr.itda.core.Place
 import kr.itda.core.Tied
 import kr.itda.core.StepKind
+import kr.itda.core.TodoRepeat
 import kr.itda.core.clock
 import kr.itda.core.eventsOn
 import kr.itda.core.firstFreeStart
@@ -58,12 +59,22 @@ enum class Field(val label: String) { DAY("날짜"), START("시작"), END("끝")
 /** 일정 창에서 고치고 있는 내용 */
 data class Draft(val event: Event, val isNew: Boolean, val repeat: Repeat = Repeat.NONE, val field: Field = Field.DAY, val problem: String? = null,
     /** 이 메모에서 만든 일정. [tie]면 메모를 이음으로 남기고 아니면 메모가 일정이 된다 */
-    val memoId: String? = null, val tie: Boolean = false, /** 새 일정에 이을 공책이나 교재 */ val material: Tie? = null, /** 처음 모습. 달라졌으면 닫기 전에 묻는다 */ val from: Event = event)
+    val memoId: String? = null, val tie: Boolean = false, /** 새 일정에 이을 공책이나 교재 */ val material: Tie? = null, /** 처음 모습. 달라졌으면 닫기 전에 묻는다 */ val from: Event = event, /** 시간표에서 시간을 골라 열었다 */ val timed: Boolean = false)
 /** 복무 창 아래 판에서 고르는 것 */
 enum class WorkField(val label: String) { KIND("종류"), SHIFT("근무"), OUT("빼는 날"), IN("서는 날"), DAY("날짜"), START("시작"), END("끝"), LAST("끝나는 날") }
 /** 복무 창에서 고치고 있는 내용 */
 data class WorkDraft(val record: WorkRecord, val isNew: Boolean, val field: WorkField = WorkField.DAY, val problem: String? = null,
     /** 시간을 골라 두었으면 종류를 바꿔도 지킨다 */ val timed: Boolean = false, /** 휴가 이름을 직접 적는 중 */ val free: Boolean = false, val from: WorkRecord = record)
+/** 일정, 할 일, 복무. 같은 창에서 위의 단추로 바꾼다 */
+enum class Form(val label: String) { EVENT("일정"), TODO("할 일"), WORK("복무") }
+enum class TodoField(val label: String) { DAY("날짜"), TIME("시각"), REPEAT("반복") }
+/** 아래 판에서 직접 고른 값. 고르지 않았으면 글에서 알아들은 것을 쓴다 */
+data class Own<T>(val value: T)
+/** 넣고 있는 할 일. [base]는 창을 연 날이다 */
+data class TodoDraft(val id: String, val base: LocalDate?, val text: String = "", val day: Own<LocalDate?>? = null, val time: Own<Int?>? = null, val repeat: Own<TodoRepeat>? = null, val before: Int? = 0, val loud: Boolean = false,
+    val field: TodoField = TodoField.DAY, val problem: String? = null, /** 열리면 바로 글을 쓴다 */ val quick: Boolean = false) {
+    val touched get() = text.isNotBlank() || day != null || time != null || repeat != null || before != 0 || loud
+}
 class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, () -> Unit>? = null, val undo: (() -> Unit)? = null)
 
 /** 저장할 것. 되돌리기도 이것 하나로 한다 */
@@ -100,8 +111,6 @@ sealed interface Sheet {
     data class BoardAdd(val eventId: String) : Sheet
     /** 원본이 없어진 이음. 함께 저장해 둔 그림을 보인다 */
     data class Kept(val tie: Tie) : Sheet
-    /** 할 일 적기. [text]는 미리 채울 글 */
-    data class TodoNew(val day: LocalDate? = null, val text: String = "") : Sheet
     data class TodoEdit(val id: String) : Sheet
     data object TodoSettings : Sheet
     data object Cuts : Sheet
@@ -167,7 +176,11 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     var heatDuty by mutableStateOf(false)
     var draft by mutableStateOf<Draft?>(null)
     var work by mutableStateOf<WorkDraft?>(null)
-    /** 일정과 복무를 오갈 때 두고 온 쪽. 적은 이름이 남아 있게 한다 */
+    var task by mutableStateOf<TodoDraft?>(null)
+    /** 일정, 할 일, 복무 가운데 하나를 쓰고 있다 */
+    val writing get() = draft != null || work != null || task != null
+    /** 일정, 할 일, 복무를 오갈 때 두고 온 쪽. 적은 이름이 남아 있게 한다 */
+    private var asideTask: TodoDraft? = null
     private var asideEvent: Draft? = null
     private var asideWork: WorkDraft? = null
     var notice by mutableStateOf<Notice?>(null)
@@ -203,14 +216,14 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun show(m: Mode) { mode = m; dayOpen = false; settingsOpen = false; month = YearMonth.from(day) }
 
     /** 쓰던 일정을 그만둔다. 고친 것이 있으면 먼저 묻는다 */
-    fun closeDraft() { if (draft == null && work == null) return; if (listOfNotNull(draft, asideEvent).any { it.event != it.from } || listOfNotNull(work, asideWork).any { it.record != it.from }) sheet = Sheet.Quit else dropDraft() }
-    fun dropDraft() { draft = null; work = null; asideEvent = null; asideWork = null }
+    fun closeDraft() { if (!writing) return; if (listOfNotNull(task, asideTask).any { it.touched } || listOfNotNull(draft, asideEvent).any { it.event != it.from } || listOfNotNull(work, asideWork).any { it.record != it.from }) sheet = Sheet.Quit else dropDraft() }
+    fun dropDraft() { draft = null; work = null; task = null; asideEvent = null; asideWork = null; asideTask = null }
     /** 열린 것부터 하나씩 닫는다. 닫을 것이 없으면 false */
     fun back(): Boolean {
         when {
             sheet != null -> sheet = null
             finder != null -> finder = null
-            draft != null || work != null -> closeDraft()
+            writing -> closeDraft()
             find != null -> find = null
             board != null -> board = null
             timeline -> timeline = false
@@ -226,7 +239,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
 
     fun create(d: LocalDate = if (tab == 0) home else day, start: Int? = null, length: Int = 60) {
         val s = (start ?: firstFreeStart(d, events, today, minute)).coerceIn(0, DAY_MINUTES - SNAP); dropDraft()
-        draft = Draft(Event(UUID.randomUUID().toString(), "", d, s, (s + length).coerceAtMost(DAY_MINUTES)), true, field = if (start != null) Field.START else Field.DAY)
+        draft = Draft(Event(UUID.randomUUID().toString(), "", d, s, (s + length).coerceAtMost(DAY_MINUTES)), true, field = if (start != null) Field.START else Field.DAY, timed = start != null)
     }
     fun edit(e: Event) {
         if (e.holiday) { notice = Notice("${e.name}, 공휴일이에요"); return }
@@ -459,7 +472,20 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     /** 방금 끝낸 것. 줄을 그은 채로 잠깐 남아 있다 */
     var fading by mutableStateOf(emptySet<String>())
     fun read(text: String) = TodoText.read(text, now, prefs.cuts, book)
-    fun addTodo(t: Todo, say: String? = null) { sheet = null; doing(say ?: ((t.day?.let { nearDay(it, today) + (t.time?.let { m -> " " + clock(m) } ?: "") + "에 " } ?: "") + "할 일을 넣었어요"), Change(todos = listOf(t))) }
+    fun addTodo(t: Todo, say: String? = null) { sheet = null; dropDraft(); doing(say ?: ((t.day?.let { nearDay(it, today) + (t.time?.let { m -> " " + clock(m) } ?: "") + "에 " } ?: "") + "할 일을 넣었어요"), Change(todos = listOf(t))) }
+    /** 할 일 창을 연다. [day]가 없으면 날짜 없이 시작한다 */
+    fun newTodo(day: LocalDate? = null) { sheet = null; dropDraft(); task = TodoDraft(UUID.randomUUID().toString(), day, quick = true) }
+    fun changeTodo(f: (TodoDraft) -> TodoDraft) { task = task?.let { f(it).copy(problem = null) } }
+    /** 글을 고친다. 새로 알아들은 날짜와 시각은 앞서 고른 것을 대신한다 */
+    fun writeTodo(text: String) { val d = task ?: return; val a = read(d.text); val b = read(text); task = d.copy(text = text, problem = null, day = d.day.takeIf { b.day == null || b.day == a.day }, time = d.time.takeIf { b.time == null || b.time == a.time }, repeat = d.repeat.takeIf { b.repeat == TodoRepeat.NONE || b.repeat == a.repeat }) }
+    /** 지금 넣으면 만들어질 할 일 */
+    fun made(d: TodoDraft): Todo {
+        val g = read(d.text); val time = if (d.time != null) d.time.value else g.time; val repeat = if (d.repeat != null) d.repeat.value else g.repeat
+        val day = (if (d.day != null) d.day.value else g.day ?: d.base) ?: today.takeIf { time != null || repeat != TodoRepeat.NONE }
+        return Todo(d.id, g.name, day, time, before = d.before, loud = d.loud && d.before != null && time != null, repeat = repeat, order = System.currentTimeMillis())
+    }
+    /** 저장하면 true */
+    fun saveTask(): Boolean { val d = task ?: return false; val t = made(d); if (t.name.isBlank()) { task = d.copy(problem = "할 일을 적어 주세요"); return false }; addTodo(t); return true }
     fun saveTodo(t: Todo) { if (todo(t.id) != t) apply(Change(todos = listOf(t))) }
     fun dropTodo(t: Todo) { sheet = null; doing("할 일을 지웠어요", Change(todosGone = listOf(t.id), tiesGone = links.filter { it.eventId == "todo:${t.id}" }.map { it.id })) }
     fun finish(t: Todo) {
@@ -478,13 +504,13 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     /** 지금 서고 있는 근무. 새벽에는 어제 시작한 밤 근무다 */
     val duty get() = if (book.used) book.nowOn(today, minute) else null
     private fun firstField(k: RecordKind) = when (k) { RecordKind.LEAVE -> WorkField.KIND; RecordKind.COVER -> WorkField.SHIFT; RecordKind.SWAP -> WorkField.IN; RecordKind.TRAINING -> WorkField.DAY; RecordKind.TRIP -> WorkField.START; RecordKind.OVERTIME -> WorkField.END }
-    /** 복무 창을 연다. [id]가 있으면 그 기록을 고치고, [kind]가 없으면 종류부터 고른다 */
+    /** 복무 창을 연다. [id]가 있으면 그 기록을 고친다. [kind]가 없으면 휴가로 열고, 쉬는 날이면 대직으로 연다. 종류는 창 위에서 바꾼다 */
     fun openWork(day: LocalDate, kind: RecordKind? = null, id: String? = null, start: Int? = null, end: Int? = null, name: String = "") {
         val old = records.firstOrNull { it.id == id }
-        if (kind == null && old == null) { sheet = Sheet.Work(day, start, end); return }
+        val k = kind ?: if (start == null && book.base(day)?.works == false) RecordKind.COVER else RecordKind.LEAVE
         sheet = null; dropDraft()
         work = if (old != null) WorkDraft(old, false, if (old.kind == RecordKind.LEAVE) WorkField.DAY else firstField(old.kind), timed = true, free = old.kind == RecordKind.LEAVE && old.name !in LeaveNames.all)
-        else WorkDraft(book.record(UUID.randomUUID().toString(), kind!!, day, start, end, name), true, firstField(kind), timed = start != null)
+        else WorkDraft(book.record(UUID.randomUUID().toString(), k, day, start, end, name), true, firstField(k), timed = start != null)
     }
     fun changeWork(timed: Boolean = false, f: (WorkRecord) -> WorkRecord) { work = work?.let { it.copy(record = f(it.record), problem = null, timed = it.timed || timed) } }
     /** 종류를 바꾼다. 날짜와 골라 둔 시간은 그대로다 */
@@ -501,20 +527,44 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         val next = span.first >= DAY_MINUTES; val a = span.first % DAY_MINUTES
         return Triple(if (next) r.day.plusDays(1) else r.day, a, minOf(a + span.second - span.first, DAY_MINUTES))
     }
-    /** 쓰던 날짜와 시간을 들고 일정과 복무를 오간다 */
-    fun toWork() {
-        val d = draft ?: return; val e = d.event; val back = asideWork; asideEvent = d
-        val kind = back?.record?.kind ?: RecordKind.LEAVE
-        val made = book.record(back?.record?.id ?: UUID.randomUUID().toString(), kind, e.day, e.start.takeIf { !e.allDay }, e.end.takeIf { !e.allDay }, back?.record?.name.orEmpty())
-        val r = if (e.allDay && made.whole) made.copy(lastDay = e.lastDay) else made
-        work = WorkDraft(r, true, firstField(kind), timed = !e.allDay, free = back?.free == true, from = if (r.name.isEmpty()) r else r.copy(name = "")); draft = null; asideWork = null
-    }
-    fun toEvent() {
-        val w = work ?: return; val back = asideEvent; val (day, a, b) = timeOf(w)
-        dropDraft(); asideWork = w
-        if (back == null) { create(day, a, if (a != null && b != null) b - a else 60); asideWork = w; return }
-        val e = back.event.movedTo(day).let { if (a != null && b != null) it.copy(allDay = false, start = a, end = b, lastDay = day) else if (w.record.whole) it.copy(allDay = true, lastDay = maxOf(day, w.record.lastDay)) else it }
-        draft = back.copy(event = e, problem = null, field = if (e.allDay) Field.DAY else Field.START)
+    /** 쓰던 날짜와 시간을 들고 일정, 할 일, 복무를 오간다 */
+    fun turnTo(to: Form) {
+        val e = draft; val w = work; val t = task
+        // 지금 쪽의 날짜와 시간. 할 일에서 날짜를 정하지 않았으면 day가 null이다
+        val day: LocalDate?; val a: Int?; val b: Int?; var whole = false; var last: LocalDate? = null; var name = ""
+        when {
+            e != null -> { if (to == Form.EVENT) return; day = e.event.day; last = e.event.lastDay; whole = e.event.allDay; name = e.event.name
+                // 일정에 처음 적혀 있던 시각은 고른 것이 아니라서 할 일의 알림이 되지 않는다
+                val own = to != Form.TODO || e.timed || e.event.start != e.from.start || e.event.end != e.from.end
+                a = e.event.start.takeIf { !whole && own }; b = e.event.end.takeIf { !whole && own }; asideEvent = e }
+            w != null -> { if (to == Form.WORK) return; timeOf(w).let { day = it.first; a = it.second; b = it.third }; whole = w.record.whole; last = w.record.lastDay; asideWork = w }
+            t != null -> { if (to == Form.TODO) return; val m = made(t); day = m.day; a = m.time; b = a?.let { minOf(it + 60, DAY_MINUTES) }; name = m.name; asideTask = t }
+            else -> return
+        }
+        draft = null; work = null; task = null
+        when (to) {
+            Form.EVENT -> {
+                val back = asideEvent; asideEvent = null
+                if (back == null) {
+                    val w2 = asideWork; val t2 = asideTask; create(day ?: today, a, if (a != null && b != null) b - a else 60); asideWork = w2; asideTask = t2
+                    if (name.isNotBlank()) draft = draft?.let { it.copy(event = it.event.copy(name = name.take(40))) }
+                } else {
+                    val x = back.event.movedTo(day ?: back.event.day).let { if (a != null && b != null) it.copy(allDay = false, start = a, end = if (t != null && it.start == a && !it.allDay) it.end else maxOf(b, a + 5).coerceAtMost(DAY_MINUTES), lastDay = it.day) else if (whole) it.copy(allDay = true, lastDay = maxOf(it.day, last ?: it.day)) else it }
+                    draft = back.copy(event = x, problem = null, field = if (x.allDay) Field.DAY else Field.START)
+                }
+            }
+            Form.TODO -> {
+                val back = asideTask ?: TodoDraft(UUID.randomUUID().toString(), day, kr.itda.core.withoutEmoji(name)); asideTask = null; val m = made(back)
+                task = back.copy(problem = null, day = if (day == null || day == (m.day ?: today)) back.day else Own(day), time = if (a == null || a == m.time) back.time else Own(a))
+            }
+            Form.WORK -> {
+                val back = asideWork; asideWork = null; val d = day ?: today; val timed = a != null && b != null
+                val kind = back?.record?.kind ?: if (!timed && book.base(d)?.works == false) RecordKind.COVER else RecordKind.LEAVE
+                val made = book.record(back?.record?.id ?: UUID.randomUUID().toString(), kind, d, a, b, back?.record?.name.orEmpty())
+                val r = if (whole && made.whole && last != null) made.copy(lastDay = maxOf(d, last)) else made
+                work = WorkDraft(r, true, firstField(kind), timed = timed, free = back?.free == true, from = if (r.name.isEmpty()) r else r.copy(name = ""))
+            }
+        }
     }
     /** 저장하면 true */
     fun saveWork(): Boolean {

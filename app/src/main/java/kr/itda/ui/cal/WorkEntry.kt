@@ -70,7 +70,7 @@ fun WorkEntry(s: CalState, w: WorkDraft, keyboard: Boolean) {
     fun field(f: WorkField) { focus.clearFocus(); s.work = s.work?.copy(field = f) }
     fun save() { focus.clearFocus(); val timed = r.kind == RecordKind.TRIP || r.kind == RecordKind.LEAVE && r.minutes > 0; if (s.saveWork() && timed) ask() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        FormTop(s, if (w.isNew) null else "${r.kind.label} 고치기", true, if (w.isNew) "넣기" else "고치기", ::save)
+        FormTop(s, if (w.isNew) null else "${r.kind.label} 고치기", Form.WORK, if (w.isNew) "넣기" else "고치기", ::save)
         if (w.isNew) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 4.dp)) {
             RecordKind.entries.forEach { k -> Small(k.label, r.kind == k) { focus.clearFocus(); s.workKind(k) } }
         }
@@ -142,6 +142,8 @@ fun WorkEntry(s: CalState, w: WorkDraft, keyboard: Boolean) {
                 RecordKind.OVERTIME -> Help(if (base != null) "근무가 끝난 뒤에 이어서 보여요. 수당은 셈하지 않아요." else "시간만 적어요. 수당은 셈하지 않아요.")
                 RecordKind.TRAINING -> {}
             }
+            // 이날 이미 넣은 복무. 쓰던 것이 없을 때만 고치러 간다
+            if (w.isNew && r == w.from) s.work(r.day)?.records.orEmpty().forEach { o -> Line(Glyph.PEN, "넣은 복무: ${o.title}", { s.openWork(o.day, o.kind, o.id) }) { T("고치기", 14.sp, color = p.cal) } }
             if (!w.isNew) Line(Glyph.TRASH, "기록 지우기", { focus.clearFocus(); s.dropRecord(w.from) }, p.sun) {}
         }
         // 글을 쓰는 동안에는 자판이 이 자리를 쓴다

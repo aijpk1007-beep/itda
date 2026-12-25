@@ -78,7 +78,7 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     fun field(f: Field) { focus.clearFocus(); s.draft = s.draft?.copy(field = f) }
     fun save() { focus.clearFocus(); s.save() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        FormTop(s, if (!d.isNew) "일정 고치기" else if (d.memoId != null || d.material != null) "새 일정" else null, false, if (d.isNew) "넣기" else "고치기", ::save)
+        FormTop(s, if (!d.isNew) "일정 고치기" else if (d.memoId != null || d.material != null) "새 일정" else null, Form.EVENT, if (d.isNew) "넣기" else "고치기", ::save)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
             val face = kr.itda.core.emojiOf(e.name); var choosing by remember(e.id) { mutableStateOf(false) }
             if (choosing) androidx.compose.material3.ModalBottomSheet({ choosing = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(true), containerColor = p.bg) {
@@ -135,14 +135,14 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     }
 }
 
-/** 일정과 복무 창의 윗줄. [title]이 없으면 일정과 복무를 바꾸는 단추를 둔다 */
+/** 일정과 복무 창의 윗줄. [title]이 없으면 일정, 할 일, 복무를 바꾸는 단추를 둔다 */
 @Composable
-internal fun FormTop(s: CalState, title: String?, work: Boolean, ok: String, onSave: () -> Unit) {
+internal fun FormTop(s: CalState, title: String?, form: Form, ok: String, onSave: () -> Unit) {
     val p = LocalPalette.current; val focus = LocalFocusManager.current
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTap(Glyph.CLOSE, "닫기") { s.closeDraft() }
         if (title != null) T(title, 14.sp, Modifier.weight(1f), p.mut)
-        else Box(Modifier.weight(1f)) { kr.itda.ui.Segments(listOf(false to "일정", true to "복무"), work, Modifier.padding(start = 4.dp).widthIn(max = 140.dp).fillMaxWidth(), true) { to -> if (to != work) { focus.clearFocus(); if (to) s.toWork() else s.toEvent() } } }
+        else Box(Modifier.weight(1f)) { kr.itda.ui.Segments(Form.entries.map { it to it.label }, form, Modifier.padding(start = 4.dp).widthIn(max = 204.dp).fillMaxWidth(), true) { to -> if (to != form) { focus.clearFocus(); s.turnTo(to) } } }
         Box(Modifier.size(50.dp).shadow(4.dp, CircleShape).background(p.cal).tap { onSave() }.semantics { contentDescription = ok }, Alignment.Center) { Icon(Glyph.OK, 24.dp, p.bg, 2.3f) }
     }
 }

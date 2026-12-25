@@ -112,7 +112,7 @@ private fun SlotBox(s: CalState, x: Slot, axis: TimeAxis, left: Dp, width: Dp, p
             T("${clock(x.start)} – ${if (x.end == 1440) "24:00" else clock(x.end)}", 13.5.sp, Modifier.weight(1f), p.cal, FontWeight.Bold, lines = 1)
             Box(Modifier.height(48.dp).tap { putNow(null); s.create(x.day, x.start, x.end - x.start) }.padding(horizontal = 12.dp), Alignment.Center) { T("일정", 14.sp, color = p.cal, weight = FontWeight.Bold) }
             Box(Modifier.size(1.dp, 16.dp).background(p.cal.copy(alpha = .35f)))
-            Box(Modifier.height(48.dp).tap { putNow(null); s.sheet = Sheet.Work(x.day, start = x.start, end = x.end) }.padding(horizontal = 12.dp), Alignment.Center) { T("복무", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+            Box(Modifier.height(48.dp).tap { putNow(null); s.openWork(x.day, start = x.start, end = x.end) }.padding(horizontal = 12.dp), Alignment.Center) { T("복무", 14.sp, color = p.cal, weight = FontWeight.Bold) }
         }
     }
     for (top in listOf(true, false)) Box(
@@ -311,7 +311,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                 Row(Modifier.offset(at, if (y < 52.dp) axis.y(x.end).dp + 6.dp else y - 50.dp).size(w, 44.dp).shadow(4.dp, RoundedCornerShape(13.dp)).background(p.bg, RoundedCornerShape(13.dp)), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).fillMaxHeight().tap { slot = null; s.create(x.day, x.start, x.end - x.start) }, Alignment.Center) { T("일정", 14.sp, color = p.cal, weight = FontWeight.Bold) }
                     Box(Modifier.size(1.dp, 16.dp).background(p.cal.copy(alpha = .35f)))
-                    Box(Modifier.weight(1f).fillMaxHeight().tap { slot = null; s.sheet = Sheet.Work(x.day, start = x.start, end = x.end) }, Alignment.Center) { T("복무", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+                    Box(Modifier.weight(1f).fillMaxHeight().tap { slot = null; s.openWork(x.day, start = x.start, end = x.end) }, Alignment.Center) { T("복무", 14.sp, color = p.cal, weight = FontWeight.Bold) }
                 }
             }
             slot?.takeIf { single }?.let { SlotBox(s, it, axis, left(0) + inset, col - inset - 3.dp) { x -> slot = x } }
