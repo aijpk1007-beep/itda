@@ -80,6 +80,14 @@ class TableTest {
         text("지우기"); assertTrue(sheet().elements.none { it.type == BlockType.TABLE }); assertEquals(0, sheet().strokes.size); tap("실행 취소"); assertEquals(1, sheet().strokes.size); table()
     }
 
+    @Test fun `옆에 둔 쪽 목록에 공책 쪽과 필기가 보인다`() {
+        open(); tap("펜으로 쓰기"); pen(60f to 200f, 380f to 500f); assertEquals(1, sheet().strokes.size); tap("더보기"); text("쪽 보기"); text("옆에 두기"); shot("side-pages")
+        val b = c.onNodeWithContentDescription("1쪽 미리보기", substring = true).fetchSemanticsNode().boundsInRoot
+        val view = c.activity.window.decorView; val all = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888); c.runOnIdle { view.draw(android.graphics.Canvas(all)) }; var paper = 0; var line = 0; var gray = 0
+        for (y in (b.top + 20).toInt() until (b.bottom - 60).toInt() step 2) for (x in (b.left + 20).toInt() until (b.right - 20).toInt() step 2) all.getPixel(x, y).let { val l = (android.graphics.Color.red(it) + android.graphics.Color.green(it) + android.graphics.Color.blue(it)) / 3; if (it == 0xFFE6E6E6.toInt()) gray++ else if (l > 237) paper++ else line++ }
+        assertTrue("종이 $paper 필기 $line 회색 $gray", paper > 500 && line > 5 && gray < paper / 10)
+    }
+
     @Test fun `칸에 글을 치고 꾸미고 내 표로 둔다`() {
         open(); tap("펜으로 쓰기"); tap("넣기"); text("표"); pick(3, 3)
         cell(0, 0).let { finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("항목"); shot("tb-type"); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle(); assertEquals("항목", grid().text(0, 0))

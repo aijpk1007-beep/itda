@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,7 +80,9 @@ internal fun PageSidebar(model: NotesModel, close: () -> Unit, modifier: Modifie
                     Box(Modifier.fillMaxWidth().aspectRatio((page.width / page.height).coerceIn(.3f, 3f))
                         .border(if (current || i == target) 3.dp else 1.dp,
                             if (color == Color.Transparent) MaterialTheme.colorScheme.outlineVariant else color)
-                        .background(Color(0xFFE6E6E6))) {
+                        .background(Color(0xFFE6E6E6)).clipToBounds()) {
+                        // 공책 쪽은 PDF가 없다. 쪽 보기 창과 같이 종이와 필기를 그린다
+                        if (page.pdfId == null) PaperSheet(doc.sheets[i], model, 80.dp, preview = true)
                         bitmap?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                     }
                     Muted("${i + 1}")
