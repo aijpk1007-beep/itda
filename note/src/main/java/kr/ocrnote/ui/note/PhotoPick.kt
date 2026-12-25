@@ -70,6 +70,18 @@ suspend fun savePhoto(context: Context, uri: Uri, file: File, limit: Int = 2400)
     } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false } catch (_: OutOfMemoryError) { false } finally { temp.delete(); File(file.path + ".part").delete() }
 }
 
+/** [uri]의 사진을 바로 세워 [limit]까지 줄여 읽는다 */
+internal fun uprightPhoto(context: Context, uri: Uri, limit: Int): Bitmap {
+    val temp = File(context.cacheDir, "photo-${UUID.randomUUID()}")
+    try { checkNotNull(context.contentResolver.openInputStream(uri)).use { from -> temp.outputStream().use { from.copyTo(it) } }; return upright(temp, limit) } finally { temp.delete() }
+}
+
+/** 이미 만든 그림을 [file]에 담는다. 뚫린 곳이 있으면 그대로 뚫려 있다 */
+suspend fun savePhoto(image: java.io.InputStream, file: File): Boolean = withContext(Dispatchers.IO) {
+    file.parentFile?.mkdirs(); val part = File(file.path + ".part")
+    try { image.use { from -> part.outputStream().use { from.copyTo(it) } }; check(part.renameTo(file)); true } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { false } finally { part.delete() }
+}
+
 private fun upright(file: File, limit: Int): Bitmap {
     if (Build.VERSION.SDK_INT >= 28) return ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { d, info, _ ->
         d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE

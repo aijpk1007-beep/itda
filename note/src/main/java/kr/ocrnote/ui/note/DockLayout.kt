@@ -97,7 +97,7 @@ private fun CarriedBar(settings: InkSettings, few: Boolean) {
 }
 
 @Composable
-internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Composable () -> Unit,
+internal fun DockLayout(settings: InkSettings, model: NotesModel, root: NotesModel, header: @Composable () -> Unit,
     horizontal: @Composable () -> Unit, verticalTools: @Composable ColumnScope.() -> Unit, side: @Composable (@Composable () -> Unit) -> Unit = { it() }, pill: @Composable BoxScope.() -> Unit,
     small: @Composable () -> Unit, few: Boolean, pages: @Composable () -> Unit) {
     val drag = remember { BarDrag() }
@@ -180,7 +180,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, header: @Compo
                 }.pointerInput(Unit) { detectTapGestures {} }) {
                     when {
                         ink.popup == Popup.CASE -> CasePanel(ink)
-                        ink.popup == Popup.ADD -> AddPanel(model)
+                        ink.popup == Popup.ADD -> AddPanel(model, root)
                         ink.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(ink) }
                         else -> {
                             val sheet = model.document?.sheets?.getOrNull(model.current)

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -34,7 +33,7 @@ internal fun ImportDialog(model: NotesModel) {
     val activity = checkNotNull(LocalActivity.current)
     val book = bookPicker(model)
     val files = rememberLauncherForActivityResult(OpenDocument(), model::readImport)
-    val photos = rememberLauncherForActivityResult(PickVisualMedia(), model::readImport)
+    val photos = kr.ocrnote.ui.photo.rememberOnePhoto(model::readImport)
     val scanner = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
         model.readImport(GmsDocumentScanningResult.fromActivityResultIntent(it.data)?.pages?.firstOrNull()?.imageUri)
     }
@@ -101,7 +100,7 @@ internal fun ImportDialog(model: NotesModel) {
                                 }
                             }
                             PrimaryButton("사진에서") {
-                                launchPicker { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+                                launchPicker { photos() }
                             }
                         }
                         is ImportStep.Options -> {

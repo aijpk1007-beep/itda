@@ -106,6 +106,12 @@ import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.picture
 import kr.ocrnote.ui.note.rememberPhotoPick
+import kr.ocrnote.ui.photo.DrawerHost
+import kr.ocrnote.ui.photo.DrawerPlace
+import kr.ocrnote.ui.photo.PhotoDrawer
+import kr.ocrnote.ui.photo.PhotoOrigins
+import kr.ocrnote.ui.photo.bytes
+import kr.ocrnote.ui.photo.rememberPhotoDrawer
 import kr.ocrnote.ui.note.savePart
 import kr.ocrnote.ui.note.savePhoto
 import androidx.compose.runtime.rememberCoroutineScope
@@ -202,7 +208,7 @@ private fun covered(s: CalState) = s.sheet != null || s.finder != null || s.draf
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { Trail() }, exit: () -> Unit = {}, time: () -> LocalDateTime = LocalDateTime::now) {
+fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { Trail() }, exit: () -> Unit = {}, shelfDrawer: PhotoDrawer? = null, time: () -> LocalDateTime = LocalDateTime::now) {
     val p = LocalPalette.current
     val tab = s.tab
     var open by remember { mutableStateOf(false) }
@@ -317,7 +323,21 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             if (made.size < l.size) s.notice = kr.itda.ui.cal.Notice(if (made.isEmpty()) "사진을 넣지 못했어요" else "${l.size}장 가운데 ${made.size}장만 넣었어요")
         }
     }
-    val photos: (kr.itda.ui.cal.Target, Boolean) -> Unit = { t, scan -> photoFor = t.eventId?.let { "e$it" } ?: "d${t.day!!.toEpochDay()}"; if (scan) pick.scan() else pick.gallery() }
+    val drawer = shelfDrawer ?: rememberPhotoDrawer(); val origins = remember { PhotoOrigins(context) }
+    /** 일정이나 날에 사진을 넣는 서랍. 넣은 것은 복사본이고 서랍은 열려 있다 */
+    fun gallery(t: kr.itda.ui.cal.Target) = drawer.show(DrawerPlace("tie ${t.eventId ?: t.day}", s.event(t.eventId)?.name?.ifBlank { null } ?: t.day?.let { "${it.monthValue}월 ${it.dayOfMonth}일" } ?: "일정",
+        has = { x -> s.ties(t).any { it is kr.itda.core.Tie && it.photo && origins.of(it.noteId) == x.key } }) { shots, _ ->
+        val now = System.currentTimeMillis()
+        val made = shots.mapIndexedNotNull { i, shot ->
+            val x = kr.itda.core.Tie(java.util.UUID.randomUUID().toString(), kr.itda.core.Tie.PHOTO + java.util.UUID.randomUUID(), null, 0, "${s.today.monthValue}월 ${s.today.dayOfMonth}일에 넣은 사진", false, now + i)
+            val ok = if (shot.cut == null) savePhoto(context, shot.photo.uri, x.picture(context)) else runCatching { savePhoto(drawer.shelf.bytes(shot), x.picture(context)) }.getOrDefault(false)
+            x.takeIf { ok }?.also { origins.put(it.noteId, shot.photo) }
+        }
+        s.tiePhotos(made, t)
+        if (made.size < shots.size) s.notice = kr.itda.ui.cal.Notice(if (made.isEmpty()) "사진을 넣지 못했어요" else "${shots.size}장 가운데 ${made.size}장만 넣었어요")
+        made.isNotEmpty()
+    })
+    val photos: (kr.itda.ui.cal.Target, Boolean) -> Unit = { t, scan -> if (scan) { photoFor = t.eventId?.let { "e$it" } ?: "d${t.day!!.toEpochDay()}"; pick.scan() } else gallery(t) }
     // 부분을 이으면 그 그림도 저장한다. 원본이 없어져도 이음에 남는다. 공책은 고친 뒤 닫으면 새로 뜬다
     LaunchedEffect(s.links, shelf, editing || viewing) {
         val all = shelf?.associateBy { it.id } ?: return@LaunchedEffect
@@ -347,7 +367,10 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     val backRoom = if (!canBack) 0.dp else if (backTo == null) 46.dp else 46.dp + listOf(48, 72, 38, 56)[backTo].dp
     val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    // 넣던 화면을 떠나면 서랍도 닫는다
+    LaunchedEffect(s.sheet) { if (s.sheet != null && s.sheet !is kr.itda.ui.cal.Sheet.Attach && drawer.place?.key?.startsWith("tie") == true) drawer.close() }
+    LaunchedEffect(tab, editing, viewing) { if (drawer.place?.key?.startsWith("tie") == true) drawer.close() }
+    DrawerHost(drawer, Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) { BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
         CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides canBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !wide) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
@@ -398,5 +421,5 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
         NoticeBar(s)
         }
-    }
+    } }
 }

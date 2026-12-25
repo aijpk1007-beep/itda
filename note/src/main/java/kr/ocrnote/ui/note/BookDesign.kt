@@ -6,8 +6,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -209,10 +207,7 @@ internal fun BookCover(key: String, title: String?, modifier: Modifier = Modifie
 @Composable
 internal fun Covers(title: String?, key: String, grid: Boolean = false, book: Boolean = false, choose: (String) -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) editing = "${CoverShot.PENDING}$uri"
-    }
-    val pick = { picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+    val pick = kr.ocrnote.ui.photo.rememberOnePhoto { editing = "${CoverShot.PENDING}$it" }
     val photo = CoverShot.parse(key) != null
     val options = Cover.entries
     editing?.let { now -> return PhotoCover(now, pick, { editing = null }) { editing = null; choose(it) } }
@@ -412,7 +407,7 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
     var custom by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
     var pdf by rememberSaveable { mutableStateOf(false) }
     val file = rememberLauncherForActivityResult(OpenDocument()) { if (it != null) { custom = it; pdf = true } }
-    val image = rememberLauncherForActivityResult(PickVisualMedia()) { if (it != null) { custom = it; pdf = false } }
+    val image = kr.ocrnote.ui.photo.rememberOnePhoto { custom = it; pdf = false }
     var tint by rememberSaveable { mutableIntStateOf(-1) }
     var setCode by rememberSaveable { mutableStateOf<String?>(null) }
     var optionsFor by rememberSaveable { mutableStateOf<SetKind?>(null) }
@@ -496,7 +491,7 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
                     editingCover -> Covers(null, cover, grid = true) { cover = it }
                     source == "내가 만든 종이" -> {
                         SmallAction("PDF를 속지로") { file.launch(arrayOf("application/pdf")) }
-                        SmallAction("그림을 속지로") { image.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+                        SmallAction("그림을 속지로") { image() }
                         if (custom != null) SmallAction("선택 해제") { custom = null }
                     }
                     else -> {

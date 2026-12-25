@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kr.ocrnote.Recorder
 import kr.ocrnote.core.note.*
 import kr.ocrnote.data.*
+import kr.ocrnote.ui.photo.bytes
 import kr.ocrnote.scan.*
 import kr.ocrnote.pdf.*
 
@@ -770,6 +771,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                         file.inputStream().use { store.copyCrop(checkNotNull(target.imagePath), it) }
                     }
                 }
+                origins.same(path, target.imagePath!!)
                 val part = target.tilt.keep(target.box.crop(crop.box, crop.source.width, crop.source.height))
                 replaceElement(sheet.page.id, target, target.with(part).copy(imagePath = path))
                 importing = null
@@ -1424,6 +1426,31 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         change(doc.copy(sheets = pages.mapIndexed { i, s -> edit.apply(s, false).let { if (it.page.position == i) it else it.copy(page = it.page.copy(position = i)) } }))
         fun put(e: Element, c: Int) { selected = e.id; editing = TextEdit(e.id).also { it.value = androidx.compose.ui.text.input.TextFieldValue(e.text, androidx.compose.ui.text.TextRange(c.coerceIn(0, e.text.length))) } }
         if (cursor != null) if (cursor >= at) { put(there, cursor - at); if (current != index + 1) scrollTo = index + 1 } else put(here, cursor)
+    }
+
+    internal val origins = kr.ocrnote.ui.photo.PhotoOrigins(app)
+    /** 지금 노트에 이 사진이 있는지. 그림을 지우면 없는 것이 된다 */
+    internal fun hasPhoto(key: String) = key.isNotEmpty() && document?.sheets.orEmpty().any { s -> s.elements.any { e -> e.imagePath?.let(origins::of) == key } }
+
+    /** 사진 서랍의 [shots]를 한 쪽에 놓는다. 한 번에 되돌려진다 */
+    internal suspend fun putPhotos(shelf: kr.ocrnote.ui.photo.PhotoShelf, shots: List<kr.ocrnote.ui.photo.Shot>, pageId: String, at: InkPoint): Boolean {
+        val first = document?.sheets?.find { it.page.id == pageId } ?: return false
+        if (busy || !writable(first)) return false
+        busy = true; val made = ArrayList<String>(); var placed = false
+        try {
+            for (x in shots) { val path = shelf.bytes(x).use { withContext(Dispatchers.IO) { store.copyImage(it) } }; made += path; origins.put(path, x.photo) }
+            val sizes = withContext(Dispatchers.IO) { made.map { store.image(it).let { f -> PhotoShape(imageRatio(f), imagePixels(f)) } } }
+            val doc = document ?: error("닫힘"); val sheet = doc.sheets.find { it.page.id == pageId } ?: error("없는 쪽")
+            val stamp = stamp()
+            val added = arrange(sizes, at, sheet.page.width, sheet.page.height).mapIndexed { i, b ->
+                Element(layerId = sheet.activeId, z = sheet.nextZ() + i, type = BlockType.IMAGE, x = b.x, y = b.y, w = b.w, h = b.h, imagePath = made[i], recordingId = stamp?.recordingId, recordingMs = stamp?.ms ?: 0)
+            }
+            clearSelection(); ink.exitSpecial()
+            val edit = Edit.Group(pageId, sheet.activeId, Picked(), Picked(elements = added), sheet.activeId)
+            history.record(edit); replaceSheet(doc, edit.apply(sheet, false))
+            selected = added.singleOrNull()?.id; placed = true
+            persist(); return true
+        } catch (e: CancellationException) { throw e } catch (_: Exception) { if (!placed) made.forEach { store.image(it).delete() }; error = if (placed) "저장하지 못했습니다." else "사진을 넣을 수 없습니다."; return placed } finally { busy = false }
     }
 
     fun photo(uri: Uri) = perform("사진을 넣을 수 없습니다.") {

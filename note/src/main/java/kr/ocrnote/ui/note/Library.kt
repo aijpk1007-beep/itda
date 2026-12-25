@@ -4,8 +4,6 @@ import kr.itda.ui.LocalBarBack
 import kr.itda.ui.BackTile
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -329,9 +327,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     }
     val settings = BackupMenu(model, books)
     val folderId = model.folder
-    val image = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) model.open(newBook = Document(Note(folderId = folderId)), image = uri)
-    }
+    val image = kr.ocrnote.ui.photo.rememberOnePhoto { uri -> model.open(newBook = Document(Note(folderId = folderId)), image = uri) }
     var kind by rememberSaveable { mutableStateOf(Shown.ALL) }
     var trash by rememberSaveable { mutableStateOf(false) }
     var star by rememberSaveable { mutableStateOf(false) }
@@ -513,7 +509,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
         Up.MAKE -> ShelfSheet("만들기", shut) {
             Group("쓰기", Triple(Glyph.NOTE, "새 노트") { shut(); creating = true }, Triple(Glyph.PEN, "빠른 메모") { shut(); model.open(newBook = Document(Note(folderId = folderId))) },
                 Triple(Glyph.FOLDER, "새 폴더") { shut(); addingFolder = true })
-            Group("가져오기", Triple(Glyph.PDF, "PDF 문서") { if (!model.busy) { shut(); book() } }, Triple(Glyph.PICTURE, "그림") { shut(); image.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+            Group("가져오기", Triple(Glyph.PDF, "PDF 문서") { if (!model.busy) { shut(); book() } }, Triple(Glyph.PICTURE, "그림") { shut(); image() },
                 Triple(Glyph.CAMERA, "카메라 스캔") { shut(); scan() })
         }
         Up.VIEW -> ShelfSheet("보기", shut) {

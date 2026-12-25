@@ -235,6 +235,8 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
         BackHandler { if (!root.busy && !partner.busy) { if (outside != null) outside.leave() else root.close() } }
     }
     val active = if (session.activeNote && other != null) partner else root
+    val drawer = kr.ocrnote.ui.photo.LocalPhotoDrawer.current
+    if (drawer != null) DisposableEffect(doc.note.id) { onDispose { drawer.close("note ${doc.note.id}") } }
     val palmSize = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
     val slop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
     val input = remember(palmSize, slop) { PanelInput(palmSize, slop) }

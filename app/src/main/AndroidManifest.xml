@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 사진 서랍. 읽기만 하고, 허용하지 않아도 휴대폰의 사진 창으로 넣을 수 있다 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- 크게 울리는 할 일 알림이 잠긴 화면에 뜬다 -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <application

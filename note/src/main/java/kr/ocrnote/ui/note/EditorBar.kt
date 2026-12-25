@@ -106,7 +106,9 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     var rename by rememberSaveable { mutableStateOf(false) }
     var letters by remember { mutableStateOf(false) }
     var arranging by remember { mutableStateOf(false) }
-    val photo = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::photo) }
+    val drawer = kr.ocrnote.ui.photo.LocalPhotoDrawer.current
+    val system = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> uri?.let(model::photo) }
+    val photo = { if (drawer != null) drawer.toggle(kr.ocrnote.ui.photo.notePlace(root, drawer)) else system.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
     var practice by remember(sheet.page.id) { mutableStateOf("") }
     val settings = BackupMenu(root, listOf(doc.note), editing = true)
     val drawing = !ink.text && model.selected == null && !ink.erasing && !ink.shapes && !ink.lasso && model.editing == null
@@ -260,7 +262,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             BarTap(t.icon, t.label, Modifier.anchors { at = it }, on, enabled && ready, if (phone) 40.dp else 44.dp) { when (t) {
                 BarTool.LAYER -> openLayers()
                 BarTool.SHAPE -> { val open = ink.shapePanel; focus.clearFocus(); model.clearSelection(); model.picked = null; ink.drawShapes(); ink.anchor = at; ink.shapePanel = !open }
-                BarTool.PICTURE -> { leave(); if (model.writable()) photo.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+                BarTool.PICTURE -> { leave(); if (model.writable()) photo() }
                 BarTool.PIECE -> { ink.closePanel(); if (phone) pieces = true else if (r.beside) r.beside = false else r.showBeside() }
                 BarTool.PAGE -> { leave(); model.addPage() }
                 BarTool.PAGES -> { ink.closePanel(); browse = true }
@@ -352,7 +354,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             Icon(Glyph.CALENDAR, 19.dp, p.note); T("시간을 쓴 줄 ${lines}개", 14.sp, Modifier.weight(1f), p.note); T("일정으로", 14.sp, color = p.note, weight = FontWeight.Bold)
         } else PagePill(model, doc, { browse = true }, Modifier.align(if (besides) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (besides) 14.dp else 0.dp))
     }
-    DockLayout(root.ink, model, header = {
+    DockLayout(root.ink, model, root, header = {
         header()
         toolRow()
         PracticeTools(model, sheet, taping, practice) { practice = it }
@@ -524,12 +526,13 @@ private fun WindowInsets.Companion.isImeVisible1() = ime.getBottom(androidx.comp
 
 /** ＋: 쪽에 넣을 것 */
 @Composable
-internal fun AddPanel(model: NotesModel) {
+internal fun AddPanel(model: NotesModel, root: NotesModel) {
     val p = LocalPalette.current
     val ink = model.ink
     val context = LocalContext.current
     val live = Recorder.live
-    val photo = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> ink.closePanel(); uri?.let(model::photo) }
+    val drawer = kr.ocrnote.ui.photo.LocalPhotoDrawer.current; val focus = LocalFocusManager.current
+    val system = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> ink.closePanel(); uri?.let(model::photo) }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         ink.closePanel()
         if (ok) { model.recordingError = null; Recorder.start(context, checkNotNull(model.document).note.id) } else model.micDenied = true
@@ -537,7 +540,9 @@ internal fun AddPanel(model: NotesModel) {
     fun go(action: () -> Unit) { model.clearSelection(); ink.exitSpecial(); model.picked = null; action() }
     ToolCard(Modifier.width(300.dp)) {
         Row {
-            Tile(Glyph.PICTURE, "사진", Modifier.weight(1f)) { if (model.writable()) photo.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }
+            Tile(Glyph.PICTURE, "사진", Modifier.weight(1f)) {
+                if (model.writable()) { if (drawer == null) system.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) else go { ink.closePanel(); focus.clearFocus(); drawer.show(kr.ocrnote.ui.photo.notePlace(root, drawer)) } }
+            }
             Tile(Glyph.CAMERA, "스캔", Modifier.weight(1f)) { go { if (model.writable()) model.importing = ImportStep.Sources } }
             Tile(Glyph.TEXT, "글상자", Modifier.weight(1f)) { go { ink.erasing = false; model.addText() } }
         }

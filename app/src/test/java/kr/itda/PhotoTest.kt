@@ -58,6 +58,8 @@ class PhotoTest {
     /** 고르기 화면에서 고른 것처럼 돌려준다 */
     private fun choose(uri: Uri) {
         c.onNodeWithText("사진 고르기").performScrollTo().performClick(); settle()
+        // 사진첩을 허용하지 않아도 휴대폰의 사진 창으로 넣는다
+        c.onNodeWithText("휴대폰 사진 창 쓰기").performClick(); settle()
         val asked = shadowOf(c.activity).nextStartedActivityForResult
         assertNotNull(asked); c.runOnIdle { shadowOf(c.activity).receiveResult(asked.intent, android.app.Activity.RESULT_OK, Intent().setData(uri)) }
     }
@@ -71,6 +73,49 @@ class PhotoTest {
         c.runOnIdle { s.sheet = Sheet.Photo(x) }; shot("ph-large")
         c.onNodeWithText("사진 빼기").performClick(); settle(); assertFalse(s.links.any { it.id == x.id })
         c.runOnIdle { s.notice!!.undo!!.invoke() }; settle(); assertTrue(s.links.any { it.id == x.id })
+    }
+    /** 파일로 둔 예시 사진첩 */
+    private inner class Files : kr.ocrnote.ui.photo.PhotoShelf {
+        val l = List(8) { i -> val (w, h) = if (i % 3 == 1) 600 + i to 900 else 900 + i to 600; kr.ocrnote.ui.photo.ShelfPhoto(i + 1L, sample(w, h), "예시 ${i + 1}", w, h, "카메라", "k$i") }
+        private fun read(p: kr.ocrnote.ui.photo.ShelfPhoto) = android.graphics.BitmapFactory.decodeFile(p.uri.path)
+        override fun access() = kr.ocrnote.ui.photo.Access.ALL
+        override suspend fun list() = l
+        override suspend fun thumb(p: kr.ocrnote.ui.photo.ShelfPhoto) = read(p)
+        override suspend fun full(p: kr.ocrnote.ui.photo.ShelfPhoto, limit: Int) = read(p)
+        override fun stream(p: kr.ocrnote.ui.photo.ShelfPhoto) = File(p.uri.path!!).inputStream()
+    }
+    private fun drawer(): Pair<CalState, kr.ocrnote.ui.photo.PhotoDrawer> {
+        val s = Sample.state(); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes); BookSample.drawWithBox(notes)
+        val d = kr.ocrnote.ui.photo.PhotoDrawer(Files()); c.setContent { ItdaTheme { App(s, notes, shelfDrawer = d) { s.now } } }; settle(); return s to d
+    }
+    private fun tap(l: String) { c.onNodeWithContentDescription(l).performClick(); settle() }
+
+    @Test fun `서랍에서 일정에 여러 장을 넣고 되돌린다`() {
+        val (s, d) = drawer(); c.runOnIdle { s.sheet = Sheet.Attach(Target("h")) }; settle(); val before = s.links.size
+        c.onNodeWithText("사진 고르기").performScrollTo().performClick(); settle(); assertTrue(d.open); shot("pd-open")
+        c.onNodeWithText("여러 장").performClick(); settle(); tap("예시 1"); tap("예시 2"); tap("예시 3"); c.onNodeWithText("한꺼번에 넣기").performClick()
+        c.waitUntil(15000) { c.waitForIdle(); s.links.size == before + 3 }; shot("pd-in"); assertTrue(d.open)
+        assertTrue(s.links.takeLast(3).all { it.photo && it.eventId == "h" && it.picture(c.activity).exists() }); c.onNodeWithContentDescription("예시 2, 넣음").assertExists()
+        c.runOnIdle { s.notice!!.undo!!.invoke() }; settle(); assertEquals(before, s.links.size); c.onNodeWithContentDescription("예시 2").assertExists()
+        // 꾹 눌러 서랍 밖에 놓는다
+        val from = c.onNodeWithContentDescription("예시 4").fetchSemanticsNode().boundsInRoot.center
+        c.onRoot().performTouchInput { down(from); advanceEventTime(600); moveBy(Offset(1f, 1f)) }; c.mainClock.advanceTimeBy(600); c.onRoot().performTouchInput { repeat(8) { moveBy(Offset(0f, -110f)) } }; shot("pd-carry"); c.onRoot().performTouchInput { up() }
+        c.waitUntil(15000) { c.waitForIdle(); s.links.size == before + 1 }
+        // 다른 탭으로 가면 닫힌다
+        c.runOnIdle { s.sheet = null; s.tab = if (s.tab == 0) 1 else 0 }; settle(); assertFalse(d.open)
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서는 달력이 비켜난다`() {
+        val (s, d) = drawer(); c.runOnIdle { s.tab = 1; s.sheet = Sheet.Attach(Target(day = s.today)) }; settle(); c.onNodeWithText("사진 고르기").performScrollTo().performClick(); settle(); shot("pdt-open"); assertTrue(d.open)
+        tap("예시 2"); shot("pdt-big"); val before = s.links.size; c.onNodeWithText("통째로").performClick(); c.waitUntil(15000) { c.waitForIdle(); s.links.size == before + 1 }; tap("사진 목록으로"); c.onNodeWithContentDescription("예시 2, 넣음").assertExists(); shot("pdt-in")
+    }
+    @Test @Config(qualifiers = "ko-rKR-w390dp-h800dp-port-night-420dpi") fun `어두운 화면의 서랍`() {
+        val (s, _) = drawer(); c.runOnIdle { s.sheet = Sheet.Attach(Target("h")) }; settle(); c.onNodeWithText("사진 고르기").performScrollTo().performClick(); settle()
+        c.onNodeWithText("여러 장").performClick(); settle(); tap("예시 1"); tap("예시 2"); c.onNodeWithText("2장 엮음").assertIsDisplayed(); shot("pdn-many")
+    }
+    @Test fun `표지 사진은 서랍에서 한 장만 고른다`() {
+        val (s, _) = drawer(); c.runOnIdle { s.tab = 2 }; settle(); tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); c.onAllNodesWithText("표지").onLast().performClick(); settle()
+        shot("pc-list"); c.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("사진으로")); settle(); c.onNodeWithText("사진으로").performClick(); settle(); shot("pc-open"); c.onNodeWithText("여러 장").assertDoesNotExist(); tap("예시 3"); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("이 표지로").fetchSemanticsNodes().isNotEmpty() }; shot("pc-cover")
+        c.onNodeWithContentDescription("사진 목록").assertDoesNotExist()
     }
     @Test fun `읽을 수 없는 사진은 알리고 잇지 않는다`() {
         val s = open(); c.runOnIdle { s.sheet = Sheet.Attach(Target(day = s.today)) }; settle(); val before = s.links
