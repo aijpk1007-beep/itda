@@ -223,7 +223,8 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     private fun back() { c.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle() }
 
     @Test fun `도구 줄을 고치고 가리개를 한 번에 걷는다`() {
-        open(); arrange("가리개 모두", "새 쪽", "문서 조각"); shot("tp-tools")
+        // 층과 표가 처음부터 나와 있고 넷까지라서 표를 빼고 셋을 꺼낸다
+        open(); arrange("표", "가리개 모두", "새 쪽", "문서 조각"); shot("tp-tools")
         text("사진"); c.onNodeWithText("넷까지 꺼낼 수 있어요", substring = true).assertExists()
         tap("가리개 모두 앞으로"); back(); shot("tp-bar")
         val x = listOf("가리개 모두", "층", "새 쪽", "문서 조각").map { c.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }; assertEquals(x.sorted(), x)
