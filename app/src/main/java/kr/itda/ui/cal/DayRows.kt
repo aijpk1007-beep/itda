@@ -1,8 +1,6 @@
 package kr.itda.ui.cal
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,6 +72,7 @@ import kr.itda.ui.HandText
 import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
+import kr.itda.ui.ownSide
 import kr.itda.ui.tap
 
 /** 차오르는 하루 목록. Home과 Calendar의 하루가 함께 쓴다. [said]면 위에서 이미 비었다고 말했다 */
@@ -121,7 +120,7 @@ internal fun DayMemos(s: CalState, d: LocalDate, modifier: Modifier = Modifier, 
     val p = LocalPalette.current; val l = s.wrote(d).ifEmpty { return }
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         T("메모", 13.sp, if (room == Dp.Unspecified) Modifier else Modifier.width(room), p.mut, lines = 1, tight = true, align = if (end) TextAlign.End else TextAlign.Start)
-        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 12.dp), Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.weight(1f).ownSide().padding(end = 12.dp), Arrangement.spacedBy(8.dp)) {
             l.forEach { m -> Box(Modifier.height(48.dp).tap { s.sheet = Sheet.MemoEdit(m.id) }.semantics(mergeDescendants = true) { contentDescription = "메모 ${m.title}" }, Alignment.Center) {
                 HandText(kr.itda.core.MemoText.preview(m.text), 19.sp, Modifier.widthIn(max = 230.dp).clip(RoundedCornerShape(8.dp)).background(p.slip).padding(horizontal = 11.dp, vertical = 5.dp), lines = 1)
             } }

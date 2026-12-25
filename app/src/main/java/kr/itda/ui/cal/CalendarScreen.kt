@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -135,6 +136,8 @@ private fun Settings(s: CalState) {
         Setting("지난 일정") { Segments(Past.entries.map { it to it.label }, o.past) { s.set(o.copy(past = it)) } }
         Setting("메모") { Segments(listOf(true to "보임", false to "숨김"), o.memos) { s.set(o.copy(memos = it)) } }
         Setting("한 주의 시작") { Segments(listOf(false to "일", true to "월"), o.mondayFirst) { s.set(o.copy(mondayFirst = it)) } }
+        val c = LocalContext.current; val name = remember(c) { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() }
+        Setting("앱 버전") { T(name ?: "알 수 없음", 14.sp, color = LocalPalette.current.mut, lines = 1) }
     }
 }
 

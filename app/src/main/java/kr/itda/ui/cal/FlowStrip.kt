@@ -2,7 +2,6 @@ package kr.itda.ui.cal
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -44,6 +42,7 @@ import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
+import kr.itda.ui.ownSide
 import kr.itda.ui.tap
 
 /** 시간표에서 flow 한 줄이 차지하는 가장 낮은 높이 */
@@ -73,7 +72,7 @@ fun FlowStrip(s: CalState, e: Event, tiesOnly: Boolean, height: Dp, modifier: Mo
         }
         out.toList()
     }
-    Box(modifier.height(height).clipToBounds().horizontalScroll(rememberScrollState())) {
+    Box(modifier.height(height).clipToBounds().ownSide()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (all.isNotEmpty()) Box(Modifier.size(left.last().dp, height).drawBehind {
                 scale(density.density, density.density, Offset.Zero) {

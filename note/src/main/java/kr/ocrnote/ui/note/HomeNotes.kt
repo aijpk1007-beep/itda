@@ -2,12 +2,10 @@ package kr.ocrnote.ui.note
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +31,7 @@ import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
+import kr.itda.ui.ownSide
 import kr.itda.ui.tap
 import kr.ocrnote.data.Folder
 import kr.ocrnote.data.FolderTree
@@ -83,7 +82,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                     DisposableEffect(keep) { val held = keep?.pin(); onDispose { held?.release() } }
                     Heading("이어 보기", "새로 쓰기", Glyph.PEN, quick)
                     if (books.isEmpty()) T("쓰던 노트와 문서가 여기에 모여요.", 14.sp, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), p.mut)
-                    else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(13.dp)) {
+                    else Row(Modifier.fillMaxWidth().ownSide().padding(horizontal = 16.dp), Arrangement.spacedBy(13.dp)) {
                         books.take(7).forEachIndexed { i, note -> key(note.id) { Recent(note, model, words[note.id], i == 0, wide, note.id in texts, today) { open(note.id) } } }
                     }
                     Spacer(Modifier.height(26.dp))
@@ -171,7 +170,7 @@ private fun Used(need: Need, books: List<Note>, model: NotesModel, words: Map<St
 @Composable
 internal fun Folders(folders: List<Folder>, value: String?, pick: (String?) -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().ownSide().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
         (listOf<Folder?>(null) + folders).forEach { f ->
             val on = f?.id == value
             Row(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.homeB else p.sf).tap { pick(f?.id) }.semantics { selected = on }.padding(horizontal = 13.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {

@@ -141,6 +141,21 @@ class NotePdfTest {
         }
     }
 
+    @Test fun flatMarkerNeverDarkensWhereItOverlaps() {
+        val line = pen.copy(tool = InkTool.HIGHLIGHTER, color = 0xffffe070.toInt(), width = 14f,
+            points = InkPoints(listOf(InkPoint(20f, 60f), InkPoint(160f, 60f)), 0, smoothing = kr.ocrnote.data.FLAT_MARK))
+        val cross = line.copy(id = "cross", points = line.points.copy(samples = listOf(InkPoint(90f, 10f), InkPoint(90f, 120f))))
+        val bitmap = Bitmap.createBitmap(200, 140, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }
+        val renderer = CanvasStrokeRenderer.create(); val canvas = android.graphics.Canvas(bitmap)
+        for (stroke in listOf(line, cross)) stroke.trace().draw(canvas, renderer, android.graphics.Matrix())
+        val seen = kr.ocrnote.data.flatColor(line.color)
+        assertEquals(seen, bitmap.getPixel(40, 60)); assertEquals(seen, bitmap.getPixel(90, 60)); assertEquals(-1, bitmap.getPixel(40, 90))
+        pdf(listOf(base.copy(strokes = listOf(line, cross))), PdfOptions(paper = false)).use { doc ->
+            val page = doc.getPage(0); val states = page.resources.extGStateNames.map { page.resources.getExtGState(it) }
+            assertTrue(states.isNotEmpty() && states.all { it.blendMode == com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.DARKEN })
+        }
+    }
+
     @Test fun styledVectorsSurviveExport() {
         val sheets = LineStyle.entries.map { style ->
             val points = InkPoints(listOf(InkPoint(0f, 20f), InkPoint(60f, 20f)), 0, style)

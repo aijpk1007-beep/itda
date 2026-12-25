@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.ink.authoring.InProgressStrokesView
 import kr.ocrnote.HIGHLIGHT_ALPHA
+import kr.ocrnote.data.flatMark
 import kr.ocrnote.LivePen
 import kr.ocrnote.Lead
 import kr.ocrnote.PenSurface
@@ -124,6 +125,7 @@ internal class TraceCache {
 }
 
 internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sensitivity, tool, color, softInk = points.nib == Nib.HIGHLIGHT).apply {
+    if (flatMark) { paint.color = kr.ocrnote.data.flatColor(this@trace.color); paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DARKEN) }
     points.interior(color)?.let { (polygon, argb) ->
         outline(polygon)
         interior = Path(path) to Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = argb }

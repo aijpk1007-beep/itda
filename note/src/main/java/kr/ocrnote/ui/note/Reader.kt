@@ -1,5 +1,12 @@
 package kr.ocrnote.ui.note
 
+import kr.ocrnote.data.unit
+import kr.ocrnote.data.FLAT_MARK
+import kr.ocrnote.data.Stroke
+import kr.ocrnote.data.InkTool
+import kr.ocrnote.core.note.Nib
+import kr.ocrnote.core.note.InkPoints
+import kr.ocrnote.core.note.InkPoint
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewModelScope
 import android.content.Context
@@ -187,6 +194,8 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal var pick by mutableStateOf<Pick?>(null)
     /** 긋거나 끄는 중에는 창을 띄우지 않는다 */
     internal var picking by mutableStateOf(false)
+    /** 형광펜으로 줄을 따라 칠하는 중인 표시. 떼면 저장한다 */
+    internal var brushing by mutableStateOf<Highlight?>(null)
     internal var goal by mutableStateOf<Goal?>(null)
     internal var flash by mutableStateOf<Flash?>(null)
     internal var ghost by mutableStateOf<Offset?>(null)
@@ -331,6 +340,13 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
     private fun sheetOf(pageId: String) = book.document?.sheets?.find { it.page.id == pageId }
     internal fun marked(p: Pick?) = p?.mark?.let { id -> sheetOf(p.pageId)?.marks?.find { it.id == id } }
+
+    /** 글자가 없는 곳에 그은 형광펜이나 밑줄. 긋는 동안과 떼고 난 뒤가 같은 획이다 */
+    internal fun markStroke(sheet: Sheet, points: List<InkPoint>): Stroke {
+        val under = way == MarkWay.UNDER; val u = sheet.page.unit
+        return Stroke(layerId = sheet.activeId, z = sheet.nextZ(), tool = if (under) InkTool.PEN else InkTool.HIGHLIGHTER, color = if (under) Tint.line(shade) else Tint.ink(shade), width = (if (under) 2 else 14) * u,
+            points = InkPoints(points, 0, nib = if (under) Nib.BALL else null, smoothing = if (under) 30 else FLAT_MARK))
+    }
 
     internal fun mark(p: Pick, style: MarkStyle, memo: String = ""): Highlight {
         val made = Highlight(pageId = p.pageId, style = style, tint = shade, area = p.boxes.encodeArea(), quote = p.text, memo = memo)

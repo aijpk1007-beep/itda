@@ -2,7 +2,6 @@ package kr.itda.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +49,7 @@ import kr.itda.ui.cal.Target
 import kr.itda.ui.cal.TieCard
 import kr.itda.ui.cal.tieOpener
 import kr.itda.ui.cal.tiedTitle
+import kr.itda.ui.ownSide
 import kr.itda.ui.tap
 import kr.ocrnote.ui.note.NoteFace
 import kr.ocrnote.ui.note.displayTitle
@@ -84,7 +84,7 @@ internal fun HomeTies(s: CalState, wide: Boolean) {
         @Composable
         fun recent() { if (made.isNotEmpty()) Column {
             Head("최근에 이은 것")
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth().ownSide(), Arrangement.spacedBy(12.dp)) {
                 made.distinctBy { Triple(it.noteId, it.pageId, it.area) }.take(12).forEach { x ->
                     Column(Modifier.width(118.dp).tap { x.memoId?.let { s.sheet = Sheet.MemoEdit(it) } ?: open(x) }) {
                         TieCard(x, Modifier.fillMaxWidth().aspectRatio(1.3f)); T(tiedTitle(x), 13.sp, Modifier.padding(top = 6.dp), weight = FontWeight.Medium, lines = 1); T("${s.placeName(x)}에 이음", 12.sp, color = p.mut, lines = 1)

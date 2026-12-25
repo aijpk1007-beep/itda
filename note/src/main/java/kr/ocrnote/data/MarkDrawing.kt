@@ -34,6 +34,12 @@ internal object Tint {
     /** 자유롭게 칠하는 형광펜 획은 41%로 비쳐 보인다. 비친 뒤에 [fill]과 같아 보이는 색을 준다 */
     fun ink(tint: Int): Int = fill(tint).let { c -> val f = { v: Int -> (255 - (255 - v) * 255 / 105).coerceIn(0, 255) }; Color.rgb(f(Color.red(c)), f(Color.green(c)), f(Color.blue(c))) }
 }
+/** Viewer에서 자유롭게 그은 형광펜. 굵기가 고르고, 겹쳐도 어두워지지 않는다. 저장 구조를 바꾸지 않고 이 안정화 값으로 알아본다 */
+internal const val FLAT_MARK = 31
+internal val Stroke.flatMark get() = tool == InkTool.HIGHLIGHTER && points.nib == null && points.smoothing == FLAT_MARK
+/** 41%로 비친 뒤에 흰 종이에서 보이는 색 */
+internal fun flatColor(ink: Int): Int { val f = { v: Int -> 255 - (255 - v) * 105 / 255 }; return Color.rgb(f(Color.red(ink)), f(Color.green(ink)), f(Color.blue(ink))) }
+
 /** 옆줄과 색 띠에서 보이는 색 */
 internal val Highlight.color get() = if (style == MarkStyle.BOX) 0xffe0b429.toInt() else Tint.base(Tint.color(tint))
 

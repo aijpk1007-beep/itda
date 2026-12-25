@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.drop
 import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -112,6 +114,7 @@ import kr.itda.ui.cal.Target
 import kr.itda.ui.cal.dateColor
 import kr.itda.ui.cal.dateText
 import kr.itda.ui.cal.nameOf
+import kr.itda.ui.keepSide
 import kr.itda.ui.tap
 import kr.ocrnote.ui.note.HomeNotes
 import kr.ocrnote.ui.note.Need
@@ -125,16 +128,21 @@ class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Uni
 fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val p = LocalPalette.current; val list = s.homeList
     val needs = remember(s.events, s.links, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start), s.links.filter { t -> t.eventId == it.id }.mapTo(HashSet()) { t -> t.noteId }) } }
+    @Composable fun books() = HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library)
     if (maxWidth >= 840.dp && maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
         Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true, doors.quick) }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(.663f).fillMaxHeight()) {
-            Words(listOf(false to "노트", true to "이음"), s.prefs.homeTies, Modifier.padding(horizontal = 18.dp)) { s.set(s.prefs.copy(homeTies = it)) }
-            if (s.prefs.homeTies) HomeTies(s, true) else HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) }
+            val pager = homePager(if (s.prefs.homeTies) 1 else 0, 2) { s.set(s.prefs.copy(homeTies = it == 1)) }
+            Words(listOf("노트", "이음"), pager, Modifier.padding(horizontal = 18.dp)) { s.set(s.prefs.copy(homeTies = it == 1)) }
+            HomePages(pager) { if (it == 1) HomeTies(s, true) else books() }
+        }
     } else Column(Modifier.fillMaxSize()) {
-        Words(listOf(0 to "오늘", 1 to "노트", 2 to "이음"), if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, Modifier.padding(horizontal = 18.dp)) { s.set(s.prefs.copy(homeNotes = it == 1, homeTies = it == 2)) }
+        fun turn(i: Int) = s.set(s.prefs.copy(homeNotes = i == 1, homeTies = i == 2))
+        val pager = homePager(if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, 3, ::turn)
+        Words(listOf("오늘", "노트", "이음"), pager, Modifier.padding(horizontal = 18.dp), ::turn)
         Spacer(Modifier.height(8.dp))
-        if (s.prefs.homeTies) HomeTies(s, false) else if (s.prefs.homeNotes) HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library) else TodaySide(s, false, doors.quick)
+        HomePages(pager) { when (it) { 0 -> TodaySide(s, false, doors.quick); 1 -> books(); else -> HomeTies(s, false) } }
     }
 }
 
@@ -154,11 +162,7 @@ private fun TodaySide(s: CalState, one: Boolean, pen: () -> Unit) = BoxWithConst
 @Composable
 private fun Today(s: CalState, pen: () -> Unit) {
     val p = LocalPalette.current; val d = s.home
-    Column(Modifier.fillMaxWidth().pointerInput(Unit) {
-        // 옆으로 밀면 어제와 내일
-        var sum = 0f
-        detectHorizontalDragGestures({ sum = 0f }, { if (abs(sum) > 70.dp.toPx()) s.select(s.home.plusDays(if (sum < 0) 1 else -1)) }) { c, x -> c.consume(); sum += x }
-    }) {
+    Column(Modifier.fillMaxWidth()) {
         Head(s, d)
         AnimatedContent(d, Modifier.fillMaxWidth(), {
             val k = if (targetState > initialState) 1 else -1
@@ -193,9 +197,16 @@ private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
 /** 크게 찍힌 날짜와 그 주의 일곱 날 */
 @Composable
 private fun Head(s: CalState, d: LocalDate) {
-    val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-        T("${d.dayOfMonth}", 64.sp, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
+    val p = LocalPalette.current; val scope = rememberCoroutineScope(); val pull = remember { Animatable(0f) }
+    Row(Modifier.fillMaxWidth().pointerInput(Unit) {
+        // 이 줄을 옆으로 밀면 어제와 내일. 다른 곳은 Home의 쪽이 넘어간다
+        var sum = 0f; val most = 40.dp.toPx()
+        fun back() { scope.launch { pull.animateTo(0f, tween(220, easing = Ease)) } }
+        detectHorizontalDragGestures({ sum = 0f }, { back(); if (abs(sum) > 45.dp.toPx()) s.select(s.home.plusDays(if (sum < 0) 1 else -1)) }, ::back) { c, x ->
+            c.consume(); sum += x; val to = (sum / 2).coerceIn(-most, most); scope.launch { pull.snapTo(to) }
+        }
+    }.heightIn(min = 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        T("${d.dayOfMonth}", 64.sp, Modifier.graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             T("${d.monthValue}월 ${nameOf(d)}요일", 15.sp, color = p.mut, lines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -228,7 +239,7 @@ private fun WeekStrip(s: CalState, d: LocalDate) {
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { if (mine) tick() } }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { if (mine && it != weekPage(s.home)) s.select(dayOnPage(it, s.home, s.today)); mine = false } }
     val used = s.book.used
-    HorizontalPager(pager, Modifier.fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = 12.dp), pageSpacing = 12.dp) { page ->
+    HorizontalPager(pager, Modifier.keepSide().fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = 12.dp), pageSpacing = 12.dp) { page ->
         val monday = weekMonday(page)
         Row(Modifier.fillMaxWidth()) {
             repeat(7) { i ->
@@ -296,15 +307,6 @@ fun DateMark(d: LocalDate, today: LocalDate) {
 
 @Composable
 private fun Heading(t: String) = Box(Modifier.height(44.dp), Alignment.CenterStart) { T(t, 17.sp, weight = FontWeight.Bold) }
-
-/** 글자로만 된 갈래. 고른 것이 진하다 */
-@Composable
-private fun <X> Words(items: List<Pair<X, String>>, value: X, modifier: Modifier = Modifier, onPick: (X) -> Unit) {
-    val p = LocalPalette.current
-    Row(modifier.selectableGroup(), Arrangement.spacedBy(6.dp)) {
-        items.forEach { (k, t) -> Box(Modifier.height(48.dp).selectable(k == value, remember { MutableInteractionSource() }, null, role = Role.Tab) { onPick(k) }.padding(end = 16.dp), Alignment.CenterStart) { T(t, 18.sp, color = if (k == value) p.ink else p.mut, weight = if (k == value) FontWeight.ExtraBold else FontWeight.Normal, lines = 1) } }
-    }
-}
 
 /** 노란 한 줄 메모와 붙여 둔 것 두 장 */
 @OptIn(ExperimentalLayoutApi::class)

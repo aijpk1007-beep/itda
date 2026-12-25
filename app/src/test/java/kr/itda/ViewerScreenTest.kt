@@ -102,6 +102,36 @@ class ViewerScreenTest {
         hold(30, 405, 190, 405); waitFor { marks().size == 3 }; assertEquals(19, marks().last().tint)
         tap("지우개"); tap("펜"); tap("펜"); shot("v-pen")
     }
+    private fun look(): android.graphics.Bitmap { c.waitForIdle(); val v = c.activity.window.decorView; return android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { b -> c.runOnUiThread { v.draw(android.graphics.Canvas(b)) } } }
+    /** 색을 고르는 창이 닫힌 채로 형광펜을 쥔다 */
+    private fun mouse(x: Int, y: Int, x2: Int, y2: Int, up: Boolean = true) {
+        c.onNodeWithTag("book-1").performMouseInput { moveTo(at(x, y)); press(); for (i in 1..10) moveTo(at(x + (x2 - x) * i / 10, y + (y2 - y) * i / 10), 16) }; c.waitForIdle(); if (up) lift()
+    }
+    private fun MouseInjectionScope.at(x: Int, y: Int) = Offset(x * width / 360f, y * width / 360f)
+    private fun lift() { c.onNodeWithTag("book-1").performMouseInput { release() }; settle() }
+    @Test fun `형광펜은 긋는 모습 그대로 남는다`() {
+        open(); tap("형광펜"); settle()
+        val before = saved("book")!!.sheets[1].strokes.size
+        mouse(345, 60, 338, 250, up = false); val live = look(); shot("v-free-live"); lift()
+        waitFor { saved("book")!!.sheets[1].strokes.size == before + 1 }; settle(); val left = look(); shot("v-free-left")
+        var far = 0; for (y in live.height / 8 until live.height * 3 / 4 step 3) for (x in 0 until live.width * 93 / 100 step 3) if (kotlin.math.abs(android.graphics.Color.red(live.getPixel(x, y)) - android.graphics.Color.red(left.getPixel(x, y))) > 24) far++
+        assertTrue("달라진 점 $far", far < 12)
+        // 같은 색으로 겹쳐 그어도 어두워지지 않는다
+        mouse(325, 215, 345, 90); waitFor { saved("book")!!.sheets[1].strokes.size == before + 2 }; shot("v-free-twice"); val twice = look(); 
+        fun tone(b: android.graphics.Bitmap) = (live.height / 4 until live.height * 45 / 100 step 3).minOf { android.graphics.Color.blue(b.getPixel(live.width * 91 / 100, it)) }
+        assertEquals(tone(left), tone(twice))
+    }
+    @Test fun `글을 칠하는 동안 손잡이 없이 칠해질 모습이 보인다`() {
+        open(); tap("형광펜"); settle(); val n = marks().size
+        mouse(30, 97, 140, 97, up = false); val live = look(); shot("v-brush-live"); assertEquals(n, marks().size); lift()
+        waitFor { marks().size == n + 1 }; settle(); shot("v-brush-left"); val left = look()
+        var far = 0; for (y in live.height / 8 until live.height * 3 / 4 step 3) for (x in 0 until live.width * 93 / 100 step 3) if (kotlin.math.abs(android.graphics.Color.red(live.getPixel(x, y)) - android.graphics.Color.red(left.getPixel(x, y))) > 24) far++
+        assertTrue("달라진 점 $far", far < 12); assertEquals("이 관계를 옴의 법칙이라고", marks().last().quote)
+    }
+    @Test fun `줄 앞의 빈 곳에서 옆으로 그어도 그 줄을 칠한다`() {
+        open(); tap("형광펜"); settle(); val n = marks().size
+        mouse(18, 97, 140, 97); waitFor { marks().size == n + 1 }; assertEquals("이 관계를 옴의 법칙이라고", marks().last().quote)
+    }
     @Test fun `메모를 남긴다`() {
         open(); hold(30, 97, 60, 97); text("스티커"); c.onNodeWithContentDescription("이 부분에 남길 말").performTextInput("외울 것"); shot("v-memo"); text("저장")
         waitFor { marks().any { it.memo == "외울 것" } }; shot("v-memo-on")

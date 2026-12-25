@@ -191,9 +191,10 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
         fill()
         restoreGraphicsState()
     }
-    color(line.color)
+    color(if (line.flatMark) kr.ocrnote.data.flatColor(line.color) else line.color)
     val marker = line.tool == InkTool.HIGHLIGHTER
-    if (marker) setGraphicsStateParameters(alpha)
+    if (line.flatMark) setGraphicsStateParameters(PDExtendedGraphicsState().apply { blendMode = com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.DARKEN })
+    else if (marker) setGraphicsStateParameters(alpha)
     val sensitivity = line.points.sensitivity
     val paths by lazy { line.points.paths(line.width) }
     val samples = line.points.samples

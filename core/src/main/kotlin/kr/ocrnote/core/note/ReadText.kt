@@ -29,6 +29,9 @@ class ReadText private constructor(val rows: List<List<PdfBox>>, private val sid
 
     fun on(p: Point, slack: Float = 3f) = bounds.any { p.x in it.left - slack..it.right + slack && p.y in it.top - slack..it.bottom + slack }
 
+    /** 글줄 첫머리의 앞이나 줄 사이처럼 글에 바짝 붙은 자리 */
+    fun beside(p: Point) = bounds.any { val h = it.bottom - it.top; p.x in it.left - h * 1.5f..it.right + h * .5f && p.y in it.top - h * .6f..it.bottom + h * .6f }
+
     /** 가장 가까운 글자. 줄을 먼저 맞춘다. [from]을 주면 그 글자가 든 단에서만 찾는다 */
     fun near(p: Point, from: Spot? = null): Spot? {
         val only = from?.let { side.getOrNull(it.row) }?.takeIf { it >= 0 }

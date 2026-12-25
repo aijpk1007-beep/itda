@@ -16,7 +16,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -58,6 +56,7 @@ import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
 import kr.itda.ui.keepWords
+import kr.itda.ui.ownSide
 import kr.itda.ui.tap
 
 /** 펼친 일정: 할 순서, 버튼, 이음 */
@@ -132,7 +131,7 @@ fun TieStrip(s: CalState, t: Target, ties: List<Tied>) {
     val p = LocalPalette.current; val small = t.day != null; val h = if (small) 48.dp else 60.dp
     Column(Modifier.fillMaxWidth()) {
     Row(Modifier.fillMaxWidth()) {
-    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(top = if (small) 8.dp else 0.dp, bottom = if (s.tieHint) 4.dp else 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.weight(1f).ownSide().padding(top = if (small) 8.dp else 0.dp, bottom = if (s.tieHint) 4.dp else 10.dp, start = 1.dp), Arrangement.spacedBy(10.dp)) {
         ties.forEach { m ->
             TieSpot(s, m, Modifier.width(if (small) 80.dp else 88.dp)) {
                 TieCard(m, Modifier.fillMaxWidth().height(h))

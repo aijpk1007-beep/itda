@@ -17,6 +17,10 @@ class ReadTextTest {
         assertEquals(PaperBox(10f, 40f, 30f, 12f), both.boxes[1])
     }
     @Test fun knowsPictureFromText() { assertTrue(page.on(Point(30f, 26f))); assertFalse(page.on(Point(30f, 200f))); assertNull(ReadText(emptyList()).near(Point(0f, 0f))) }
+    @Test fun knowsTheEdgeOfALine() {
+        assertFalse(page.on(Point(0f, 26f))); assertTrue(page.beside(Point(0f, 26f))); assertTrue(page.beside(Point(30f, 36f)))
+        assertFalse(page.beside(Point(300f, 26f))); assertFalse(page.beside(Point(30f, 200f)))
+    }
     @Test fun gapsSplitWordsWithoutSpaces() {
         val t = ReadText(listOf(row("옴의", 0f) + row("법칙", 0f, 40f)))
         assertEquals("옴의", t.pick(Spot(0, 0), Spot(0, 0)).text)
