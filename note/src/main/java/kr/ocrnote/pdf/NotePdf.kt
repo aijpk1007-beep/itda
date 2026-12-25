@@ -388,7 +388,13 @@ private fun PDPageContentStream.picture(pdf: PDDocument, e: Element, file: File)
         8 -> Matrix(0f, -h, -w, 0f, x + w, y + h)
         else -> Matrix(w, 0f, 0f, -h, x, y + h)
     }
+    if (e.angle == 0f) return drawImage(obj, matrix)
+    // 가운데를 축으로 돌린다. 이 자리의 세로는 아래로 자란다
+    val a = Math.toRadians(e.angle.toDouble()); val c = kotlin.math.cos(a).toFloat(); val s = kotlin.math.sin(a).toFloat(); val cx = x + w / 2; val cy = y + h / 2
+    saveGraphicsState()
+    transform(Matrix(c, s, -s, c, cx - cx * c + cy * s, cy - cx * s - cy * c))
     drawImage(obj, matrix)
+    restoreGraphicsState()
 }
 
 // LayerUtility copies fonts and streams. Set the crop and rotation explicitly

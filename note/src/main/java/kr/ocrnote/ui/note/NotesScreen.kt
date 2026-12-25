@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -206,7 +207,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                     last = event.changes.maxOf { it.uptimeMillis }
                     if (event.changes.any { it.isPen() }) {
                         event.changes.filterNot { it.isPen() }.forEach { it.consume() }
-                    } else if (event.changes.count { it.pressed } >= 2 && !model.pinned) {
+                    } else if (event.changes.count { it.pressed && it.previousPressed } >= 2 && !model.pinned && !model.twisting) {
                         val old = if (model.wholePage) fit.floatValue else model.zoom
                         model.wholePage = false
                         model.zoom = (old * event.calculateZoom()).coerceIn(if (old < 1f) minOf(old, fit.floatValue) else 1f, 5f)
@@ -336,22 +337,22 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 if (taped != null && tape == null) continue
                 val element = sheet.elements.find { !lasso && it.id == model.selected }
                 val shape = shapeId?.let { id -> sheet.strokes.find { it.id == id && it.layerId == sheet.activeId } }
-                val bounds = tape?.let { it.points.tapeBox(it.width) } ?: shape?.let { inkBounds(it.points.samples) } ?: element?.box ?: selection?.takeIf { it.pageId == item.key }?.items?.bounds ?: continue
+                val bounds = tape?.let { it.points.tapeBox(it.width) } ?: shape?.let { inkBounds(it.points.samples) } ?: element?.frame ?: selection?.takeIf { it.pageId == item.key }?.items?.bounds ?: continue
                 val factor = width / sheet.page.width
                 val top = with(density) { (item.offset - info.viewportStartOffset).toDp() } + factor * bounds.y
                 val bottom = top + factor * bounds.h
                 val left = margin + (width + 6.dp) * col + factor * bounds.x - with(density) { horizontal.value.toDp() }
                 val right = left + factor * bounds.w
                 if (bottom < 0.dp || top > maxHeight || left > maxWidth || right < 0.dp) continue
-                if (model.tapeShown == null) key(tape?.id ?: element?.id ?: sheet.page.id) {
+                if (model.tapeShown == null && (element == null || model.handling != element.id)) key(tape?.id ?: element?.id ?: sheet.page.id) {
                     val bubble = Modifier.layout { measurable, limits ->
                         val menu = measurable.measure(limits.copy(minWidth = 0, minHeight = 0))
                         layout(limits.maxWidth, limits.maxHeight) {
                             val gap = 18.dp.roundToPx()
                             // 도형 위쪽의 회전 손잡이(32dp)를 가리지 않는다.
-                            val handle = if (shape != null) 32.dp.roundToPx() else 0
+                            val handle = if (shape != null) 32.dp.roundToPx() else if (element?.type == BlockType.IMAGE) 34.dp.roundToPx() else 0
                             val above = top.roundToPx() - menu.height - gap - handle
-                            val y = if (above >= 0) above else bottom.roundToPx() + gap
+                            val y = if (above >= 0) above else bottom.roundToPx() + gap + if (shape == null) handle else 0
                             val x = (left.roundToPx() + right.roundToPx() - menu.width) / 2
                             menu.place(x.coerceIn(0, limits.maxWidth - menu.width),
                                 y.coerceIn(0, limits.maxHeight - menu.height))
@@ -395,8 +396,8 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
                 drawPaper(page.paper, page.paperColor, page.width, page.height, page.paperData)
             }
             val picked = if (preview) null else model.picked?.takeIf { it.pageId == page.id }?.items
-            val single = if (preview || model.ink.lasso || model.ink.shapes || model.ink.text || model.selected == null) null else
-                sheet.elements.find { it.id == model.selected }?.let { Picked(elements = listOf(it)) }
+            val single = if (preview || model.ink.lasso || model.ink.shapes || model.selected == null) null else
+                sheet.elements.find { it.id == model.selected && (!model.ink.text || it.type == BlockType.IMAGE) }?.let { Picked(elements = listOf(it)) }
             ink.Content(this, model, sheet, scale, picked ?: single, !preview, review) { e ->
                 PaperElement(e, page, scale, model, preview, ink)
             }
@@ -424,6 +425,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
 
 @Composable
 internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: NotesModel, preview: Boolean, ink: PageInk) {
+    if (e.type == BlockType.IMAGE) return PaperPicture(e, scale, model, preview, ink)
     val readOnly = preview || model.ink.lasso || model.ink.shapes
     val active = !readOnly && model.selected == e.id
     val density = LocalDensity.current
@@ -519,14 +521,21 @@ internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: Notes
                         pending = null
                     }
                 })
-        } else e.imagePath?.let { path ->
-            val file = model.store.image(path)
-            if (!preview && model.ink.needsRows) {
-                ImageRows(model, ink, e.id, path, e.x, e.y, e.w, e.h) {
-                    withContext(Dispatchers.IO) { readPhoto(file) }
-                }
-            }
-            Box(Modifier.height(dp(e.h))) { Photo(file, if (preview) 320 else 1600, linkedPng = e.link != null) }
         }
     }
+}
+
+/** 쪽에 놓은 그림. 돌린 것은 쪽 밖으로 나갈 수 있다 */
+@Composable
+private fun PaperPicture(e: Element, scale: PageScale, model: NotesModel, preview: Boolean, ink: PageInk) {
+    val path = e.imagePath ?: return
+    val file = model.store.image(path)
+    // 돌린 그림의 글자는 줄이 기울어서 형광펜을 글자에 맞추지 않는다
+    if (!preview && model.ink.needsRows && e.angle == 0f) ImageRows(model, ink, e.id, path, e.x, e.y, e.w, e.h) {
+        withContext(Dispatchers.IO) { readPhoto(file) }
+    }
+    Box(Modifier.layout { measurable, _ ->
+        val it = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(scale.screen(e.w).roundToInt().coerceAtLeast(1), scale.screen(e.h).roundToInt().coerceAtLeast(1)))
+        layout(it.width, it.height) { it.place(scale.screen(e.x).roundToInt(), scale.screen(e.y).roundToInt()) }
+    }.graphicsLayer { rotationZ = e.angle }) { Photo(file, if (preview) 320 else 1600, linkedPng = e.link != null) }
 }

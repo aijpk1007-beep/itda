@@ -421,6 +421,9 @@ internal class PageInk {
             activeSession?.clear()
             activeSession = value
         }
+    /** 돌리는 동안 보이는 각도 */
+    private var turning by mutableStateOf<Notch?>(null)
+    private class Twist(val target: Element, val a: PointerId, val b: PointerId, val from: Pair<Offset, Offset>)
     private class Pressed(val pageId: String, val tapeId: String)
     private var pressed by mutableStateOf<Pressed?>(null)
     private var bufferOrigin = IntOffset.Zero
@@ -477,6 +480,13 @@ internal class PageInk {
                     var downTime = 0L
                     var gesture: ElementGesture? = null
                     var laserTrail: LaserTrail? = null
+                    var twist: Twist? = null
+                    fun feel(n: Notch) {
+                        val was = turning
+                        if (n.held && (was == null || !was.held || was.angle != n.angle) && was != null) host.performHapticFeedback(
+                            if (n.firm) android.view.HapticFeedbackConstants.CONTEXT_CLICK else android.view.HapticFeedbackConstants.CLOCK_TICK)
+                        turning = n
+                    }
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val axes = penEvent
@@ -485,7 +495,45 @@ internal class PageInk {
                         canceledUpTime = null
                         val pen = event.changes.firstOrNull { it.isPen() && it.pressed }
                         val finger = pen == null && event.changes.none { it.isPen() }
+                        // 고른 그림에 두 손가락을 대면 쪽이 아니라 그림이 벌어지고 돈다
+                        val two = event.changes.filter { it.pressed }
+                        val held = twist
+                        if (held != null) {
+                            val a = two.find { it.id == held.a }; val b = two.find { it.id == held.b }
+                            if (a != null && b != null && finger && two.size == 2) {
+                                val (a0, b0) = held.from; val page = model.document?.sheets?.find { it.page.id == pageId }?.page
+                                if (page != null) {
+                                    val span = (b0 - a0).getDistance().coerceAtLeast(1f); val shift = (a.position + b.position - a0 - b0) / 2f
+                                    fun way(p: Offset, q: Offset) = bearing(InkPoint(p.x, p.y), InkPoint(q.x, q.y))
+                                    val n = notch(held.target.angle + way(a.position, b.position) - way(a0, b0))
+                                    feel(n)
+                                    moving = held.target.with(held.target.tilt.pinch((b.position - a.position).getDistance() / span, n,
+                                        transform.points(shift.x), transform.points(shift.y), page.width, page.height))
+                                }
+                            } else if (pen != null) moving = null
+                            event.changes.forEach { it.consume() }
+                            if (two.size < 2 || pen != null) {
+                                moving?.let { model.replaceElement(pageId, held.target, it) }
+                                moving = null; turning = null
+                                if (two.isEmpty()) { twist = null; model.twisting = false }
+                            }
+                            if (two.isEmpty()) { twist = null; model.twisting = false }
+                            continue
+                        }
+                        if (finger && two.size == 2 && two.any { !it.previousPressed } && two.none { it.isConsumed } && model.selected != null && !model.ink.lasso && !model.ink.shapes && !model.busy) {
+                            val sheet = model.document?.sheets?.find { it.page.id == pageId }
+                            val picture = sheet?.elements?.find { it.id == model.selected && it.type == BlockType.IMAGE && (sheet.page.retryFrom == null || it.layerId == sheet.activeId) }
+                            val middle = (two[0].position + two[1].position) / 2f
+                            if (picture != null && picture.tilt.contains(InkPoint(transform.points(middle.x), transform.points(middle.y)), transform.points(32 * density))) {
+                                live = null; writing = null; moving = null; gesture = null; pressed = null
+                                twist = Twist(picture, two[0].id, two[1].id, two[0].position to two[1].position)
+                                model.twisting = true; turning = Notch(picture.angle, true)
+                                two.forEach { it.consume() }
+                                continue
+                            }
+                        }
                         if (writing != null && finger && event.changes.count { it.pressed } > 1) {
+                            turning = null
                             live = null
                             writing = null
                             moving = null
@@ -541,7 +589,7 @@ internal class PageInk {
                                     val selected = sheet.elements.find { e ->
                                         e.id == model.selected && visible.any { it.id == e.layerId }
                                     }
-                                    val grip = if (model.ink.text && selected?.type != BlockType.IMAGE) null else selected?.box?.elementHandle(point, transform, density)
+                                    val grip = if (model.ink.text && selected?.type != BlockType.IMAGE) null else if (selected?.type == BlockType.IMAGE) selected.tilt.grip(point, transform, density, sheet.page.width, sheet.page.height) else selected?.box?.elementHandle(point, transform, density)
                                     // Let BasicTextField handle cursor placement and long-press selection.
                                     val ticks = model.ink.text && !start.isPen() && selected?.type == BlockType.TEXT && tickAt(selected.text, textRows[selected.id].orEmpty().flatten(), point.x, point.y) != null
                                     if (!ticks && selected != null && model.editing?.id == selected.id && selected.box.containsPoint(point)) {
@@ -557,7 +605,7 @@ internal class PageInk {
                                     }
                                     val target = if (grip != null) selected else if (erase && draw) null else
                                         visible.asReversed().firstNotNullOfOrNull { layer ->
-                                            sheet.elements.filter { it.layerId == layer.id && it.box.containsPoint(point) }
+                                            sheet.elements.filter { it.layerId == layer.id && it.tilt.contains(point) }
                                                 .maxByOrNull { it.z }
                                         }
                                     gesture = ElementGesture(start, sheet.page, target, grip, draw || grip != null || ticks,
@@ -643,13 +691,30 @@ internal class PageInk {
                             } else if (action.handle != null && target != null && action.distance > 8f) {
                                 val page = action.page
                                 val delta = change.position - action.down.position
+                                val dx = transform.points(delta.x); val dy = transform.points(delta.y)
+                                if (target.type == BlockType.IMAGE) {
+                                    val tilt = target.tilt
+                                    moving = target.with(when (action.handle) {
+                                        TURN -> {
+                                            fun at(p: Offset) = InkPoint(transform.points(p.x), transform.points(p.y))
+                                            if (turning == null) turning = Notch(target.angle, true)
+                                            val n = notch(target.angle + bearing(tilt.center, at(change.position)) - bearing(tilt.center, at(action.down.position)))
+                                            feel(n); tilt.copy(angle = n.angle)
+                                        }
+                                        -1 -> tilt.move(dx, dy, page.width, page.height)
+                                        else -> tilt.resize(action.handle, dx, dy, page.width, page.height)
+                                    })
+                                } else {
                                 val drag = target.box.drag(action.handle, transform.points(delta.x),
                                     transform.points(delta.y), page.width, page.height)
                                 moving = Picked(elements = listOf(target)).transform(drag, keepText = true).elements.single()
+                                }
                                 if (!change.pressed) model.replaceElement(pageId, target, moving)
                             } else if (!change.pressed && isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)
                                 && (target != null || action.wasSelected || model.ink.text)) {
                                 live = null
+                                // 돌리는 손잡이를 톡 누르면 바로 선다
+                                if (action.handle == TURN && target != null) { model.replaceElement(pageId, target, target.copy(angle = 0f)); writing = null; gesture = null; continue }
                                 val box = target?.takeIf { it.type == BlockType.TEXT }?.let { e -> tickAt(e.text, textRows[e.id].orEmpty().flatten(), transform.points(change.position.x), transform.points(change.position.y)) }
                                 if (box != null) {
                                     // 네모를 누르면 글자판 없이 체크만 바뀐다
@@ -695,6 +760,7 @@ internal class PageInk {
                         if (!change.pressed || interrupted) {
                             live = null
                             moving = null
+                            turning = null
                             gesture = null
                             writing = null
                         }
@@ -703,6 +769,7 @@ internal class PageInk {
             } finally {
                 live = null
                 pressed = null
+                moving = null; turning = null; model.twisting = false
             }
         }
     }
@@ -830,6 +897,11 @@ internal class PageInk {
         if (interactive && LocalFrontBuffer.current && LocalView.current.isHardwareAccelerated) {
             FrontBuffer(model.ink.brush.activeNib.outlined, model.document?.sheets?.getOrNull(model.current)?.page?.id == sheet.page.id)
         }
+        val picture = (drag ?: picked?.elements?.singleOrNull())?.takeIf { it.type == BlockType.IMAGE && it.id == model.selected && !model.ink.lasso }
+        val one = picture != null
+        val held = drag?.takeIf { it.type == BlockType.IMAGE }?.id
+        DisposableEffect(held) { if (held != null) model.handling = held; onDispose { if (held != null) model.handling = null } }
+        if (picture != null) TiltFrame(picture.tilt, original.page, scale, turning)
         if (picked != null || current?.selecting == true) Canvas(Modifier.matchParentSize()) {
             val color = PaperColors.selection
             val weight = scale.points(1.5.dp.toPx())
@@ -841,7 +913,7 @@ internal class PageInk {
                         this.color = color.toArgb()
                     })
                 }
-                (drag?.box ?: (preview ?: picked)?.bounds)?.let { box ->
+                if (!one) (drag?.box ?: (preview ?: picked)?.bounds)?.let { box ->
                     drawRect(color, Offset(box.x, box.y), androidx.compose.ui.geometry.Size(box.w, box.h),
                         style = Outline(weight, pathEffect = PathEffect.dashPathEffect(floatArrayOf(weight * 4, weight * 2))))
                     for (corner in box.corners()) {

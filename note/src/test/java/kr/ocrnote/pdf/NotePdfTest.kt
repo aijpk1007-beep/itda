@@ -190,6 +190,29 @@ class NotePdfTest {
         } finally { file.delete() }
     }
 
+    /** 돌린 그림은 가운데를 축으로 시계 방향으로 돌아 나온다 */
+    @Test fun tiltedPicture() {
+        val file = File.createTempFile("test", ".jpg", context.cacheDir)
+        try {
+            file.outputStream().use { Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 93, it) }
+            val photo = Element(layerId = base.activeId, z = 0, type = BlockType.IMAGE, x = 100f, y = 200f, w = 200f, h = 100f, imagePath = "sample", angle = 90f)
+            pdf(listOf(base.copy(elements = listOf(photo))), PdfOptions(paper = false)) { file }.use { doc ->
+                val spots = mutableListOf<com.tom_roush.pdfbox.util.Matrix>()
+                object : com.tom_roush.pdfbox.contentstream.PDFStreamEngine() {
+                    init { addOperator(com.tom_roush.pdfbox.contentstream.operator.state.Concatenate()); addOperator(com.tom_roush.pdfbox.contentstream.operator.state.Save()); addOperator(com.tom_roush.pdfbox.contentstream.operator.state.Restore()) }
+                    override fun processOperator(op: com.tom_roush.pdfbox.contentstream.operator.Operator, args: MutableList<com.tom_roush.pdfbox.cos.COSBase>) {
+                        if (op.name == "Do") spots += graphicsState.currentTransformationMatrix.clone() else super.processOperator(op, args)
+                    }
+                }.processPage(doc.getPage(0))
+                val m = spots.single(); val height = doc.getPage(0).mediaBox.height
+                // 그림의 왼쪽 위(0, 1)가 돌린 자리의 오른쪽 위에 온다
+                val top = m.transformPoint(0f, 1f); val end = m.transformPoint(1f, 1f)
+                assertEquals(250f, top.x, .1f); assertEquals(height - 150f, top.y, .1f)
+                assertEquals(250f, end.x, .1f); assertEquals(height - 350f, end.y, .1f)
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun optionalHiddenLayerAndVectorPaper() {
         pdf(listOf(drawing), PdfOptions(hidden = true)).use { doc ->
             assertTrue(PDFTextStripper().getText(doc).contains("숨긴 글"))

@@ -110,6 +110,12 @@ object HighlightMigration : androidx.room.migration.Migration(14, 15) {
     }
 }
 
+object TiltMigration : androidx.room.migration.Migration(15, 16) {
+    override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE Element ADD COLUMN angle REAL NOT NULL DEFAULT 0")
+    }
+}
+
 object SetMigration : androidx.room.migration.Migration(13, 14) {
     override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE Page ADD COLUMN paperData TEXT")
@@ -141,7 +147,14 @@ data class Element(
     val recordingId: String? = null,
     @ColumnInfo(defaultValue = "0") val recordingMs: Long = 0,
     val formatting: String? = null,
+    /** 그림을 돌린 각도(시계 방향 도). x, y, w, h는 돌리기 전 자리다 */
+    @ColumnInfo(defaultValue = "0") val angle: Float = 0f,
 )
+
+internal val Element.tilt get() = kr.ocrnote.core.note.Tilt(kr.ocrnote.core.note.PaperBox(x, y, w, h), angle)
+internal fun Element.with(t: kr.ocrnote.core.note.Tilt) = copy(x = t.box.x, y = t.box.y, w = t.box.w, h = t.box.h, angle = t.angle)
+/** 돌린 그림을 감싸는 자리 */
+internal val Element.frame get() = tilt.frame
 
 enum class InkTool { PEN, HIGHLIGHTER, SHAPE, TAPE }
 
@@ -300,7 +313,7 @@ interface NoteDao {
 
 @TypeConverters(InkConverter::class)
 @Database(entities = [Folder::class, Note::class, Page::class, Layer::class, Element::class, Stroke::class, StudyBundle::class, Member::class,
-    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class], version = 15, exportSchema = true)
+    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class], version = 16, exportSchema = true)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun search(): SearchDao

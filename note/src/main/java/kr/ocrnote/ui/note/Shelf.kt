@@ -43,6 +43,7 @@ import kr.itda.ui.tap
 import kr.ocrnote.core.note.boundsOf
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.inkBounds
+import kr.ocrnote.data.frame
 import kr.ocrnote.data.Folder
 import kr.ocrnote.data.Note
 import kr.ocrnote.data.Sheet
@@ -179,7 +180,7 @@ internal fun BookFace(note: Note, model: NotesModel, book: Boolean, big: Boolean
 
 /** 글과 필기가 있는 자리에 여백을 조금 둔 것. 빈 쪽이면 없다 */
 internal fun Sheet.written(): PaperBox? {
-    val boxes = elements.map { PaperBox(it.x, it.y, it.w, it.h) } + strokes.filter { it.points.samples.isNotEmpty() }.map { inkBounds(it.points.samples, it.width / 2) }
+    val boxes = elements.map { it.frame } + strokes.filter { it.points.samples.isNotEmpty() }.map { inkBounds(it.points.samples, it.width / 2) }
     if (boxes.isEmpty()) return null
     val b = boundsOf(boxes); val pad = page.width * .04f; val x = (b.x - pad).coerceAtLeast(0f); val y = (b.y - pad).coerceAtLeast(0f)
     return PaperBox(x, y, minOf(b.w + 2 * pad, page.width - x).coerceAtLeast(1f), b.h + 2 * pad)

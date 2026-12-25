@@ -38,14 +38,17 @@ class ShortcutStoreTest {
         helper.createDatabase("up", 13).apply {
             execSQL("INSERT INTO Note(id,title,createdAt,updatedAt,cover,paper) VALUES ('n','노트',1,2,'plain','GRID')")
             execSQL("INSERT INTO Page(id,noteId,position,paper,width,height) VALUES ('p','n',0,'GRID',400,600)")
+            execSQL("INSERT INTO Layer(id,pageId,position,name,visible) VALUES ('l','p',0,'필기',1)")
+            execSQL("INSERT INTO Element(id,layerId,z,type,x,y,w,h,text) VALUES ('e','l',0,'IMAGE',1,2,3,4,'')")
             close()
         }
-        helper.runMigrationsAndValidate("up", 15, true, SetMigration, HighlightMigration).use { db ->
+        helper.runMigrationsAndValidate("up", 16, true, SetMigration, HighlightMigration, TiltMigration).use { db ->
             db.query("SELECT paper,paperData FROM Page").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("GRID", it.getString(0))
                 assertTrue(it.isNull(1))
             }
+            db.query("SELECT x,w,angle FROM Element").use { it.moveToFirst(); assertEquals(1f, it.getFloat(0)); assertEquals(3f, it.getFloat(1)); assertEquals(0f, it.getFloat(2)) }
             db.execSQL("INSERT INTO Shortcut(id,pageId,x,y,w,h,targetPageId) VALUES ('s','p',1,2,3,4,'p')")
             db.query("SELECT count(*) FROM Shortcut").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
             db.query("SELECT asForm,formId FROM Note").use { it.moveToFirst(); assertEquals(0, it.getInt(0)); assertTrue(it.isNull(1)) }

@@ -156,8 +156,8 @@ internal fun BoxScope.LinkChips(sheet: Sheet, model: NotesModel, session: LinkSe
             Text((if (badge != null) badgeLabel(badge) + " " else "") + "문서 p.$number · ${link.label}", color = PaperColors.ink, maxLines=1,
                 style=MaterialTheme.typography.labelMedium,
                 modifier=Modifier.onSizeChanged { measured=it }.offset {
-                    val y = if (element.text.isEmpty() && element.imagePath == null) element.y else element.y+element.h
-                    IntOffset(minOf(scale.screen(element.x).roundToInt(),(scale.screen(sheet.page.width).toInt()-measured.width).coerceAtLeast(0)),
+                    val y = if (element.text.isEmpty() && element.imagePath == null) element.y else element.frame.y+element.frame.h
+                    IntOffset(minOf(scale.screen(element.frame.x.coerceAtLeast(0f)).roundToInt(),(scale.screen(sheet.page.width).toInt()-measured.width).coerceAtLeast(0)),
                         minOf(scale.screen(y).roundToInt(),(scale.screen(sheet.page.height).toInt()-measured.height).coerceAtLeast(0)))
                 }.onGloballyPositioned { chip = it.boundsInRoot()
                     if (partner) session.chips[element.id] = chip }.background(PaperColors.sheet,MaterialTheme.shapes.small)

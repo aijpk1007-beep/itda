@@ -16,9 +16,9 @@ internal fun contentEntries(note: Note, sheets: List<Sheet>): List<SearchEntry> 
     for (sheet in sheets) pageEntry(sheet.page)?.let(::add)
     for (sheet in sheets) for (e in sheet.elements) {
         if (e.text.isNotBlank()) add(entry(note.id, sheet.page.id,
-            if (e.type == BlockType.TEXT) SearchKind.TEXT else SearchKind.OCR, e.text, e.x, e.y, e.w, e.h))
+            if (e.type == BlockType.TEXT) SearchKind.TEXT else SearchKind.OCR, e.text, e.frame.x, e.frame.y, e.frame.w, e.frame.h))
         e.link?.label?.takeIf { it.isNotBlank() }?.let {
-            add(entry(note.id, sheet.page.id, SearchKind.LINK, it, e.x, e.y, e.w, e.h))
+            add(entry(note.id, sheet.page.id, SearchKind.LINK, it, e.frame.x, e.frame.y, e.frame.w, e.frame.h))
         }
     }
 }

@@ -106,6 +106,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal val studyPages = db.notes().studyPages().inModel()
     internal val linkedPages = db.notes().linkedPages().inModel()
     internal fun backlinks(id: String) = db.notes().backlinks(id).inModel()
+    /** 두 손가락으로 그림을 돌리는 중. 쪽은 벌어지지 않는다 */
+    internal var twisting = false
+    /** 그림을 옮기거나 돌리는 동안에는 메뉴 줄을 숨긴다 */
+    internal var handling by mutableStateOf<String?>(null)
     internal var jump by mutableStateOf<Backlink?>(null)
     /** 이름 없는 노트에 대신 보일 첫 줄 */
     val firstWords = db.notes().firstWords().map { l -> l.mapNotNull { w -> w.title?.lines()?.firstOrNull(String::isNotBlank)?.trim()?.let { w.id to it } }.toMap() }.inModel()
@@ -721,7 +725,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val sheet = doc.sheets[index]
         if (sheet.page.retryFrom != null && image.layerId != sheet.activeId) return@runImport
         val text = result.texts.joinToString("\n")
-        val box = image.box.textBelow(text)
+        val box = image.frame.textBelow(text)
         if (box.y + box.h <= sheet.page.height) {
             val label = Element(layerId = image.layerId, z = sheet.nextZ(image.layerId), type = BlockType.TEXT,
                 x = box.x, y = box.y, w = box.w, h = box.h, text = text)
@@ -766,8 +770,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                         file.inputStream().use { store.copyCrop(checkNotNull(target.imagePath), it) }
                     }
                 }
-                val box = target.box.crop(crop.box, crop.source.width, crop.source.height)
-                replaceElement(sheet.page.id, target, target.copy(imagePath = path, x = box.x, y = box.y, w = box.w, h = box.h))
+                val part = target.tilt.keep(target.box.crop(crop.box, crop.source.width, crop.source.height))
+                replaceElement(sheet.page.id, target, target.with(part).copy(imagePath = path))
                 importing = null
                 return@runImport
             }
@@ -1361,7 +1365,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
     private fun newBody(sheet: Sheet): Element {
         val m = sheet.page.textMargin
-        val top = sheet.elements.maxOfOrNull { it.y + it.h }?.let { kotlin.math.ceil((it + 8) / LINE) * LINE } ?: LINE
+        val top = sheet.elements.maxOfOrNull { it.frame.y + it.frame.h }?.let { kotlin.math.ceil((it + 8) / LINE) * LINE } ?: LINE
         return Element(id = "${sheet.page.id}:text", layerId = sheet.activeId, z = sheet.nextZ(), type = BlockType.TEXT,
             x = m, y = if (top > sheet.page.height - 4 * LINE) LINE else top, w = sheet.page.width - 2 * m, h = LINE)
     }

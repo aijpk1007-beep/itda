@@ -8,7 +8,7 @@ internal val Element.box get() = PaperBox(x, y, w, h)
 
 internal data class Picked(val strokes: List<Stroke> = emptyList(), val elements: List<Element> = emptyList()) {
     val empty get() = strokes.isEmpty() && elements.isEmpty()
-    val bounds by lazy { boundsOf(elements.map { it.box } + strokes.map { inkBounds(it.points.samples, it.width / 2) }) }
+    val bounds by lazy { boundsOf(elements.map { it.frame } + strokes.map { inkBounds(it.points.samples, it.width / 2) }) }
     val ids by lazy { (strokes.map { it.id } + elements.map { it.id }).toSet() }
 
     // keepText: 글상자 모서리를 끌 때는 상자 크기만 바꾸고 글자 크기는 그대로 둔다(줄바꿈만 다시 한다).
