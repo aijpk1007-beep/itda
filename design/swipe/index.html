@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>it:da Home 밀어 넘기기</title>
+<meta name="claude:search" content="it:da 앱의 Home 화면을 손으로 밀어 오늘, 노트, 이음 세 쪽을 넘겨 보는 움직이는 시안. 고른 글자 위에 파란 점이 있고 화면을 따라 미끄러진다. 큰 날짜를 밀면 하루, 요일 줄을 밀면 한 주가 넘어간다. 크림색 바탕의 휴대폰 화면 모양이다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap">
+<style>
+:root{color-scheme:light dark;--desk:light-dark(#dfe5f3,#14161b);--bg:light-dark(#fffdf7,#20232a);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#5b6571,#a9b2bd);--ln:light-dark(#e1e6eb,#343b44);--sf:light-dark(#fff,#2a2e36);--home:light-dark(#4964a5,#aebff0);--homeb:light-dark(#e3e9fa,#2a3552);--on:light-dark(#fff,#1b2338);--sun:light-dark(#b14456,#f1a3ae);--day:light-dark(#3f66ad,#9cb8ee);--cal:light-dark(#2f6d54,#97d2b7);--calb:light-dark(#e0f0e8,#213f33);--memo:light-dark(#ffefb5,#4b4224);--memot:light-dark(#6a5310,#f0dc9a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.45 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:2px solid var(--home);outline-offset:2px}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{height:100%;display:flex;flex-direction:column;align-items:center}
+aside{width:100%;max-width:430px;display:flex;align-items:center;gap:12px;padding:6px 18px;font-size:14px;color:var(--mut)}aside h1{font:inherit;margin:0;flex:1}
+aside button{min-height:44px;padding:0 14px;border-radius:12px;background:var(--sf);color:var(--ink);font-weight:600}aside [aria-pressed=true]{background:var(--home);color:var(--on)}
+.ph{width:100%;max-width:430px;flex:1;min-height:0;background:var(--bg);display:flex;flex-direction:column;overflow:hidden;position:relative}
+header{display:flex;align-items:center;gap:10px;padding:12px 18px 0}header i{font-size:25px;flex:1}header span{width:44px;height:44px;display:grid;place-items:center}
+.logo{width:36px!important;height:36px!important;border-radius:10px;background:var(--homeb);color:var(--home)}
+nav{position:relative;display:flex;gap:6px;padding:12px 18px 6px}
+nav button{height:48px;padding-right:18px;font-size:18px;color:var(--mut);display:grid;align-content:center;text-align:left}nav button::after{content:attr(data-t);font-weight:700;height:0;visibility:hidden;overflow:hidden}nav [aria-selected=true]{color:var(--ink);font-weight:700}
+#dot{position:absolute;left:0;top:13px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--home);will-change:transform}
+.sw{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}.sw::-webkit-scrollbar{display:none}.sw>*{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always}
+#pages{flex:1;min-height:0;overscroll-behavior-x:contain}#pages>section{height:100%;overflow-y:auto;scrollbar-width:none;padding:0 18px 40px}#pages>section::-webkit-scrollbar{display:none}
+.drag{scroll-snap-type:none!important;cursor:grabbing;user-select:none}
+#big{display:flex;align-items:center;gap:10px;min-height:84px;touch-action:pan-y;user-select:none;cursor:grab;margin:0 -18px;padding:0 18px}
+#big b{font-size:64px;line-height:1.05;letter-spacing:-.03em}#big div{flex:1;color:var(--mut);font-size:15px;line-height:1.9}#big button{touch-action:pan-y;color:var(--home);font-weight:700;font-size:14px;min-height:44px;padding:0 8px}
+#week{margin:0 -18px;overscroll-behavior-x:contain}#week>div{display:grid;grid-template-columns:repeat(7,1fr);padding:0 12px}
+#week button{height:92px;text-align:center;font-size:13px;line-height:1.3;color:var(--mut)}#week b{display:grid;place-items:center;width:34px;height:34px;margin:2px auto;border-radius:50%;font-size:18px;font-weight:400;color:var(--ink)}#week .r,#week .r b{color:var(--sun)}#week [aria-pressed=true]{color:var(--home);font-weight:700}#week [aria-pressed=true] b{background:var(--home);color:var(--on);font-weight:700}
+#week small{display:block;height:17px;font-size:12.5px;font-weight:400}#week .d{color:var(--day)}#week .n{color:var(--sun)}
+.say{font-size:20px;font-weight:500;margin:12px 0 14px}
+.memo{font:24px/1.2 "Nanum Pen Script",cursive;background:var(--memo);color:var(--memot);border-radius:16px;padding:13px 18px}.slips{display:flex;gap:8px;margin:10px 0 8px}.slips .memo{border-radius:10px;padding:8px 12px;font-size:21px}
+h2{font-size:18px;margin:26px 0 8px;display:flex;justify-content:space-between}h2 span{font-size:15px;font-weight:500;color:var(--home)}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:58px;padding:8px 0;border-top:1px solid var(--ln);text-align:left}.row>span:nth-child(2){flex:1}.row small{display:block;color:var(--mut);font-size:13.5px}.row time{color:var(--mut);font-size:14px}
+.ck{width:24px;height:24px;border:2px solid var(--mut);border-radius:50%;flex:none}[aria-checked=true] .ck{background:var(--cal);border-color:var(--cal);box-shadow:inset 0 0 0 4px var(--bg)}[aria-checked=true] span:nth-child(2){color:var(--mut);text-decoration:line-through}
+.in{display:flex;gap:14px;overflow-x:auto;overscroll-behavior-x:contain;margin:0 -18px;padding:4px 18px 8px;scrollbar-width:none}.in::-webkit-scrollbar{display:none}.in>div{flex:none;font-size:15px;font-weight:600}.in small{display:block;font-weight:400;color:var(--mut)}
+.pp{width:104px;height:132px;border-radius:4px 10px 10px 4px;margin-bottom:8px;border:1px solid var(--ln);border-left:7px solid var(--c);background:repeating-linear-gradient(#fff 0 11px,#e6ebf1 11px 12px)}.wide .pp{width:196px}
+.fo{width:78px;text-align:center}.fo div{height:48px;border-radius:4px 10px 9px 9px;background:var(--c);margin-bottom:6px;box-shadow:inset 0 9px #fff5}
+.nb{width:38px;height:48px;border-radius:3px 9px 9px 3px;background:var(--c);flex:none;box-shadow:inset 5px 0 #0002}
+.bd{background:var(--homeb);border-radius:16px;padding:18px;display:flex;gap:14px;align-items:flex-start;height:168px}.bd .memo{border-radius:6px;width:118px;height:112px;font-size:20px;box-shadow:0 2px 5px #0002}.bd .pp{width:86px;height:112px;margin:12px 0 0}
+.tie{background:var(--calb);color:var(--cal);border-radius:10px;padding:8px 12px;font-size:14px;font-weight:600;flex:none}
+.tag{display:none;position:absolute;right:8px;top:6px;font-size:13px;font-weight:700;padding:3px 10px;border-radius:9px;background:var(--z);color:#fff;pointer-events:none}.z{position:relative}
+.zone .tag{display:block}.zone .z{box-shadow:inset 0 0 0 2px var(--z);border-radius:12px;background-color:color-mix(in srgb,var(--z) 10%,transparent)}
+@media(min-width:700px) and (min-height:600px){main{padding:0 0 20px}.ph{border-radius:30px;box-shadow:0 12px 40px #0003}}
+@media(prefers-reduced-motion:no-preference){.go{animation:go .28s cubic-bezier(.25,.8,.25,1)}@keyframes go{from{transform:translateX(var(--f));opacity:0}}}
+</style></head><body>
+<main>
+<aside><h1>화면을 옆으로 밀어 보세요. 내용은 예시예요.</h1><button id="zone" aria-pressed="false">미는 곳 보기</button></aside>
+<div class="ph" id="ph">
+<header><span class="logo"><svg width="24" height="24" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="11" rx="2"/><rect x="14" y="3" width="7" height="6" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="17" width="8" height="4" rx="2"/></svg></span><i>Home</i><span><svg width="24" height="24" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></span><span><svg width="24" height="24" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></span></header>
+<nav role="tablist" aria-label="Home 쪽"><div id="dot"></div></nav>
+<div class="sw" id="pages">
+<section aria-label="오늘">
+<div id="big" class="z" style="--z:#a4552c"><b id="dn"></b><div><span id="dm"></span><br><span id="dw"></span></div><button id="now" hidden>오늘로</button><span class="tag">하루씩</span></div>
+<div class="z" style="--z:#7349a0;margin:0 -18px"><div class="sw" id="week" style="margin:0"></div><span class="tag">한 주씩</span></div>
+<div class="z" style="--z:#3a63c0;margin:6px -18px 0;padding:0 18px 12px"><span class="tag">오늘 ↔ 노트 ↔ 이음</span>
+<div id="body"><p class="say" id="say"></p><div class="memo">메모 적기</div><div class="slips"><div class="memo">드라이버 챙기기</div><div class="memo">펌프 소음 물어보기</div></div></div>
+<h2>할 일</h2><div id="todo"></div>
+<h2>다가오는 일정</h2><div id="next"></div></div>
+</section>
+<section aria-label="노트">
+<div class="z" style="--z:#3a63c0;margin:0 -18px;padding:0 18px 12px"><span class="tag">오늘 ↔ 노트 ↔ 이음</span>
+<h2 style="margin-top:14px">이어 보기</h2>
+<div class="z" style="--z:#2f6d54;margin:0 -18px"><div class="in" id="recent" style="margin:0"></div><span class="tag">이 줄만</span></div>
+<h2>폴더</h2><div class="z" style="--z:#2f6d54;margin:0 -18px"><div class="in" id="folders" style="margin:0"></div><span class="tag">이 줄만</span></div>
+<h2>오늘 일정에 쓸 것</h2><div id="use"></div></div>
+</section>
+<section aria-label="이음">
+<div class="z" style="--z:#3a63c0;margin:0 -18px;padding:0 18px 12px"><span class="tag">오늘 ↔ 노트 ↔ 이음</span>
+<h2 style="margin-top:14px">오늘의 판</h2><div class="bd"><div class="memo">지난번 점검<br>• 2번 차단기</div><div class="pp" style="--c:#b3a2d6"></div></div><p style="margin:8px 0 0;font-weight:600">전기설비 점검</p>
+<h2>안 이은 노트</h2><div id="un"></div></div>
+</section>
+</div></div></main>
+<script>{
+const $=i=>document.getElementById(i),W='일월화수목금토',NOW=new Date(2026,11,22),add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n),same=(a,b)=>+a===+b,calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const shift=d=>['주간','야간','비번','비번'][((Math.round((d-NOW)/864e5)%4)+4)%4],red=d=>d.getDay()===0||(d.getMonth()===11&&d.getDate()===25)||(d.getMonth()===0&&d.getDate()===1);
+// 세 쪽과 점
+const pages=$('pages'),nav=document.querySelector('nav'),names=['오늘','노트','이음'];
+nav.insertAdjacentHTML('beforeend',names.map((t,i)=>`<button role="tab" id="t${i}" data-t="${t}">${t}</button>`).join(''));
+const tabs=names.map((_,i)=>$('t'+i));
+const mid=b=>{const r=document.createRange();r.selectNodeContents(b);const a=r.getBoundingClientRect(),n=nav.getBoundingClientRect();return a.left+a.width/2-n.left};
+let was=-1;
+const follow=()=>{const x=Math.max(0,Math.min(2,pages.scrollLeft/(pages.clientWidth||1))),i=Math.min(1,Math.floor(x)),k=Math.round(x);
+ if(k!==was){was=k;tabs.forEach((b,j)=>b.setAttribute('aria-selected',j===k))}
+ $('dot').style.transform=`translateX(${mid(tabs[i])+(mid(tabs[i+1])-mid(tabs[i]))*(x-i)}px)`};
+const go=i=>pages.scrollTo({left:i*pages.clientWidth,behavior:calm?'auto':'smooth'});
+tabs.forEach((b,i)=>b.onclick=()=>go(i));
+nav.onkeydown=e=>{const n=was+(e.key==='ArrowRight')-(e.key==='ArrowLeft');if(n!==was&&tabs[n]){go(n);tabs[n].focus()}};
+pages.addEventListener('scroll',follow,{passive:true});
+// 날짜
+let day=NOW,base=0;const monday=d=>add(d,-((d.getDay()+6)%7)),week=$('week');
+const weekHtml=m=>`<div>${[...Array(7)].map((_,i)=>{const d=add(m,i),s=shift(d);return `<button data-d="${+d}" class="${red(d)?'r':''}" aria-pressed="${same(d,day)}" aria-label="${d.getMonth()+1}월 ${d.getDate()}일 보기">${W[d.getDay()]}<b>${d.getDate()}</b><small class="${s==='주간'?'d':'n'}">${s==='비번'?'':s[0]}</small></button>`}).join('')}</div>`;
+let quiet=false;
+const drawWeek=()=>{const m=monday(day);quiet=true;week.innerHTML=[-7,0,7].map(n=>weekHtml(add(m,n))).join('');week.style.scrollSnapType='none';week.scrollLeft=week.clientWidth;requestAnimationFrame(()=>{week.style.scrollSnapType='';quiet=false})};
+const show=(d,dir)=>{day=d;const t=same(d,NOW),s=shift(d);$('dn').textContent=d.getDate();$('dn').style.color=red(d)?'var(--sun)':'';$('dm').textContent=`${d.getMonth()+1}월 ${W[d.getDay()]}요일`;$('dw').textContent=s+' ›';$('now').hidden=t;
+ $('say').innerHTML=t?'<b>20분 뒤</b> 전기설비 점검이 있어요. 근무는 <b>7시간 20분</b> 남았어요.':s==='비번'?'이날은 <b>비번</b>이에요. 적어 둔 일정이 없어요.':`이날은 <b>${s}근무</b>예요. 적어 둔 일정이 없어요.`;
+ if(dir)for(const e of[$('dn'),$('body')]){e.classList.remove('go');e.style.setProperty('--f',dir*46+'px');void e.offsetWidth;e.classList.add('go')}drawWeek()};
+week.onclick=e=>{const b=e.target.closest('button');if(b&&!moved){const d=new Date(+b.dataset.d);if(!same(d,day))show(d,d>day?1:-1)}};
+let rest;week.addEventListener('scroll',()=>{if(quiet)return;clearTimeout(rest);rest=setTimeout(()=>{if(held)return;const k=Math.round(week.scrollLeft/week.clientWidth)-1;if(k&&Math.abs(week.scrollLeft-(k+1)*week.clientWidth)<2){const d=add(day,k*7);show(same(monday(d),monday(NOW))?NOW:d)}},90)},{passive:true});
+$('now').onclick=()=>show(NOW,NOW>day?1:-1);
+{const b=$('big');let x=null,y;b.onpointerdown=e=>{if(!e.target.closest('button')){x=e.clientX;y=e.clientY;b.setPointerCapture(e.pointerId)}};
+ b.onpointermove=e=>{if(x!==null)$('dn').style.transform=`translateX(${Math.max(-40,Math.min(40,(e.clientX-x)*.5))}px)`};
+ const end=e=>{if(x===null)return;const m=e.clientX-x;x=null;$('dn').style.transform='';if(e.type==='pointerup'&&Math.abs(m)>45)show(add(day,m<0?1:-1),m<0?1:-1)};b.onpointerup=end;b.onpointercancel=end}
+// 컴퓨터에서는 마우스로 끌어도 밀린다
+let held=null,moved=false;
+addEventListener('pointerdown',e=>{moved=false;if(e.pointerType!=='mouse'||e.button||e.target.closest('#big'))return;const el=e.target.closest('.in,#week,#pages');if(el)held={el,x:e.clientX,at:el.scrollLeft,t:e.timeStamp}});
+addEventListener('pointermove',e=>{if(!held)return;const m=e.clientX-held.x;if(Math.abs(m)>5){moved=true;held.el.classList.add('drag');held.el.scrollLeft=held.at-m}});
+const drop=e=>{if(!held)return;const h=held,m=e.clientX-h.x,w=h.el.clientWidth;held=null;if(!moved)return;if(h.el.classList.contains('in')){h.el.classList.remove('drag');return}
+ const quick=Math.abs(m)>30&&Math.abs(m)/(e.timeStamp-h.t)>.45,k=Math.round(h.at/w)+(Math.abs(m)>w/2||quick?-Math.sign(m):0);h.el.scrollTo({left:k*w,behavior:calm?'auto':'smooth'});setTimeout(()=>{h.el.classList.remove('drag');h.el.dispatchEvent(new Event('scroll'))},calm?0:420)};
+addEventListener('pointerup',drop);addEventListener('pointercancel',drop);
+addEventListener('click',e=>{if(moved&&e.target.closest('#pages')){e.stopPropagation();e.preventDefault()}},true);
+// 내용
+$('todo').innerHTML=[['소화기 압력 확인','17:00'],['우유 사기',''],['점검표 제출','내일']].map(([a,b])=>`<button class="row" role="checkbox" aria-checked="false"><span class="ck"></span><span>${a}</span><time>${b}</time></button>`).join('');
+$('todo').onclick=e=>{const b=e.target.closest('button');if(b)b.setAttribute('aria-checked',b.getAttribute('aria-checked')!=='true')};
+const row=(c,a,b,x='')=>`<div class="row"><span class="nb" style="--c:${c}"></span><span>${a}<small>${b}</small></span>${x}</div>`;
+$('next').innerHTML=[['23','펌프실 순회','내일, 17:30'],['25','부산 여행','3일 뒤, 종일'],['28','정기 교육','6일 뒤, 09:00'],['1','새해 첫날','10일 뒤']].map(([n,a,b])=>`<div class="row"><b style="width:32px;font-size:20px;text-align:center">${n}</b><span>${a}<small>${b}</small></span></div>`).join('');
+$('recent').innerHTML=[['전기 공부','오늘','#b3a2d6','wide'],['메모','어제','#dfc283'],['업무 회의','12월 15일','#a4c0e4'],['여행 계획','12월 2일','#e0a3ae'],['오답 정리','12월 1일','#e6b07c']].map(([a,b,c,w=''])=>`<div class="${w}"><div class="pp" style="--c:${c}"></div>${a}<small>${b}</small></div>`).join('');
+$('folders').innerHTML=[['공부','#a4c0e4'],['업무','#9ccab6'],['여행','#e0a3ae'],['가계','#dfc283'],['운동','#b3a2d6'],['레시피','#e6b07c'],['보관','#b9c0ca']].map(([a,c])=>`<div class="fo"><div style="--c:${c}"></div>${a}</div>`).join('');
+$('use').innerHTML=row('#9ccab6','전기설비 점검','10:00, 지난 노트')+row('#a4c0e4','업무 회의','14:00, 지난 노트')+row('#b3a2d6','전기 공부','19:00, 지난 노트');
+$('un').innerHTML=[['#dfc283','메모','어제'],['#a4c0e4','업무 회의','12월 15일'],['#e0a3ae','여행 계획','12월 2일'],['#e6b07c','오답 정리','12월 1일']].map(a=>row(...a,'<span class="tie">잇기</span>')).join('');
+$('zone').onclick=e=>{const on=$('ph').classList.toggle('zone');e.currentTarget.setAttribute('aria-pressed',on)};
+show(NOW);follow();
+const ro=new ResizeObserver(()=>{pages.scrollLeft=was*pages.clientWidth;week.scrollLeft=week.clientWidth;follow()});ro.observe(pages);
+}</script></body></html>
