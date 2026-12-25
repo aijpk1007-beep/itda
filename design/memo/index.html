@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>it:da 달력 메모 비교</title>
+<meta name="claude:search" content="it:da 앱의 월 달력에서 하루에 쓴 메모 여러 장을 보여 주는 두 가지 시안 비교. 칸에 모두 보이는 쪽과 한 장만 보이는 쪽을 나란히 보고, 날짜를 눌러 그날 메모를 모두 펼쳐 읽는다. 크림색 바탕의 캘린더 앱 시안.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfe5dd,#111316);--pg:light-dark(#fffdf7,#20232a);--off:light-dark(#ebe9e2,#20232a);--in:light-dark(#fffdf7,#2d323d);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#646d78,#a3acb8);--ln:light-dark(#e1e5eb,#30353e);--sf:light-dark(#fff,#2a2e37);--cal:light-dark(#2f6d54,#97d2b7);--calb:light-dark(#e0f0e8,#213f33);--on:light-dark(#fff,#17251e);--sun:light-dark(#ad3d50,#f1a3ae);--sunb:light-dark(#fbe5e8,#4a2a31);--sat:light-dark(#3f62ad,#a3c3ef);--day:light-dark(#3f6799,#a3c3ef);--memo:light-dark(#ffedae,#4d4325);--memot:light-dark(#6d4f12,#f0dda0);--ev:light-dark(#e2e9f6,#29374f);--evt:light-dark(#2f5391,#b4cdf5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cal);outline-offset:2px}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}
+main{max-width:1180px;margin:0 auto;padding:20px 14px 48px;display:grid;grid-template-columns:390px 390px minmax(0,1fr);gap:32px;align-items:start}
+h1{font-size:26px;line-height:1.2;margin:0 0 8px}h2{font-size:17px;margin:0 0 8px}
+aside p{margin:0 0 16px;color:var(--mut)}
+label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;min-height:48px;cursor:pointer}label b{display:block;font-weight:600}label small{font-size:14px;color:var(--mut)}
+input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--cal);flex:none}
+.seg{display:none;background:var(--sf);border-radius:14px;padding:4px;margin-bottom:12px}.seg button{flex:1;height:44px;border-radius:11px;font-weight:600;color:var(--mut)}.seg [aria-pressed=true]{background:var(--cal);color:var(--on)}
+.ph{background:var(--pg);border-radius:26px;overflow:hidden;height:800px;display:flex;flex-direction:column;position:relative}
+.top{display:flex;align-items:center;padding:14px 16px 6px;gap:10px}.top i{font-size:20px;flex:1}.top u{text-decoration:none;color:var(--cal);font-size:14px;font-weight:500}
+.logo{width:32px;height:32px;border-radius:9px;background:var(--calb);color:var(--cal);display:grid;place-items:center}
+.hd{display:flex;align-items:center;padding:6px 10px 8px 16px}.hd strong{font-size:21px}.hd span{color:var(--mut);font-size:13px;margin-left:6px}.hd button{width:44px;height:44px;display:grid;place-items:center;color:var(--mut)}
+.pill{margin-left:auto;display:flex;border:1.5px solid color-mix(in srgb,var(--cal) 45%,transparent);border-radius:99px;padding:2px;background:var(--sf);font-size:13px;color:var(--mut)}.pill b,.pill em{font-style:normal;height:38px;min-width:38px;padding:0 10px;display:grid;place-items:center}.pill b{background:var(--cal);color:var(--on);border-radius:99px}
+.wk,.row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}.wk{text-align:center;font-size:12px;color:var(--mut);padding-bottom:6px;border-bottom:1px solid var(--ln)}
+.row{min-height:88px;flex:none;border-bottom:1px solid var(--ln)}
+.c{border-left:1px solid var(--ln);padding:3px 2px;display:flex;flex-direction:column;gap:2px;overflow:hidden}.c:first-child{border-left:0}
+.n{display:flex;justify-content:space-between;align-items:center;padding:0 3px 0 1px;height:22px;font-size:13px;letter-spacing:-.02em;font-weight:500;white-space:nowrap}.n small{font-size:10.5px;font-weight:500;letter-spacing:-.09em}.n b{font-weight:500;margin-left:auto}
+.D{color:var(--day)}.N{color:var(--sun)}.s{color:var(--sun)}.t{color:var(--sat)}
+.e{font-size:11px;line-height:17px;border-radius:3px;padding:0 4px;white-space:nowrap;overflow:hidden;background:var(--ev);color:var(--evt);flex:none}.h{background:var(--sunb);color:var(--sun)}.m{background:var(--memo);color:var(--memot);margin-top:auto;border-radius:1px}
+.now .o .n{opacity:.7}
+.g .row,.g .c{border-color:light-dark(#e1e5eb,#414856)}
+.g .c{background:var(--in)}.g .o{background:var(--off)}.g.v .c{background:light-dark(#fffdf7,#20232a)}.g.v .o{background:light-dark(#ebe9e2,#292d35)}.f .o>*{opacity:.52}.f .o .n{opacity:.6}.d .o1 b,.d .f1 b{font-weight:700}
+.add{position:absolute;right:16px;bottom:16px;width:54px;height:54px;border-radius:16px;background:var(--cal);color:var(--on);display:grid;place-items:center;box-shadow:0 5px 12px #0003}
+.cap{font-weight:600;margin:0 0 8px}
+
+
+.body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding-bottom:84px}.body::-webkit-scrollbar{width:0}
+.c{cursor:pointer;text-align:left;justify-content:flex-start;align-items:stretch}.pic{background:light-dark(#f2f3ef,#2b3038)!important}
+.today{background:var(--cal);color:var(--on)!important;border-radius:6px;padding:0 5px;font-weight:700!important}
+.c .m{padding:0 3px}.m{font:15px/17px "Nanum Pen Script",cursive;margin-top:0;text-overflow:ellipsis}.ms{margin-top:auto;padding-top:3px;display:grid;gap:1px}.ms small{font-size:11px;line-height:16px;color:var(--mut);padding-left:3px}
+.band{background:light-dark(#f2f3ef,#2b3038);padding:12px 0 8px;border-bottom:1px solid var(--ln)}
+.bh{display:flex;align-items:center;padding:0 8px 0 16px}.bh b{font-size:17px}.bh span{color:var(--mut);font-size:14px;margin-left:8px;flex:1}.bh button{min-height:44px;padding:0 10px;color:var(--cal);font-weight:600;font-size:14px}
+.ln{display:grid;grid-template-columns:44px minmax(0,1fr);padding:8px 0 4px 16px;color:var(--mut);font-size:14px}.ln>span{padding-top:4px}.ln div{display:flex;gap:8px;overflow-x:auto;padding-right:16px;scrollbar-width:none}
+.k{flex:none;width:112px;height:72px;border-radius:9px;background:var(--memo);color:var(--memot);font:19px/1.25 "Nanum Pen Script",cursive;padding:7px 10px;text-align:left;overflow:hidden;white-space:pre-line;display:flex;align-items:flex-start}
+.k.doc{background:var(--sf);color:var(--ink);font:13px/1.35 Roboto,"Noto Sans KR",system-ui,sans-serif;border:1px solid var(--ln)}.k.pl{width:44px;background:none;color:var(--mut);display:grid;place-items:center;padding:0}
+.ad{display:flex;gap:6px;padding:4px 8px}.ad span{padding:10px;color:var(--cal);font-weight:600;font-size:14px}
+.dim{position:absolute;inset:0;background:#0007;display:flex;align-items:flex-end}.sh{width:100%;background:var(--pg);border-radius:24px 24px 0 0;padding:20px 18px 22px}.sh p{white-space:pre-line;font:27px/1.35 "Nanum Pen Script",cursive;background:var(--memo);color:var(--memot);border-radius:14px;padding:16px;margin:10px 0 12px;min-height:130px}.sh small{color:var(--mut);font-size:14px}.sh button{width:100%;height:48px;border-radius:14px;background:var(--cal);color:var(--on);font-weight:700}
+.hr{display:grid;grid-template-columns:44px minmax(0,1fr);height:58px;font-size:12px;color:var(--mut)}.hr span{text-align:right;padding-right:10px;margin-top:-9px}.hr i{border-top:1px solid var(--ln)}.dv{border-bottom:1px solid var(--ln);padding-bottom:8px}
+@media(max-width:1120px){main{grid-template-columns:repeat(2,minmax(0,390px));justify-content:center}aside{grid-column:1/-1}}
+@media(max-width:760px){main{grid-template-columns:minmax(0,430px);gap:16px}.seg{display:flex}.cap{display:none}main[data-v=a] #B,main[data-v=b] #A{display:none}aside{grid-row:3}#seg{grid-row:1;margin:0}}
+</style></head><body>
+<main data-v="a">
+<div class="seg" id="seg"><button data-v="a" aria-pressed="true">칸에 모두</button><button data-v="b" aria-pressed="false">칸에 한 장</button></div>
+<section id="A"><p class="cap">1. 칸에 모두</p><div class="ph g f d v"></div></section>
+<section id="B"><p class="cap">2. 칸에 한 장</p><div class="ph g f d v"></div></section>
+<aside><h1>메모 여러 장 보이기</h1><p>날짜를 누르면 그날 메모가 모두 펼쳐지고, 메모지를 누르면 글 전체가 보입니다. 이 부분은 두 시안이 같습니다.</p>
+<h2>1. 칸에 모두</h2><p>누르지 않아도 몇 장인지, 무슨 메모인지 보입니다. 메모가 많은 주는 칸이 길어집니다.</p>
+<h2>2. 칸에 한 장</h2><p>칸 높이가 늘 같아서 한 달이 한 화면에 들어옵니다. 나머지는 +4처럼 수만 보입니다.</p>
+<p style="font-size:14px">일정과 메모는 예시입니다. 25일에 메모가 다섯 장 있습니다.</p></aside>
+</main>
+<script>{
+const utc=(y,m,d)=>new Date(Date.UTC(y,m-1,d)),DAY=864e5,base=utc(2027,1,1);let y=2026,m=12,view='';const at={A:'',B:''},page={A:'month',B:'month'};let open=null;
+const hol={'2026-12-25':'크리스마스','2027-01-01':'새해 첫날'},ev={'2026-12-08':'월간 회의','2026-12-17':'소방 교육','2026-12-25':'점심 약속','2027-01-05':'펌프 점검'};
+const memo={'2026-12-03':['건전지 사기'],'2026-12-15':['펌프 소음 물어보기','드라이버 챙기기'],'2026-12-25':['케이크 찾아오기\n6시까지','우유, 건전지','지난번 점검\n2번 차단기 헐거움\n접지 다시 확인하고 사진 남기기','택배 보내기','새해 달력 고르기'],'2027-01-18':['선물 고르기']},tied={'2026-12-25':['크리스마스 장보기 목록'],'2026-12-31':['연말 정산 서류']};
+const ic=(p,s=20)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="${p}"/></svg>`,duty=d=>{const q=Math.round((d-base)/DAY);return[((q%3)+3)%3,((q-1)%9+9)%9==0]};
+const memos=k=>memo[k]?`<div class="ln"><span>메모</span><div>${memo[k].map((x,i)=>`<button class="k" data-memo="${k}|${i}">${x}</button>`).join('')}</div></div>`:'';
+const ties=(k,n)=>`<div class="ln"><span>${n}</span><div>${(tied[k]||[]).map(x=>`<span class="k doc">${x}</span>`).join('')}<span class="k pl">${ic('M12 5v14M5 12h14')}</span></div></div>`;
+const name=k=>{const d=new Date(k+'T00:00Z');return[d.getUTCDate(),'일월화수목금토'[d.getUTCDay()],['주간근무','야간근무','비번'][duty(d)[0]],hol[k]||!d.getUTCDay()]};
+function month(id){const first=utc(y,m,1),start=new Date(first-first.getUTCDay()*DAY),n=Math.ceil((first.getUTCDay()+utc(y,m+1,0).getUTCDate())/7);let h=`<div class="hd"><strong>${m}월</strong><span>${y}</span><button data-go="-1" aria-label="앞 달">${ic('M15 5l-7 7 7 7')}</button><button data-go="1" aria-label="다음 달">${ic('M9 5l7 7-7 7')}</button><div class="pill"><b>월</b><em>주</em><em>목록</em></div></div><div class="wk">${[...'일월화수목금토'].map((x,i)=>`<span class="${i?i==6?'t':'':'s'}">${x}</span>`).join('')}</div><div class="body">`;
+for(let r=0;r<n;r++){let band='';h+='<div class="row">'+[0,1,2,3,4,5,6].map(i=>{const d=new Date(+start+(r*7+i)*DAY),k=d.toISOString().slice(0,10),o=d.getUTCMonth()!=m-1,[z,star]=duty(d),one=d.getUTCDate()==1,l=memo[k]||[],show=id=='A'?l:l.slice(0,1);if(at[id]==k)band=k;
+return `<button class="c ${o?'o':''} ${one?o?'o1':'f1':''} ${at[id]==k?'pic':''}" data-day="${k}" aria-label="${d.getUTCMonth()+1}월 ${d.getUTCDate()}일, 메모 ${l.length}장"><span class="n">${z<2?`<small class="${z?'N':'D'}">${z?'야간':'주간'}${star?'★':''}</small>`:''}<b class="${k=='2026-12-25'?'today':hol[k]||!i?'s':i==6?'t':''}">${one?d.getUTCMonth()+1+'/1':d.getUTCDate()}</b></span>${hol[k]?`<span class="e h">${hol[k]}</span>`:''}${ev[k]?`<span class="e">${ev[k]}</span>`:''}${l.length?`<span class="ms">${show.map(x=>`<span class="e m">${x.split('\n')[0]}</span>`).join('')}${l.length>show.length?`<small>+${l.length-show.length}</small>`:''}</span>`:''}</button>`}).join('')+'</div>';
+if(band){const[a,b,c,red]=name(band);h+=`<div class="band"><div class="bh"><b class="${red?'s':''}">${a}일 ${b}요일</b><span>${c}</span><button data-view="${band}">하루 보기</button><button data-day="${band}" aria-label="접기">${ic('M6 6l12 12M18 6L6 18')}</button></div>${ties(band,'이음')}${memos(band)}<div class="ad"><span>+ 일정</span><span>+ 할 일</span><span>+ 복무</span></div></div>`}}
+return h+'</div>'}
+function dayPage(id){const k=at[id],[a,b,c,red]=name(k);return `<div class="bh" style="padding-top:4px"><button data-back="1" aria-label="달력으로">${ic('M19 12H5M11 6l-6 6 6 6')}</button><b class="${red?'s':''}">${a}일 ${b}</b><span>${c}</span></div><div class="dv">${ties(k,'이 날')}${memos(k)}</div><div class="body" style="padding-top:14px">${Array.from({length:14},(_,i)=>`<div class="hr"><span>${i+8}</span><i></i></div>`).join('')}</div>`}
+function draw(){for(const id of['A','B']){const ph=document.querySelector(`#${id} .ph`),old=ph.querySelector('.body'),top=old?old.scrollTop:0;let h=`<div class="top"><span class="logo">${ic('M5 6h14v14H5zM5 10h14M9 3v4M15 3v4')}</span><i>Calendar</i><u>오늘</u></div>`+(page[id]=='day'?dayPage(id):month(id));
+if(page[id]!='day')h+=`<span class="add">${ic('M12 5v14M5 12h14',24)}</span>`;if(open&&open[0]==id)h+=`<div class="dim"><div class="sh"><small>${name(open[1])[0]}일에 쓴 메모</small><p>${memo[open[1]][open[2]]}</p><button data-close="1">닫기</button></div></div>`;
+ph.innerHTML=h;ph.querySelector('.body').scrollTop=top}}
+const main=document.querySelector('main');
+document.getElementById('seg').onclick=e=>{const v=e.target.dataset.v;if(!v)return;main.dataset.v=v;for(const b of e.currentTarget.children)b.setAttribute('aria-pressed',b.dataset.v==v)};
+main.addEventListener('click',e=>{const s=e.target.closest('section');if(!s)return;const id=s.id,b=e.target.closest('button'),d=b?b.dataset:{};
+if(d.memo){const[k,i]=d.memo.split('|');open=[id,k,+i]}else if(d.close||e.target.classList.contains('dim'))open=null;else if(d.view)page[id]='day';else if(d.back)page[id]='month';else if(d.go){const x=utc(y,m+ +d.go,1);y=x.getUTCFullYear();m=x.getUTCMonth()+1;for(const q of['A','B']){at[q]='';page[q]='month'}}else if(d.day)at[id]=at[id]==d.day?'':d.day;else return;
+draw();if(d.day&&at[id])document.querySelector(`#${id} .band`)?.scrollIntoView({block:'nearest'})});
+draw();
+}</script></body></html>
