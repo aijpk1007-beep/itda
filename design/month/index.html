@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>it:da 달력, 이번 달과 다른 달</title>
-<meta name="claude:search" content="it:da 앱의 월 달력에서 이번 달과 앞뒤 달을 쉽게 구분하게 한 시안. 다른 달 칸에 회색 바탕을 깔고 내용을 옅게 하고 1일에 달을 적는다. 지금 화면과 바꿔 가며 볼 수 있고 달을 넘길 수 있다. 크림색 바탕의 캘린더 앱 시안.">
+<meta name="claude:search" content="it:da 앱의 월 달력에서 이번 달과 앞뒤 달을 쉽게 구분하게 한 시안. 밝은 화면은 다른 달 칸에 회색을 깔고 어두운 화면은 이번 달 칸을 밝히고, 내용을 옅게 하고 1일에 달을 적는다. 지금 화면과 바꿔 가며 볼 수 있고 달을 넘길 수 있다. 크림색 바탕의 캘린더 앱 시안.">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#dfe5dd,#111316);--pg:light-dark(#fffdf7,#20232a);--off:light-dark(#ebe9e2,#15171b);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#646d78,#a3acb8);--ln:light-dark(#e1e5eb,#30353e);--sf:light-dark(#fff,#2a2e37);--cal:light-dark(#2f6d54,#97d2b7);--calb:light-dark(#e0f0e8,#213f33);--on:light-dark(#fff,#17251e);--sun:light-dark(#ad3d50,#f1a3ae);--sunb:light-dark(#fbe5e8,#4a2a31);--sat:light-dark(#3f62ad,#a3c3ef);--day:light-dark(#3f6799,#a3c3ef);--memo:light-dark(#ffedae,#4d4325);--memot:light-dark(#6d4f12,#f0dda0);--ev:light-dark(#e2e9f6,#29374f);--evt:light-dark(#2f5391,#b4cdf5)}
+:root{color-scheme:light dark;--bg:light-dark(#dfe5dd,#111316);--pg:light-dark(#fffdf7,#20232a);--off:light-dark(#ebe9e2,#20232a);--in:light-dark(#fffdf7,#2d323d);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#646d78,#a3acb8);--ln:light-dark(#e1e5eb,#30353e);--sf:light-dark(#fff,#2a2e37);--cal:light-dark(#2f6d54,#97d2b7);--calb:light-dark(#e0f0e8,#213f33);--on:light-dark(#fff,#17251e);--sun:light-dark(#ad3d50,#f1a3ae);--sunb:light-dark(#fbe5e8,#4a2a31);--sat:light-dark(#3f62ad,#a3c3ef);--day:light-dark(#3f6799,#a3c3ef);--memo:light-dark(#ffedae,#4d4325);--memot:light-dark(#6d4f12,#f0dda0);--ev:light-dark(#e2e9f6,#29374f);--evt:light-dark(#2f5391,#b4cdf5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
@@ -28,7 +28,7 @@ input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--cal);flex:none}
 .D{color:var(--day)}.N{color:var(--sun)}.s{color:var(--sun)}.t{color:var(--sat)}
 .e{font-size:11px;line-height:17px;border-radius:3px;padding:0 4px;white-space:nowrap;overflow:hidden;background:var(--ev);color:var(--evt);flex:none}.h{background:var(--sunb);color:var(--sun)}.m{background:var(--memo);color:var(--memot);margin-top:auto;border-radius:1px}
 .now .o .n{opacity:.7}
-.g .o{background:var(--off)}.f .o>*{opacity:.52}.f .o .n{opacity:.6}.d .o1 b,.d .f1 b{font-weight:700}
+.g .c{background:var(--in)}.g .o{background:var(--off)}.f .o>*{opacity:.52}.f .o .n{opacity:.6}.d .o1 b,.d .f1 b{font-weight:700}
 .add{position:absolute;right:16px;bottom:16px;width:54px;height:54px;border-radius:16px;background:var(--cal);color:var(--on);display:grid;place-items:center;box-shadow:0 5px 12px #0003}
 .cap{font-weight:600;margin:0 0 8px}
 @media(max-width:1120px){main{grid-template-columns:repeat(2,minmax(0,390px));justify-content:center}aside{grid-column:1/-1}}
@@ -39,7 +39,7 @@ input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--cal);flex:none}
 <section id="A"><p class="cap">지금</p><div class="ph now"></div></section>
 <section id="B"><p class="cap">시안</p><div class="ph g f d"></div></section>
 <aside><h1>이번 달만 밝게</h1><p>앞뒤 달은 뒤로 물러나 보이지만 근무는 이어서 읽을 수 있습니다. 하나씩 끄고 켜서 비교해 보세요.</p>
-<label><input type="checkbox" id="g" checked><span><b>다른 달 칸에 회색 바탕</b><small>칸 색만으로 이번 달 모양이 보입니다</small></span></label>
+<label><input type="checkbox" id="g" checked><span><b>다른 달 칸에 회색 바탕</b><small>어두운 화면에서는 이번 달 칸을 밝게 합니다. 칸 색만으로 이번 달 모양이 보입니다</small></span></label>
 <label><input type="checkbox" id="f" checked><span><b>다른 달 내용을 옅게</b><small>날짜, 근무, 일정, 메모, 공휴일을 모두</small></span></label>
 <label><input type="checkbox" id="d" checked><span><b>1일에 달을 같이 적기</b><small>1 대신 1/1, 2/1</small></span></label>
 <p style="margin-top:12px;font-size:14px">일정과 메모는 예시입니다. 화살표로 달을 넘겨 볼 수 있습니다.</p></aside>
