@@ -1,6 +1,8 @@
 package kr.itda.ui.cal
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,7 +89,7 @@ fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>
         RowOf(s, d, r, accent, spans, said)
     }
     if (rows.size == whole && tied.isNotEmpty()) DayTies(s, d)
-    if (!home) DayTodos(s, d)
+    if (!home) { DayMemos(s, d, room = HOURS, end = true); DayTodos(s, d) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
         if (!home) Foot(Glyph.ADD, "할 일", accent) { s.sheet = Sheet.TodoNew(d) }
@@ -110,6 +112,20 @@ private fun DayTies(s: CalState, d: LocalDate) {
         Hour("이 날", Modifier.padding(top = 10.dp))
         Rail(null)
         Box(Modifier.weight(1f)) { TieStrip(s, Target(day = d), s.ties(Target(day = d))) }
+    }
+}
+
+/** 그날 쓴 메모. 옆으로 밀어 보고, 누르면 글을 모두 보며 고친다 */
+@Composable
+internal fun DayMemos(s: CalState, d: LocalDate, modifier: Modifier = Modifier, room: Dp = Dp.Unspecified, end: Boolean = false) {
+    val p = LocalPalette.current; val l = s.wrote(d).ifEmpty { return }
+    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        T("메모", 13.sp, if (room == Dp.Unspecified) Modifier else Modifier.width(room), p.mut, lines = 1, tight = true, align = if (end) TextAlign.End else TextAlign.Start)
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = 12.dp), Arrangement.spacedBy(8.dp)) {
+            l.forEach { m -> Box(Modifier.height(48.dp).tap { s.sheet = Sheet.MemoEdit(m.id) }.semantics(mergeDescendants = true) { contentDescription = "메모 ${m.title}" }, Alignment.Center) {
+                HandText(kr.itda.core.MemoText.preview(m.text), 19.sp, Modifier.widthIn(max = 230.dp).clip(RoundedCornerShape(8.dp)).background(p.slip).padding(horizontal = 11.dp, vertical = 5.dp), lines = 1)
+            } }
+        }
     }
 }
 

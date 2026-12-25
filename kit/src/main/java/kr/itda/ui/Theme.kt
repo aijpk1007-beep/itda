@@ -28,6 +28,9 @@ class Palette(
     /** 노란 메모지와 그 위의 흐린 글 */
     val slip = Color(if (dark) 0xFF4B4224 else 0xFFFFF1B8)
     val slipMut = Color(if (dark) 0xFFECD58B else 0xFF7A5F14)
+    /** 월 달력에서 앞뒤 달의 바탕과 칸을 나누는 줄 */
+    val away = Color(if (dark) 0xFF292D35 else 0xFFEBE9E2)
+    val cell = if (dark) Color(0xFF414856) else ln
     /** 하루 목록에서 근무하는 시간의 줄 */
     val duty = Color(if (dark) 0xFF3C4D69 else 0xFFCBD9EE)
     /** 시간표의 flow 선 */

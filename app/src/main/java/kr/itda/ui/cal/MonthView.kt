@@ -213,7 +213,7 @@ private fun Week(
     val p = LocalPalette.current; val o = s.prefs
     val strips = remember(week, s.events, o.show) { bands(week, s.events) { it.multiDay && o.show.keeps(it) } }
     val rows = (strips.maxOfOrNull { it.row } ?: -1) + 1
-    Box(Modifier.fillMaxWidth().drawBehind { drawLine(p.ln, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
+    Box(Modifier.fillMaxWidth().drawBehind { drawLine(p.cell, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             week.forEachIndexed { i, d ->
                 val on = d == s.day && (wide || s.band)
@@ -222,24 +222,25 @@ private fun Week(
                 val tied = s.ties(Target(day = d)).size
                 Column(
                     Modifier.weight(1f).fillMaxHeight().heightIn(min = if (wide) 106.dp else 92.dp).onGloballyPositioned { onCell(d, it) }
-                        .background(if (drop == d) p.calB else if (on) p.wd else Color.Transparent)
-                        .drawBehind { if (i < 6) drawLine(p.ln, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+                        .background(if (drop == d) p.calB else if (on) p.wd else if (other) p.away else Color.Transparent)
+                        .drawBehind { if (i < 6) drawLine(p.cell, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
                         .tap { onPick(d) }
                         .semantics(mergeDescendants = true) { contentDescription = "${dateText(d)} ${nameOf(d)}요일, 일정 ${list.size}개" + if (tied > 0) ", 이음 ${tied}개" else ""; selected = on }
                         .padding(bottom = 4.dp),
                 ) {
                     val w = s.work(d); val duty = w?.let(::cellText).orEmpty()
-                    Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .7f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .6f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (duty.isNotEmpty() && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
                             T(if (wide || tied < 2 && duty.length < 4) duty else if (w!!.duty) duty.take(1) + "★" else duty.take(1), 12.sp, color = p.tone(w), lines = 1, tight = true)
                         Spacer(Modifier.weight(1f))
                         if (tied > 0) { Icon(Glyph.TIE, 12.dp, p.mut); if (tied > 1) T("$tied", 12.sp, color = p.mut, lines = 1, tight = true) }
                         val now = d == s.today
                         Box(Modifier.widthIn(min = 23.dp).height(21.dp).clip(RoundedCornerShape(6.dp)).background(if (now) p.cal else Color.Transparent).padding(horizontal = 2.dp), Alignment.Center) {
-                            T("${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now) FontWeight.Bold else FontWeight.Medium, lines = 1)
+                            T(if (d.dayOfMonth == 1) "${d.monthValue}/1" else "${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now || d.dayOfMonth == 1) FontWeight.Bold else FontWeight.Medium, lines = 1)
                         }
                     }
                     Spacer(Modifier.height((rows * 20).dp))
+                    Column(Modifier.fillMaxWidth().weight(1f).alpha(if (other) .52f else 1f)) {
                     list.forEach { e ->
                         androidx.compose.runtime.DisposableEffect(e, d) { onDispose { offChip(e, d) } }
                         Chip(e, s, wide, Modifier.onGloballyPositioned { onChip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
@@ -248,8 +249,8 @@ private fun Week(
                     if (o.show != Show.EVENTS) w?.records.orEmpty().filter { it.line }.forEach { r -> Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(p.s2).padding(horizontal = 4.dp, vertical = 2.dp)) { T(r.title, 12.sp, color = p.ink, lines = 1) } }
                     if (o.memos) s.memosOn(d).let { l ->
                         if (l.isNotEmpty()) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
-                        l.take(2).forEach { HandText(it.title, 14.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 1.dp).background(p.slip).padding(horizontal = 3.dp), p.note, 1) }
-                        if (l.size > 2) T("메모 ${l.size - 2}개 더", 12.sp, Modifier.padding(start = 3.dp), p.mut, lines = 1, tight = true)
+                        l.forEach { HandText(it.title, 14.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 1.dp).background(p.slip).padding(horizontal = 3.dp), p.note, 1) }
+                    }
                     }
                 }
             }
@@ -258,7 +259,7 @@ private fun Week(
             Row(Modifier.fillMaxWidth().padding(top = (27 + b.row * 20).dp)) {
                 if (b.from > 0) Spacer(Modifier.weight(b.from.toFloat()))
                 androidx.compose.runtime.DisposableEffect(b.event, week) { onDispose { offChip(b.event, week[0]) } }
-                Box(Modifier.weight((b.to - b.from + 1).toFloat()).padding(horizontal = 2.dp).height(18.dp).onGloballyPositioned { onChip(b.event, week[0], it) }.alpha(if (lifted == b.event.id) .3f else 1f).clip(RoundedCornerShape(3.dp)).background(p.of(b.event)).padding(horizontal = 3.dp), Alignment.Center) {
+                Box(Modifier.weight((b.to - b.from + 1).toFloat()).padding(horizontal = 2.dp).height(18.dp).onGloballyPositioned { onChip(b.event, week[0], it) }.alpha(if (lifted == b.event.id) .3f else if ((b.from..b.to).all { YearMonth.from(week[it]) != month }) .52f else 1f).clip(RoundedCornerShape(3.dp)).background(p.of(b.event)).padding(horizontal = 3.dp), Alignment.Center) {
                     T(b.event.name, 12.sp, color = p.bg, lines = 1)
                 }
                 if (b.to < 6) Spacer(Modifier.weight((6 - b.to).toFloat()))
@@ -296,6 +297,7 @@ private fun DayBand(s: CalState, d: LocalDate) {
             T("이음", 13.sp, Modifier.padding(top = 10.dp), p.mut, lines = 1)
             TieStrip(s, Target(day = d), tied)
         }
+        DayMemos(s, d, Modifier.padding(start = 16.dp))
         DayTodos(s, d, Modifier.padding(horizontal = 16.dp))
         if (timed.isNotEmpty()) {
             val scroll = rememberScrollState()

@@ -310,6 +310,9 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     /** 달력 칸에 모이는 메모 */
     fun memosOn(d: LocalDate) = memos.filter { free(it) && (it.day ?: it.written) == d }.sortedBy { it.order }
 
+    /** 그날 쓰고 아직 잇지 않은 메모. 날짜에 이은 것은 '이 날'에 있다 */
+    fun wrote(d: LocalDate) = memosOn(d).filter { it.day == null }
+
     fun addMemo(text: String): Memo {
         val m = Memo(UUID.randomUUID().toString(), text, today, System.currentTimeMillis(), day = home.takeIf { it > today })
         apply(Change(memos = listOf(m)))

@@ -117,6 +117,7 @@ private fun Hours(s: CalState, d: LocalDate, pane: Boolean) {
         s.ties(Target(day = d)).takeIf { it.isNotEmpty() }?.let { l ->
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { T("이 날", 12.5.sp, Modifier.width(38.dp), p.mut); TieStrip(s, Target(day = d), l) }
         }
+        DayMemos(s, d, Modifier.padding(start = 12.dp), 38.dp)
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
         HourGrid(s, listOf(d), scroll, 64.dp, 48.dp, pane) { s.sheet = Sheet.Card(it.id) }
     }

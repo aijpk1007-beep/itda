@@ -10,6 +10,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -88,6 +89,24 @@ class ScreenTest {
         assertEquals(122, all.size); assertEquals(LocalDate.of(2026, 12, 25), all[1].day)
         s.edit(all[3]); c.waitForIdle(); tapText("일정 지우기"); shot("p-delete"); tapText("이날부터 119번 모두 지우기")
         assertEquals(3, s.events.count { it.name == "순회" })
+    }
+
+    private fun noted(): CalState = Sample.state().also { s ->
+        val d = LocalDate.of(2026, 12, 17)
+        s.memos = s.memos + listOf("장보기 우유 달걀 두부", "택배 찾기", "회의 자료 두 부 복사하고 자리마다 놓기", "전화하기").mapIndexed { i, x -> kr.itda.core.Memo("w$i", x, d, 5000L + i) } + kr.itda.core.Memo("w9", "새해 계획", LocalDate.of(2027, 1, 1), 6000L)
+    }
+
+    @Test fun `칸에 메모를 모두 보이고 날짜를 펼쳐 고친다`() {
+        val s = open(noted()); s.pick(LocalDate.of(2026, 12, 17), true); shot("p-memos")
+        listOf("장보기 우유 달걀 두부", "택배 찾기", "전화하기").forEach { assertTrue(it, c.onAllNodesWithText(it, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) }
+        c.onNodeWithText("메모 2개 더", useUnmergedTree = true).assertDoesNotExist()
+        tapLabel("메모 회의 자료 두 부 복사하고 자리마다 놓기"); assertEquals(kr.itda.ui.cal.Sheet.MemoEdit("w2"), s.sheet); s.sheet = null
+        c.waitForIdle(); tapText("하루 보기"); shot("p-memos-day"); assertTrue(c.onAllNodesWithContentDescription("메모 택배 찾기").fetchSemanticsNodes().isNotEmpty())
+        s.openTimeline(LocalDate.of(2026, 12, 17)); shot("p-memos-hours")
+    }
+
+    @Test fun `앞뒤 달의 1일은 달까지 적는다`() {
+        open(noted(), dark = true); for (x in listOf("1/1", "12/1")) assertTrue(x, c.onAllNodesWithText(x, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()); shot("p-other-dark")
     }
 
     @Test fun `월에서 끌어서 다른 날로`() {
