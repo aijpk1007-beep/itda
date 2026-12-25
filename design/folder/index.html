@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>it:da 폴더 크기 비교</title>
+<meta name="claude:search" content="it:da 앱의 내 노트 화면에서 폴더를 작게 보이는 두 가지 시안과 지금 화면의 비교. 폴더를 가로 칸으로 놓는 쪽과 작은 폴더 그림으로 놓는 쪽을 바꿔 보고, 폴더 수를 늘려 볼 수 있다. 크림색 바탕의 노트 책장 시안.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe3d6,#121110);--pg:light-dark(#fffdf7,#20232a);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#646d78,#a3acb8);--ln:light-dark(#e1e5eb,#353a44);--sf:light-dark(#fff,#2a2e37);--nt:light-dark(#8f5a24,#e8bd92);--ntb:light-dark(#fae9db,#46331f);--on:light-dark(#fff,#2a1b0c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:2px solid var(--nt);outline-offset:2px}
+svg{display:block}.l{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{max-width:1230px;margin:0 auto;padding:20px 14px 48px}
+h1{font-size:26px;line-height:1.2;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;margin-bottom:18px}.bar h1{flex:1 1 220px}
+.seg{display:flex;background:var(--sf);border-radius:14px;padding:4px}.seg button{flex:1 1 auto;height:44px;padding:0 14px;border-radius:11px;font-weight:600;font-size:15px;color:var(--mut);white-space:nowrap}.seg [aria-pressed=true]{background:var(--nt);color:var(--on)}
+#seg{display:none}
+#three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.cap{font-weight:600;margin:0 0 2px}.why{margin:0 0 10px;color:var(--mut);font-size:14.5px;min-height:44px}
+.ph{background:var(--pg);border-radius:26px;overflow:hidden;height:780px;padding:14px 18px 0}
+.top{display:flex;align-items:center;gap:10px}.top i{font-size:20px}.logo{width:32px;height:32px;border-radius:9px;background:var(--ntb);color:var(--nt);display:grid;place-items:center}
+.tt{display:flex;align-items:center;justify-content:space-between;margin-top:20px}.tt b{font-size:18px}.tt span{display:flex;gap:22px}
+.op{display:flex;gap:18px;font-size:14px;color:var(--mut);margin:16px 0 14px}.op b{color:var(--ink)}.op span:last-child{margin-left:auto}
+h2{font-size:13px;font-weight:500;color:var(--mut);margin:0 0 10px}h2:not(:first-of-type){margin-top:22px}
+.g{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 20px}.it{text-align:center;font-size:13.5px;line-height:1.35}.it b,.it small,.row b,.row small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.it small,.row small{color:var(--mut);font-size:12px}
+.nb{aspect-ratio:.77;border-radius:4px 11px 11px 4px;margin-bottom:8px;background:linear-gradient(#8fafd7,#a9c4e3);box-shadow:inset 7px 0 #7f9cc0,0 2px 5px #0002}.nb.r{background:repeating-linear-gradient(#fff 0 8px,#e6e9ee 8px 9px);box-shadow:inset 6px 0 #cf9aa7,0 2px 5px #0002}.nb.y{background:linear-gradient(#e2c37e,#eed6a0);box-shadow:inset 7px 0 #c5a560,0 2px 5px #0002}
+.fo{position:relative;color:var(--c)}.fo svg{width:100%;height:100%}.fo em{position:absolute;inset:30% 0 0;display:grid;place-items:center;font-style:normal}
+.now .fo{aspect-ratio:.8;margin-bottom:8px}.now .fo em{font-size:34px}
+.two .g.f{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 12px}.two .f .fo{width:58px;height:48px;margin:0 auto 5px}.two .f .fo em{font-size:17px}.two .f .it{font-size:12.5px}.two .f .it small{font-size:11.5px}
+.one .g.f{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.row{display:flex;align-items:center;gap:10px;height:60px;padding:0 12px 0 10px;border-radius:14px;background:var(--sf);border:1px solid var(--ln);font-size:14px;line-height:1.35}.row .fo{width:40px;height:34px;flex:none}.row .fo em{font-size:13px}.row div:last-child{flex:1}
+@media(max-width:940px){#seg{display:flex;width:100%}#three{grid-template-columns:minmax(0,430px);justify-content:center}.cap{display:none}.why{min-height:0}main[data-v=now] section:not(.now),main[data-v=one] section:not(.one),main[data-v=two] section:not(.two){display:none}}
+</style></head><body>
+<main data-v="one">
+<div class="bar"><h1>폴더를 작게</h1>
+<div class="seg" id="seg"><button data-v="now" aria-pressed="false">지금</button><button data-v="one" aria-pressed="true">1. 가로 칸</button><button data-v="two" aria-pressed="false">2. 작은 폴더</button></div>
+<div class="seg" id="cnt"><button data-n="2" aria-pressed="false">폴더 2개</button><button data-n="5" aria-pressed="true">5개</button><button data-n="8" aria-pressed="false">8개</button></div></div>
+<div id="three">
+<section class="now"><p class="cap">지금</p><p class="why">폴더가 노트 표지만큼 커서 노트가 아래로 밀립니다.</p><div class="ph"></div></section>
+<section class="one"><p class="cap">1. 가로 칸</p><p class="why">한 줄에 두 개. 이름이 조금 더 길게 보이고 노트와 모양이 다릅니다.</p><div class="ph"></div></section>
+<section class="two"><p class="cap">2. 작은 폴더</p><p class="why">한 줄에 네 개. 지금 모양과 가깝지만 긴 이름은 잘립니다.</p><div class="ph"></div></section>
+</div></main>
+<script>{
+let n=5;const F=[['업무 매뉴얼','#8fafd7',4,''],['전기 공부','#9dc9b7',7,'💡'],['여행','#e2c37e',2,'🏖️'],['2027년 자격증 준비','#cf9aa7',5,''],['가계부','#b7a6d6',1,'💰'],['독서 기록','#8fafd7',9,'📚'],['회의','#b9bfc8',12,''],['요리','#e0a98a',3,'🍳']],N=[['점검 일지',''],['메모','r'],['회의록',''],['영화 목록','y'],['공부 계획',''],['장보기','r']];
+const ic=p=>`<svg class="l" width="22" height="22" viewBox="0 0 24 24"><path d="${p}"/></svg>`;
+const fo=(c,e,tall)=>`<div class="fo" style="--c:${c}">${tall?'<svg viewBox="0 0 80 100" preserveAspectRatio="none"><path d="M0 7q0-7 7-7h23q4 0 6 4l3 5h34q7 0 7 7v30H0z" fill="currentColor" style="filter:brightness(.87)"/><path d="M5 18q0-4 4-4h62q4 0 4 4v20H5z" fill="#eef2f6"/><path d="M0 27q0-6 6-6h68q6 0 6 6v66q0 7-7 7H7q-7 0-7-7z" fill="currentColor"/></svg>':'<svg viewBox="0 0 48 40"><path d="M0 6q0-5 5-5h13q3 0 4.500 2.500L24 6h19q5 0 5 5v14H0z" fill="currentColor" style="filter:brightness(.87)"/><path d="M4 12q0-2 2-2h36q2 0 2 2v10H4z" fill="#eef2f6"/><path d="M0 18q0-4 4-4h40q4 0 4 4v17q0 5-5 5H5q-5 0-5-5z" fill="currentColor"/></svg>'}<em>${e}</em></div>`;
+function draw(){for(const k of['now','one','two']){const l=F.slice(0,n);document.querySelector(`.${k} .ph`).innerHTML=`<div class="top"><span class="logo">${ic('M4 20l4-1L19 8l-3-3L5 16z')}</span><i>Note</i></div><div class="tt"><b>내 노트</b><span>${ic('M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5')}${ic('M12 5v14M5 12h14')}${ic('M5 12h.01M12 12h.01M19 12h.01')}</span></div><div class="op"><b>표지</b><span>최신순</span><span>거르기</span></div><h2>폴더</h2><div class="g f">${l.map(([t,c,q,e])=>k=='one'?`<div class="row">${fo(c,e)}<div><b>${t}</b><small>${q}권</small></div></div>`:`<div class="it">${fo(c,e,k=='now')}<b>${t}</b><small>${q}권</small></div>`).join('')}</div><h2>노트</h2><div class="g">${N.map(([t,c])=>`<div class="it"><div class="nb ${c}"></div><b>${t}</b><small>오늘</small></div>`).join('')}</div>`}}
+const press=(el,b)=>{for(const x of el.children)x.setAttribute('aria-pressed',x==b)};
+document.getElementById('seg').onclick=e=>{if(!e.target.dataset.v)return;document.querySelector('main').dataset.v=e.target.dataset.v;press(e.currentTarget,e.target)};
+document.getElementById('cnt').onclick=e=>{if(!e.target.dataset.n)return;n=+e.target.dataset.n;press(e.currentTarget,e.target);draw()};
+draw();
+}</script></body></html>
