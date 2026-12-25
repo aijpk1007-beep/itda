@@ -1291,13 +1291,24 @@ class ScreenPhotoTest {
         // 가운데를 누르면 내 펜이 나온다
         tap(0f, 0f); ui.onNodeWithContentDescription("내 펜 1").assertExists(); photos("$prefix-round-mine", note.title)
         tap(0f, 0f)
-        // 메뉴 밖에 대면 닫히기만 한다. 미끄러져도 종이에 남지 않는다
+        // 메뉴 밖을 톡 찍으면 닫히기만 하고 종이에 남지 않는다
         ui.runOnIdle { check(strokes().size == before) }
-        val out = listOf(at(0f, 0f) - Offset(420f, 0f), at(0f, 0f) - Offset(360f, 0f), at(0f, 0f) - Offset(300f, 0f)).map { Offset(it.x.coerceAtLeast(12f), at(0f, 190f).y) }
-        stylus(out[0], out[1], out[2]); ui.waitForIdle(); menu().assertDoesNotExist()
-        ui.runOnIdle { check(strokes().size == before) { "닫은 펜이 획을 남겼다" } }
-        stylus(out[0], out[0] + Offset(60f, 0f), out[0] + Offset(110f, 0f))
-        ui.runOnIdle { check(strokes().size == before + 1 && strokes().last().color == colors[4]) { "color ${strokes().lastOrNull()?.color}" } }
+        val left = at(0f, 0f).x - 420f; val low = at(0f, 190f).y; val out = Offset(left.coerceAtLeast(12f), low)
+        stylus(out); ui.waitForIdle(); menu().assertDoesNotExist()
+        ui.runOnIdle { check(strokes().size == before) { "닫은 펜이 점을 남겼다" } }
+        // 바로 쓰면 닫히면서 그 획이 처음부터 써진다
+        fresh(); stylus(out, out + Offset(60f, 0f), out + Offset(110f, 0f)); ui.waitForIdle(); menu().assertDoesNotExist()
+        ui.runOnIdle { check(strokes().size == before + 1 && strokes().last().color == colors[4]) { "color ${strokes().size} ${strokes().lastOrNull()?.color}" } }
+        stylus(out + Offset(0f, 30f), out + Offset(60f, 30f), out + Offset(110f, 30f)); ui.runOnIdle { check(strokes().size == before + 2) }
+        // 고르기 전에는 펜이 멀어져도 떠 있고, 고른 뒤에는 닫힌다. 가까이 있으면 그대로다
+        fresh(); ui.runOnIdle { event(MotionEvent.ACTION_HOVER_MOVE, 0, Offset(4f, 4f)) }; menu().assertIsDisplayed()
+        ring(3).let { tap(it.first, it.second) }; val near = at(0f, 140f); ui.runOnIdle { event(MotionEvent.ACTION_HOVER_MOVE, 0, near) }; menu().assertIsDisplayed()
+        val far = at(0f, 200f); ui.runOnIdle { event(MotionEvent.ACTION_HOVER_MOVE, 0, far) }; menu().assertDoesNotExist()
+        // 필통에 없는 펜을 쥐면 도구 줄 맨 앞에 보이고, 누르면 고치는 창이 열린다. 필통의 펜을 쥐면 없어진다
+        ui.runOnIdle { ink.applyBrush(ink.brush.copy(color = 0xff1f7a68.toInt())); ink.press(5, false); ink.press(0, false); ink.applyBrush(ink.brush.copy(color = 0xffb0457a.toInt())); ink.take(Nib.CALLIGRAPHY); check(ink.penAt == -1) }
+        ui.waitForIdle(); val loose = ui.onNodeWithContentDescription("지금 펜", substring = true); loose.assertIsDisplayed(); photos("$prefix-loose", note.title)
+        loose.performClick(); ui.waitForIdle(); ui.runOnIdle { check(ink.panel && ink.penAt == -1); ink.closePanel() }
+        ui.runOnIdle { ink.press(1, false) }; ui.waitForIdle(); loose.assertDoesNotExist()
         if (prefix == "020-phone") {
             val centers = listOf("글로 쓰기", "필통", "지우개", "올가미", "넣기").map {
                 ui.onNodeWithContentDescription(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center.y

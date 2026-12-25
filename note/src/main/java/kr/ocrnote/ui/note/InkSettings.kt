@@ -127,12 +127,12 @@ internal class InkSettings(context: Context) {
         prefs.edit { putString("penButton", mode.name) }
     }
 
-    var menuHintSeen by mutableStateOf(prefs.getBoolean("menuHint2", false))
+    var menuHintSeen by mutableStateOf(prefs.getBoolean("menuHint3", false))
         private set
 
     fun seeMenuHint() {
         menuHintSeen = true
-        prefs.edit { putBoolean("menuHint2", true) }
+        prefs.edit { putBoolean("menuHint3", true) }
     }
 
     private val presetStore = mutableStateMapOf<WidthKind, List<Float>>().also { map ->
@@ -149,9 +149,15 @@ internal class InkSettings(context: Context) {
     }
 
     /** Each pen type remembers its own pressure sensitivity and shake correction. */
-    fun withNib(nib: Nib): Brush = brush.copy(nib = nib,
+    /** 쥔 색 그대로 [nib]로 바꾼다. 굵기, 압력, 안정화는 그 종류로 마지막에 쓰던 값이다 */
+    fun withNib(nib: Nib): Brush = widthOf(nib).let { brush.copy(size = it.size, tenths = it.tenths) }.copy(nib = nib,
         sensitivity = prefs.getInt("nib.${nib.name}.pressure", Brush().sensitivity),
         smoothing = prefs.getInt("nib.${nib.name}.smoothing", Brush().smoothing))
+
+    /** [nib]로 마지막에 쓰던 굵기. 아직 쓴 적이 없으면 필통의 그 펜, 그것도 없으면 처음 필통의 굵기다 */
+    private fun widthOf(nib: Nib): Brush = if (brush.tool == InkTool.PEN && brush.nib == nib) brush
+        else if (prefs.contains("nib.${nib.name}.size")) Brush(size = prefs.getInt("nib.${nib.name}.size", 0).coerceIn(0, 6), tenths = prefs.getInt("nib.${nib.name}.tenths", 0))
+        else (pens + defaultCases().first().pens).firstOrNull { !it.laser && it.brush.tool == InkTool.PEN && it.brush.nib == nib }?.brush ?: brush
 
     var cases by mutableStateOf(readCases())
         private set
@@ -201,6 +207,15 @@ internal class InkSettings(context: Context) {
         hold(index)
         panel = again && !open
         if (!again && !wide) barOpen = false
+    }
+
+    /** 필통에 없는 지금 펜을 누른다. 쓰던 중이면 고치는 창을 연다 */
+    fun pressLoose(drawing: Boolean) {
+        val open = panel
+        exitSpecial()
+        erasing = false
+        panel = drawing && !open
+        if (!drawing && !wide) barOpen = false
     }
 
     private fun hold(index: Int) {
@@ -433,7 +448,7 @@ internal class InkSettings(context: Context) {
     /** 에어 커맨드에서 [nib]를 고르면 쥐게 될 붓. 부채의 펜은 이 색으로 보인다 */
     fun likely(nib: Nib): Brush {
         val tool = if (nib == Nib.HIGHLIGHT) InkTool.HIGHLIGHTER else InkTool.PEN
-        if (brush.tool == tool) return if (tool == InkTool.PEN) brush.copy(nib = nib) else brush
+        if (brush.tool == tool) return if (tool == InkTool.PEN) withNib(nib) else brush
         return pens.firstOrNull { !it.laser && it.brush.tool == tool && (tool != InkTool.PEN || it.brush.nib == nib) }?.brush ?: prefs.readBrush(tool.name, if (tool == InkTool.PEN) Brush() else marker).copy(nib = nib)
     }
 
@@ -444,7 +459,7 @@ internal class InkSettings(context: Context) {
         prefs.edit {
             writeBrush("last", next).writeBrush(next.tool.name, next)
             if (next.tool == InkTool.PEN) putInt("nib.${next.nib.name}.pressure", next.sensitivity)
-                .putInt("nib.${next.nib.name}.smoothing", next.smoothing)
+                .putInt("nib.${next.nib.name}.smoothing", next.smoothing).putInt("nib.${next.nib.name}.size", next.size).putInt("nib.${next.nib.name}.tenths", next.tenths)
             putString("recent", recent.joinToString(","))
         }
     }

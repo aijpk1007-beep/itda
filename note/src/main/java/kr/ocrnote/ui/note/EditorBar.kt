@@ -418,8 +418,7 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
     val focus = LocalFocusManager.current
     val width = if (LocalConfiguration.current.screenWidthDp < 600) 37.dp else 44.dp
     @Composable
-    fun pens() = ink.pens.forEachIndexed { i, pen ->
-        val on = drawing && i == ink.penAt
+    fun slot(pen: MyPen, on: Boolean, name: String, press: () -> Unit) {
         var at by remember { mutableStateOf(Rect.Zero) }
         val lift by androidx.compose.animation.core.animateDpAsState(if (on) 2.dp else 11.dp, label = "pen")
         Box((if (vertical) Modifier.size(48.dp, 40.dp) else Modifier.size(width, 54.dp)).anchors { at = it }.clipToBounds()
@@ -428,16 +427,26 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
                 model.clearSelection()
                 ink.text = false
                 ink.anchor = at
-                ink.press(i, drawing)
-            }.semantics { contentDescription = "내 펜 ${i + 1} ${pen.label}" }, Alignment.TopCenter) {
+                press()
+            }.semantics { contentDescription = name }, Alignment.TopCenter) {
             Box(Modifier.padding(top = if (vertical) lift / 2 else lift + 3.dp)) { PenPicture(pen, pen.tint(ink)) }
         }
+    }
+    @Composable
+    fun pens() {
+        // 에어 커맨드에서 고른 펜이 필통에 없으면 쥐고 있는 동안 맨 앞에 보인다
+        if (ink.penAt < 0) MyPen(ink.brush).let { now ->
+            slot(now, drawing, "지금 펜 ${now.label}") { ink.pressLoose(drawing) }
+            Box((if (vertical) Modifier.padding(vertical = 3.dp).size(28.dp, 1.dp) else Modifier.padding(horizontal = 3.dp).size(1.dp, 28.dp)).background(LocalPalette.current.ln))
+        }
+        ink.pens.forEachIndexed { i, pen -> key(i) { slot(pen, drawing && i == ink.penAt, "내 펜 ${i + 1} ${pen.label}") { ink.press(i, drawing) } } }
     }
     val scroll = rememberScrollState()
     val step = with(androidx.compose.ui.platform.LocalDensity.current) { (if (vertical) 40.dp else width).roundToPx() }
     // 쥔 펜이 가려져 있으면 보이는 자리로 민다
     LaunchedEffect(ink.penAt, ink.caseAt, scroll.viewportSize, scroll.maxValue) {
-        if (ink.penAt < 0 || scroll.viewportSize == 0 || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+        if (scroll.viewportSize == 0 || scroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+        if (ink.penAt < 0) { scroll.animateScrollTo(0); return@LaunchedEffect }
         val left = ink.penAt * step
         if (left < scroll.value) scroll.animateScrollTo(maxOf(0, left - step / 2))
         else if (left + step > scroll.value + scroll.viewportSize) scroll.animateScrollTo(left + step * 3 / 2 - scroll.viewportSize)

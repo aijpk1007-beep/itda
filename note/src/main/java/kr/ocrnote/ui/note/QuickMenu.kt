@@ -64,6 +64,8 @@ class HoverButton {
     var dismiss: (() -> Boolean)? = null
     // Called for every pen contact start, before the canvas sees it.
     var penDown: ((Offset) -> Unit)? = null
+    /** 지금 닿은 펜이 떠 있던 메뉴를 닫았다. 그 펜으로 쓰면 써지고, 톡 찍기만 했으면 종이에 남기지 않는다 */
+    var closing = false
     /** 단추를 누른 채 떠 있는 펜의 자리(창에서 px). 닿기 전에도 지우개가 보이게 한다. 메뉴를 닫은 누름은 아니다 */
     var air by mutableStateOf<Offset?>(null)
         private set
@@ -99,7 +101,7 @@ class HoverButton {
         inRange = action != MotionEvent.ACTION_HOVER_EXIT && action != MotionEvent.ACTION_CANCEL && action != MotionEvent.ACTION_UP
         lastPen = SystemClock.uptimeMillis()
         point = Offset(event.getX(i), event.getY(i))
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) penDown?.invoke(point)
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) { closing = false; penDown?.invoke(point) }
         if (action == MotionEvent.ACTION_HOVER_MOVE || action == MotionEvent.ACTION_HOVER_ENTER) hover?.invoke(point)
         if (action == MotionEvent.ACTION_HOVER_EXIT) hover?.invoke(null)
         if (shortcut == null) return
@@ -143,6 +145,8 @@ private const val PEN_LONG = 86f
 private const val FAN_STEP = 24f
 private const val COLOR_AT = 106f
 private const val WIDTH_AT = 88f
+/** 고른 뒤 펜을 띄운 채 메뉴 끝에서 이만큼(dp) 멀어지면 저절로 닫는다 */
+private const val AWAY = 48f
 /** 연 직후에 또 누른 것은 닫으라는 뜻이 아니다 */
 private const val JUST_OPENED = 450L
 
@@ -161,7 +165,8 @@ internal fun nearPen(at: Float, degrees: Float, last: Int) = (degrees / FAN_STEP
 /**
  * S펜 단추로 여는 메뉴. 위는 펜 부채, 왼쪽 아래는 굵기, 오른쪽 아래는 색이고 가운데에 지금 써질 획이 보인다.
  * 부채는 밀면 손을 따라 돌고, 대면 가장 가까운 펜이 골라진다. 골라도 떠 있어서 이어서 고르고 확인한다.
- * 메뉴 밖에 펜을 대면 닫히기만 하고 그 펜은 종이에 닿지 않는다. 손가락과 손바닥에는 반응하지 않는다.
+ * 메뉴 밖에서 쓰기 시작하면 닫히면서 그 획이 그대로 써진다. 톡 찍기만 하면 닫히기만 한다. 고른 뒤에 펜이 멀어져도 닫힌다.
+ * 손가락과 손바닥에는 반응하지 않는다.
  */
 @Composable
 internal fun QuickMenu(model: NotesModel) {
@@ -181,6 +186,10 @@ internal fun QuickMenu(model: NotesModel) {
     var hint by remember { mutableStateOf(false) }
     var colors by remember { mutableStateOf(emptyList<Int>()) }
     var opened by remember { mutableLongStateOf(0L) }
+    /** 연 뒤로 펜, 색, 굵기를 골랐는가 */
+    var picked by remember { mutableStateOf(false) }
+    /** 메뉴 밖에 닿은 펜은 아래의 종이와 도구 줄이 받는다 */
+    val through = remember { booleanArrayOf(false) }
     val scope = rememberCoroutineScope()
     val spin = remember { arrayOfNulls<Job>(1) }
 
@@ -209,6 +218,7 @@ internal fun QuickMenu(model: NotesModel) {
         val at = Offset(fit(local.x, 146f, 146f, w), fit(local.y, 156f, 126f, h))
         anchor = at
         opened = SystemClock.uptimeMillis()
+        picked = false; through[0] = false
         mine = false
         colors = (settings.recent + settings.custom + PaperColors.palette).distinct().take(7).let { if (settings.brush.color in it) it else listOf(settings.brush.color) + it.dropLast(1) }
         center()
@@ -224,6 +234,7 @@ internal fun QuickMenu(model: NotesModel) {
         return if (near < 13f || near < 22f && !fan(p)) dot else if (fan(p)) Hot(Of.PEN, nearPen(roll, p.lean(), size() - 1)) else null
     }
     fun inside(p: Offset) = at(p) != null || p.getDistance() < if (mine) HUB + 12 else 132f
+    fun away(p: Offset) = p.getDistance() > AWAY + if (mine && p.y >= 20f) HUB else if (p.y < 20f) PEN_IN + PEN_LONG + 14f else 132f
     fun tick(end: Boolean = false) { view.performHapticFeedback(if (end) android.view.HapticFeedbackConstants.CONTEXT_CLICK else android.view.HapticFeedbackConstants.CLOCK_TICK) }
     /** 한 자루 넘어갈 때마다 울리고 끝에서는 묵직하게 울린다 */
     fun rollTo(to: Float) {
@@ -251,6 +262,7 @@ internal fun QuickMenu(model: NotesModel) {
             Of.COLOR -> colors.getOrNull(h.i)?.let { c -> apply { settings.applyBrush(settings.brush.copy(color = c)) } }
             Of.WIDTH -> sizes().getOrNull(h.i)?.let { mm -> apply { settings.applyBrush(settings.brush.withMm(mm)) } }
         }
+        if (h.of != Of.HUB) picked = true
         // 펜마다 색이 다를 수 있다. 지금 색은 늘 고리에 있다
         settings.brush.color.let { if (it !in colors) colors = listOf(it) + colors.dropLast(1) }
         tick(true)
@@ -265,19 +277,21 @@ internal fun QuickMenu(model: NotesModel) {
             if (open && SystemClock.uptimeMillis() - opened > JUST_OPENED) close()
             open
         }
-        // 도구 줄처럼 메뉴가 덮지 않는 곳에 대도 닫는다
-        button.penDown = { p -> if (anchor != null && !Rect(origin, androidx.compose.ui.geometry.Size(area.width.toFloat(), area.height.toFloat())).contains(p)) close() }
-        button.hover = { p -> anchor?.let { c -> hot = p?.let { at((it - origin) / density - c) } } }
+        // 화면이 이 닿음을 나누어 주기 전에 불린다. 메뉴 밖이면 닫고 그 펜을 아래로 보낸다
+        button.penDown = { p -> through[0] = false; anchor?.let { c -> if (!inside((p - origin) / density - c)) { through[0] = true; button.closing = true; close() } } }
+        button.hover = { p -> anchor?.let { c -> val at = p?.let { (it - origin) / density - c }; if (picked && at != null && away(at)) close() else hot = at?.let(::at) } }
         onDispose { button.shortcut = null; button.dismiss = null; button.penDown = null; button.hover = null }
     }
     val brush = settings.brush
-    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow(); area = it.size }) {
-        // 펜을 대어 닫으면 뗄 때까지 이 막이 남아서 종이에는 아무것도 닿지 않는다
-        var pressing by remember { mutableStateOf(false) }
-        if (anchor != null || pressing) Box(Modifier.matchParentSize().pointerInput(Unit) {
+    var pressing by remember { mutableStateOf(false) }
+    val share = Sharing { through[0] || anchor == null && !pressing }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow(); area = it.size }.then(share)) {
+        // 메뉴에서 시작한 닿음은 뗄 때까지 이 막이 받아서 종이에는 아무것도 닿지 않는다
+        if (anchor != null || pressing) Box(Modifier.matchParentSize().then(share).pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
+                    if (through[0]) continue
                     event.changes.forEach { it.consume() }
                     val down = event.changes.firstOrNull { it.type != PointerType.Touch && it.pressed && !it.previousPressed } ?: continue
                     val c = anchor ?: continue
@@ -367,11 +381,22 @@ internal fun QuickMenu(model: NotesModel) {
         Box(Modifier.put(0f, 65f, 160f, 22f).graphicsLayer { alpha = rise.value }, Alignment.Center) {
             Text(name, Modifier.background(scheme.surface, CircleShape).padding(horizontal = 8.dp, vertical = 2.dp), color = scheme.onSurface, style = MaterialTheme.typography.labelMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, maxLines = 1)
         }
-        if (hint) Text("밀면 펜이 주르륵 넘어가고, 대면 골라져요. 다 골랐으면 바탕을 톡 찍으세요",
+        if (hint) Text("밀면 펜이 주르륵 넘어가고, 대면 골라져요. 다 골랐으면 바로 쓰세요",
             Modifier.offset { IntOffset(((c.x - 120) * density).roundToInt(), ((c.y + 128) * density).roundToInt()) }
                 .width(240.dp).background(scheme.surface.copy(alpha = .92f), RoundedCornerShape(12.dp)).padding(8.dp),
             style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
+}
+
+/** [share]가 참이면 여기에 닿은 것을 아래에 깔린 화면도 함께 받는다 */
+private data class Sharing(val share: () -> Boolean) : androidx.compose.ui.node.ModifierNodeElement<SharingNode>() {
+    override fun create() = SharingNode(share)
+    override fun update(node: SharingNode) { node.share = share }
+}
+private class SharingNode(var share: () -> Boolean) : Modifier.Node(), androidx.compose.ui.node.PointerInputModifierNode {
+    override fun onPointerEvent(pointerEvent: androidx.compose.ui.input.pointer.PointerEvent, pass: androidx.compose.ui.input.pointer.PointerEventPass, bounds: IntSize) {}
+    override fun onCancelPointerInput() {}
+    override fun sharePointerInputWithSiblings() = share()
 }
 
 /** 부채의 펜 한 자루. 구를 때는 [lean]만 바뀌어 다시 짜지 않고 움직이기만 한다 */

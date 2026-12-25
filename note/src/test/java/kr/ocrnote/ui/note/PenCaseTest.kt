@@ -66,4 +66,13 @@ class PenCaseTest {
         ink.take(Nib.PENCIL)
         assertEquals(less, ink.pens); assertEquals(-1, ink.penAt); assertEquals(Nib.PENCIL, ink.brush.nib); assertEquals(color, ink.brush.color)
     }
+
+    // 종류마다 쓰던 굵기를 따로 기억한다
+    @Test fun eachKindKeepsItsOwnWidth() {
+        val ink = InkSettings(app); ink.press(0, false); ink.applyBrush(ink.brush.copy(color = 0xff123456.toInt()))
+        ink.take(Nib.CALLIGRAPHY); assertEquals(-1, ink.penAt); assertEquals(.6f, ink.brush.mm, .01f); ink.applyBrush(ink.brush.withMm(1.3f))
+        ink.take(Nib.SIGN); assertEquals(.5f, ink.brush.mm, .01f); ink.applyBrush(ink.brush.withMm(.8f))
+        ink.take(Nib.CALLIGRAPHY); assertEquals(1.3f, ink.brush.mm, .01f)
+        val again = InkSettings(app); again.take(Nib.SIGN); assertEquals(.8f, again.brush.mm, .01f)
+    }
 }

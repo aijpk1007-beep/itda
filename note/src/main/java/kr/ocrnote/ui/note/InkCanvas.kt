@@ -460,6 +460,7 @@ internal class PageInk {
         val density = androidx.compose.ui.platform.LocalDensity.current.density
         val guard = remember(density) { PanelInput(48 * density, 8 * density, Long.MAX_VALUE) }
         val host = LocalView.current
+        val hover = LocalHover.current
         return motionEventSpy { event ->
             guard.observe(event)
             val index = (0 until event.pointerCount).firstOrNull {
@@ -481,6 +482,7 @@ internal class PageInk {
                     var writing: PointerId? = null
                     var androidPenId: Int? = null
                     var downTime = 0L
+                    var landed = Offset.Zero; var strayed = 0f
                     var gesture: ElementGesture? = null
                     var laserTrail: LaserTrail? = null
                     var twist: Twist? = null
@@ -599,6 +601,7 @@ internal class PageInk {
                             val down = axes?.takeIf { start.isPen() && it.down && it.time == start.uptimeMillis }
                             androidPenId = down?.id
                             downTime = start.uptimeMillis
+                            landed = start.position; strayed = 0f
                             val sideButton = down?.sideButton == true && model.ink.penButton.erases
                             live = null
                             moving = null
@@ -660,7 +663,11 @@ internal class PageInk {
                         // Compose dispatches a consumed synthetic up on Android ACTION_CANCEL.
                         // FLAG_CANCELED applies only to the pointer going up, never to a pen
                         // still down in the same event (e.g. Android just rejected a palm).
-                        val interrupted = !change.pressed && (change.isConsumed || canceled == change.uptimeMillis)
+                        strayed = maxOf(strayed, (change.position - landed).getDistance())
+                        // 떠 있던 메뉴를 닫으려고 톡 찍은 펜은 종이에 아무것도 남기지 않는다
+                        val closed = hover?.closing == true && change.isPen() && isElementTap(strayed, change.uptimeMillis - downTime)
+                        if (closed && !change.pressed) pressed = null
+                        val interrupted = !change.pressed && (change.isConsumed || canceled == change.uptimeMillis || closed)
                         // 닿기가 버튼 누름보다 먼저 온 기기: 곧바로 눌리면 이 획 전체를 지우개로 바꾼다.
                         val drawn = live
                         if (drawn != null && !drawn.erase && !interrupted && model.ink.penButton.erases &&

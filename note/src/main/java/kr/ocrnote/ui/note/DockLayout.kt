@@ -88,7 +88,7 @@ private fun DrawScope.dots(color: Color, vertical: Boolean) {
 private fun CarriedBar(settings: InkSettings, few: Boolean) {
     val p = LocalPalette.current
     val at = settings.penAt.coerceAtLeast(0)
-    val pens = if (few) listOfNotNull(settings.pens.getOrNull(at)) else settings.pens.drop(at.coerceAtMost(maxOf(0, settings.pens.size - 6))).take(6)
+    val pens = if (few) listOf(settings.pen ?: MyPen(settings.brush)) else settings.pens.drop(at.coerceAtMost(maxOf(0, settings.pens.size - 6))).take(6)
     Row(Modifier.softCard(16.dp).background(p.sf, RoundedCornerShape(16.dp)).height(48.dp).padding(end = 12.dp).clipToBounds(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Canvas(Modifier.size(24.dp, 48.dp)) { dots(p.note, false) }
         for (pen in pens) Box(Modifier.padding(top = 8.dp)) { PenPicture(pen, pen.tint(settings), 30.dp, 45.dp) }
