@@ -12,7 +12,7 @@ import java.util.zip.*
 data class BackupScope(val note: String? = null, val bundle: Boolean = false)
 
 private val tables = linkedMapOf(
-    "Folder" to "id IN (SELECT folderId FROM Note WHERE id IN chosen)",
+    "Folder" to "id IN folders",
     "Note" to "id IN chosen",
     "Recording" to "noteId IN chosen",
     "Page" to "noteId IN chosen",
@@ -26,15 +26,18 @@ private val tables = linkedMapOf(
     "SearchEntry" to "noteId IN chosen",
     "Tag" to "id IN (SELECT tagId FROM ExcerptTag WHERE excerptId IN clips)",
     "Excerpt" to "id IN clips",
-    "ExcerptTag" to "excerptId IN clips"
+    "ExcerptTag" to "excerptId IN clips",
+    "TableForm" to "0"
 )
 
-private const val selection = """WITH options AS (SELECT ? AS root, ? AS grouped),
+private const val selection = """WITH RECURSIVE options AS (SELECT ? AS root, ? AS grouped),
  target AS (SELECT root FROM options UNION SELECT noteId FROM Member, options WHERE grouped AND bookId=root),
  clips AS (SELECT id FROM Excerpt WHERE noteId IN target),
  chosen AS (SELECT * FROM target UNION SELECT snapshotId FROM Excerpt WHERE id IN clips),
  sheets AS (SELECT id FROM Page WHERE noteId IN chosen),
- layers AS (SELECT id FROM Layer WHERE pageId IN sheets) """
+ layers AS (SELECT id FROM Layer WHERE pageId IN sheets),
+ folders AS (SELECT folderId AS id FROM Note WHERE id IN chosen UNION SELECT shelfId FROM Note WHERE id IN chosen
+  UNION SELECT f.parentId FROM Folder f JOIN folders k ON f.id=k.id) """
 
 private fun Cursor.row() = JSONObject().also { row ->
     columnNames.forEachIndexed { i, key ->
@@ -142,6 +145,7 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, tick: () ->
                     "INSERT INTO $table (${keys.joinToString()}) VALUES (${keys.joinToString { "?" }})"
                 }
                 var count = 0
+                val added = mutableListOf<String>()
                 zip.verified("rows.jsonl") { input ->
                     val reader = input.bufferedReader()
                     while (true) {
@@ -183,10 +187,12 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, tick: () ->
                                 else -> value
                             }
                         }.toTypedArray()
+                        if (table == "Note") added += values[keys.indexOf("id")] as String
                         sql.execSQL(inserts.getValue(table), values)
                     }
                 }
                 require(count == info.count)
+                if (info.version < 9) sql.splitShelves(added)
                 var copied = 0
                 fun extract(path: String, destination: String) {
                     val file = File(root, destination)

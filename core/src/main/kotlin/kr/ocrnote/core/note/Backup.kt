@@ -5,7 +5,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.*
 
-data class BackupInfo(val date: Long, val count: Int, val version: Int = 8)
+data class BackupInfo(val date: Long, val count: Int, val version: Int = 9)
 
 class BackupIds(private val occupied: (String, String) -> Boolean) {
     private val changes = mutableMapOf<Pair<String, String>, String>()
@@ -43,7 +43,7 @@ fun ZipFile.preview(): BackupInfo {
     return verified("format") { stream ->
         val input = DataInputStream(stream)
         val version = input.readInt()
-        require(version in 1..8)
+        require(version in 1..9)
         BackupInfo(input.readLong(), input.readInt(), version).also { require(it.count >= 0) }
     }
 }
@@ -73,6 +73,12 @@ fun InputStream.backupHash(tick: () -> Unit): String {
 
 // 첫 형식은 Room 8에 해당한다. 2부터 여백과 다시 풀기 상태를, 3부터 녹음 시점을 함께 보관한다.
 fun BackupInfo.migrationDefaults(table: String): Map<String, Any?> = buildMap {
+    if (version < 9) when (table) {
+        "Folder" -> putAll(mapOf("parentId" to null, "pinned" to 0, "viewer" to 0))
+        "Note" -> put("shelfId", null)
+        "Element" -> put("grid", null)
+        "Stroke" -> put("cell", null)
+    }
     if (version < 8 && table == "Element") put("angle", 0)
     if (version < 7 && table == "Note") putAll(mapOf("asForm" to 0, "formId" to null))
     if (version < 6 && table == "Page") put("paperData", null)
@@ -88,7 +94,7 @@ fun BackupInfo.migrationDefaults(table: String): Map<String, Any?> = buildMap {
     if (version < 3 && (table == "Stroke" || table == "Element")) putAll(mapOf("recordingId" to null, "recordingMs" to 0))
 }
 
-private val references = mapOf("folderId" to "Folder", "noteId" to "Note", "formId" to "Note", "bookId" to "Note",
+private val references = mapOf("folderId" to "Folder", "shelfId" to "Folder", "parentId" to "Folder", "noteId" to "Note", "formId" to "Note", "bookId" to "Note",
     "snapshotId" to "Note", "src_bookId" to "Note", "pageId" to "Page", "targetPageId" to "Page", "src_pageId" to "Page",
     "layerId" to "Layer", "recordingId" to "Recording", "retryFrom" to "Layer", "excerptId" to "Excerpt", "tagId" to "Tag")
 

@@ -12,10 +12,16 @@ data class Folder(
     val color: Int = 0xFF28559B.toInt(),
     val position: Int,
     val createdAt: Long = System.currentTimeMillis(),
+    /** 이 폴더가 든 폴더. 없으면 맨 바깥이다 */
+    val parentId: String? = null,
+    @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    /** Viewer의 폴더. Note의 폴더와 섞이지 않는다 */
+    @ColumnInfo(defaultValue = "0") val viewer: Boolean = false,
 )
 
-@Entity(foreignKeys = [ForeignKey(Folder::class, ["id"], ["folderId"], onDelete = ForeignKey.SET_NULL)],
-    indices = [Index("folderId")])
+@Entity(foreignKeys = [ForeignKey(Folder::class, ["id"], ["folderId"], onDelete = ForeignKey.SET_NULL),
+    ForeignKey(Folder::class, ["id"], ["shelfId"], onDelete = ForeignKey.SET_NULL)],
+    indices = [Index("folderId"), Index("shelfId")])
 data class Note(
     @PrimaryKey val id: String = UUID.randomUUID().toString(),
     val title: String = "",
@@ -32,9 +38,11 @@ data class Note(
     @ColumnInfo(defaultValue = "0") val asForm: Boolean = false,
     /** 이 공책이 사본이면 그 양식. 서재에 늘어놓지 않는다 */
     val formId: String? = null,
+    /** Viewer에서 든 폴더. folderId는 Note에서 든 폴더다 */
+    val shelfId: String? = null,
 )
 
-enum class BlockType { TEXT, IMAGE }
+enum class BlockType { TEXT, IMAGE, TABLE }
 enum class Paper {
     BLANK, LINED, BOLD, GRID, DOT, SES, CORNELL, WIDE, TOP, ERRORS, WORDS, STUDY, DAY, WEEK, TODO, WRITING, MUSIC, SET;
     private val template get() = Stationery.valueOf(name)
@@ -149,6 +157,8 @@ data class Element(
     val formatting: String? = null,
     /** 그림을 돌린 각도(시계 방향 도). x, y, w, h는 돌리기 전 자리다 */
     @ColumnInfo(defaultValue = "0") val angle: Float = 0f,
+    /** 표의 줄과 칸, 모양, 칸에 친 글. text에는 찾기에 쓸 글만 둔다 */
+    val grid: String? = null,
 )
 
 internal val Element.tilt get() = kr.ocrnote.core.note.Tilt(kr.ocrnote.core.note.PaperBox(x, y, w, h), angle)
@@ -171,7 +181,13 @@ data class Stroke(
     val points: InkPoints, val createdAt: Long = System.currentTimeMillis(),
     val recordingId: String? = null,
     @ColumnInfo(defaultValue = "0") val recordingMs: Long = 0,
+    /** 표의 칸에 쓴 획이면 그 칸 */
+    val cell: String? = null,
 )
+
+/** 저장해 두고 다시 꺼내 쓰는 표 */
+@Entity
+data class TableForm(@PrimaryKey val id: String = UUID.randomUUID().toString(), val name: String, val grid: String, val createdAt: Long = System.currentTimeMillis())
 
 // 녹음 파일은 filesDir/recordings/<id>.m4a. 획·글상자의 recordingId에는 외래 키를 걸지 않는다
 // (쪽 저장 때 획을 지우고 다시 넣기 때문). 녹음을 지울 때 시점만 지운다.
@@ -249,6 +265,16 @@ interface NoteDao {
     @Query("SELECT DISTINCT noteId FROM Page WHERE pdfId IS NOT NULL") fun textbooks(): Flow<List<String>>
     @Query("SELECT * FROM Note WHERE id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC") fun books(): Flow<List<Note>>
     @Insert fun insert(folder: Folder)
+    @Upsert fun put(folder: Folder)
+    @Query("SELECT * FROM Folder") fun allFolders(): List<Folder>
+    @Query("SELECT * FROM Folder WHERE id=:id") fun folder(id: String): Folder?
+    @Query("SELECT id FROM Note WHERE folderId=:id") fun inFolder(id: String): List<String>
+    @Query("SELECT id FROM Note WHERE shelfId=:id") fun onShelf(id: String): List<String>
+    @Query("UPDATE Note SET folderId=:folder WHERE id=:id") fun place(id: String, folder: String?)
+    @Query("UPDATE Note SET shelfId=:folder WHERE id=:id") fun shelve(id: String, folder: String?)
+    @Query("SELECT * FROM TableForm ORDER BY createdAt DESC") fun tableForms(): Flow<List<TableForm>>
+    @Upsert fun put(form: TableForm)
+    @Query("DELETE FROM TableForm WHERE id=:id") fun dropTableForm(id: String)
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: String)
     @Query("UPDATE Folder SET name=:name WHERE id=:id") fun nameFolder(id: String, name: String)
     @Update fun update(note: Note)
@@ -313,7 +339,7 @@ interface NoteDao {
 
 @TypeConverters(InkConverter::class)
 @Database(entities = [Folder::class, Note::class, Page::class, Layer::class, Element::class, Stroke::class, StudyBundle::class, Member::class,
-    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class], version = 16, exportSchema = true)
+    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class, TableForm::class], version = 17, exportSchema = true)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun search(): SearchDao

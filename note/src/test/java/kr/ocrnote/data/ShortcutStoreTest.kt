@@ -42,7 +42,7 @@ class ShortcutStoreTest {
             execSQL("INSERT INTO Element(id,layerId,z,type,x,y,w,h,text) VALUES ('e','l',0,'IMAGE',1,2,3,4,'')")
             close()
         }
-        helper.runMigrationsAndValidate("up", 16, true, SetMigration, HighlightMigration, TiltMigration).use { db ->
+        helper.runMigrationsAndValidate("up", 17, true, SetMigration, HighlightMigration, TiltMigration, NestMigration).use { db ->
             db.query("SELECT paper,paperData FROM Page").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("GRID", it.getString(0))

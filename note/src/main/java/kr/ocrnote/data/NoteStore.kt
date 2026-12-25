@@ -196,10 +196,11 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
 
     fun save(document: Document, discardEmpty: Boolean = false, previous: Document? = null, index: Boolean = true) {
         restoreImages(document.sheets)
-        val note = document.note
+        // 폴더는 책장과 정리하기에서만 바뀐다. 열어 둔 문서가 옛 자리를 되살리지 않게 한다
+        val note = dao.note(document.note.id)?.let { document.note.copy(folderId = it.folderId, shelfId = it.shelfId) } ?: document.note
         val pageIds = document.sheets.mapTo(hashSetOf()) { it.page.id }
         val sheets = document.sheets.map { sheet ->
-            val kept = sheet.elements.filter { it.link != null || it.type == BlockType.IMAGE || it.text.isNotEmpty() }
+            val kept = sheet.elements.filter { it.link != null || it.type != BlockType.TEXT || it.text.isNotEmpty() }
             sheet.copy(elements = kept, shortcuts = sheet.shortcuts.filter { it.targetPageId in pageIds })
         }
         val empty = sheets.all { sheet ->
