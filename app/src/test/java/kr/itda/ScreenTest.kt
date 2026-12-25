@@ -2,6 +2,8 @@ package kr.itda
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
@@ -71,7 +73,7 @@ class ScreenTest {
         tapLabel("일정 넣기"); shot("p-new")
         tapLabel("넣기"); c.onNodeWithText("일정 이름을 적어 주세요").assertExists()
         c.onNodeWithContentDescription("일정 이름").run { performTextInput("보고서 쓰기"); performImeAction() }; c.waitForIdle()
-        tapText("시작"); shot("p-start"); tapText("13시"); tapText("30분"); tapText("끝"); shot("p-end"); tapText("1시간 30분")
+        tapText("시작"); shot("p-start"); c.onNodeWithContentDescription("시작 시").performSemanticsAction(SemanticsActions.OnClick); c.waitForIdle(); c.onNodeWithContentDescription("시작 치기").run { performTextInput("1330"); performImeAction() }; c.waitForIdle(); tapText("끝"); shot("p-end"); tapText("1시간 30분")
         tapLabel("넣기")
         val e = s.events.single { it.name == "보고서 쓰기" }
         assertEquals(LocalDate.of(2026, 12, 22), e.day); assertEquals(13 * 60 + 30 to 15 * 60, e.start to e.end); assertEquals(listOf(e), Sample.saved.put)

@@ -55,7 +55,7 @@ class FindScreenTest {
         tap("같은 일정 10번 더 보기"); shot("fd-more"); tap("접기")
         c.onNodeWithText("10:00, 28일 전").performClick(); settle(); assertNull(s.find); assertEquals(1, s.tab); assertEquals(LocalDate.of(2026, 11, 24), s.day); shot("fd-event")
         back(); assertEquals(0, s.find); assertEquals("전기", s.finding.word); assertEquals(0, s.tab); c.onNodeWithText("10:00, 28일 전").assertExists()
-        find(s, "ㅂㅊ"); c.onNodeWithText("22:00부터 02:00까지, 4일 뒤").performClick(); settle(); assertTrue(s.sheet is Sheet.Work); back(); assertNull(s.sheet); assertEquals(0, s.find)
+        find(s, "ㅂㅊ"); c.onNodeWithText("22:00부터 02:00까지, 4일 뒤").performClick(); settle(); assertTrue(!s.work!!.isNew); back(); assertNull(s.work); assertEquals(0, s.find)
         find(s, "펌프"); shot("fd-pump"); tap("메모 1개"); c.onNodeWithText("17:30, 내일").assertDoesNotExist(); c.onAllNodesWithText("펌프 소음 물어보기").onLast().performClick(); settle(); assertEquals(Sheet.MemoEdit("n2"), s.sheet); back()
         find(s, "작년 12월"); c.onNodeWithText("10:00, 1년 전. 점검 업체 방문").assertExists(); c.onAllNodesWithText("작년 12월").assertCountEquals(2)
         find(s, "없는말"); c.onNodeWithText("없는말, 찾은 것이 없어요").assertExists(); shot("fd-none")

@@ -61,7 +61,9 @@ import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
 import kr.itda.ui.cal.Heard
 import kr.itda.ui.cal.Input
-import kr.itda.ui.cal.Stepper
+import kr.itda.ui.cal.PickRow
+import kr.itda.ui.cal.TimeWheel
+import kr.itda.core.DAY_MINUTES
 import kr.itda.ui.cal.Wide
 import kr.itda.ui.cal.todo
 import kr.itda.ui.hold
@@ -126,15 +128,15 @@ class SmallActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Again(q: Quick, t: Todo) {
-        val now = remember { LocalDateTime.now() }; var own by remember { mutableIntStateOf(0) }
+        val now = remember { LocalDateTime.now() }; val from = now.hour * 60 + now.minute; /** 오늘 0시부터 센 분 */ var own by remember { mutableIntStateOf(0) }
         Title(t.name); T("언제 다시 알릴까요", 14.sp, Modifier.padding(bottom = 10.dp), LocalPalette.current.mut)
         FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
             Later.entries.forEach { l -> Choice(l.label, on = l == q.prefs.later) { Reminders.clear(this@SmallActivity, t.id); leave { it.later(t.id, l) } } }
-            Choice("직접", on = own > 0) { own = 120 }
+            Choice("직접", on = own > 0) { own = (from + 120) / 5 * 5 }
         }
         if (own > 0) {
-            val at = now.plusMinutes(own.toLong()).let { it.withMinute(it.minute / 5 * 5).withSecond(0).withNano(0) }
-            Stepper("시각", (if (at.toLocalDate() != now.toLocalDate()) "내일 " else "") + clock(at.hour * 60 + at.minute)) { own = (own + it * 10).coerceIn(10, 1430) }
+            val at = now.toLocalDate().atStartOfDay().plusMinutes(own.toLong())
+            PickRow("시각", (if (at.toLocalDate() != now.toLocalDate()) "내일 " else "") + clock(at.hour * 60 + at.minute), true, {}) { TimeWheel(own, from + 1..from + DAY_MINUTES - 1, "시각") { own = it } }
             Wide("이때 알리기", Glyph.OK, false, Modifier, true) { Reminders.clear(this@SmallActivity, t.id); leave { it.at(t.id, at) } }
         }
     }

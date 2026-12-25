@@ -241,7 +241,7 @@ fun HourGrid(s: CalState, days: List<LocalDate>, scroll: ScrollState, hour: Dp, 
                             // 근무 줄. 새벽이면 어제 시작한 근무다
                             slot = null; val d = days[0]; val z = s.book.spans(d).firstOrNull { m in it.start until it.end }
                             val day = z?.record?.day ?: if (z != null && z.start == 0 && s.book.base(d)?.start != 0 && m < (s.book.base(d.minusDays(1))?.end ?: 0) - 1440) d.minusDays(1) else d
-                            s.sheet = Sheet.Work(day, z?.record?.kind, z?.record?.id)
+                            s.openWork(day, z?.record?.kind, z?.record?.id)
                             return@detectTapGestures
                         }
                         if ((o.x / px).dp < startNow || i !in days.indices) return@detectTapGestures

@@ -206,6 +206,6 @@ fun CalState.showEvent(id: String) {
 }
 fun CalState.showFound(x: Found) { when (x.kind) {
     FindKind.EVENT -> showEvent(x.id); FindKind.TODO -> open(x.id); FindKind.MEMO -> sheet = Sheet.MemoEdit(x.id)
-    FindKind.WORK -> records.firstOrNull { it.id == x.id }?.let { sheet = Sheet.Work(it.day, it.kind, it.id) }
+    FindKind.WORK -> records.firstOrNull { it.id == x.id }?.let { openWork(it.day, it.kind, it.id) }
     else -> {}
 } }

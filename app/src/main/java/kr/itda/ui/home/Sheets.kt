@@ -125,7 +125,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.PlaceBook -> TieSteps(s, x)
         is Sheet.Knot -> KnotSheet(s, x)
         is Sheet.Knots -> KnotList(s, x)
-        is Sheet.Quit -> { Title("그만 쓸까요?"); Help("적은 것은 저장되지 않아요."); Next("계속 쓰기", Glyph.PEN) { s.sheet = null }; Next("그만 쓰기", Glyph.TRASH) { s.sheet = null; s.draft = null } }
+        is Sheet.Quit -> { Title("그만 쓸까요?"); Help("적은 것은 저장되지 않아요."); Next("계속 쓰기", Glyph.PEN) { s.sheet = null }; Next("그만 쓰기", Glyph.TRASH) { s.sheet = null; s.dropDraft() } }
         is Sheet.Add -> {
             Title("${nearDay(x.day, s.today)}에 넣기")
             Next("일정", Glyph.ADD) { s.sheet = null; s.create(x.day) }; Next("할 일", Glyph.ADD) { s.sheet = Sheet.TodoNew(x.day) }; Next("복무", Glyph.ADD) { s.sheet = Sheet.Work(x.day) }

@@ -137,7 +137,7 @@ fun DayTodos(s: CalState, d: LocalDate, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
         out.forEach { r ->
             val time = listOfNotNull(r.start?.takeIf { d == r.day }?.let(::clock), "–", r.end?.takeIf { d == r.lastDay }?.let(::clock)).joinToString(" ").takeIf { it != "–" }.orEmpty()
-            Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.tap { s.sheet = Sheet.Work(d, r.kind, r.id) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.tap { s.openWork(d, r.kind, r.id) }, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.padding(start = 9.dp, end = 26.dp).size(5.dp, 24.dp).clip(CircleShape).background(p.cal))
                 T(r.title, 16.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2); T(time, 13.sp, color = p.mut, lines = 1)
             }
@@ -166,17 +166,6 @@ internal fun Input(value: String, hint: String, label: String, modifier: Modifie
     ) { inner -> Box(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(13.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(13.dp)).padding(horizontal = 14.dp), Alignment.CenterStart) { if (value.isEmpty()) T(hint, 16.sp, color = p.mut, lines = 1); inner() } }
 }
 
-/** 하루나 십 분씩 옮기는 단추 */
-@Composable
-internal fun Stepper(name: String, value: String, modifier: Modifier = Modifier, onStep: (Int) -> Unit) {
-    val p = LocalPalette.current
-    Row(modifier.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        T(name, 15.sp, Modifier.weight(1f))
-        IconTap(Glyph.LESS, "$name 줄이기", size = 18.dp, color = p.cal) { onStep(-1) }
-        T(value, 16.sp, Modifier.widthIn(min = 76.dp), weight = FontWeight.Bold, lines = 1, align = TextAlign.Center)
-        IconTap(Glyph.ADD, "$name 늘리기", size = 18.dp, color = p.cal) { onStep(1) }
-    }
-}
 internal fun shortDay(d: LocalDate) = "${d.monthValue}/${d.dayOfMonth} ${nameOf(d)}"
 
 /** 알아들은 날짜와 시각 */
@@ -201,7 +190,7 @@ fun TodoNew(s: CalState, x: Sheet.TodoNew) {
     if (text.isNotBlank()) Heard(g, x.day, s.today) else Help("날짜와 시각을 함께 적으면 알아듣고 제목에서 뺍니다.")
     val often = s.oftenTodos().filter { it != g.name }
     FlowRow(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-        if ("출장" in g.name) Choice("출장으로 넣기", Glyph.GO, LocalPalette.current.cal) { s.sheet = Sheet.Work(g.day ?: x.day ?: s.today, RecordKind.TRIP, start = g.time, name = g.name) }
+        if ("출장" in g.name) Choice("출장으로 넣기", Glyph.GO, LocalPalette.current.cal) { s.openWork(g.day ?: x.day ?: s.today, RecordKind.TRIP, start = g.time, name = g.name.takeIf { it != "출장" }.orEmpty()) }
         often.forEach { n -> Choice(n) { text = if (g.name.isEmpty()) "$text $n".trim() else text.replace(g.name, n) } }
     }
     Wide("넣기", Glyph.OK, false, Modifier, true) { add() }
@@ -222,18 +211,17 @@ fun TodoEditor(s: CalState, t: Todo) {
     if (tied.isNotEmpty()) TieStrip(s, to, tied)
     t.again?.let { Help("${nearDay(it.toLocalDate(), s.today)} ${clock(it.hour * 60 + it.minute)}에 다시 알려요.") }
     if (t.from != null) Help("출장이나 휴가 기록에서 만든 할 일이에요. 기록을 바꾸면 함께 바뀌어요.")
-    val d = t.day
+    val d = t.day; var open by remember(t.id) { mutableStateOf("") }
     Sub("날짜")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(null to "없음", s.today to "오늘", s.today.plusDays(1) to "내일").forEach { (v, n) -> Choice(n, on = d == v) { put(t.copy(day = v, time = if (v == null) null else t.time, repeat = if (v == null) TodoRepeat.NONE else t.repeat)) } }
     }
     if (d != null) {
-        Stepper("날짜", shortDay(d)) { put(t.copy(day = d.plusDays(it.toLong()))) }
-        if (t.time == null) Next("시각 정하기", Glyph.CLOCK) { ask(); put(t.copy(time = 9 * 60)) }
+        PickRow("날짜", shortDay(d), open == "day", { open = if (it) "day" else "" }) { DayPick(s, d) { put(t.copy(day = it)) } }
+        if (t.time == null) Next("시각 정하기", Glyph.CLOCK) { ask(); put(t.copy(time = 9 * 60)); open = "time" }
         else {
             val m = t.time!!
-            Stepper("시", "${m / 60}시") { put(t.copy(time = Math.floorMod(m + it * 60, DAY_MINUTES))) }
-            Stepper("분", "%02d분".format(m % 60)) { put(t.copy(time = m / 60 * 60 + Math.floorMod(m % 60 / 5 * 5 + it * 5, 60))) }
+            PickRow("시각", clock(m), open == "time", { open = if (it) "time" else "" }) { TimeWheel(m, 0..DAY_MINUTES - 1, "시각") { put(t.copy(time = it)) } }
             Sub("알림")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choice("안 함", on = t.before == null) { put(t.copy(before = null)) }

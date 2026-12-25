@@ -69,103 +69,17 @@ private fun until(m: Int) = if (m >= DAY_MINUTES) "다음 날 ${clock(m % DAY_MI
 /** 그날의 근무. 휴가, 대직, 교환, 교육, 출장, 초과근무를 적는다 */
 @Composable
 fun WorkSheet(s: CalState, x: Sheet.Work) {
-    val w = s.work(x.day); val old = s.records.firstOrNull { it.id == x.id }
-    val kind = x.kind
-    if (kind != null) { RecordEditor(s, x, kind, old); return }
+    val w = s.work(x.day)
     val p = LocalPalette.current
     Title("${dateText(x.day)} ${nameOf(x.day)}요일")
     T(w?.let(::workText)?.ifEmpty { null } ?: "근무 없음", 17.sp, Modifier.padding(bottom = 10.dp), p.tone(w), FontWeight.Bold)
-    w?.records.orEmpty().forEach { r -> Next(r.title + (r.during(w?.base)?.takeIf { r.kind != RecordKind.OVERTIME }?.let { (a, b) -> "  ${clock(a % DAY_MINUTES)} – ${clock(b % DAY_MINUTES)}" } ?: "")) { s.sheet = Sheet.Work(x.day, r.kind, r.id) } }
+    w?.records.orEmpty().forEach { r -> Next(r.title + (r.during(w?.base)?.takeIf { r.kind != RecordKind.OVERTIME }?.let { (a, b) -> "  ${clock(a % DAY_MINUTES)} – ${clock(b % DAY_MINUTES)}" } ?: "")) { s.openWork(x.day, r.kind, r.id) } }
     Sub("복무 추가")
-    Chips { RecordKind.entries.forEach { k -> Choice(k.label) { s.sheet = Sheet.Work(x.day, k, start = x.start, end = x.end) } } }
+    Chips { RecordKind.entries.forEach { k -> Choice(k.label) { s.openWork(x.day, k, start = x.start, end = x.end) } } }
     if (w?.duty == true) { Spacer(Modifier.height(12.dp)); Next("당번 바꾸기") { s.sheet = null; s.settingsOpen = false; s.dayOpen = false; s.tab = 1; s.workOpen = true } }
     Spacer(Modifier.height(12.dp))
     Next("근무 형태 바꾸기") { s.sheet = null; s.dayOpen = false; s.tab = 1; s.workOpen = true }
 }
-
-@Composable
-private fun RecordEditor(s: CalState, x: Sheet.Work, kind: RecordKind, old: WorkRecord?) {
-    val p = LocalPalette.current; val ask = LocalAsk.current
-    val real = (s.book.planOn(x.day)?.shifts.orEmpty().filter { it.works }).ifEmpty { listOf(Shift.DAY, Shift.NIGHT) }
-    // 새벽 시간을 골랐으면 어제 시작한 밤 근무의 휴가다
-    val late = kind == RecordKind.LEAVE && x.start != null && s.book.base(x.day.minusDays(1))?.let { it.works && it.end > DAY_MINUTES + x.start } == true
-    val length = if (x.start != null && x.end != null) x.end - x.start else null
-    var r by remember(x) {
-        mutableStateOf(old ?: if (kind == RecordKind.LEAVE) WorkRecord(UUID.randomUUID().toString(), kind, if (late) x.day.minusDays(1) else x.day, start = x.start?.let { if (late) it + DAY_MINUTES else it }, minutes = length ?: 0)
-        else if (kind == RecordKind.TRAINING) WorkRecord(UUID.randomUUID().toString(), kind, x.day, start = x.start, end = x.start?.let { x.end ?: minOf(it + 60, DAY_MINUTES) })
-        else WorkRecord(UUID.randomUUID().toString(), kind, x.day, end = x.end?.takeIf { kind == RecordKind.TRIP && it < DAY_MINUTES }, name = x.name.takeIf { kind == RecordKind.TRIP && it != "출장" }.orEmpty(), start = if (kind == RecordKind.TRIP) x.start ?: 9 * 60 else null,
-            shift = if (kind == RecordKind.COVER || kind == RecordKind.SWAP) real.first() else null, minutes = if (kind == RecordKind.OVERTIME) length ?: 60 else 0))
-    }
-    var more by remember { mutableStateOf(false) }
-    Title("${nearDay(r.day, s.today)} ${kind.label}")
-    when (kind) {
-        RecordKind.LEAVE -> {
-            Segments(listOf(true to "공무원 휴가", false to "간단히"), s.prefs.official, Modifier.fillMaxWidth(), true) { s.set(s.prefs.copy(official = it)) }
-            Spacer(Modifier.height(10.dp))
-            val base = s.book.base(r.day)?.takeIf { it.works }
-            // 시간표에서 시간을 골라 왔으면 그 시간을 지킨다
-            fun pick(n: String) { r = if (length != null) r.copy(name = n) else (if (n in LeaveNames.hourly) 120 else if (n == "반차") 240 else 0).let { m -> r.copy(name = n, minutes = m, start = if (m == 0) null else r.start, lastDay = if (m > 0) r.day else r.lastDay) } }
-            Chips { (if (s.prefs.official) LeaveNames.often else LeaveNames.simple).forEach { n -> Choice(n, on = r.name == n) { pick(n) } }; if (s.prefs.official && !more) Choice("더 보기", Glyph.DOWN) { more = true } }
-            if (more && s.prefs.official) LeaveNames.groups.forEach { (g, l) -> Sub(g); Chips { l.forEach { n -> Choice(n, on = r.name == n) { pick(n) } } } }
-            Sub("직접 적기"); Input(r.name, "휴가 이름", "휴가 이름") { pick(it) }
-            Spacer(Modifier.height(10.dp))
-            Segments(listOf(false to "하루 종일", true to "시간으로"), r.minutes > 0, Modifier.fillMaxWidth(), true) { r = if (it) r.copy(minutes = if (r.minutes > 0) r.minutes else 120, lastDay = r.day) else r.copy(minutes = 0, start = null) }
-            if (r.minutes > 0) {
-                val (a, b) = r.during(base) ?: (540 to 540 + r.minutes)
-                val low = base?.start ?: 0; val high = base?.end ?: DAY_MINUTES
-                if (base != null) { Spacer(Modifier.height(10.dp)); Chips {
-                    Choice("일찍 퇴근", on = b == base.end) { r = r.copy(start = null) }; Choice("늦게 출근", on = a == base.start) { r = r.copy(start = base.start) }
-                    Choice("근무 사이", on = a != base.start && b != base.end) { r = r.copy(start = ((base.start + base.end - r.minutes) / 2 / 30 * 30).coerceIn(low, high)) }
-                } }
-                Stepper("시작", until(a)) { v -> r = r.copy(start = (a + v * 10).coerceIn(low, maxOf(low, high - r.minutes))) }
-                Stepper("쓰는 시간", duration(r.minutes)) { v -> r = (r.minutes + v * 30).coerceIn(30, 480).let { m -> r.copy(minutes = m, start = r.start?.coerceAtMost(maxOf(low, high - m))) } }
-                T("${until(a)} – ${until(b)}", 14.sp, Modifier.padding(vertical = 4.dp), p.mut)
-            } else Stepper("마지막 날", shortDay(r.lastDay)) { r = r.copy(lastDay = maxOf(r.day, r.lastDay.plusDays(it.toLong()))) }
-            if (r.minutes > 0 && base != null) r.during(base)?.let { (a, b) -> Help(if (a <= base.start) "${until(b)}에 출근 알림을 넣어요." else if (b >= base.end) "${until(a)}에 퇴근 알림을 넣어요." else "${until(a)}와 ${until(b)}에 알려요.") }
-            if (r.name.isNotBlank()) {
-                val t = Target(LeaveNames.target(r.name)); val n = s.ties(t).size
-                Next(if (n > 0) "${r.name} 규정 보기" else "${r.name} 규정 문서 잇기", Glyph.TIE) { s.sheet = if (n > 0) Sheet.Ties(t) else Sheet.Attach(t) }
-            }
-        }
-        RecordKind.COVER -> { Sub("대신 서는 근무"); Chips { real.forEach { v -> Choice(v.label, on = r.shift == v) { r = r.copy(shift = v) } } }; Help("내 근무에 더해져요.") }
-        RecordKind.SWAP -> {
-            val days = (1L..21L).map { r.day.plusDays(it) } ; val other = r.other ?: days.first().also { r = r.copy(other = it) }
-            Help("${nearDay(r.day, s.today)} 내 근무를 빼고, 다른 날 근무를 대신 섭니다.")
-            Stepper("대신 서는 날", shortDay(other)) { v -> r = r.copy(other = other.plusDays(v.toLong()).let { if (it == r.day) it.plusDays(v.toLong()) else it }) }
-            T("그날 내 근무: ${s.work(other)?.text?.ifEmpty { null } ?: "없음"}", 13.5.sp, color = p.mut)
-            Sub("대신 서는 근무"); Chips { real.forEach { v -> Choice(v.label, on = r.shift == v) { r = r.copy(shift = v) } } }
-        }
-        RecordKind.TRAINING -> {
-            Input(r.name, "교육 이름", "교육 이름") { r = r.copy(name = it) }
-            Spacer(Modifier.height(10.dp))
-            Segments(listOf(true to "하루 종일", false to "시간 정하기"), r.start == null, Modifier.fillMaxWidth(), true) { r = if (it) r.copy(start = null, end = null) else r.copy(start = 9 * 60, end = 12 * 60) }
-            r.start?.let { b -> Stepper("시작", clock(b)) { r = r.copy(start = (b + it * 10).coerceIn(0, r.end!! - 10)) }; Stepper("끝", clock(r.end!!)) { r = r.copy(end = (r.end!! + it * 10).coerceIn(b + 10, DAY_MINUTES)) } }
-            if (r.start == null) Stepper("마지막 날", shortDay(r.lastDay)) { r = r.copy(lastDay = maxOf(r.day, r.lastDay.plusDays(it.toLong()))) }
-        }
-        RecordKind.TRIP -> {
-            Input(r.name, "어디로, 무슨 일로 (비워도 돼요)", "출장 이름") { r = r.copy(name = it) }
-            Stepper("출장 시작", clock(r.start ?: 540)) { r = r.copy(start = Math.floorMod((r.start ?: 540) + it * 10, DAY_MINUTES)) }
-            Sub("출장 종료")
-            Chips { Choice("아직 몰라요", on = r.end == null) { r = r.copy(end = null) }; Choice("시각 정하기", on = r.end != null) { r = r.copy(end = r.end ?: minOf(r.start!! + 120, DAY_MINUTES - 10)) } }
-            r.end?.let { e -> Stepper("종료", clock(e)) { r = r.copy(end = Math.floorMod(e + it * 10, DAY_MINUTES)) } }
-            Stepper("종료하는 날", shortDay(r.lastDay)) { r = r.copy(lastDay = maxOf(r.day, r.lastDay.plusDays(it.toLong()))) }
-            Help(if (r.end == null) "시작할 때 알리고, 시작을 완료하면 끝나는 시각을 한 번 물어요." else "시작과 종료 두 번 알려요. 달력에는 한 줄로 보여요.")
-        }
-        RecordKind.OVERTIME -> { Stepper("시간", duration(r.minutes)) { r = r.copy(minutes = (r.minutes + it * 30).coerceIn(30, 960)) }
-            if (s.work(r.day)?.works != true) (r.start ?: 540).let { a -> LaunchedStart(r.start == null) { r = r.copy(start = a) }; Stepper("시작", clock(a)) { r = r.copy(start = Math.floorMod(a + it * 10, DAY_MINUTES)) } }
-            Help(if (s.work(r.day)?.works == true) "근무가 끝난 뒤에 이어서 보여요. 수당은 셈하지 않아요." else "시간만 적어요. 수당은 셈하지 않아요.") }
-    }
-    val wrong = s.book.problem(r) ?: if (kind == RecordKind.TRIP && r.day == r.lastDay && r.end != null && r.end!! <= r.start!!) "종료가 시작보다 빨라요" else null
-    wrong?.let { T(it, 14.sp, Modifier.padding(vertical = 8.dp), p.sun, FontWeight.Medium) }
-    Wide(if (old == null) "넣기" else "고치기", Glyph.OK, false, Modifier.padding(top = 10.dp), true) {
-        if (kind == RecordKind.LEAVE && r.name.isBlank()) s.notice = Notice("휴가 종류를 골라 주세요") else { if (kind == RecordKind.TRIP || r.minutes > 0 && kind == RecordKind.LEAVE) ask(); s.putRecord(r) }
-    }
-    if (old != null) Next("기록 지우기", Glyph.TRASH) { s.dropRecord(old) }
-}
-
-/** 쉬는 날의 초과근무는 시작이 있어야 시간표에 놓인다 */
-@Composable
-private fun LaunchedStart(need: Boolean, put: () -> Unit) = androidx.compose.runtime.LaunchedEffect(need) { if (need) put() }
 
 /** 출장을 시작한 뒤 한 번 묻는다. 건너뛸 수 있다 */
 @Composable
@@ -173,7 +87,8 @@ fun TripEnd(s: CalState, id: String) {
     val base = remember(id) { (s.minute + 9) / 10 * 10 }; var after by remember { mutableIntStateOf(120) }
     Title("출장은 언제 끝나요?")
     Chips { listOf(60, 120, 180, 240).forEach { m -> Choice(duration(m) + " 뒤", on = after == m) { after = m } } }
-    Stepper("종료", (if (base + after >= DAY_MINUTES) "내일 " else "") + clock((base + after) % DAY_MINUTES)) { after = (after + it * 10).coerceIn(10, 1200) }
+    var open by remember { mutableStateOf(false) }
+    PickRow("종료", (if (base + after >= DAY_MINUTES) "내일 " else "") + clock((base + after) % DAY_MINUTES), open, { open = it }) { TimeWheel(base + after, base + 5..base + 1200, "종료") { after = it - base } }
     Wide("이때 알리기", Glyph.OK, false, Modifier.padding(top = 10.dp), true) { s.tripEnds(id, (base + after) % DAY_MINUTES, s.today.plusDays(((base + after) / DAY_MINUTES).toLong())) }
     Next("아직 몰라요, 건너뛰기", Glyph.CLOSE) { s.sheet = null }
 }
@@ -213,11 +128,11 @@ fun WorkScreen(s: CalState) {
                     }
                     Sub("조")
                     Chips { (listOf("") + listOf("A", "B", "C", "D", "1", "2", "3", "4")).forEach { t -> Choice(t.ifEmpty { "안 적음" }, on = x.team == t) { plan = x.copy(team = t) } } }
-                    Sub("시작과 끝")
+                    Sub("시작과 끝"); var part by remember { mutableStateOf("") }
                     x.shifts.forEachIndexed { i, v -> if (v.works && (form == WorkForm.OFFICE || i in x.order)) {
                         fun put(n: Shift) { plan = x.copy(shifts = x.shifts.toMutableList().apply { set(i, n) }) }
-                        Stepper("${v.label} 시작", clock(v.start)) { put(v.copy(start = (v.start + it * 30).coerceIn(0, minOf(v.end, DAY_MINUTES) - 30))) }
-                        Stepper("${v.label} 끝", until(v.end)) { put(v.copy(end = (v.end + it * 30).coerceIn(v.start + 30, v.start + DAY_MINUTES))) }
+                        PickRow("${v.label} 시작", clock(v.start), part == "$i a", { part = if (it) "$i a" else "" }) { TimeWheel(v.start, 0..minOf(v.end, DAY_MINUTES) - 30, "${v.label} 시작") { put(v.copy(start = it)) } }
+                        PickRow("${v.label} 끝", until(v.end), part == "$i b", { part = if (it) "$i b" else "" }) { TimeWheel(v.end, v.start + 30..v.start + DAY_MINUTES, "${v.label} 끝") { put(v.copy(end = it)) } }
                     } }
                     Sub("앞으로 2주")
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(6.dp)) { repeat(14) { n ->
@@ -241,6 +156,8 @@ fun WorkScreen(s: CalState) {
                 }
                 s.prefs.plans.filter { it.from > s.today }.forEach { f -> Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { T("${dateText(f.from)}부터 ${f.name}", 14.sp, Modifier.weight(1f), p.mut); IconTap(Glyph.TRASH, "${dateText(f.from)} 바뀜 지우기", size = 18.dp, color = p.mut) { s.setWork(s.prefs.plans - f) } } }
                 if (s.book.used && !changed) Duty(s)
+                Sub("휴가 이름")
+                Segments(listOf(true to "공무원 휴가", false to "간단히"), s.prefs.official) { s.set(s.prefs.copy(official = it)) }
                 Sub("달력의 근무 글자")
                 Segments(listOf(true to "보임", false to "숨김"), s.prefs.dutyText) { s.set(s.prefs.copy(dutyText = it)) }
             }
@@ -267,7 +184,8 @@ private fun Duty(s: CalState) {
     }
     if (t == null) return
     if (tones.size > 1) { Sub("어느 근무에"); Chips { tones.forEach { k -> Choice(k.label, on = t.tone == k) { days(k).firstOrNull()?.let { put(t.copy(tone = k, first = it, swaps = emptyList())) } } } } }
-    Stepper("몇 번마다", "${t.every}번") { put(t.copy(every = (t.every + it).coerceIn(1, 12))) }
+    var turning by remember { mutableStateOf(false) }
+    PickRow("몇 번마다", "${t.every}번", turning, { turning = it }) { CountWheel(t.every, 1..12, "몇 번마다", "번") { put(t.copy(every = it)) } }
     Sub("다음 당번")
     val next = s.book.duties(s.today, 6)
     Chips { days(t.tone).forEach { d -> Choice(shortDay(d), on = d == next.firstOrNull()) { put(t.copy(first = d, swaps = emptyList())) } } }

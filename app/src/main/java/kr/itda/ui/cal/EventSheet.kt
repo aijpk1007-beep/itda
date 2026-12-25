@@ -58,7 +58,6 @@ import kr.itda.core.Event
 import kr.itda.core.EventColor
 import kr.itda.core.Reminder
 import kr.itda.core.Repeat
-import kr.itda.core.SNAP
 import kr.itda.core.clock
 import kr.itda.core.duration
 import kr.itda.core.overlapping
@@ -68,13 +67,6 @@ import kr.itda.ui.IconTap
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
 import kr.itda.ui.tap
-
-/** 고르는 판은 밝은 화면에서도 어둡다. 시안과 같은 색 */
-private val Board = Color(0xFF1C1F24)
-private val Key = Color(0xFF2B2F36)
-private val KeyText = Color(0xFFC9CFD7)
-private val Picked = Color(0xFFA6DCC1)
-private val PickedText = Color(0xFF173426)
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -86,11 +78,7 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     fun field(f: Field) { focus.clearFocus(); s.draft = s.draft?.copy(field = f) }
     fun save() { focus.clearFocus(); s.save() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconTap(Glyph.CLOSE, "닫기") { s.closeDraft() }
-            T(if (d.isNew) "새 일정" else "일정 고치기", 14.sp, Modifier.weight(1f), p.mut)
-            Box(Modifier.size(50.dp).shadow(4.dp, CircleShape).background(p.cal).tap { save() }.semantics { contentDescription = if (d.isNew) "넣기" else "고치기" }, Alignment.Center) { Icon(Glyph.OK, 24.dp, p.bg, 2.3f) }
-        }
+        FormTop(s, if (!d.isNew) "일정 고치기" else if (d.memoId != null || d.material != null) "새 일정" else null, false, if (d.isNew) "넣기" else "고치기", ::save)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
             val face = kr.itda.core.emojiOf(e.name); var choosing by remember(e.id) { mutableStateOf(false) }
             if (choosing) androidx.compose.material3.ModalBottomSheet({ choosing = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(true), containerColor = p.bg) {
@@ -147,17 +135,29 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     }
 }
 
+/** 일정과 복무 창의 윗줄. [title]이 없으면 일정과 복무를 바꾸는 단추를 둔다 */
 @Composable
-private fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.ln))
+internal fun FormTop(s: CalState, title: String?, work: Boolean, ok: String, onSave: () -> Unit) {
+    val p = LocalPalette.current; val focus = LocalFocusManager.current
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconTap(Glyph.CLOSE, "닫기") { s.closeDraft() }
+        if (title != null) T(title, 14.sp, Modifier.weight(1f), p.mut)
+        else Box(Modifier.weight(1f)) { kr.itda.ui.Segments(listOf(false to "일정", true to "복무"), work, Modifier.padding(start = 4.dp).widthIn(max = 140.dp).fillMaxWidth(), true) { to -> if (to != work) { focus.clearFocus(); if (to) s.toWork() else s.toEvent() } } }
+        Box(Modifier.size(50.dp).shadow(4.dp, CircleShape).background(p.cal).tap { onSave() }.semantics { contentDescription = ok }, Alignment.Center) { Icon(Glyph.OK, 24.dp, p.bg, 2.3f) }
+    }
+}
 
 @Composable
-private fun Big(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Rule() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.ln))
+
+@Composable
+internal fun Big(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(modifier.heightIn(min = 48.dp).tap(onClick = onClick).semantics { selected = on }, Alignment.CenterStart) { T(text, 28.sp, color = if (on) p.cal else p.ink, weight = FontWeight.Bold, tight = true) }
 }
 
 @Composable
-private fun Line(g: Glyph, name: String, onClick: (() -> Unit)? = null, color: Color = LocalPalette.current.ink, tail: @Composable RowScope.() -> Unit) {
+internal fun Line(g: Glyph, name: String, onClick: (() -> Unit)? = null, color: Color = LocalPalette.current.ink, tail: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (onClick != null) Modifier.tap(onClick = onClick) else Modifier), verticalAlignment = Alignment.CenterVertically) {
         Icon(g, 20.dp, if (color == p.ink) p.mut else color); T(name, 15.sp, Modifier.padding(start = 12.dp).weight(1f), color); tail()
@@ -189,30 +189,30 @@ private fun Picker(s: CalState, d: Draft, onField: (Field) -> Unit) {
             e.allDay && d.field == Field.START -> T("하루 종일이라 시작 시각이 없어요.", 15.sp, Modifier.padding(horizontal = 20.dp, vertical = 14.dp), KeyText)
             e.allDay -> DayPick(s, e.lastDay) { v -> s.change { it.copy(lastDay = maxOf(it.day, v)) } }
             else -> {
+                // 늦은 시각을 지나가도 길이를 잃지 않는다
+                val length = e.end - e.start; val kept = remember(e.id, d.field) { length }
                 val end = d.field == Field.END; val t = if (end) e.end else e.start
                 fun set(v: Int) = s.change {
-                    if (end) it.copy(end = v.coerceIn(it.start + SNAP, DAY_MINUTES))
-                    else { val st = v.coerceIn(0, DAY_MINUTES - SNAP); it.copy(start = st, end = (st + it.end - it.start).coerceIn(st + SNAP, DAY_MINUTES)) }
+                    if (end) it.copy(end = v.coerceIn(it.start + 5, DAY_MINUTES))
+                    else { val st = v.coerceIn(0, DAY_MINUTES - 5); it.copy(start = st, end = (st + kept).coerceIn(st + 5, DAY_MINUTES)) }
                 }
-                val length = e.end - e.start
-                if (end) Roller((listOf(10, 20, 30, 60, 90, 120, 180) + length).distinct().sorted(), length, { duration(it) }) { set(e.start + it) }
-                Roller((0..(if (end) 24 else 23)).toList(), t / 60, { "${it}시" }) { set(it * 60 + t % 60) }
-                Roller(((0..50 step 10) + t % 60).distinct().sorted(), t % 60, { "%02d분".format(it) }) { set(t / 60 * 60 + it) }
+                if (end) Roller((listOf(30, 60, 90, 120, 180, 240, 480) + length).filter { it == length || e.start + it <= DAY_MINUTES }.distinct().sorted(), length, { duration(it) }) { set(e.start + it) }
+                TimeWheel(t, if (end) e.start + 5..DAY_MINUTES else 0..DAY_MINUTES - 5, if (end) "끝" else "시작", ::set)
             }
         }
     }
 }
 
 @Composable
-private fun Tab(text: String, on: Boolean, color: Color, onClick: () -> Unit) =
+internal fun Tab(text: String, on: Boolean, color: Color, onClick: () -> Unit) =
     Box(Modifier.height(48.dp).tap(onClick = onClick).semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) { T(text, 15.sp, color = if (on) color else KeyText, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
 
 @Composable
-private fun KeyBox(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
+internal fun KeyBox(text: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) =
     Box(modifier.clip(RoundedCornerShape(9.dp)).background(if (on) Picked else Key).tap(onClick = onClick).semantics { selected = on }.padding(horizontal = 11.dp), Alignment.Center) { T(text, 15.5.sp, color = if (on) PickedText else KeyText, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
 
 @Composable
-private fun Roller(items: List<Int>, value: Int, text: (Int) -> String, onPick: (Int) -> Unit) {
+internal fun Roller(items: List<Int>, value: Int, text: (Int) -> String, onPick: (Int) -> Unit) {
     val state = rememberLazyListState((items.indexOf(value) - 2).coerceAtLeast(0))
     LazyRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(items) { v -> KeyBox(text(v), v == value, Modifier.widthIn(min = 58.dp).height(48.dp)) { onPick(v) } }
@@ -220,7 +220,7 @@ private fun Roller(items: List<Int>, value: Int, text: (Int) -> String, onPick: 
 }
 
 @Composable
-private fun DayPick(s: CalState, value: LocalDate, onPick: (LocalDate) -> Unit) {
+internal fun DayPick(s: CalState, value: LocalDate, onPick: (LocalDate) -> Unit) {
     val p = LocalPalette.current; val m = YearMonth.from(value); val base = remember { m }
     val months = remember { (-12L..24L).map { base.plusMonths(it) } }
     val top = rememberLazyListState(11); val row = rememberLazyListState((value.dayOfMonth - 3).coerceAtLeast(0))

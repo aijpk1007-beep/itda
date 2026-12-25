@@ -1,5 +1,11 @@
 package kr.itda
 
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.semantics.SemanticsActions
 import android.app.Application
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -48,5 +54,6 @@ class SmallTest {
         saved { l -> l.singleOrNull()?.let { it.name == "세차" && it.day == LocalDate.now().plusDays(1) && it.time == 540 } == true }
     }
     @Test fun `알림을 다른 시간으로 미룬다`() { put(); open("later", "a") { see("30분 뒤"); c.onNodeWithText("30분 뒤").performClick(); saved { l -> l.single().again?.let { it > LocalDateTime.now().plusMinutes(28) } == true } } }
+    @Test fun `다시 알릴 시각을 휠로 고른다`() { put(); open("later", "a") { see("직접"); c.onNodeWithText("직접").performClick(); c.waitForIdle(); c.onNodeWithContentDescription("시각 시").assertExists(); c.onNodeWithContentDescription("시각 분").performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }; c.waitForIdle(); c.onNodeWithContentDescription("시각 분").assert(hasStateDescription("35")); c.onNode(hasContentDescription(":35", substring = true)).assertExists() } }
     @Test fun `크게 울린 알림을 큰 단추로 끝낸다`() { put(); open("loud", "a") { see("출근 준비"); c.onNodeWithText("완료").performClick(); saved { it.single().done != null }; assertNotNull(todos().single().done) } }
 }

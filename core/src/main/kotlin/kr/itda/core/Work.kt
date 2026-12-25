@@ -283,6 +283,7 @@ object LeaveNames {
         "돌봄과 건강" to listOf("가족돌봄휴가", "여성보건휴가", "심리안정휴가"),
         "기타" to listOf("장기재직휴가", "재해구호휴가", "수업휴가"),
     )
+    val all = (simple + often + groups.flatMap { it.second }).toSet()
     /** 하루를 비우지 않고 시간으로 쓰는 것 */
     val hourly = setOf("육아시간", "모성보호시간")
     fun target(name: String) = "leave:$name"
