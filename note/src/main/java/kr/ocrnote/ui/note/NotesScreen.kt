@@ -291,6 +291,18 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 }
             }
         }
+        val bring = model.tables.bring
+        LaunchedEffect(bring, width) {
+            if (bring == null) return@LaunchedEffect
+            val index = doc.sheets.indexOfFirst { it.page.id == bring.pageId }
+            if (index >= 0) {
+                val factor = with(density) { width.toPx() } / doc.sheets[index].page.width
+                val item = list.layoutInfo.visibleItemsInfo.find { it.index == index / columns }
+                val roof = item?.let { it.offset - list.layoutInfo.viewportStartOffset + bring.y * factor }
+                if (roof == null || roof < 40 || roof + bring.h * factor > constraints.maxHeight - with(density) { 150.dp.toPx() }) list.animateScrollToItem(index / columns, (bring.y * factor - with(density) { 90.dp.toPx() }).toInt())
+            }
+            model.tables.bring = null
+        }
         // 쪽 위에 뜨는 메뉴는 펜을 뗀 바로 뒤에도 손가락으로 눌러야 하므로 쪽만 지킨다
         Box(Modifier.palmGuard().horizontalScroll(horizontal, enabled = !model.pinned)) {
             val paged = mode != PageView.CONTINUOUS && model.wholePage
@@ -333,6 +345,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val lasso = model.ink.lasso
         val selection = model.picked.takeIf { lasso }
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }
+        TableBar(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp + (if (cover > 0.dp) cover - 40.dp else 0.dp)), LocalPalette.current.note, LocalPalette.current.noteB)
         val taped = model.tapeMenu
         if (taped != null) LaunchedEffect(taped, doc) { if (doc.sheets.none { s -> s.page.id == taped.first && s.strokes.any { it.id == taped.second } }) model.tapeMenu = null }
         if (lasso && selection == null) {
@@ -428,6 +441,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
             LinkChips(sheet, model, session, scale)
         }
         if (!preview) model.tapeMenu?.takeIf { it.first == page.id }?.let { (_, id) -> sheet.strokes.find { it.id == id } }?.let { TapeHandles(model, sheet, it, scale) }
+        if (!preview) TableLayer(model, sheet, scale, kr.itda.ui.Light.note, kr.itda.ui.Light.noteB)
         if (!preview) FlashMark(model, page.id, scale)
         if (!preview) KnotMarks(model, page, scale)
         if (!preview) ShortcutOutlines(sheet, scale)
@@ -440,6 +454,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
 @Composable
 internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: NotesModel, preview: Boolean, ink: PageInk) {
     if (e.type == BlockType.IMAGE) return PaperPicture(e, scale, model, preview, ink)
+    if (e.type == BlockType.TABLE) return PaperTable(e, scale, model)
     val readOnly = preview || model.ink.lasso || model.ink.shapes
     val active = !readOnly && model.selected == e.id
     val density = LocalDensity.current

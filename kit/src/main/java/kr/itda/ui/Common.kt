@@ -71,6 +71,7 @@ import kotlin.math.roundToInt
 
 /** 도구 아이콘. 시안과 같은 24 칸의 선 그림이다 */
 enum class Glyph(val d: String, val dot: String? = null) {
+    TABLE("M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14M15 5v14"),
     TAG("M4 12.5V5.5A1.5 1.5 0 0 1 5.5 4h7L20 11.5 12.5 19z", "M8.5 8.5h.01"),
     CLOCK("M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0M12 7v5l3.5 2"),
     CALENDAR("M4 8.5A3 3 0 0 1 7 5.5H17A3 3 0 0 1 20 8.5V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17ZM4 10h16M8.5 3.5v4M15.5 3.5v4"),

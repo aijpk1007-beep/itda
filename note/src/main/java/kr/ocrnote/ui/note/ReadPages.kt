@@ -330,6 +330,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
                     }
                 }
             }
+            TableLayer(book, sheet, scale, kr.itda.ui.Light.view, kr.itda.ui.Light.viewB)
             val clips = r.clips[page.id].orEmpty(); val parts = taps.parts(page.id)
             val pick = r.pick?.takeIf { it.pageId == page.id }
             Canvas(Modifier.matchParentSize()) { overlay(page, scale, clips, parts, hits, pick, r.flash?.takeIf { it.pageId == page.id }) }
@@ -424,6 +425,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
         fun tap(o: Offset) {
             val p = at(o); val u = sheet.page.unit
             if (r.pick != null) { r.pick = null; return }
+            if (r.book.tables.tap(id, InkPoint(p.x, p.y))) return
             val near = maxOf(18 * u, scale.points(20.dp.toPx()))
             r.clips[id].orEmpty().firstOrNull { c -> c.box(sheet.page).let { hypot(p.x - it.x, p.y - it.y) < near } }?.let { return doors.clip(it) }
             doors.parts(id).firstOrNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { hypot(p.x - it.x - it.w, p.y - it.y) < near } == true }?.let { return it.go() }
@@ -513,6 +515,13 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 val end = follow(down) { o -> if (!far && (o - down.position).getDistance() > slop) far = true; if (far) { r.picking = true; r.ghost = root(o) } }
                 r.picking = false; r.ghost = null
                 if (far && end != null) root(end)?.let { r.dropped?.invoke(pick, it) }
+                return@awaitEachGesture
+            }
+            // 고른 표는 손가락으로 끌어 옮긴다
+            if (tool == ReadTool.HAND && r.book.tables.holds(id, InkPoint(p.x, p.y))) {
+                down.consume(); val desk = r.book.tables
+                val end = follow(down) { o -> if (desk.draft != null || (o - down.position).getDistance() > slop) desk.drag(TableGrip.MOVE, 0, scale.points(o.x - down.position.x), scale.points(o.y - down.position.y)) }
+                if (desk.draft != null) desk.drop(end != null) else if (end != null) tap(end)
                 return@awaitEachGesture
             }
             val held = tool == ReadTool.HAND && down.type != PointerType.Mouse || tool == ReadTool.HIGHLIGHT && !direct && !free

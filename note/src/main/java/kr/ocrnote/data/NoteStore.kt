@@ -538,7 +538,7 @@ internal fun Document.place(index: Int, link: SourceLink, path: String, ratio: F
         return Placed(with(e), index, e, false)
     }
     // 글 높이는 저장된 칸보다 길 수 있고, 조각 아래에는 원본 이름표가 붙는다
-    val bottom = maxOf(sheet.elements.filter { it.layerId in shown && (it.text.isNotEmpty() || it.imagePath != null) }.maxOfOrNull { it.frame.y + maxOf(it.frame.h, if (it.type == BlockType.TEXT) textHeight(it.text, it.w) else 0f) + if (it.link != null) LINE else 0f } ?: 0f,
+    val bottom = maxOf(sheet.elements.filter { it.layerId in shown && (it.text.isNotEmpty() || it.type != BlockType.TEXT) }.maxOfOrNull { it.frame.y + maxOf(it.frame.h, if (it.type == BlockType.TEXT) textHeight(it.text, it.w) else 0f) + if (it.link != null) LINE else 0f } ?: 0f,
         sheet.strokes.filter { it.layerId in shown && it.points.samples.isNotEmpty() }.maxOfOrNull { inkBounds(it.points.samples, it.width / 2).let { b -> b.y + b.h } } ?: 0f)
     val y = if (bottom == 0f) LINE else kotlin.math.ceil((bottom + 6) / LINE) * LINE
     if (y + h + LINE <= page.height || bottom == 0f) { val e = put(sheet, edge, minOf(y, page.height - h).coerceAtLeast(0f)); return Placed(with(e), index, e, false) }

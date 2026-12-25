@@ -252,7 +252,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     @Composable
     fun picked() {
         for (t in ink.tools(phone)) {
-            val on = when (t) { BarTool.SHAPE -> ink.shapes; BarTool.PIECE -> r.beside; else -> false }
+            val on = when (t) { BarTool.SHAPE -> ink.shapes; BarTool.PIECE -> r.beside; BarTool.TABLE -> ink.popup == Popup.TABLE; else -> false }
             val ready = when (t) {
                 BarTool.LAYER -> sheet.page.retryFrom == null
                 BarTool.PIECE -> !isBook && !root.paired && !inPane
@@ -266,6 +266,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 BarTool.PIECE -> { ink.closePanel(); if (phone) pieces = true else if (r.beside) r.beside = false else r.showBeside() }
                 BarTool.PAGE -> { leave(); model.addPage() }
                 BarTool.PAGES -> { ink.closePanel(); browse = true }
+                BarTool.TABLE -> { val open = ink.popup != Popup.TABLE; leave(); ink.anchor = at; ink.popup = if (open) Popup.TABLE else null }
                 BarTool.COVERS -> {
                     val tapes = sheet.tapes(); val open = tapes.any { model.openedTapes[it.id] != true }
                     for (x in tapes) if (open) model.openedTapes[x.id] = true else model.openedTapes.remove(x.id)
@@ -545,6 +546,7 @@ internal fun AddPanel(model: NotesModel, root: NotesModel) {
             }
             Tile(Glyph.CAMERA, "스캔", Modifier.weight(1f)) { go { if (model.writable()) model.importing = ImportStep.Sources } }
             Tile(Glyph.TEXT, "글상자", Modifier.weight(1f)) { go { ink.erasing = false; model.addText() } }
+            Tile(Glyph.TABLE, "표", Modifier.weight(1f)) { go { ink.popup = Popup.TABLE } }
         }
         Row {
             Tile(Glyph.NEW_PAGE, "새 쪽", Modifier.weight(1f)) { go { model.addPage() } }
@@ -554,6 +556,7 @@ internal fun AddPanel(model: NotesModel, root: NotesModel) {
                 else microphone.launch(Manifest.permission.RECORD_AUDIO)
             }
             Tile(Glyph.PLAY, "녹음 듣기", Modifier.weight(1f), on = model.player.open) { go { model.player.open = !model.player.open; if (!model.player.open) model.player.release() } }
+            Spacer(Modifier.weight(1f))
         }
         if (model.micDenied) T("녹음하려면 휴대폰 설정에서 마이크를 허용해 주세요.", 12.sp, Modifier.padding(6.dp), p.mut)
         Line()

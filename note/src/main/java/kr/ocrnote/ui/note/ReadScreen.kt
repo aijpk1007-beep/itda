@@ -227,8 +227,8 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val drops = remember { DropPages() }
     SideEffect { r.dropped = { p, at -> drops.at(at)?.let { attach(p, target, it) } } }
 
-    BackHandler(r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
-        when { r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; else -> r.mode = ReadMode.BOOK }
+    BackHandler(r.tabling || r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
+        when { r.tabling -> r.tabling = false; r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; else -> r.mode = ReadMode.BOOK }
     }
 
     val (hits, seeking) = search(r)
@@ -377,6 +377,7 @@ private fun ReadTools(r: Reader, wide: Boolean, first: () -> Unit, rest: @Compos
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         tool(ReadTool.HAND, Glyph.HAND); tool(ReadTool.PEN, Glyph.PEN); tool(ReadTool.HIGHLIGHT, Glyph.MARKER); tool(ReadTool.ERASER, Glyph.ERASER)
         tool(ReadTool.CLIP, Glyph.CUT) { val on = r.tool == ReadTool.CLIP; if (r.firstClip()) first(); r.take(if (on) ReadTool.HAND else ReadTool.CLIP) }
+        BarTap(Glyph.TABLE, "표", Modifier.padding(end = if (wide) 4.dp else 0.dp), box = box, tint = if (r.tabling) p.view else p.mut, fill = if (r.tabling) p.viewB else null) { r.panel = false; r.pick = null; r.tabling = !r.tabling }
         rest()
     }
 }
@@ -404,6 +405,11 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             if (r.tool == ReadTool.PEN) BrushPanel(r.root.ink, Modifier.widthIn(max = 420.dp)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
             }
+        }
+        TableBar(r.book, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, p.viewB)
+        if (r.tabling) {
+            Box(Modifier.matchParentSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); r.tabling = false } })
+            Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) { TablePick(r.book, r::middle) { r.tabling = false } }
         }
         val pick = r.pick
         val page = pick?.let { x -> doc.sheets.find { it.page.id == x.pageId }?.page }

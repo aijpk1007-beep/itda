@@ -1,0 +1,260 @@
+package kr.ocrnote.ui.note
+
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kr.ocrnote.core.note.*
+import kr.ocrnote.data.*
+import kr.ocrnote.pdf.*
+import java.util.UUID
+import kotlin.math.roundToInt
+
+/** 표와 그 안에 쓴 획. 획은 여느 획과 같이 저장하고, 어느 칸의 것인지만 [Stroke.cell]에 적는다 */
+internal class CellInk(val cells: Map<String, List<Stroke>>, val whole: List<Stroke>) { val all get() = cells.values.flatten() + whole }
+
+private fun Stroke.bounds() = inkBounds(points.samples, width / 2)
+private fun PaperBox.touches(o: PaperBox) = x < o.x + o.w && x + w > o.x && y < o.y + o.h && y + h > o.y
+/** 칸보다 훨씬 크게 그은 획은 한 칸의 것이 아니라 표 전체에 딸린 것으로 본다 */
+private fun PaperBox.fits(cell: PaperBox) = w <= cell.w * 1.3f && h <= cell.h * 1.8f + 8
+
+internal fun Sheet.inkIn(e: Element, g: Grid): CellInk {
+    val cells = LinkedHashMap<String, MutableList<Stroke>>(); val whole = mutableListOf<Stroke>(); val sign = g.key + "/"
+    for (s in strokes) {
+        if (s.points.samples.isEmpty()) continue
+        val b = s.bounds()
+        val mine = s.cell?.takeIf { it.startsWith(sign) }?.substring(sign.length)?.let(g::find)?.takeIf { g.box(it.row, it.col).let { c -> b.touches(PaperBox(c.x + e.x, c.y + e.y, c.w, c.h)) } }
+        val at = mine ?: g.cell(b.x + b.w / 2 - e.x, b.y + b.h / 2 - e.y) ?: continue
+        if (mine != null || b.fits(g.box(at.row, at.col))) cells.getOrPut(g.name(at.row, at.col)) { mutableListOf() }.add(s) else whole.add(s)
+    }
+    return CellInk(cells, whole)
+}
+
+/** 표가 바뀐 만큼 칸의 획을 옮긴다. 없어진 칸의 획은 함께 없어진다 */
+internal class Regrid(val before: Picked, val after: Picked, val carry: Map<String, Offset>)
+internal fun Sheet.regrid(e: Element, next: Grid, x: Float = e.x, y: Float = e.y): Regrid {
+    val g = e.table ?: return Regrid(Picked(), Picked(), emptyMap())
+    val ink = inkIn(e, g); val carry = HashMap<String, Offset>(); val after = mutableListOf<Stroke>()
+    fun put(s: Stroke, by: Offset, cell: String?) { carry[s.id] = by; after.add(if (by == Offset.Zero && s.cell == cell) s else s.copy(points = SelectionTransform(by.x, by.y).apply(s.points), cell = cell)) }
+    for ((name, list) in ink.cells) {
+        val a = g.find(name) ?: continue; val b = next.find(name) ?: continue
+        val by = Offset(x + next.left(b.col) - e.x - g.left(a.col), y + next.top(b.row) - e.y - g.top(a.row))
+        for (s in list) put(s, by, "${next.key}/$name")
+    }
+    for (s in ink.whole) put(s, Offset(x - e.x, y - e.y), s.cell)
+    return Regrid(Picked(ink.all, listOf(e)), Picked(after, listOf(e.with(next, x, y))), carry)
+}
+
+internal enum class TableGrip { MOVE, ROWS, COLS, COL, ROW }
+
+/** 표를 만들고 고치는 일. 화면은 손짓만 넘긴다 */
+internal class TableDesk(private val model: NotesModel) {
+    data class Spot(val pageId: String, val id: String)
+    data class Part(val row: Boolean, val at: Int)
+    class Draft(val pageId: String, val grid: Grid, val element: Element, val carry: Map<String, Offset>)
+    class Offer(val pageId: String, val found: DrawnTable, val ids: Set<String>)
+    class Typing(val spot: Spot, val name: String, val start: Sheet, val from: Element)
+    internal class Held(val sheet: Sheet, val e: Element, val g: Grid) { val page get() = sheet.page }
+
+    var on by mutableStateOf<Spot?>(null); private set
+    var part by mutableStateOf<Part?>(null)
+    var draft by mutableStateOf<Draft?>(null); private set
+    var offer by mutableStateOf<Offer?>(null)
+    var typing by mutableStateOf<Typing?>(null); private set
+    var said by mutableStateOf<String?>(null)
+    /** 새로 놓은 표. 화면 밖이면 그 자리로 간다 */
+    var bring by mutableStateOf<Flash?>(null)
+    private var held: Pair<Held, CellNeed>? = null
+    private class Last(val spot: Spot, val name: String, val at: Long)
+    private var last: Last? = null
+    private var later: Job? = null
+
+    private val app get() = model.getApplication<android.app.Application>()
+    fun find(spot: Spot? = on): Held? {
+        val sheet = model.document?.sheets?.find { it.page.id == spot?.pageId } ?: return null
+        val e = sheet.elements.find { it.id == spot?.id } ?: return null
+        return Held(sheet, e, e.table ?: return null)
+    }
+    private fun unit(page: Page) = minOf(page.unit, 1.28f)
+    private fun Held.room(x: Float = e.x) = page.width - x - EDGE * unit(page)
+    private fun Held.tall(y: Float = e.y) = page.height - y - 8 * unit(page)
+    fun type(e: Element) = CellType(app, e.textScale)
+    private fun Held.need(): CellNeed {
+        val ends = sheet.inkIn(e, g).cells.mapNotNull { (name, list) ->
+            val at = g.find(name) ?: return@mapNotNull null
+            val b = list.filter { it.tool != InkTool.HIGHLIGHTER && it.tool != InkTool.TAPE }.map { it.bounds() }.ifEmpty { return@mapNotNull null }
+            name to (b.maxOf { it.x + it.w } - e.x - g.left(at.col) to b.maxOf { it.y + it.h } - e.y - g.top(at.row))
+        }.toMap()
+        val type = type(e)
+        return CellNeed(e.textScale, ends, { t, w -> type.lines(t, w).size }, type::word)
+    }
+    private fun free(h: Held) = !model.busy && model.importing == null && (h.page.retryFrom == null || h.e.layerId == h.sheet.activeId)
+    private fun commit(h: Held, next: Grid, x: Float = h.e.x, y: Float = h.e.y, record: Boolean = true, join: Boolean = false): Boolean {
+        if (!free(h) || next == h.g && x == h.e.x && y == h.e.y) return false
+        val r = h.sheet.regrid(h.e, next, x, y)
+        return model.swap(h.page.id, h.e.layerId, r.before, r.after, record, join)
+    }
+    private fun Held.grown(next: Grid, need: CellNeed) = next.grow(need, maxOf(g.height, tall())).also { if (it.height >= tall() - 1 && it.height > g.height) said = FULL }
+
+    // ---- 고르기
+
+    private fun Sheet.tableAt(at: InkPoint) = layers.asReversed().filter { it.visible }.firstNotNullOfOrNull { l -> elements.filter { it.layerId == l.id && it.type == BlockType.TABLE && it.box.containsPoint(at) && it.table != null }.maxByOrNull { it.z } }
+    fun holds(pageId: String, at: InkPoint) = on?.pageId == pageId && find()?.e?.box?.containsPoint(at) == true
+    /** 손가락으로 톡 눌렀다. 고르지 않은 표는 고르고, 고른 표는 그 칸에 글을 친다 */
+    fun tap(pageId: String, at: InkPoint, write: Boolean = false): Boolean {
+        val sheet = model.document?.sheets?.find { it.page.id == pageId } ?: return false
+        val e = sheet.tableAt(at)
+        if (e == null) { val was = on != null; clear(); return was && !write }
+        val same = on?.id == e.id
+        if (!same) choose(Spot(pageId, e.id))
+        if (same || write) { val g = e.table ?: return true; g.cell(at.x - e.x, at.y - e.y)?.let { type(g.name(it.row, it.col)) } }
+        return true
+    }
+    fun choose(spot: Spot) { stopTyping(); if (on != spot) { on = spot; part = null } }
+    fun pick(row: Boolean, at: Int) { stopTyping(); val p = Part(row, at); part = if (part == p) null else p }
+    fun clear() { stopTyping(); drop(false); on = null; part = null }
+
+    // ---- 끌기
+
+    fun drag(grip: TableGrip, i: Int, dx: Float, dy: Float) {
+        val (h, need) = held ?: run { stopTyping(); val h = find() ?: return; if (!free(h)) return; (h to h.need()).also { held = it } }
+        val u = unit(h.page); val g = h.g; var x = h.e.x; var y = h.e.y
+        val next = when (grip) {
+            TableGrip.MOVE -> { x = (x + dx).coerceIn(EDGE * u, maxOf(EDGE * u, h.page.width - g.width - EDGE * u)); y = (y + dy).coerceIn(EDGE * u, maxOf(EDGE * u, h.page.height - g.height - 8 * u)); g }
+            TableGrip.ROWS -> g.rowsTo(g.rows.size + (dy / maxOf(26 * u, g.rows.last().size)).roundToInt(), h.tall(), need)
+            TableGrip.COLS -> { val each = g.width / g.cols.size; val full = h.room() - g.width < each; val n = g.cols.size + (dx / if (full && dx > 0) 14 * u else each).roundToInt()
+                g.colsTo(n, h.room(), need).also { if (it.cols.size < n) said = FULL } }
+            TableGrip.COL -> g.edge(i, dx, h.room(), need)
+            TableGrip.ROW -> g.floor(i, dy, h.tall(), need)
+        }
+        part = null
+        val r = h.sheet.regrid(h.e, next, x, y)
+        draft = Draft(h.page.id, next, r.after.elements.single(), r.carry)
+    }
+    fun drop(keep: Boolean) {
+        val d = draft; val h = held?.first; draft = null; held = null
+        if (keep && d != null && h != null) commit(h, d.grid, d.element.x, d.element.y)
+    }
+
+    // ---- 줄과 칸
+
+    fun addRow() { stopTyping(); val h = find() ?: return; val n = h.g.rowsTo(h.g.rows.size + 1, h.tall(), h.need()); if (n.rows.size == h.g.rows.size) said = FULL else commit(h, n) }
+    fun addCol() { stopTyping(); val h = find() ?: return; val need = h.need(); val n = h.g.addCol(h.g.cols.size, h.room(), need); if (n == null) said = FULL else commit(h, h.grown(n, need)) }
+    fun shift(by: Int) { val p = part ?: return; val h = find() ?: return; val to = p.at + by; if (to !in (if (p.row) h.g.rows else h.g.cols).indices) return; if (commit(h, h.g.swap(p.row, p.at, to))) part = p.copy(at = to) }
+    fun insert() {
+        val p = part ?: return; val h = find() ?: return; val need = h.need(); val u = unit(h.page)
+        val n = if (p.row) h.g.addRow(p.at + 1, ROW * u).takeIf { it.height <= h.tall() } else h.g.addCol(p.at + 1, h.room(), need)?.let { h.grown(it, need) }
+        if (n == null) said = FULL else if (commit(h, n)) part = p.copy(at = p.at + 1)
+    }
+    fun remove() { val p = part ?: return; val h = find() ?: return; if ((if (p.row) h.g.rows else h.g.cols).size > 1 && commit(h, h.g.drop(p.row, p.at))) part = null }
+    fun look(change: (GridLook) -> GridLook) { val h = find() ?: return; commit(h, h.g.copy(look = change(h.g.look))) }
+    fun delete() {
+        stopTyping(); val h = find() ?: return; if (!free(h)) return
+        if (model.swap(h.page.id, h.e.layerId, Picked(h.sheet.inkIn(h.e, h.g).all, listOf(h.e)), Picked())) { clear(); said = "표를 지웠어요" }
+    }
+
+    // ---- 칸의 글
+
+    private fun type(name: String) { stopTyping(); val s = on ?: return; val h = find() ?: return; if (!free(h)) return; part = null; typing = Typing(s, name, h.sheet, h.e) }
+    fun typed(value: String) {
+        val t = typing ?: return; val h = find(t.spot) ?: return; val at = h.g.find(t.name) ?: return
+        commit(h, h.grown(h.g.write(at.row, at.col, value), h.need()), record = false)
+    }
+    /** 치기를 끝낸다. 치는 동안 바뀐 것은 되돌리기 한 번이다 */
+    fun stopTyping() {
+        val t = typing ?: return; typing = null
+        find(t.spot)?.let { h -> h.g.find(t.name)?.let { at -> val v = h.g.text(at.row, at.col); if (v != v.trim()) commit(h, h.g.write(at.row, at.col, v.trim()), record = false) } }
+        val h = find(t.spot) ?: return; if (h.e == t.from) return
+        val ids = t.start.inkIn(t.from, t.from.table ?: return).all.mapTo(HashSet()) { it.id }
+        model.note(h.page.id, h.e.layerId, Picked(t.start.strokes.filter { it.id in ids }, listOf(t.from)), Picked(h.sheet.strokes.filter { it.id in ids }, listOf(h.e)))
+    }
+
+    // ---- 쓰기
+
+    /** 펜이나 손가락이 쪽에 닿았다 */
+    fun touched() { stopTyping(); later?.cancel() }
+    /** 막 쓴 획에 칸을 적는다. 이어 쓰던 칸에서 조금 벗어난 획은 그 칸의 것으로 본다 */
+    fun place(sheet: Sheet, added: List<Stroke>): List<Stroke> {
+        val shown = sheet.layers.filter { it.visible }.mapTo(HashSet()) { it.id }
+        val tables = sheet.elements.filter { it.type == BlockType.TABLE && it.layerId in shown }.mapNotNull { e -> e.table?.let { e to it } }
+        if (tables.isEmpty()) return added
+        val l = last?.takeIf { SystemClock.uptimeMillis() - it.at < 900 && it.spot.pageId == sheet.page.id }
+        return added.map { s ->
+            val b = s.bounds(); val x = b.x + b.w / 2; val y = b.y + b.h / 2
+            if (l != null) tables.find { it.first.id == l.spot.id }?.let { (e, g) -> g.find(l.name)?.let { at -> val c = g.box(at.row, at.col); val u = e.textScale
+                if (x - e.x > c.x && x - e.x < c.x + c.w && y - e.y > c.y - 6 * u && y - e.y < c.y + c.h + 16 * u) return@map s.copy(cell = "${g.key}/${l.name}") } }
+            tables.asReversed().firstNotNullOfOrNull { (e, g) -> g.cell(x - e.x, y - e.y)?.takeIf { b.fits(g.box(it.row, it.col)) }?.let { s.copy(cell = "${g.key}/${g.name(it.row, it.col)}") } } ?: s
+        }
+    }
+    /** 저장한 획을 보고 표를 고르거나, 줄이 표처럼 이어지면 바꾸기 단추를 띄운다 */
+    fun wrote(pageId: String, added: List<Stroke>) {
+        val sheet = model.document?.sheets?.find { it.page.id == pageId } ?: return
+        val mark = added.lastOrNull() ?: return; val cell = mark.cell
+        val e = if (cell == null) null else sheet.elements.find { it.table?.key == cell.substringBefore('/') }
+        if (e != null) {
+            val spot = Spot(pageId, e.id); last = Last(spot, cell!!.substringAfter('/'), SystemClock.uptimeMillis()); offer = null
+            if (on != spot) { on = spot; part = null }
+            later?.cancel(); later = model.scope.launch { delay(700); find(spot)?.let { h -> commit(h, h.grown(h.g, h.need()), join = true) } }
+            return
+        }
+        last = null; if (on != null) clear()
+        if (mark.tool != InkTool.PEN && mark.tool != InkTool.SHAPE) return
+        fun Stroke.path() = if (points.closedShape && tool == InkTool.SHAPE) points.samples + points.samples.first() else points.samples
+        val u = sheet.page.unit; if (!ruled(mark.path(), u)) return
+        val inside = sheet.elements.filter { it.type == BlockType.TABLE }.flatMap { t -> t.table?.let { sheet.inkIn(t, it).all }.orEmpty() }.mapTo(HashSet()) { it.id }
+        val loose = sheet.strokes.filter { it.layerId == mark.layerId && it.id != mark.id && it.id !in inside && (it.tool == InkTool.PEN || it.tool == InkTool.SHAPE) && it.points.samples.isNotEmpty() }.takeLast(200) + mark
+        offer = findTable(loose.map { it.path() }, u)?.let { f -> Offer(pageId, f, f.used.mapTo(HashSet()) { loose[it].id }) }
+    }
+    /** 그린 줄을 표로 바꾼다. 안에 쓴 글씨는 제 칸에 들어간다 */
+    fun convert(): Boolean {
+        val o = offer ?: return false; offer = null
+        val sheet = model.document?.sheets?.find { it.page.id == o.pageId } ?: return false
+        val used = sheet.strokes.filter { it.id in o.ids }; if (used.size != o.ids.size || !model.writable(sheet)) return false
+        val u = unit(sheet.page); val f = o.found; var n = 0
+        val g = Grid(UUID.randomUUID().toString().take(8), f.rows.map { Track(++n, it) }.also { n = 0 }, f.cols.map { Track(++n, it) }, look = GridLook(head = false))
+        val drawn = Element(layerId = sheet.activeId, z = 0, type = BlockType.TABLE, x = f.x, y = f.y, w = g.width, h = g.height, textScale = u, grid = g.encode())
+        val rest = sheet.copy(strokes = sheet.strokes.filter { it.id !in o.ids && it.layerId == sheet.activeId }); val inside = rest.inkIn(drawn, g).cells.values.flatten()
+        val held = Held(rest.copy(strokes = inside), drawn, g)
+        val x = maxOf(EDGE * u, f.x); val y = maxOf(EDGE * u, f.y); val room = held.room(x)
+        val fit = if (g.width > room) g.copy(cols = g.cols.map { it.copy(size = it.size * room / g.width) }) else g
+        val r = held.sheet.regrid(drawn, fit.grow(held.need(), maxOf(fit.height, held.tall(y))), x, y)
+        val table = r.after.elements.single().copy(z = (used + inside).minOf { it.z })
+        if (!model.swap(sheet.page.id, sheet.activeId, Picked(used + inside), Picked(r.after.strokes, listOf(table)))) return false
+        on = Spot(sheet.page.id, table.id); part = null; said = "표로 바꿨어요. 되돌리면 그린 선이 돌아와요"
+        return true
+    }
+
+    // ---- 새 표
+
+    /** 지금 쪽에 표를 놓는다. 공책에서는 쓴 것 아래에, 자리가 없거나 PDF면 보던 곳에 놓는다 */
+    fun add(rows: Int, cols: Int, middle: Float?) { val page = model.document?.sheets?.getOrNull(model.current)?.page ?: return; val u = unit(page)
+        put(Grid.of("", rows, cols, minOf(110f, (page.width / u - 2 * EDGE) / cols), ROW), middle) }
+    fun add(form: TableForm, middle: Float?) { Grid.decode(form.grid)?.let { put(it, middle) } }
+    private fun put(small: Grid, middle: Float?) {
+        val sheet = model.document?.sheets?.getOrNull(model.current) ?: return; val page = sheet.page
+        if (!model.writable(sheet) || page.retryFrom != null) return
+        val u = unit(page); var g = small.scale(u).copy(key = UUID.randomUUID().toString().take(8)); val x = EDGE * u; val room = page.width - 2 * EDGE * u
+        if (g.width > room) g = g.copy(cols = g.cols.map { it.copy(size = it.size * room / g.width) })
+        val most = page.height - (EDGE + 8) * u; if (g.height > most) { said = FULL; return }
+        val shown = sheet.layers.filter { it.visible }.mapTo(HashSet()) { it.id }
+        val under = maxOf(sheet.elements.filter { it.layerId in shown && (it.type != BlockType.TEXT || it.text.isNotEmpty()) }.maxOfOrNull { it.frame.y + it.frame.h + if (it.type == BlockType.TABLE) 60 * u else 28 * u } ?: 0f,
+            sheet.strokes.filter { it.layerId in shown && it.points.samples.isNotEmpty() }.maxOfOrNull { it.bounds().let { b -> b.y + b.h } + 40 * u } ?: 0f, 44 * u)
+        val low = page.height - g.height - 8 * u
+        val y = (if (page.pdfId == null && under <= low) under else (middle ?: (page.height * .4f)) - g.height / 2).coerceIn(EDGE * u, maxOf(EDGE * u, low))
+        val e = Element(layerId = sheet.activeId, z = sheet.nextZ(), type = BlockType.TABLE, x = x, y = y, w = g.width, h = g.height, textScale = u).with(g)
+        val h = Held(sheet, e, g); val full = e.with(g.grow(h.need(), h.tall()))
+        if (!model.swap(page.id, sheet.activeId, Picked(), Picked(elements = listOf(full)))) return
+        model.clearSelection(); on = Spot(page.id, full.id); part = null; offer = null
+        bring = Flash(page.id, full.x, full.y, full.w, full.h)
+    }
+    val forms get() = model.tableForms
+    /** 지금 표를 내용을 비워서 내 표에 넣는다. 크기는 쪽과 상관없게 줄여 둔다 */
+    fun save(name: String, firstRow: Boolean, firstCol: Boolean) { stopTyping(); val h = find() ?: return
+        model.keepForm(TableForm(name = name, grid = h.g.blank(firstRow, firstCol).scale(1 / h.e.textScale).copy(key = "").encode())); said = "'$name'을 내 표에 넣었어요" }
+
+    companion object { const val EDGE = 30f; const val ROW = 36f; const val FULL = "쪽이 꽉 차서 칸을 더 못 넣어요" }
+}

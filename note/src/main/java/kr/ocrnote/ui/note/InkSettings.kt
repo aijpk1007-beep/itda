@@ -68,7 +68,7 @@ internal const val MARKER_YELLOW = 0xffffd94d.toInt()
 /** 도구 줄에 꺼내 둘 수 있는 것. 지우개, 올가미, 넣기는 늘 있다 */
 internal enum class BarTool(val label: String, val icon: kr.itda.ui.Glyph) {
     LAYER("층", kr.itda.ui.Glyph.LAYER), SHAPE("도형", kr.itda.ui.Glyph.SHAPE), PICTURE("사진", kr.itda.ui.Glyph.PICTURE),
-    PIECE("문서 조각", kr.itda.ui.Glyph.CUT), PAGE("새 쪽", kr.itda.ui.Glyph.NEW_PAGE), PAGES("쪽 보기", kr.itda.ui.Glyph.PAGES), COVERS("가리개 모두", kr.itda.ui.Glyph.EYE)
+    PIECE("문서 조각", kr.itda.ui.Glyph.CUT), PAGE("새 쪽", kr.itda.ui.Glyph.NEW_PAGE), PAGES("쪽 보기", kr.itda.ui.Glyph.PAGES), COVERS("가리개 모두", kr.itda.ui.Glyph.EYE), TABLE("표", kr.itda.ui.Glyph.TABLE)
 }
 internal const val MAX_TOOLS = 4
 
@@ -86,7 +86,7 @@ internal enum class Erase(val label: String) {
 }
 
 /** 도구 줄에서 여는 작은 창 */
-internal enum class Popup { CASE, ADD }
+internal enum class Popup { CASE, ADD, TABLE }
 
 private fun pen(nib: Nib, color: Int, mm: Float) = MyPen(Brush(color = color, nib = nib).withMm(mm))
 private val ball = pen(Nib.BALL, kr.ocrnote.ui.PaperColors.palette[0], .5f)
@@ -232,7 +232,7 @@ internal class InkSettings(context: Context) {
 
     private var chosen by mutableStateOf(prefs.getString("barTools", null)?.split(',')?.mapNotNull { n -> BarTool.entries.find { it.name == n } })
     /** 꺼내 둔 도구. 고르기 전에는 태블릿에만 층이 있다 */
-    fun tools(phone: Boolean) = chosen ?: if (phone) emptyList() else listOf(BarTool.LAYER)
+    fun tools(phone: Boolean) = chosen ?: if (phone) emptyList() else listOf(BarTool.LAYER, BarTool.TABLE)
     fun putTools(next: List<BarTool>) { chosen = next.distinct().take(MAX_TOOLS); prefs.edit { putString("barTools", chosen!!.joinToString(",") { it.name }) } }
     /** 도형 도구를 쥔다. 고르던 도형은 그대로다 */
     fun drawShapes() { val kind = shape; exitSpecial(); choose(InkTool.PEN); panel = false; erasing = false; shape = kind; shapes = true }

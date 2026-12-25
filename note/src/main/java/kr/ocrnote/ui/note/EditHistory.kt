@@ -56,6 +56,11 @@ internal sealed class Edit(val pageId: String, val layerId: String) {
         fun keeps(path: String) = before.elements.any { it.imagePath == path } || after.elements.any { it.imagePath == path }
     }
 
+    /** 이어서 일어난 둘을 한 번에 되돌린다 */
+    class Both(private val first: Edit, private val then: Edit) : Edit(first.pageId, first.layerId) {
+        override fun apply(sheet: Sheet, undo: Boolean) = if (undo) first.apply(then.apply(sheet, true), true) else then.apply(first.apply(sheet, false), false)
+    }
+
     class Move(page: String, val before: Element, val after: Element) : Edit(page, before.layerId) {
         override fun apply(sheet: Sheet, undo: Boolean): Sheet {
             val target = if (undo) before else after
@@ -79,6 +84,12 @@ internal class EditHistory {
         future.clear()
         if (past.size == 50) past.removeAt(0)
         past.add(edit)
+    }
+
+    /** 바로 앞 필기 때문에 일어난 것이면 그 필기와 묶는다 */
+    fun join(edit: Edit) {
+        val last = past.lastOrNull()
+        if (last is Edit.Ink && last.pageId == edit.pageId && last.layerId == edit.layerId) { future.clear(); past[past.lastIndex] = Edit.Both(last, edit) } else record(edit)
     }
 
     fun body(edit: Edit.Body, join: Boolean) {

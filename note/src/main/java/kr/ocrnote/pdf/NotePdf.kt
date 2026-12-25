@@ -84,7 +84,7 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
                                 while (cursor < group.pens.size) draw(group.pens[cursor++])
                                 group.picture?.let {
                                     checkpoint(index)
-                                    picture(pdf, it, image(checkNotNull(it.imagePath)))
+                                    if (it.type == BlockType.TABLE) table(it, context, ::font, ::tint) else picture(pdf, it, image(checkNotNull(it.imagePath)))
                                 }
                             }
                         }
@@ -363,6 +363,19 @@ private fun PDPageContentStream.textBox(e: Element, font: (Face) -> PDType0Font)
         flush()
     }
     restoreGraphicsState()
+}
+
+private fun PDPageContentStream.table(e: Element, context: Context, font: (Face) -> PDType0Font, tint: (Float) -> PDExtendedGraphicsState) {
+    val g = e.table ?: return; val face = font(Face.GOTHIC)
+    fun known(s: String) = buildString { var i = 0; while (i < s.length) { val n = Character.charCount(s.codePointAt(i)); val c = s.substring(i, i + n); i += n; append(if (runCatching { face.getStringWidth(c) }.isSuccess) c else "□") } }
+    e.drawTable(g, CellType(context, e.textScale), PaperColors.ink.toArgb(), object : TablePen {
+        override fun fill(x: Float, y: Float, w: Float, h: Float, argb: Int) { saveGraphicsState(); setGraphicsStateParameters(tint(Color.alpha(argb) / 255f)); color(argb); addRect(x, y, w, h); this@table.fill(); restoreGraphicsState() }
+        override fun line(x: Float, y: Float, r: Float, b: Float, width: Float, argb: Int) { saveGraphicsState(); setLineCapStyle(0); color(argb); setLineWidth(width); moveTo(x, y); lineTo(r, b); stroke(); restoreGraphicsState() }
+        override fun text(text: String, x: Float, base: Float, size: Float, argb: Int, bold: Boolean) {
+            saveGraphicsState(); color(argb); setLineWidth(size * .035f); beginText(); setFont(face, size); setRenderingMode(if (bold) RenderingMode.FILL_STROKE else RenderingMode.FILL)
+            setTextMatrix(Matrix(1f, 0f, 0f, -1f, x, base)); showText(known(text)); endText(); restoreGraphicsState()
+        }
+    })
 }
 
 private fun PDPageContentStream.picture(pdf: PDDocument, e: Element, file: File) {

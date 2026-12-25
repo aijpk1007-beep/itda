@@ -1086,10 +1086,32 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     internal var picked by mutableStateOf<LassoSelection?>(null)
+    /** 올가미로 고른 것의 수(놓은 것, 획) */
+    @get:androidx.annotation.VisibleForTesting val pickedCount get() = (picked?.items?.elements?.size ?: 0) to (picked?.items?.strokes?.size ?: 0)
     internal var clipboard by mutableStateOf<Picked?>(null)
         private set
 
+    /** 표를 만들고 고치는 일 */
+    internal val tables = TableDesk(this)
+    internal val scope get() = viewModelScope
+    internal val tableForms = db.notes().tableForms().inModel()
+    internal fun keepForm(form: TableForm) = perform("내 표에 넣지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().put(form) } }
+    internal fun dropForm(id: String) = perform("내 표를 지우지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().dropTableForm(id) } }
+    /** 표와 그 안의 획을 한꺼번에 바꾼다 */
+    internal fun swap(pageId: String, layerId: String, before: Picked, after: Picked, record: Boolean = true, join: Boolean = false): Boolean {
+        val doc = document ?: return false
+        val sheet = doc.sheets.find { it.page.id == pageId } ?: return false
+        if (busy || importing != null || before == after) return false
+        val edit = Edit.Group(pageId, layerId, before, after, layerId)
+        if (join) history.join(edit) else if (record) history.record(edit)
+        replaceSheet(doc, edit.apply(sheet, false))
+        return true
+    }
+    /** 이미 바꿔 둔 것을 되돌리기에 적는다 */
+    internal fun note(pageId: String, layerId: String, before: Picked, after: Picked) = history.record(Edit.Group(pageId, layerId, before, after, layerId))
+
     internal fun clearSelection() {
+        tables.clear()
         ink.shapeId = null
         ink.shapeMenu = false
         editing = null
@@ -1243,6 +1265,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     internal fun replay(undo: Boolean) {
+        tables.stopTyping(); tables.offer = null
+        val kept = tables.on
         val doc = document ?: return
         val step = history.peek(undo) ?: return
         val index = doc.sheets.indexOfFirst { it.page.id == step.pageId }
@@ -1263,6 +1287,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             change(doc.copy(sheets = pages.mapIndexed { i, s -> if (s.page.position == i) s else s.copy(page = s.page.copy(position = i)) }))
             if (ink.text) write(step.pageId)
         } else replaceSheet(doc, step.apply(doc.sheets[index], undo))
+        if (kept != null && tables.find(kept) != null) tables.choose(kept)
     }
 
     internal fun finishMove(pageId: String, before: Element) {

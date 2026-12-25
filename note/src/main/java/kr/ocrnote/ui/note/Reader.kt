@@ -122,6 +122,15 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
     internal var tool by mutableStateOf(ReadTool.HAND)
         private set
+    /** 지금 보는 쪽 */
+    @get:androidx.annotation.VisibleForTesting val shownSheet: kr.ocrnote.data.Sheet? get() = book.document?.sheets?.getOrNull(book.current)
+    /** 표를 고르는 창 */
+    internal var tabling by mutableStateOf(false)
+    /** 지금 쪽에서 화면 가운데에 보이는 높이. 쪽 좌표다 */
+    internal fun middle(): Float? { val page = book.document?.sheets?.getOrNull(book.current)?.page ?: return null; val c = frames[page.id]?.takeIf { it.isAttached } ?: return null
+        var top = c
+        while (true) top = top.parentLayoutCoordinates ?: break
+        return (c.localPositionOf(top, Offset(top.size.width / 2f, top.size.height / 2f)).y * page.width / c.size.width).coerceIn(0f, page.height) }
     internal var panel by mutableStateOf(false)
     internal var tint by mutableIntStateOf(prefs.getInt("tint", 0).let { if (it > 7) 0 else it })
         private set
