@@ -41,6 +41,7 @@ import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
 import kr.itda.ui.tap
 import kr.ocrnote.data.Folder
+import kr.ocrnote.data.FolderTree
 import kr.ocrnote.data.Note
 import kr.ocrnote.data.SearchHit
 import kr.ocrnote.data.SearchKind
@@ -64,6 +65,7 @@ private enum class Reading(val label: String) { ALL("모두"), NOW("읽는 중")
 internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outside: Outside?, wide: Boolean, import: () -> Unit) {
     val p = LocalPalette.current; val root = r.root
     val pages by root.pageCounts.collectAsStateWithLifecycle(emptyList())
+    val tree = remember(folders) { FolderTree(folders) }
     val books = remember(shelf) { shelf.filter { it.formId == null } }
     val count = remember(pages) { pages.associate { it.noteId to it.count } }
     var folder by r::folder
@@ -77,12 +79,14 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
     var up by rememberSaveable { mutableStateOf("") }
     var folderMenu by rememberSaveable { mutableStateOf<String?>(null) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
-    val inside = folders.find { it.id == folder }
+    val inside = tree[folder]; val outer = tree.above(folder); val act = shelver(root)
+    var spread by remember { mutableStateOf(prefs.getBoolean("viewer.folders.all", false)) }
+    root.desk?.let { d -> if (d.viewer) { Organize(d, tree, books, root, books.mapTo(HashSet()) { it.id }, emptyMap()) { root.desk = null }; return } }
     // 이름뿐 아니라 읽어 둔 글자에서도 찾는다
     LaunchedEffect(Unit) { r.scan.resume() }
-    BackHandler(inside != null || reading != Reading.ALL) { if (reading != Reading.ALL) reading = Reading.ALL else folder = null }
-    books.find { it.id == menu }?.let { n -> BookActions(n, folders, root) { menu = null } }
-    val recent = r.recent(books); val known = folders.mapTo(HashSet()) { it.id }
+    BackHandler(inside != null || reading != Reading.ALL) { if (reading != Reading.ALL) reading = Reading.ALL else folder = outer }
+    books.find { it.id == menu }?.let { n -> BookActions(n, folders, root, viewer = true) { menu = null } }
+    val recent = r.recent(books); val totals = remember(tree, books) { tree.totals(books, true) }
     /** 마지막에 보던 쪽 번호와 전체 쪽 수 */
     fun at(b: Note): Pair<Int, Int> = (r.lastPage(b.id) + 1).let { i -> val n = count[b.id] ?: 0; minOf(i, maxOf(n, 1)) to n }
     fun opened(b: Note) = root.views.getLong("${b.id}.opened", 0)
@@ -115,23 +119,32 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
             for (o in ReadOrder.entries) Choice(o.label, order == o, null, if (order == o) (if (o.down != turned) "↓" else "↑") else "") { turned = o == order && !turned; order = o; prefs.edit().putString("viewer.order", o.name).putBoolean("viewer.turned", turned).apply() }
         }
         "filter" -> ShelfSheet("거르기", { up = "" }) { Chips("") { for (x in Reading.entries) Chip(x.label, reading == x) { reading = x; up = "" } } }
-        "folder" -> NameDialog("폴더 추가", "", { up = "" }) { root.addFolder(Folder(name = it, position = (folders.maxOfOrNull { f -> f.position } ?: -1) + 1)) }
+        "folder" -> NameDialog("폴더 추가", "", { up = "" }) { root.addFolder(newFolder(tree, it, folder, true)) }
+        "more" -> ShelfSheet("내 문서", { up = "" }) { WideRow("정리하기", Glyph.FOLDER) { up = ""; root.desk = Tidy(true, folder) }; WideRow("새 폴더", Glyph.ADD) { up = "folder" } }
     }
-    folders.find { it.id == folderMenu }?.let { f -> FolderMenu(f, root, every.filter { it.folderId == f.id }, { folder = f.id }) { folderMenu = null } }
+    tree[folderMenu]?.let { f -> FolderMenu(f, tree, root, every.filter { it.shelfId == f.id }, true, act, { folder = f.id }, { root.desk = Tidy(true, tree.above(f.id), setOf(f.id)) }) { folderMenu = null } }
     Column(Modifier.fillMaxSize().background(p.bg)) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (inside != null) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (inside != null && !LocalBarBack.current) BackTile("전체 문서로", p.view, p.viewB) { folder = null }
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (inside != null && !LocalBarBack.current) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (inside != null && !LocalBarBack.current) BackTile(tree[outer]?.let { "${it.plainName} 폴더로" } ?: "전체 문서로", p.view, p.viewB) { folder = outer }
             T(inside?.name ?: "내 문서", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
             IconTap(Glyph.FIND, "찾기", box = 46.dp) { outside?.find?.invoke() }
-            if (books.isNotEmpty() && inside == null) IconTap(Glyph.FOLDER, "새 폴더", box = 46.dp) { up = "folder" }
             IconTap(Glyph.ADD, "PDF 가져오기", size = 24.dp, box = 46.dp, onClick = import)
+            if (books.isNotEmpty() || folders.isNotEmpty()) IconTap(Glyph.MORE, "문서 더보기", box = 46.dp) { up = "more" }
         }
-        BoxWithConstraints { LazyVerticalGrid(view.cells(maxWidth), Modifier.fillMaxSize(), r.shelf, contentPadding = PaddingValues(20.dp, 2.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 22.dp)) {
+        if (outer != null) WayBar(tree, folder, "내 문서", Modifier.padding(horizontal = 10.dp)) { folder = it }
+        BoxWithConstraints { val room = maxWidth - 40.dp; LazyVerticalGrid(view.cells(maxWidth), Modifier.fillMaxSize(), r.shelf, contentPadding = PaddingValues(20.dp, 2.dp, 20.dp, 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 22.dp)) {
+            fun strip() {
+                val last = HashMap<String, Long>(); for (n in books) { val v = if (order == ReadOrder.ADDED) n.createdAt else maxOf(opened(n), n.createdAt); for (f in tree.way(n.shelfId)) last[f.id] = maxOf(last[f.id] ?: 0, v) }
+                val shelves = if (order == ReadOrder.NAME) tree.shown(folder, byName, turned) else tree.shown(folder, compareByDescending { last[it.id] ?: it.createdAt }, turned); if (shelves.isEmpty()) return
+                item("folders", { GridItemSpan(maxLineSpan) }) { StripHead(shelves.size, !shut, spread.takeIf { shelves.size > fitting(room) }, p.view, { shut = !shut; prefs.edit().putBoolean("viewer.folders.shut", shut).apply() }) { spread = !spread; prefs.edit().putBoolean("viewer.folders.all", spread).apply() } }
+                if (!shut) item("strip", { GridItemSpan(maxLineSpan) }) { FolderStrip(shelves, { "문서 ${totals[it.id] ?: 0}" }, spread && shelves.size > fitting(room), p.view, open = { folder = it.id }) { folderMenu = it.id } }
+            }
             if (inside != null) {
-                val l = sorted(books.filter { it.folderId == inside.id && (reading == Reading.ALL || state(it) == reading) })
+                val l = sorted(books.filter { if (reading == Reading.ALL) it.shelfId == inside.id else tree.within(it.shelfId, inside.id) && state(it) == reading })
                 item("bar", { GridItemSpan(maxLineSpan) }) { bar() }
-                if (l.isEmpty()) wide("no") { T(if (reading == Reading.ALL) "이 폴더에는 문서가 없어요" else "이 조건에 맞는 문서가 없어요", 15.sp, Modifier.padding(top = 20.dp), p.mut) } else covers(l)
-            } else if (books.isEmpty()) wide("no") {
+                val kids = tree.of(folder).isNotEmpty(); if (reading == Reading.ALL) { strip(); if (kids && l.isNotEmpty()) item("books", { GridItemSpan(maxLineSpan) }) { ShelfHead("문서", l.size) } }
+                if (l.isEmpty()) { if (!kids || reading != Reading.ALL) wide("no") { T(if (reading == Reading.ALL) "이 폴더에는 문서가 없어요" else "이 조건에 맞는 문서가 없어요", 15.sp, Modifier.padding(top = 20.dp), p.mut) } } else covers(l)
+            } else if (books.isEmpty() && folders.isEmpty()) wide("no") {
                 Column(Modifier.fillMaxWidth().padding(top = 40.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                     T(if (r.busy) "문서를 여는 중" else "아직 문서가 없어요", 20.sp, weight = FontWeight.Bold)
                     T("PDF를 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp), p.mut, align = TextAlign.Center)
@@ -167,11 +180,8 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
                 }
                 item("bar", { GridItemSpan(maxLineSpan) }) { bar() }
                 if (reading == Reading.ALL) {
-                    // 노트만 든 폴더는 Note에서 보인다
-                    val shelves = folders.filter { f -> books.any { it.folderId == f.id } || every.none { it.folderId == f.id } }; val loose = sorted(books.filter { it.folderId == null || it.folderId !in known })
-                    if (shelves.isNotEmpty()) item("folders", { GridItemSpan(maxLineSpan) }) { ShelfHead("폴더", shelves.size, !shut) { shut = !shut; prefs.edit().putBoolean("viewer.folders.shut", shut).apply() } }
-                    if (!shut) items(shelves, { "f" + it.id }) { f -> FolderTile(f, "문서 ${books.count { it.folderId == f.id }}", list, open = { folder = f.id }) { folderMenu = f.id } }
-                    if (shelves.isNotEmpty() && loose.isNotEmpty()) item("books", { GridItemSpan(maxLineSpan) }) { ShelfHead("문서", loose.size) }
+                    val loose = sorted(books.filter { it.shelfId !in tree }); strip()
+                    if (folders.isNotEmpty() && loose.isNotEmpty()) item("books", { GridItemSpan(maxLineSpan) }) { ShelfHead("문서", loose.size) }
                     covers(loose)
                 } else sorted(books.filter { state(it) == reading }).let { l -> if (l.isEmpty()) wide("no") { T("이 조건에 맞는 문서가 없어요", 15.sp, Modifier.padding(top = 20.dp), p.mut) } else covers(l) }
             }

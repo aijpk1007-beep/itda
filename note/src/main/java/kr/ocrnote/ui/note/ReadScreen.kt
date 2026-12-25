@@ -12,7 +12,7 @@ import android.content.ClipboardManager
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -185,15 +185,14 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val books by root.books.collectAsStateWithLifecycle(null)
     val texts by root.textbooks.collectAsStateWithLifecycle(null)
     val tabs by root.tabs.collectAsStateWithLifecycle(emptyList())
-    val folders by root.folders.collectAsStateWithLifecycle(emptyList())
+    val folders by root.readFolders.collectAsStateWithLifecycle(emptyList())
     val pdfs = remember(texts) { texts.orEmpty().toSet() }
     val shelf = remember(books, pdfs) { books.orEmpty().filter { !it.trashed && it.id in pdfs } }
     LaunchedEffect(Unit) { r.beside = false }
     Follow(r, books, texts, shelf, false)
     val id = r.bookId
     ImportDialog(book); ExportDialog(book.export, book.store)
-    val file = rememberLauncherForActivityResult(OpenDocument()) { r.import(it) }
-    val import = { r.sheet = null; file.launch(arrayOf("application/pdf")) }
+    val import = pdfImport(r)
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
 
     val doc = book.document
@@ -590,8 +589,7 @@ internal fun BesideBook(r: Reader, drops: DropPages) {
     LaunchedEffect(Unit) { r.arriveScreen() }
     DisposableEffect(Unit) { onDispose { r.pick = null; r.sheet = null; r.dropped = null; r.leaveSoon() } }
     ImportDialog(book)
-    val file = rememberLauncherForActivityResult(OpenDocument()) { r.import(it) }
-    val import = { r.sheet = null; file.launch(arrayOf("application/pdf")) }
+    val import = pdfImport(r)
     val target = books.orEmpty().find { it.id == root.document?.note?.id }
     fun attach(x: Pick, at: DropTarget? = null) = r.clip(x, target, at) { _, title, _, undo -> outside?.say?.invoke("$title 노트에 붙였어요", null, undo) }
     SideEffect { r.dropped = { x, at -> drops.at(at)?.let { attach(x, it) } } }
@@ -650,4 +648,14 @@ internal fun BookRow(b: Note, model: NotesModel, on: Boolean, book: Boolean = tr
         SmallFace(b, model, book, Modifier.width(36.dp)); T(b.called(model.words()[b.id]), 15.sp, Modifier.weight(1f), weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 2)
         if (on) Icon(Glyph.OK, 20.dp, p.view)
     }
+}
+
+/** PDF를 고르고, 폴더가 있으면 넣을 폴더도 고른다. 폴더 안에서 가져오면 그 폴더에 바로 넣는다 */
+@Composable
+internal fun pdfImport(r: Reader): () -> Unit {
+    val outside = LocalOutside.current; val folders by r.root.readFolders.collectAsStateWithLifecycle(emptyList()); val tree = remember(folders) { kr.ocrnote.data.FolderTree(folders) }
+    val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
+    val file = rememberLauncherForActivityResult(OpenMultipleDocuments()) { l -> when { l.isEmpty() -> Unit; r.home && r.folder in tree -> r.import(l, r.folder, say); folders.isEmpty() -> r.import(l, null, say); else -> r.incoming = l } }
+    if (r.incoming.isNotEmpty()) ShelfSheet(if (r.incoming.size == 1) "어느 폴더에 넣을까요?" else "${r.incoming.size}권을 어느 폴더에 넣을까요?", { r.incoming = emptyList() }) { FolderPick(tree, r.root, true, null, false) { r.import(r.incoming, it, say) } }
+    return { r.sheet = null; file.launch(arrayOf("application/pdf")) }
 }

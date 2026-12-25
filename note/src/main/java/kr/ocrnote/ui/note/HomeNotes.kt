@@ -35,6 +35,7 @@ import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
 import kr.itda.ui.tap
 import kr.ocrnote.data.Folder
+import kr.ocrnote.data.FolderTree
 import kr.ocrnote.data.Note
 import kr.ocrnote.data.Sheet
 import kr.ocrnote.ui.theme.OcrNoteTheme
@@ -60,6 +61,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
     val books = remember(all) { all?.filterNot { it.trashed || it.formId != null } } ?: return
     val texts = remember(pdfs) { pdfs.toSet() }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    val tree = remember(folders) { FolderTree(folders) }
     if (folder != null && folders.none { it.id == folder }) folder = null
     val used = remember(books, needs) {
         needs.mapNotNull { n ->
@@ -73,7 +75,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
             val room = maxWidth - 32.dp
             val columns = (((room + 16.dp) / 116.dp).toInt()).coerceAtLeast(3)
             val wide = maxWidth >= 600.dp
-            val shown = remember(books, folder) { books.filter { folder == null || it.folderId == folder } }
+            val shown = remember(books, folder) { books.filter { folder == null || tree.within(it.folderId, folder!!) } }
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 40.dp)) {
                 item("recent") {
                     // 쪽 그림이 여럿이라 다시 만들면 걸린다. 화면 밖으로 나가도 그대로 둔다
@@ -99,7 +101,7 @@ fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: Lazy
                 }
                 item("shelf") {
                     Heading("책장", "책장 ${books.size}권", Glyph.RIGHT, library, after = true)
-                    if (folders.isNotEmpty()) Folders(folders, folder) { folder = it }
+                    if (folders.isNotEmpty()) Folders(tree.shown(null, null), folder) { folder = it }
                 }
                 items((listOf<Note?>(null) + shown).chunked(columns), key = { it.first()?.id ?: "new" }) { row ->
                     Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), Arrangement.spacedBy(16.dp)) {

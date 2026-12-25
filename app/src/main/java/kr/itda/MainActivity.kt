@@ -359,7 +359,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     BackHandler { goBack() }
     // 창이 열릴 때마다 새로 붙어서 뒤에 있는 화면보다 먼저 듣는다
     if (open || covered(s)) BackHandler { if (open) open = false else s.back() }
-    val deep = editing || viewing || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && notes.folder != null || tab == 3 && notes.reader.folder != null
+    val deep = editing || viewing || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && (notes.folder != null || notes.desk?.viewer == false) || tab == 3 && (notes.reader.folder != null || notes.desk?.viewer == true)
     val before1 = trail.past.lastOrNull()?.tab
     /** 다른 탭에서 왔으면 그 이름을 적는다. 쓰거나 읽는 화면에는 화살표만 둔다 */
     val backTo = before1?.takeIf { it != tab && !editing && !viewing && !deep }

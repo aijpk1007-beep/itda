@@ -160,7 +160,12 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
     val fit = remember { mutableFloatStateOf(1f) }
     val pull = rememberPullPage()
     val growing = !model.busy && doc.growable() && columns == 1
-    SideEffect { pull.on = growing && !model.pinned; pull.atEnd = { !list.canScrollForward }; pull.add = { model.addPage() } }
+    SideEffect { pull.on = growing && !model.pinned; pull.atEnd = { !list.canScrollForward }; pull.add = { far ->
+        val row = list.firstVisibleItemIndex; val y = list.firstVisibleItemScrollOffset
+        if (mode != PageView.CONTINUOUS && model.wholePage) model.addPage()
+        // 종이가 올라가 있던 자리 그대로 두고 아래에 새 쪽을 붙인다
+        else { model.addPage(stay = true); list.requestScrollToItem(row, y + far.toInt()) }
+    } }
     LaunchedEffect(model.scrollTo) {
         model.scrollTo?.let {
             // 한 쪽씩 넘긴 것이 아니면 돌아갈 자리를 남긴다. 방금 만든 쪽으로 가는 것은 넘긴 것으로 친다
@@ -290,7 +295,8 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         Box(Modifier.palmGuard().horizontalScroll(horizontal, enabled = !model.pinned)) {
             val paged = mode != PageView.CONTINUOUS && model.wholePage
             val viewport = this@BoxWithConstraints.maxHeight - (PAGE_GUTTER * 2).dp
-            LazyColumn(Modifier.width(rowWidth + margin * 2), state = list, userScrollEnabled = !model.pinned,
+            Box(Modifier.width(rowWidth + margin * 2)) {
+            LazyColumn(Modifier.fillMaxWidth().graphicsLayer { translationY = -pull.far }, state = list, userScrollEnabled = !model.pinned,
                 flingBehavior = if (paged) androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list)
                     else ScrollableDefaults.flingBehavior(),
                 horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = PAGE_GUTTER.dp, bottom = PAGE_GUTTER.dp + (kr.ocrnote.ui.photo.LocalPhotoDrawer.current?.cover ?: 0.dp)),
@@ -314,6 +320,11 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                     }
                 }
                 if (growing) item(key = "new-page") { NewPageFoot(model, pull) }
+            }
+            if (growing && pull.far > 0f) ComingPage(doc, model, pull, width, {
+                val info = list.layoutInfo; val foot = info.visibleItemsInfo.find { it.key == "new-page" }
+                (foot?.offset ?: info.viewportEndOffset) - info.viewportStartOffset - pull.far
+            }, Modifier.matchParentSize())
             }
         }
         shield()

@@ -155,7 +155,12 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         shot("new-foot")
         hover(MotionEvent.ACTION_HOVER_MOVE); drag(.8f, .25f); assertEquals(1, pages())
         hover(MotionEvent.ACTION_HOVER_EXIT); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(800))
-        drag(.8f, .25f, "new-pull"); assertEquals(2, pages())
+        // 조금 당기면 제자리로 돌아온다
+        fun top(i: Int) = c.onNodeWithTag(notes.document!!.sheets[i].page.id).fetchSemanticsNode().positionInRoot.y
+        val still = run { drag(.8f, .25f); if (pages() > 1) { c.onNodeWithContentDescription("실행 취소").performClick(); settle() }; repeat(2) { drag(.8f, .72f) }; assertEquals(1, pages()); shot("new-short"); top(0) }
+        // 떼는 순간 보던 쪽이 건너뛰지 않고, 새 쪽이 바로 아래에 붙는다
+        var held = 0f; root.performTouchInput { val x = width * .5f; down(Offset(x, height * .8f)); repeat(14) { moveTo(Offset(x, height * (.8f - .035f * (it + 1)))) } }; shot("new-pull"); held = top(0); assertTrue("$held $still", held < still - 100)
+        root.performTouchInput { up() }; settle(); assertEquals(2, pages()); shot("new-added"); assertEquals(held, top(0), 2f)
         // 비어 있어도 당길 때마다 하나씩 는다. 되돌리기 한 번에 하나씩 빠진다
         repeat(6) { if (pages() < 3) drag(.8f, .25f) }; assertEquals(3, pages()); shot("new-page"); c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(2, pages())
         c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(1, pages())

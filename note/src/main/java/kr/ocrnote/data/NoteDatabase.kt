@@ -261,7 +261,6 @@ interface NoteDao {
     /** 이름 없는 노트에 대신 보일 첫 글 */
     @Query("""SELECT n.id AS id, (SELECT substr(s.text,1,60) FROM SearchEntry s JOIN Page p ON p.id=s.pageId WHERE s.noteId=n.id AND s.kind IN ('TEXT','PAGE','OCR') ORDER BY p.position, s.y, s.id LIMIT 1) AS title
         FROM Note n WHERE length(n.title)<12 AND n.id NOT IN (SELECT snapshotId FROM Excerpt)""") fun firstWords(): Flow<List<FirstWords>>
-    @Update fun update(folder: Folder)
     @Query("SELECT DISTINCT noteId FROM Page WHERE pdfId IS NOT NULL") fun textbooks(): Flow<List<String>>
     @Query("SELECT * FROM Note WHERE id NOT IN (SELECT snapshotId FROM Excerpt) ORDER BY updatedAt DESC") fun books(): Flow<List<Note>>
     @Insert fun insert(folder: Folder)
@@ -276,7 +275,6 @@ interface NoteDao {
     @Upsert fun put(form: TableForm)
     @Query("DELETE FROM TableForm WHERE id=:id") fun dropTableForm(id: String)
     @Query("DELETE FROM Folder WHERE id=:id") fun dropFolder(id: String)
-    @Query("UPDATE Folder SET name=:name WHERE id=:id") fun nameFolder(id: String, name: String)
     @Update fun update(note: Note)
 
     @Query("""

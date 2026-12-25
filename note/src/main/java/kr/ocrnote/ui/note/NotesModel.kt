@@ -15,6 +15,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.produceIn
@@ -99,7 +100,19 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     val textbooks = db.notes().textbooks().inModel()
     val books = db.notes().books().inModel()
-    val folders = db.notes().folders().inModel()
+    /** Note의 폴더. Viewer의 폴더는 [readFolders]다 */
+    val folders = db.notes().folders().map { l -> l.filter { !it.viewer } }.inModel()
+    val readFolders = db.notes().folders().map { l -> l.filter { it.viewer } }.inModel()
+    private val shelving = Mutex()
+    /** 열려 있는 정리하기 화면 */
+    var desk by mutableStateOf<Tidy?>(null)
+    /** 폴더와 노트의 자리를 바꾼다. 끝나면 그대로 되돌리는 일을 건네준다 */
+    @androidx.annotation.VisibleForTesting fun allFolders() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { db.notes().allFolders() }
+    @androidx.annotation.VisibleForTesting fun allNotes() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { db.notes().books().first() }
+    fun shelve(plan: ShelfPlan, done: (ShelfPlan) -> Unit = {}) { viewModelScope.launch {
+        try { val back = shelving.withLock { withContext(Dispatchers.IO) { db.shelve(plan) } }; done(back) }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { error = "폴더를 바꾸지 못했습니다." }
+    } }
     var folder by mutableStateOf(state.get<String>("folder"))
         private set
 
@@ -606,6 +619,36 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
 
+    /** 여러 PDF를 저마다 새 문서로 넣는다. 열지는 않는다. 못 가져온 것이 있어도 나머지는 넣는다 */
+    internal fun importPdfs(items: List<Pair<Uri, Note>>, done: (Int) -> Unit) {
+        if (busy || items.isEmpty()) return
+        val app = getApplication<Application>()
+        runImport("PDF 복사 중") {
+            var count = 0
+            for ((k, x) in items.withIndex()) {
+                val (uri, note) = x; val temp = java.io.File.createTempFile("book", ".pdf", app.cacheDir)
+                importing = ImportStep.Progress("PDF ${k + 1} / ${items.size} 가져오는 중")
+                try {
+                    withContext(Dispatchers.IO) {
+                        val id = app.stagePdf(uri, temp)
+                        val doc = app.openBookPdf(temp).use { source ->
+                            if (source.isEncrypted) throw SecurityException()
+                            Document(note, emptyList()).insertPdf(-1, source.bookPages(id, null) { ensureActive() })
+                        }
+                        writes.withLock { withContext(NonCancellable) {
+                            val file = pdfFile(app.filesDir, id); file.parentFile!!.mkdirs()
+                            if (!file.exists()) check(temp.renameTo(file))
+                            try { store.save(doc) } catch (e: Exception) { store.discardUnusedPdf(id); throw e }
+                        } }
+                    }
+                    count++
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { currentCoroutineContext().ensureActive() } finally { temp.delete() }
+            }
+            importing = if (count == items.size) null else ImportStep.Failure("${items.size}개 가운데 ${items.size - count}개를 가져오지 못했어요. 암호가 걸렸거나 손상된 파일일 수 있어요.")
+            done(count)
+        }
+    }
+
     fun cancelImport() {
         importJob?.cancel()
         importJob = null
@@ -828,14 +871,6 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     /** 여러 권을 한꺼번에 바꾼다. 차례(고친 때)는 그대로 둔다 */
     internal fun updateAll(notes: List<Note>) = perform("노트를 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.runInTransaction { notes.forEach(store::update) } } }
-    internal fun nameFolder(id: String, name: String) = perform("폴더 이름을 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().nameFolder(id, name) } }
-    internal fun change(value: Folder) = perform("폴더를 바꾸지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().update(value) } }
-    /** 폴더만 지운다. 안의 공책은 폴더 없이 남는다 */
-    internal fun dropFolder(value: Folder) = perform("폴더를 지우지 못했습니다.") { withContext(Dispatchers.IO) { db.notes().dropFolder(value.id) } }
-    internal fun restoreFolder(value: Folder, notes: List<String>) = perform("폴더를 되돌리지 못했습니다.") {
-        withContext(Dispatchers.IO) { db.runInTransaction { db.notes().insert(value); notes.forEach { id -> db.notes().note(id)?.let { store.update(it.copy(folderId = value.id)) } } } }
-    }
-
     internal fun open(id: String? = null, newBook: Document? = null, page: String? = null, spot: Flash? = null, image: Uri? = null) = perform("노트를 열 수 없습니다.") {
         val loaded = withContext(Dispatchers.IO) {
             if (id == null) {
@@ -1329,10 +1364,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }))
     }
 
-    fun addPage(paper: Paper? = null) {
+    /** [stay]면 보던 자리에 둔 채 아래에 붙인다 */
+    fun addPage(paper: Paper? = null, stay: Boolean = false) {
         val doc = document ?: return
         selected = null
-        scrollTo = doc.sheets.size
+        if (!stay) scrollTo = doc.sheets.size
         val made = doc.newSheet(doc.sheets.size)
         val page = if (paper == null) made else made.copy(page = made.page.copy(paper = paper, paperData = null))
         // 되돌리면 비어 있는 동안에만 다시 빠진다

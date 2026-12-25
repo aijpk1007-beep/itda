@@ -90,38 +90,14 @@ internal val folderColors = listOf(0xFF8FB0D6, 0xFF9CC9B8, 0xFFE0A9B2, 0xFFE6CF9
 internal val Folder.tint get() = folderColors.find { it.toArgb() == color } ?: folderColors[position.mod(6)]
 internal val Folder.plainName get() = withoutEmoji(name).ifBlank { "이름 없음" }
 
-private fun path(d: String) = PathParser().parsePathString(d).toPath()
-private val folderBack: Path by lazy { path("M0 14a9 9 0 0 1 9-9h27q5 0 8 4l5 7h42a9 9 0 0 1 9 9v96a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9z") }
-private val folderFront: Path by lazy { path("M0 38a8 8 0 0 1 8-8h84a8 8 0 0 1 8 8v83a9 9 0 0 1-9 9H9a9 9 0 0 1-9-9z") }
-private val folderEdge: Path by lazy { path("M1 38a7 7 0 0 1 7-7h84a7 7 0 0 1 7 7") }
-
-/** 세워 둔 서류철. 노트와 너비도 높이도 같다. 책을 끌어 올리면([over]) 테두리가 생긴다 */
-@Composable
-internal fun FolderFace(name: String, tint: Color, modifier: Modifier, over: Boolean = false) {
-    val p = LocalPalette.current
-    BoxWithConstraints(modifier.aspectRatio(COVER).drawBehind {
-        scale(size.width / 100f, size.height / 130f, Offset.Zero) {
-            // 바닥에 닿은 엷은 그림자
-            for (i in 1..3) drawRoundRect(Color(0xFF4A3F2A).copy(alpha = .04f), Offset(-i * .3f, 26f + i), Size(100f + i * .6f, 104f + i * .5f), CornerRadius(10f))
-            drawPath(folderBack, tint); drawPath(folderBack, Color.Black.copy(alpha = .12f))
-            // 사이에 꽂힌 종이
-            drawRoundRect(Color.White.copy(alpha = .85f), Offset(6f, 23f), Size(88f, 40f), CornerRadius(4f))
-            drawPath(folderFront, tint); drawPath(folderEdge, Color.White.copy(alpha = .5f), style = Stroke(1.2f))
-            if (over) { drawPath(folderBack, p.note, style = Stroke(2.6f)); drawPath(folderFront, p.noteB.copy(alpha = .55f)) }
-        }
-    }) {
-        val e = emojiOf(name)
-        val size = with(LocalDensity.current) { (maxWidth * .3f).toSp() }; val top = maxHeight * .23f
-        if (e.isNotEmpty()) Box(Modifier.padding(top = top).fillMaxSize(), Alignment.Center) { T(e, size, lines = 1) }
-    }
-}
+internal fun Modifier.headRow() = layout { m, c -> val box = m.measure(c); layout(box.width, (box.height - 14.dp.roundToPx()).coerceAtLeast(0)) { box.place(0, 0) } }
 
 /** 폴더와 노트를 나누는 작은 제목. [open]이 있으면 눌러서 접고 편다 */
 @Composable
 internal fun ShelfHead(text: String, count: Int, open: Boolean? = null, toggle: () -> Unit = {}) {
     val p = LocalPalette.current
     // 칸 사이가 넓어서 제목은 제 아래 것에 가까이 붙인다
-    Row(Modifier.layout { m, c -> val box = m.measure(c); layout(box.width, (box.height - 14.dp.roundToPx()).coerceAtLeast(0)) { box.place(0, 0) } }.height(40.dp).then(if (open == null) Modifier else Modifier.tap(onClick = toggle).semantics(mergeDescendants = true) { contentDescription = if (open) "$text 접기" else "$text $count, 펴기" }), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+    Row(Modifier.headRow().height(40.dp).then(if (open == null) Modifier else Modifier.tap(onClick = toggle).semantics(mergeDescendants = true) { contentDescription = if (open) "$text 접기" else "$text $count, 펴기" }), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
         T(text, 14.sp, color = p.mut, weight = FontWeight.Medium, lines = 1)
         if (open == false) T("$count", 14.sp, color = p.mut, lines = 1)
         if (open != null) Icon(if (open) Glyph.DOWN else Glyph.RIGHT, 13.dp, p.mut)
@@ -133,20 +109,6 @@ internal fun ShelfHead(text: String, count: Int, open: Boolean? = null, toggle: 
 internal fun ShelfLabel(name: String, faint: Boolean, whole: String, sub: @Composable RowScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(top = 9.dp), horizontalAlignment = Alignment.CenterHorizontally) {
     BookName(name, Modifier.fillMaxWidth(), faint, whole)
     Row(Modifier.padding(top = 1.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { sub() }
-}
-
-/** 책장의 폴더 한 칸 */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun FolderTile(f: Folder, count: String, list: Boolean, modifier: Modifier = Modifier, over: Boolean = false, open: () -> Unit, menu: () -> Unit) {
-    val p = LocalPalette.current
-    val press = modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = "폴더 메뉴", onLongClick = menu, onClick = open).semantics { contentDescription = "폴더 ${f.plainName}, $count" }
-    if (list) Row(press.fillMaxWidth().heightIn(min = 64.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Box(Modifier.width(42.dp), Alignment.Center) { FolderFace(f.name, f.tint, Modifier.width(38.dp), over) }; T(f.plainName, 16.sp, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1); T(count, 13.sp, color = p.mut)
-    } else Column(press) {
-        FolderFace(f.name, f.tint, Modifier.fillMaxWidth(), over)
-        ShelfLabel(f.plainName, false, f.plainName) { T(count, 12.sp, color = p.mut, lines = 1) }
-    }
 }
 
 /** 표지가 첫 쪽이면 이모지를 이름 앞에 적는다 */

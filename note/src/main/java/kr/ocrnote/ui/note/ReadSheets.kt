@@ -182,7 +182,7 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
     val p = LocalPalette.current; val book = r.book
     var props by remember { mutableStateOf(false) }
     val note = shelf.find { it.id == doc.note.id } ?: doc.note
-    if (props) BookActions(note, folders, r.root) { props = false; r.sheet = null; r.finish { r.book.refresh(setOf(note.id)) } }
+    if (props) BookActions(note, folders, r.root, viewer = true) { props = false; r.sheet = null; r.finish { r.book.refresh(setOf(note.id)) } }
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp), weight = FontWeight.Bold, lines = 1)
         Head("넘기는 방법")
