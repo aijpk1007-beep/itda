@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>it:da 휴대폰 필기 크기</title>
+<meta name="claude:search" content="it:da 노트를 휴대폰에서 쓸 때 종이를 얼마나 크게 보일지 S펜으로 직접 써 보는 시안. 폰 종이, A4, PDF를 바꿔 가며 쓰고, 오른쪽 위의 배율 알약을 누르면 몇 퍼센트로 볼지 고르거나 전체 너비로 돌아간다. 크림색 바탕에 갈색 노트 화면이다.">
+<style>
+:root{color-scheme:light dark;--desk:light-dark(#efe6da,#14161b);--bg:light-dark(#fffdf7,#20232a);--room:light-dark(#efefec,#17191e);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#5b6571,#a9b2bd);--ln:light-dark(#e1e6eb,#343b44);--sf:light-dark(#fff,#2a2e36);--seg:light-dark(#e8ecf1,#30353e);--note:light-dark(#8a4b1d,#e9b48a);--noteb:light-dark(#f7e8d6,#43301f);--on:light-dark(#fff,#2a1a0c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%;overscroll-behavior:none}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.45 Roboto,"Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow:hidden;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}button:focus-visible{outline:2px solid var(--note);outline-offset:2px}
+svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+main{height:100%;max-width:480px;margin:auto;display:flex;flex-direction:column;background:var(--bg);position:relative}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.top{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--desk)}.top .seg{flex:1}
+.seg{display:flex;background:var(--seg);border-radius:14px;padding:3px}.seg button{flex:1;min-height:44px;padding:0 12px;border-radius:11px;font-size:15px;color:var(--mut)}.seg [aria-pressed=true]{background:var(--sf);color:var(--ink);font-weight:700}
+.top>button{min-height:50px;padding:0 16px;border-radius:14px;background:var(--note);color:var(--on);font-weight:700;font-size:15px}
+.bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--ln)}.bar .seg{flex:0 0 auto}.bar .seg [aria-pressed=true]{color:var(--note)}
+.bar>button{width:44px;height:44px;border-radius:12px;display:grid;place-items:center}.bar>button:disabled{opacity:.3}.bar s{flex:1}
+#pens{display:flex}#pens button{width:44px;height:44px;display:grid;place-items:center;border-radius:12px}#pens i{border-radius:9px;width:22px;background:#2c56b0}:root[data-theme=dark] #pens i{background:#8fb0f5}#pens [aria-pressed=true]{background:var(--noteb)}
+.desk{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--room)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#pill{position:absolute;right:12px;top:12px;display:flex;align-items:center;background:var(--sf);border-radius:26px;box-shadow:0 2px 10px #0002,0 0 0 1px var(--ln);transition:opacity .25s;font-size:16px;font-weight:600}
+#pill.dimmed{opacity:.6}.off{opacity:0!important;pointer-events:none;visibility:hidden}
+#pill button{height:48px;min-width:48px;display:grid;place-items:center}#pct{padding:0 12px 0 18px}#fit{padding:0 14px 0 12px;border-left:1px solid var(--ln)!important}
+#menu{position:absolute;right:12px;top:68px;background:var(--sf);border-radius:18px;box-shadow:0 6px 24px #0003,0 0 0 1px var(--ln);padding:6px;display:grid;min-width:168px}#menu[hidden]{display:none}
+#menu button{min-height:46px;padding:0 14px;border-radius:12px;text-align:left;display:flex;justify-content:space-between;gap:16px;align-items:center}#menu small{color:var(--mut);font-size:13px}#menu [aria-pressed=true]{background:var(--noteb);color:var(--note);font-weight:700}
+#next{position:absolute;right:12px;bottom:16px;height:52px;padding:0 20px 0 16px;border-radius:26px;background:var(--note);color:var(--on);font-weight:700;display:flex;align-items:center;gap:8px;box-shadow:0 3px 12px #0003;transition:opacity .2s}
+#say{position:absolute;left:12px;bottom:16px;max-width:calc(100% - 160px);background:light-dark(#292e36,#e8ebf0);color:light-dark(#fff,#20232a);padding:10px 14px;border-radius:14px;font-size:14px;transition:opacity .3s;pointer-events:none}
+#panel{position:absolute;inset:auto 0 0;background:var(--sf);border-radius:22px 22px 0 0;box-shadow:0 -6px 28px #0003;padding:16px 18px 22px;z-index:3}#panel[hidden]{display:none}
+#panel h2{font-size:17px;margin:0;flex:1}#panel p{margin:12px 0 6px;font-size:14px;color:var(--mut)}#panel p b{color:var(--ink)}#panel .hd{display:flex;align-items:center}#panel .hd button{min-height:44px;padding:0 6px;color:var(--note);font-weight:700}
+.sw{width:100%;min-height:50px;display:flex;align-items:center;justify-content:space-between;text-align:left}.sw i{width:46px;height:28px;border-radius:14px;background:var(--seg);position:relative;flex:none;transition:background .15s}.sw i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:transform .15s}.sw[aria-checked=true] i{background:var(--note)}.sw[aria-checked=true] i::after{transform:translateX(18px)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<main><h1>it:da 휴대폰 필기 크기 시안</h1>
+<div class="top"><div class="seg" id="papers"><button data-v="phone">폰 종이</button><button data-v="a4">A4</button><button data-v="pdf">PDF</button></div><button id="tune">조절</button></div>
+<div class="bar"><div class="seg" id="modes"><button data-v="read">읽기</button><button data-v="pen">펜</button></div><div id="pens"></div><s></s>
+<button id="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3" transform="translate(0 -1.5)"/></svg></button></div>
+<div class="desk"><canvas id="cv" aria-label="쓰는 종이"></canvas>
+<div id="pill"><button id="pct" aria-label="배율 고르기"></button><button id="fit"></button></div><div id="menu" hidden></div>
+<button id="next" class="off"><svg viewBox="0 0 24 24"><path d="M20 5v6a4 4 0 0 1-4 4H5M9 11l-4 4 4 4"/></svg>다음 줄</button><div id="say" role="status" class="off"></div></div>
+<div id="panel" hidden><div class="hd"><h2>써 보고 고르기</h2><button id="shut">닫기</button></div>
+<p>펜을 쥐면 이만큼 크게 <b id="mm"></b></p><div class="seg" id="sizes"></div>
+<p>폰 종이의 줄 간격</p><div class="seg" id="gaps"><button data-v="36">좁게 6mm</button><button data-v="44">보통 7mm</button><button data-v="56">넓게 9mm</button></div>
+<button class="sw" id="follow" role="switch">오른쪽 끝에 가면 종이가 따라오기<i></i></button><button class="sw" id="finger" role="switch">손가락으로도 쓰기<i></i></button><button class="sw" id="wipe" style="color:var(--note);font-weight:700">쓴 것 모두 지우기</button></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i),cv=$('cv'),c=cv.getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let S={paper:'a4',mode:'pen',mm:.5,big:2,gap:44,follow:true,finger:true,own:{},ink:{phone:[],a4:[],pdf:[]}};
+let W=0,H=0,z=1,x=0,y=0,live=null,pid=null,penSeen=false,anim=0,wait=0,idle=0,sayT=0,mark=null;const touch=new Map();let pan=null;
+// 쪽의 크기는 포인트다. 폰 종이는 폭이 휴대폰과 같다
+const page=()=>S.paper=='phone'?{w:390,h:844,r:S.gap,top:S.gap*1.5}:{w:595,h:842,r:S.paper=='pdf'?25:28,top:56},ink=()=>S.ink[S.paper],PAD=8;
+const k=(q=z)=>(W-PAD*2)/page().w*q,want=()=>S.paper=='phone'?(S.own.phone||1):(S.own[S.paper]||S.big);
+const hold=(X,Y,Z)=>{const p=page(),s=k(Z),w=p.w*s,h=p.h*s,b=H*.45;return[w+PAD*2<=W+1?(W-w)/2:Math.min(PAD,Math.max(W-PAD-w,X)),h+PAD*2<=H?PAD+4:Math.min(PAD+4,Math.max(H-h-b,Y))]};
+const TEXT=['3장  소방 전기 회로','1. 회로의 기본 요소','전기 회로는 전원, 부하, 배선으로 이루어진다. 전원은 전류를 흐르게','하는 힘을 만들고, 부하는 전기 에너지를 빛이나 열로 바꾼다.','','2. 옴의 법칙','저항이 일정하면 전류는 전압에 비례한다. 전압이 두 배가 되면','전류도 두 배가 되고, 저항이 두 배가 되면 전류는 절반이 된다.','','예제 1','저항이 20Ω인 회로에 100V를 걸었을 때 흐르는 전류를 구하시오.','','','','예제 2','직렬로 이은 두 저항이 각각 10Ω, 30Ω일 때 전체 저항을 구하시오.'];
+function line(s){c.beginPath();c.moveTo(s[0][0],s[0][1]);if(s.length==1)c.lineTo(s[0][0]+.01,s[0][1]);for(let i=1;i<s.length;i++)c.quadraticCurveTo(s[i-1][0],s[i-1][1],(s[i-1][0]+s[i][0])/2,(s[i-1][1]+s[i][1])/2);if(s.length>1)c.lineTo(...s.at(-1));c.stroke()}
+function draw(){const d=devicePixelRatio||1,p=page(),s=k();c.setTransform(d,0,0,d,0,0);c.clearRect(0,0,W,H);c.setTransform(d*s,0,0,d*s,d*x,d*y);c.shadowColor='#0003';c.shadowBlur=6*d;c.fillStyle='#fff';c.fillRect(0,0,p.w,p.h);c.shadowBlur=0;c.shadowColor='transparent';
+c.save();c.beginPath();c.rect(0,0,p.w,p.h);c.clip();
+if(S.paper=='pdf'){c.fillStyle='#22262c';TEXT.forEach((t,i)=>{c.font=(i==0?'700 21px':/^(\d\.|예제)/.test(t)?'700 15px':'14px')+' "Noto Sans KR",sans-serif';c.fillText(t,56,84+i*25)})}
+else{c.strokeStyle='#dfe3ea';c.lineWidth=1/s;c.beginPath();for(let v=p.top;v<p.h-10;v+=p.r){c.moveTo(0,v);c.lineTo(p.w,v)}c.stroke()}
+c.lineCap=c.lineJoin='round';c.strokeStyle='#2c56b0';for(const t of ink()){c.lineWidth=t.w;line(t.s)}if(live){c.lineWidth=live.w;line(live.s)}
+if(mark){c.globalAlpha=mark.a;c.strokeStyle='#8a4b1d';c.lineWidth=2/s;c.beginPath();c.moveTo(mark.x,mark.y-p.r*.8);c.lineTo(mark.x,mark.y);c.stroke();c.globalAlpha=1}c.restore();
+$('pct').textContent=Math.round(z*100)+'%';const whole=z<=1.01;$('fit').setAttribute('aria-label',whole?'쓰는 크기로':'전체 너비로');$('fit').innerHTML=whole?'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8v8M8 12h8"/></svg>':'<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M8 12h8M10 9.5 7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5"/></svg>';
+$('undo').disabled=!ink().length}
+function pill(on){const q=$('pill');q.classList.toggle('off',!!live||(z<=1.01&&(S.mode=='read'||S.paper=='phone')&&!on));q.classList.remove('dimmed');clearTimeout(idle);idle=setTimeout(()=>{q.classList.add('dimmed');if(z<=1.01&&(S.mode=='read'||S.paper=='phone'))q.classList.add('off')},2200)}
+function go(X,Y,Z,ms=260){cancelAnimationFrame(anim);const a=[x,y,z],b=[...hold(X,Y,Z),Z],t0=performance.now();if(still||!ms){[x,y,z]=b;draw();return}
+const f=t=>{const u=Math.min(1,(t-t0)/ms),e=1-(1-u)**3;[x,y,z]=a.map((v,i)=>v+(b[i]-v)*e);draw();if(u<1)anim=requestAnimationFrame(f)};anim=requestAnimationFrame(f)}
+// 마지막에 쓴 곳, 없으면 지금 보이는 왼쪽 위를 기준으로 키운다
+function zoom(Z,ms){const l=ink().at(-1),s=k(),n=k(Z);let px=0,sy=PAD+4,py=Math.max(0,(PAD+4-y)/s);const e=l&&l.s.at(-1),ey=e&&y+e[1]*s;if(e&&ey>0&&ey<H){py=e[1];sy=Math.min(H*.6,Math.max(80,ey));px=Math.max(0,row().left-16)}
+go(PAD-(px>40?px*n-PAD:0),sy-py*n,Z,ms);setTimeout(pill,0,true)}
+function row(){const l=ink();if(!l.length)return{left:30,h:0,b:0};const p=page(),yy=t=>t.s.map(q=>q[1]),last=l.slice(-1)[0],mid=t=>{const v=yy(t);return(Math.min(...v)+Math.max(...v))/2},m=mid(last),on=l.filter(t=>Math.abs(mid(t)-m)<p.r*.75);return{left:Math.min(...on.flatMap(t=>t.s.map(q=>q[0]))),h:Math.max(...on.flatMap(yy))-Math.min(...on.flatMap(yy)),b:Math.max(...on.flatMap(yy))}}
+function after(){$('next').classList.toggle('off',S.mode!='pen'||!ink().length);pill()}
+function follow(e){clearTimeout(wait);if(!S.follow||z<=1.01)return;wait=setTimeout(()=>{const sx=x+e[0]*k();if(live||sx<W*.74||x+page().w*k()<=W-PAD+1)return;go(x-(sx-W*.3),y,z,320)},420)}
+function say(t){$('say').textContent=t;$('say').classList.remove('off');clearTimeout(sayT);sayT=setTimeout(()=>$('say').classList.add('off'),2600)}
+const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]},pt=e=>{const[a,b]=at(e),s=k();return[(a-x)/s,(b-y)/s]};
+function base(){const v=[...touch.values()];if(!v.length){pan=null;return}const m=[v.reduce((a,q)=>a+q[0],0)/v.length,v.reduce((a,q)=>a+q[1],0)/v.length];pan={m,d:v.length>1?Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1]):0,x,y,z,n:v.length}}
+cv.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();cancelAnimationFrame(anim);clearTimeout(wait);$('menu').hidden=true;$('panel').hidden=true;try{cv.setPointerCapture(e.pointerId)}catch{}
+if(e.pointerType=='pen'&&!penSeen){penSeen=true;S.finger=false;ui()}
+const write=S.mode=='pen'&&(e.pointerType!='touch'||S.finger&&!touch.size&&!live);
+if(e.pointerType=='touch'){if(live&&pid!=null&&live.pen)return;touch.set(e.pointerId,at(e));if(touch.size>1&&live){live=null;pid=null}}else if(!write)touch.set(e.pointerId,at(e));
+if(write){if(e.pointerType!='touch')touch.clear();mark=null;live={w:S.mm*2.835,s:[pt(e)],pen:e.pointerType!='touch'};pid=e.pointerId;$('next').classList.add('off');pill();draw()}else base()});
+cv.addEventListener('pointermove',e=>{if(live&&e.pointerId==pid){for(const q of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const v=pt(q),l=live.s.at(-1);if(Math.hypot(v[0]-l[0],v[1]-l[1])*k()>.6)live.s.push(v)}draw();return}
+if(!touch.has(e.pointerId)||live)return;touch.set(e.pointerId,at(e));if(!pan)base();const v=[...touch.values()],m=[v.reduce((a,q)=>a+q[0],0)/v.length,v.reduce((a,q)=>a+q[1],0)/v.length];
+let Z=pan.z;if(pan.n>1&&v.length>1)Z=Math.min(5,Math.max(1,pan.z*Math.hypot(v[0][0]-v[1][0],v[0][1]-v[1][1])/pan.d));if(Math.abs(Z-1)<.04)Z=1;const r=Z/pan.z;[x,y]=hold(m[0]-(pan.m[0]-pan.x)*r,m[1]-(pan.m[1]-pan.y)*r,Z);if(Z!=z){z=Z;if(S.mode=='pen')S.own[S.paper]=Z;pill(true);ui()}draw()});
+const up=e=>{if(live&&e.pointerId==pid){const l=live;live=null;pid=null;if(e.type!='pointercancel'){ink().push(l);follow(l.s.at(-1))}after();draw();return}if(touch.delete(e.pointerId))base()};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey){const[a,b]=at(e),Z=Math.min(5,Math.max(1,z*Math.exp(-e.deltaY/200))),r=Z/z;[x,y]=hold(a-(a-x)*r,b-(b-y)*r,Z);z=Z;pill(true)}else[x,y]=hold(x-e.deltaX,y-e.deltaY,z);draw()},{passive:false});
+$('next').onclick=()=>{const r=row(),p=page(),n=Math.max(1,Math.round(r.h/p.r+.15)),X=r.left,Y=(S.paper=='pdf'?r.b:p.top+Math.round((r.b-p.top-p.r*.15)/p.r)*p.r)+n*p.r;clearTimeout(wait);const s=k(),sy=y+(Y-n*p.r)*s;mark={x:X,y:Y,a:1};go(z<=1.01?x:Math.min(PAD,W*.08-X*s),Math.min(y,sy-Y*s),z,300);const t0=performance.now(),m=mark,f=()=>{const u=(performance.now()-t0-1400)/500;if(mark!=m)return;if(u>=1){mark=null;draw();return}m.a=u>0?1-u:1;draw();requestAnimationFrame(f)};requestAnimationFrame(f)};
+$('pct').onclick=()=>{const m=$('menu'),l=[1,1.5,2,2.5,3];m.innerHTML=l.map(v=>`<button data-v="${v}" aria-pressed="${Math.abs(v-z)<.02}">${v*100}%<small>${v==1?'전체 너비':'줄 간격 '+mm(v)+'mm'}</small></button>`).join('');m.hidden=!m.hidden;pill(true);clearTimeout(idle)};
+$('menu').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;if(S.mode=='pen')S.own[S.paper]=v;$('menu').hidden=true;zoom(v);ui()};
+// 전체 너비로 갔다가 다시 누르면 쓰던 크기로 돌아온다
+$('fit').onclick=()=>{$('menu').hidden=true;zoom(z>1.01?1:Math.max(want(),S.paper=='phone'?1.5:1.01)>1.02?Math.max(want(),S.paper=='phone'?1.5:1):S.big)};
+$('undo').onclick=()=>{ink().pop();after();draw()};$('tune').onclick=()=>{$('panel').hidden=!$('panel').hidden;$('menu').hidden=true};$('shut').onclick=()=>$('panel').hidden=true;
+const mm=v=>(page().r*(W-PAD*2)/page().w*v*25.4/160).toFixed(1).replace('.0','');
+function ui(){const set=(id,v)=>{for(const b of $(id).querySelectorAll('button'))b.setAttribute('aria-pressed',b.dataset.v==v)};set('papers',S.paper);set('modes',S.mode);set('pens',S.mm);set('sizes',S.big);set('gaps',S.gap);$('follow').setAttribute('aria-checked',S.follow);$('finger').setAttribute('aria-checked',S.finger);$('mm').textContent=S.paper=='phone'?'(A4와 PDF에서)':'줄 간격 '+mm(S.big)+'mm'}
+const pick=(id,f)=>$(id).onclick=e=>{const b=e.target.closest('button');if(b){f(b.dataset.v);ui()}};
+$('pens').innerHTML=[.3,.5,.7].map(v=>`<button data-v="${v}" aria-label="${v}mm 펜"><i style="height:${v*7}px"></i></button>`).join('');$('sizes').innerHTML=[1.5,2,2.5,3].map(v=>`<button data-v="${v}">${v*100}%</button>`).join('');
+function start(){z=1;[x,y]=hold(0,PAD+4,1);after();draw();if(S.mode=='pen'&&want()>1)zoom(want(),0);pill(true)}
+pick('papers',v=>{S.paper=v;mark=null;start();say(v=='phone'?'폭이 화면에 꼭 맞아 옆으로 밀 일이 없어요':v=='a4'?'펜을 쥐면 크게, 읽기를 누르면 전체 너비':'PDF 여백에도 크게 써 보세요')});
+pick('modes',v=>{S.mode=v;zoom(v=='pen'?want():1);after()});pick('pens',v=>{S.mm=+v;if(S.mode!='pen'){S.mode='pen';zoom(want())}});
+pick('sizes',v=>{S.big=+v;if(S.paper=='phone')S.paper='a4';delete S.own.a4;delete S.own.pdf;S.mode='pen';zoom(S.big)});pick('gaps',v=>{S.gap=+v;S.paper='phone';S.mode='pen';start()});
+$('follow').onclick=()=>{S.follow=!S.follow;ui()};$('finger').onclick=()=>{S.finger=!S.finger;ui()};$('wipe').onclick=()=>{S.ink[S.paper]=[];$('panel').hidden=true;after();draw()};
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1,first=!W,w=W;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;if(first)start();else{if(w!=W)[x,y]=[x*W/w,y*W/w];[x,y]=hold(x,y,z)}draw();ui()}
+const boot=d=>{if(d?.ink)S={...S,...d};new ResizeObserver(size).observe(cv.parentElement);say('S펜으로 바로 써 보세요')};window.claude?.hot?.snapshot?.(()=>S);window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data);
+document.fonts?.ready.then(()=>W&&draw());window.__z=()=>({z,x,y,W,H,n:ink().length,S,sx:q=>x+q*k(),row:row()})
+}</script></body></html>
