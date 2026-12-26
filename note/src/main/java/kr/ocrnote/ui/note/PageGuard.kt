@@ -27,6 +27,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -87,7 +88,8 @@ internal fun BackChip(from: Int?, modifier: Modifier, tint: androidx.compose.ui.
 /** 마지막 쪽에서 당기거나 눌러 새 쪽을 만들 수 있는가. 비어 있어도 된다. PDF는 더보기에서만 넣는다 */
 internal fun Document.growable() = sheets.lastOrNull()?.let { it.page.pdfId == null } == true
 
-/** 마지막 쪽에서 더 당긴 만큼. 종이가 손가락을 따라 [far]만큼 올라가고 아래에 틈이 열린다 */
+/** 마지막 쪽에서 더 당긴 만큼. 종이가 손가락을 따라 [far]만큼 올라가고 아래에 틈이 열린다. 모르는 사이에 쪽이 늘지 않게 셋을 지킨다:
+ * 끝까지 넘긴 손짓은 끝에서 멈추고 새로 당겨야 한다, 처음부터 묵직하고 당길수록 더 무겁다, 다 찬 채로 잠깐 머물러야 된다(튕긴 것은 세지 않는다) */
 @Stable
 internal class PullPage(private val reach: Float, private val tick: () -> Unit) : NestedScrollConnection {
     var far by mutableFloatStateOf(0f)
@@ -96,31 +98,47 @@ internal class PullPage(private val reach: Float, private val tick: () -> Unit) 
     var atEnd: () -> Boolean = { false }
     /** 당긴 만큼을 받아, 보던 자리를 지킨 채 쪽을 붙인다 */
     var add: (Float) -> Unit = {}
-    val ready get() = far >= reach
+    /** 손가락을 댈 때 이미 끝이었다 */
+    private var armed = false
+    /** 동그라미가 다 찼다. 잠깐 머물면 [ready]가 된다 */
+    val full by androidx.compose.runtime.derivedStateOf { far >= reach }
+    var ready by mutableStateOf(false)
+        private set
     val part get() = (far / reach).coerceIn(0f, 1f)
-    private fun move(to: Float) { val was = ready; far = to.coerceIn(0f, reach * 1.6f); if (ready && !was) tick() }
+    fun down() { armed = atEnd() }
+    fun held() { if (full && !ready) { ready = true; tick() } }
+    private fun move(to: Float) { far = to.coerceIn(0f, reach * 1.25f); if (far < reach) ready = false }
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (far <= 0f || available.y <= 0f) return Offset.Zero
         val used = minOf(available.y, far); move(far - used); return Offset(0f, used)
     }
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (!on || source != NestedScrollSource.UserInput || available.y >= 0f || !atEnd()) return Offset.Zero
-        // 처음에는 손가락과 거의 같이 가고, 다 차면 무거워진다
-        move(far - available.y * if (ready) .3f else .85f); return Offset(0f, available.y)
+        if (consumed.y != 0f) armed = false
+        if (!on || !armed || source != NestedScrollSource.UserInput || available.y >= 0f || !atEnd()) return Offset.Zero
+        // 손가락으로 4~5cm를 당겨야 다 찬다
+        move(far - available.y * if (full) .12f else .62f - .36f * part); return Offset(0f, available.y)
     }
     override suspend fun onPreFling(available: Velocity): Velocity {
         val from = far; if (from <= 0f) return Velocity.Zero
-        if (ready) { add(from); far = 0f }
+        if (ready) { add(from); far = 0f; ready = false; armed = false }
         else androidx.compose.animation.core.animate(from, 0f, animationSpec = androidx.compose.animation.core.spring(.85f, 420f)) { v, _ -> far = v.coerceAtLeast(0f) }
         return available
     }
 }
 
+/** 다 찬 채로 머물러야 하는 동안 */
+private const val HOLD = 160L
+
 @Composable
 internal fun rememberPullPage(): PullPage {
     val view = LocalView.current; val density = LocalDensity.current.density
-    return remember { PullPage(112 * density) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
+    val pull = remember { PullPage(112 * density) { view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) } }
+    LaunchedEffect(pull.full) { if (pull.full) { delay(HOLD); pull.held() } }
+    return pull
 }
+
+/** 손가락을 댄 때를 알려 준다 */
+internal fun Modifier.pulls(pull: PullPage) = pointerInput(pull) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); pull.down() } }.nestedScroll(pull)
 
 /** 당겨서 열린 틈. 새로 올 종이가 흐리게 비치고, 가운데 동그라미가 차오르다가 ＋가 된다. [top]은 새 종이가 놓일 자리다 */
 @Composable

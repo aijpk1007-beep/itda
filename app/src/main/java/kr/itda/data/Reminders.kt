@@ -72,9 +72,9 @@ object Reminders {
         if (next == null) manager.cancel(intent)
         else if (Build.VERSION.SDK_INT < 31 || manager.canScheduleExactAlarms()) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis(next), intent)
         else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis(next), intent)
-        // 위젯을 놓았으면 자정에 날짜를 바꿔 준다
+        // 위젯을 놓았으면 자정에 날짜를 바꿔 주고, 그 전이라도 일정이 끝나거나 할 일 시각이 지나면 다음 것을 보인다
         val turn = PendingIntent.getBroadcast(c, 1, Intent(c, ReminderReceiver::class.java).setAction("midnight"), FIXED)
-        if (Widgets.any(c)) manager.set(AlarmManager.RTC, millis(now.toLocalDate().plusDays(1).atStartOfDay().plusSeconds(20)), turn) else manager.cancel(turn)
+        if (Widgets.any(c)) manager.set(AlarmManager.RTC, millis(Quick(c, now).turns().plusSeconds(20)), turn) else manager.cancel(turn)
     }
 
     /** 지난번 뒤로 때가 된 알림을 띄운다. 기기가 꺼져 있던 동안의 것은 한 시간 안의 것만 */
@@ -145,13 +145,17 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     "done" -> if (id != null) {
-                        val trip = Quick(context).finish(id); Reminders.clear(context, id); Reminders.refresh(context)
+                        val q = Quick(context); val open = q.todo(id)?.done == null
+                        val trip = q.finish(id); Widgets.finished(context, id.takeIf { open }); Reminders.clear(context, id); Reminders.refresh(context)
                         if (trip != null) Reminders.askTrip(context, trip)
-                        // 줄을 그은 채로 잠깐 두었다가 치운다. 그동안 다시 누르면 되돌아온다
-                        Thread.sleep(Widgets.STAY + 200); Widgets.update(context)
+                        // 되돌리기를 잠깐 띄웠다가 치운다
+                        if (open && Widgets.any(context)) { Thread.sleep(Widgets.STAY + 200); Widgets.update(context) }
                     }
                     "later" -> if (id != null) { val q = Quick(context); q.later(id, q.prefs.later); Reminders.clear(context, id); Reminders.refresh(context) }
                     "day" -> if (id != null) Widgets.pick(context, id)
+                    "go" -> if (id != null) Widgets.go(context, id)
+                    "home" -> if (id != null) Widgets.home(context, id)
+                    "turn" -> if (id != null) Widgets.turn(context, id)
                     else -> { Reminders.fire(context); Reminders.refresh(context) }
                 }
             } finally { pending.finish() }

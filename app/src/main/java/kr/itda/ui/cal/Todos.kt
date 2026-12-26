@@ -149,9 +149,9 @@ fun DayTodos(s: CalState, d: LocalDate, modifier: Modifier = Modifier) {
 
 /** 달력 칸의 할 일 */
 @Composable
-fun TodoChip(t: Todo, wide: Boolean) {
+fun TodoChip(t: Todo, wide: Boolean, back: Color? = null) {
     val p = LocalPalette.current; val done = t.done != null
-    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).semantics(mergeDescendants = true) { contentDescription = "할 일 ${t.name}" }, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).then(if (back != null) Modifier.clip(RoundedCornerShape(3.dp)).background(back).padding(start = 3.dp, top = 1.dp, bottom = 1.dp) else Modifier).semantics(mergeDescendants = true) { contentDescription = "할 일 ${t.name}" }, Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(if (done) p.mut else Color.Transparent).border(1.2.dp, p.mut, CircleShape))
         T(t.name, if (wide) 12.5.sp else 12.sp, color = if (done) p.mut else p.ink, lines = 1, tight = true, strike = done)
     }
@@ -242,6 +242,8 @@ fun TodoSettings(s: CalState) {
     if (kr.itda.data.Reminders.fullBlocked(c)) Next("크게 울리기가 화면을 켤 수 있게 허용하기") { kr.itda.data.Reminders.askFull(c) }
     Sub("첫 화면에 위젯 놓기")
     kr.itda.widget.WIDGETS.forEach { (kind, n) -> Next(n, Glyph.ADD) { if (!kr.itda.widget.pin(c, kind)) s.notice = Notice("첫 화면을 꾹 눌러 위젯에서 it:da를 고르세요") } }
+    val placed = remember { kr.itda.widget.Widgets.placed(c) }
+    if (placed.isNotEmpty()) { Sub("놓은 위젯의 글자, 바탕, 그림"); placed.forEach { (id, n) -> Next(n) { c.startActivity(kr.itda.widget.WidgetSettings.intent(c, id)) } } }
 }
 
 /** 사용자가 정하는 줄임말. 처음에는 비어 있다 */

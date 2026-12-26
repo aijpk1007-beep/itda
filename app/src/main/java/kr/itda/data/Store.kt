@@ -27,6 +27,7 @@ import kr.itda.core.DutyTurn
 import kr.itda.core.Later
 import kr.itda.core.RecordKind
 import kr.itda.core.Shift
+import kr.itda.core.Tints
 import kr.itda.core.Todo
 import kr.itda.core.TodoRepeat
 import kr.itda.core.WorkBook
@@ -57,7 +58,7 @@ data class EventRow(
 ) {
     fun event() = Event(
         id, name, LocalDate.ofEpochDay(day), start, end, allDay, LocalDate.ofEpochDay(lastDay),
-        EventColor.entries.firstOrNull { it.name == color } ?: EventColor.HOME,
+        EventColor.of(color) ?: EventColor.HOME,
         Reminder.entries.firstOrNull { it.name == reminder } ?: Reminder.NONE, dday, series, false, note, kr.itda.core.Flow.decode(steps),
     )
 }
@@ -230,6 +231,12 @@ data class ViewPrefs(
     val hideTitles: Boolean = false,
     /** 알림에서 마지막에 고른 미루기 */
     val later: Later = Later.FIVE,
+    /** 근무 이름에 파스텔 바탕을 깔고 쉬는 날도 적는다 */
+    val pastel: Boolean = false,
+    /** 파스텔 바탕일 때 근무 이름 앞의 작은 그림 */
+    val pictures: Boolean = false,
+    /** 근무, 휴가, 할 일마다 고른 색. 앱과 위젯이 함께 쓴다 */
+    val tints: Map<String, EventColor> = emptyMap(),
 ) {
 
     companion object {
@@ -243,6 +250,7 @@ data class ViewPrefs(
                 getString("turn", null)?.let(DutyTurn::decode), getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getBoolean("homeTies", false), getInt("tieHints", 0),
                 getBoolean("official", false), getString("cuts", "")!!.split('\n').mapNotNull { it.split('\t').takeIf { l -> l.size == 2 } }.associate { it[0] to it[1] }, getBoolean("hideTitles", false),
                 Later.entries.getOrElse(getInt("later", 0)) { Later.FIVE },
+                getBoolean("pastel", false), getBoolean("pictures", false), Tints.decode(getString("tints", "")!!),
             )
         }
     }
@@ -252,5 +260,6 @@ data class ViewPrefs(
         putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes); putBoolean("homeTies", homeTies); putInt("tieHints", tieHints)
         putString("plans", plans.joinToString("\n") { it.encode() }); if (turn != null) putString("turn", turn.encode()) else remove("turn")
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
+        putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
     }.apply()
 }

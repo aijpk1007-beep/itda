@@ -54,6 +54,15 @@
             android:launchMode="singleTop"
             android:taskAffinity=""
             android:theme="@style/Small" />
+        <!-- 위젯의 목록에서 누른 것을 받아 넘기고 바로 사라진다 -->
+        <activity android:name=".widget.Tap" android:excludeFromRecents="true" android:exported="false" android:noHistory="true" android:taskAffinity="" android:theme="@android:style/Theme.NoDisplay" />
+        <activity android:name=".widget.WidgetSettings" android:excludeFromRecents="true" android:exported="false" android:taskAffinity="" android:theme="@style/Small">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" /></intent-filter>
+        </activity>
+        <receiver android:name=".widget.TodayWidget" android:exported="false" android:label="@string/w_today">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_today" />
+        </receiver>
         <receiver android:name=".widget.TodoWidget" android:exported="false" android:label="@string/w_todo">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/w_todo" />

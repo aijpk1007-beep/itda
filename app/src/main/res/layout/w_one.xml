@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/w_card" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
+        <ImageView android:id="@+id/w_circle" android:layout_width="40dp" android:layout_height="48dp" android:paddingStart="4dp" android:paddingEnd="14dp" android:scaleType="fitCenter" android:visibility="gone" />
+        <LinearLayout android:id="@+id/w_text" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical" android:paddingHorizontal="4dp">
+            <TextView android:id="@+id/w_name" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/w_ink" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:textStyle="bold" />
+            <TextView android:id="@+id/w_time" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/w_mut" android:textSize="14sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" />
+        </LinearLayout>
+        <TextView android:id="@+id/w_undo" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/w_cal" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:paddingHorizontal="8dp" android:text="되돌리기" android:textStyle="bold" android:visibility="gone" />
+        <ImageView android:id="@+id/w_plus" android:layout_width="44dp" android:layout_height="40dp" android:background="@drawable/w_add" android:contentDescription="할 일 적기" android:padding="9dp" android:src="@drawable/w_plus" />
+    </LinearLayout>
+</FrameLayout>

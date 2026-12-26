@@ -7,7 +7,61 @@ const val DAY_MINUTES = 1440
 /** 끌어서 옮길 때와 가장 짧은 일정의 단위 */
 const val SNAP = 10
 
-enum class EventColor { CAL, HOME, VIEW, NOTE }
+/** 파스텔 열두 가지. 저장은 이름으로 한다. CAL, HOME, VIEW, NOTE는 네 가지뿐이던 때의 이름이라 바꾸지 않는다. 순서는 위젯의 바탕 그림 번호다 */
+enum class EventColor(val label: String, /** 옅은 바탕 */ val soft: Long, /** 그 바탕과 흰 종이에서 읽히는 글자 */ val deep: Long, val softDark: Long, val deepDark: Long) {
+    HOME("하늘", 0xCFDCF4, 0x3F599A, 0x2B3F66, 0xAEBFF0), PINK("분홍", 0xF9D5D6, 0x9C3A52, 0x5F3038, 0xF5B4C0), GREEN("연두", 0xCFE4D4, 0x34682F, 0x29492F, 0xA9D6A0),
+    VIEW("보라", 0xE2D8F3, 0x6A4196, 0x443663, 0xCBB3EC), NOTE("살구", 0xFBDCC6, 0x814A20, 0x5E3D26, 0xF2B48F), YELLOW("노랑", 0xF8EBC2, 0x735600, 0x53461F, 0xE6CB74),
+    WATER("물빛", 0xC9E6EF, 0x1B5F76, 0x1F4A57, 0x93CFE4), CAL("옥색", 0xC9E8E0, 0x2A644D, 0x1F4C42, 0x97D2B7), PLUM("자두", 0xF3D3E6, 0x8A3372, 0x5A2E4B, 0xEDB0D9),
+    GRASS("풀빛", 0xE0EAC4, 0x525D10, 0x41491F, 0xC9D67F), SAND("모래", 0xE9E0D3, 0x66543C, 0x4A4033, 0xD8C6AB), GRAY("회색", 0xDBDFE4, 0x4A5460, 0x3D444D, 0xC2CAD3);
+    companion object { fun of(name: String?): EventColor? = entries.firstOrNull { it.name == name } }
+}
+
+/** 달력 칸에 적는 그날의 근무. [key]로 색을 찾는다 */
+data class Badge(val text: String, val key: String, val picture: String, val color: EventColor)
+
+/** 근무, 휴가, 출장, 할 일, 공휴일의 색. 사용자가 고른 것이 없으면 처음 정한 색이다 */
+object Tints {
+    const val TODO = "할 일"; const val RED = "공휴일"; const val LEAVE = "휴가"; const val TRIP = "출장"; const val TRAINING = "교육"
+    fun of(key: String, chosen: Map<String, EventColor>, tone: Tone? = null): EventColor = chosen[key] ?: when {
+        key == TODO -> EventColor.PLUM
+        key == RED -> EventColor.YELLOW
+        key == TRIP -> EventColor.GRAY
+        key == TRAINING -> EventColor.SAND
+        key == Shift.REST.label -> EventColor.GRASS
+        tone == Tone.DAY -> EventColor.HOME
+        tone == Tone.EVENING -> EventColor.NOTE
+        tone == Tone.NIGHT || tone == Tone.FULL -> EventColor.PINK
+        tone == Tone.OFF -> EventColor.GREEN
+        else -> chosen[LEAVE] ?: EventColor.VIEW
+    }
+    /** 색을 고를 수 있는 것. 쓰는 근무, 휴가, 나머지 차례다 */
+    fun keys(book: WorkBook, leaves: List<String>): List<Pair<String, Tone?>> =
+        (book.plans.flatMap { p -> p.shifts.filterIndexed { i, _ -> p.form == WorkForm.OFFICE || i in p.order } }.map { it.label to it.tone } +
+            (listOf(LEAVE) + leaves + book.records.filter { it.kind == RecordKind.LEAVE && it.whole }.map { it.name }).filter { it.isNotBlank() }.map { it to null } +
+            listOf(TRIP, TRAINING, TODO, RED).map { it to null }).distinctBy { it.first }
+    fun encode(m: Map<String, EventColor>) = m.entries.joinToString("\n") { "${it.key}\t${it.value.name}" }
+    fun decode(t: String): Map<String, EventColor> = t.split('\n').mapNotNull { l -> l.split('\t').takeIf { it.size == 2 }?.let { (k, v) -> EventColor.of(v)?.let { k to it } } }.toMap()
+}
+
+/** 그날 근무를 한 낱말로. 하루를 비운 휴가, 출장, 근무 차례로 보고 쉬는 날의 '비번'도 적는다 */
+fun DayWork.badge(chosen: Map<String, EventColor>): Badge? {
+    val star = if (duty) "★" else ""
+    val trip = records.firstOrNull { it.kind == RecordKind.TRIP }
+    val a = away
+    return when {
+        a != null && a.kind == RecordKind.LEAVE -> a.name.ifBlank { Tints.LEAVE }.let { Badge(it + star, it, if (it == "병가") "💊" else "🏖️", Tints.of(it, chosen)) }
+        a != null -> Badge(Tints.TRAINING + star, Tints.TRAINING, "📖", Tints.of(Tints.TRAINING, chosen))
+        trip != null -> Badge(Tints.TRIP + star, Tints.TRIP, "🚗", Tints.of(Tints.TRIP, chosen))
+        else -> main?.let { s -> Badge(label + star, s.label, when (s.tone) { Tone.DAY -> "☀️"; Tone.EVENING -> "🌆"; Tone.OFF -> "🏠"; else -> "🌙" }, Tints.of(s.label, chosen, s.tone)) }
+    }
+}
+
+/** 하루 종일 맞는 말로 적는 출퇴근. 낮 근무는 나오는 때, 밤을 넘기는 근무는 들어가는 때다 */
+val DayWork.hours: String get() {
+    val works = shifts.filter { it.works }; if (away != null || works.isEmpty()) return ""
+    text.split(" · ").firstOrNull { it.endsWith(" 퇴근") || it.endsWith(" 출근") }?.let { return it }
+    return works.maxBy { it.end }.let { if (it.end > DAY_MINUTES) "${clock(it.start)} 출근" else "${clock(it.end)} 퇴근" }
+}
 enum class Reminder(val label: String, val minutes: Int?) { NONE("없음", null), TEN("10분 전", 10), HOUR("1시간 전", 60), DAY("하루 전", 1440) }
 enum class Repeat(val label: String) { NONE("안 함"), WEEKLY("매주"), DAY_SHIFT("주간근무마다"), NIGHT_SHIFT("야간근무마다") }
 

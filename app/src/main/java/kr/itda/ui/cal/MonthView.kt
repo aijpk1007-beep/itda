@@ -79,6 +79,8 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kr.itda.core.Event
 import kr.itda.core.Holidays
+import kr.itda.core.Tints
+import kr.itda.core.badge
 import kr.itda.core.Past
 import kr.itda.core.Shift
 import kr.itda.core.Show
@@ -213,6 +215,8 @@ private fun Week(
     val p = LocalPalette.current; val o = s.prefs
     val strips = remember(week, s.events, o.show) { bands(week, s.events) { it.multiDay && o.show.keeps(it) } }
     val rows = (strips.maxOfOrNull { it.row } ?: -1) + 1
+    // 파스텔 바탕이면 근무가 날짜 아래에 한 줄을 차지한다
+    val bar = o.pastel && s.book.used && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY); val head = if (bar) 46 else 27
     Box(Modifier.fillMaxWidth().drawBehind { drawLine(p.cell, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             week.forEachIndexed { i, d ->
@@ -230,7 +234,7 @@ private fun Week(
                 ) {
                     val w = s.work(d); val duty = w?.let(::cellText).orEmpty()
                     Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .6f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (duty.isNotEmpty() && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
+                        if (!bar && duty.isNotEmpty() && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
                             T(if (wide || tied < 2 && duty.length < 4) duty else if (w!!.duty) duty.take(1) + "★" else duty.take(1), 12.sp, color = p.tone(w), lines = 1, tight = true)
                         Spacer(Modifier.weight(1f))
                         if (tied > 0) { Icon(Glyph.TIE, 12.dp, p.mut); if (tied > 1) T("$tied", 12.sp, color = p.mut, lines = 1, tight = true) }
@@ -239,13 +243,18 @@ private fun Week(
                             T(if (d.dayOfMonth == 1) "${d.monthValue}/1" else "${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now || d.dayOfMonth == 1) FontWeight.Bold else FontWeight.Medium, lines = 1)
                         }
                     }
+                    if (bar) w?.badge(o.tints).let { b ->
+                        Box(Modifier.fillMaxWidth().height(19.dp).alpha(if (other) .6f else 1f).padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(4.dp)).background(if (b == null) Color.Transparent else p.soft(b.color)), Alignment.Center) {
+                            if (b != null) T((if (o.pictures) b.picture else "") + b.text, 12.sp, lines = 1, tight = true)
+                        }
+                    }
                     Spacer(Modifier.height((rows * 20).dp))
                     Column(Modifier.fillMaxWidth().weight(1f).alpha(if (other) .52f else 1f)) {
                     list.forEach { e ->
                         androidx.compose.runtime.DisposableEffect(e, d) { onDispose { offChip(e, d) } }
                         Chip(e, s, wide, Modifier.onGloballyPositioned { onChip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
                     }
-                    if (o.show != Show.DUTY) s.todosOn(d).forEach { TodoChip(it, wide) }
+                    if (o.show != Show.DUTY) s.todosOn(d).forEach { TodoChip(it, wide, if (o.pastel) p.soft(Tints.of(Tints.TODO, o.tints)) else null) }
                     if (o.show != Show.EVENTS) w?.records.orEmpty().filter { it.line }.forEach { r -> Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(p.s2).padding(horizontal = 4.dp, vertical = 2.dp)) { T(r.title, 12.sp, color = p.ink, lines = 1) } }
                     if (o.memos) s.memosOn(d).let { l ->
                         if (l.isNotEmpty()) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
@@ -256,7 +265,7 @@ private fun Week(
             }
         }
         strips.forEach { b ->
-            Row(Modifier.fillMaxWidth().padding(top = (27 + b.row * 20).dp)) {
+            Row(Modifier.fillMaxWidth().padding(top = (head + b.row * 20).dp)) {
                 if (b.from > 0) Spacer(Modifier.weight(b.from.toFloat()))
                 androidx.compose.runtime.DisposableEffect(b.event, week) { onDispose { offChip(b.event, week[0]) } }
                 Box(Modifier.weight((b.to - b.from + 1).toFloat()).padding(horizontal = 2.dp).height(18.dp).onGloballyPositioned { onChip(b.event, week[0], it) }.alpha(if (lifted == b.event.id) .3f else if ((b.from..b.to).all { YearMonth.from(week[it]) != month }) .52f else 1f).clip(RoundedCornerShape(3.dp)).background(p.of(b.event)).padding(horizontal = 3.dp), Alignment.Center) {
@@ -271,8 +280,10 @@ private fun Week(
 @Composable
 private fun Chip(e: Event, s: CalState, wide: Boolean, modifier: Modifier) {
     val p = LocalPalette.current; val solid = s.prefs.solid
-    Box(modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(if (solid) p.of(e) else p.soft(e)).padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)) {
-        T(keepWords(e.name), if (wide) 12.5.sp else 12.sp, Modifier.clearAndSetSemantics { text = AnnotatedString(e.name) }, color = if (solid) p.bg else p.of(e), lines = s.prefs.lines, height = 1.29.em)
+    val red = if (e.holiday && s.prefs.pastel) Tints.of(Tints.RED, s.prefs.tints) else null
+    val deep = red?.let(p::deep) ?: p.of(e); val soft = red?.let(p::soft) ?: p.soft(e)
+    Box(modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(if (solid) deep else soft).padding(start = 4.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)) {
+        T(keepWords(e.name), if (wide) 12.5.sp else 12.sp, Modifier.clearAndSetSemantics { text = AnnotatedString(e.name) }, color = if (solid) p.bg else deep, lines = s.prefs.lines, height = 1.29.em)
     }
 }
 

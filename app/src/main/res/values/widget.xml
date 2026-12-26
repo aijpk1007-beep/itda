@@ -9,4 +9,17 @@
     <color name="w_day">#3A659B</color>
     <color name="w_night">#A8505D</color>
     <color name="w_s2">#E9EDF1</color>
+    <color name="w_p0">#CFDCF4</color>
+    <color name="w_p1">#F9D5D6</color>
+    <color name="w_p2">#CFE4D4</color>
+    <color name="w_p3">#E2D8F3</color>
+    <color name="w_p4">#FBDCC6</color>
+    <color name="w_p5">#F8EBC2</color>
+    <color name="w_p6">#C9E6EF</color>
+    <color name="w_p7">#C9E8E0</color>
+    <color name="w_p8">#F3D3E6</color>
+    <color name="w_p9">#E0EAC4</color>
+    <color name="w_p10">#E9E0D3</color>
+    <color name="w_p11">#DBDFE4</color>
+    <color name="w_sat">#3F66AD</color>
 </resources>

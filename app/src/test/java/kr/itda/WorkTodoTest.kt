@@ -179,19 +179,29 @@ class WorkTodoTest {
     }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `태블릿 달력과 근무`() { val s = open(); shot("t-wide"); s.workOpen = true; shot("w-wide") }
 
-    private fun widget(kind: Class<*>, w: Int, h: Int, name: String, hide: Boolean = false) {
+    @Test fun `파스텔 바탕 달력과 색 정하기`() {
+        val s = open(); s.set(s.prefs.copy(pastel = true)); s.putRecord(WorkRecord("a", RecordKind.LEAVE, D.plusDays(6), name = "공가")); shot("p-month"); s.set(s.prefs.copy(pictures = true)); shot("p-month-picture")
+        s.settingsOpen = true; shot("p-settings"); hit("색 정하기"); shot("p-colors"); hit("야간"); label("물빛"); assertEquals(kr.itda.core.EventColor.WATER, s.prefs.tints["야간"]); shot("p-colors-night"); s.sheet = null; shot("p-month-water")
+        s.sheet = Sheet.Colors; c.waitForIdle(); c.onNode(hasText("처음 색으로")).performScrollTo(); hit("처음 색으로"); assertTrue(s.prefs.tints.isEmpty()); s.sheet = null
+        s.create(D); c.waitForIdle(); c.onNodeWithContentDescription("살구").performScrollTo(); label("살구"); assertEquals(kr.itda.core.EventColor.NOTE, s.draft!!.event.color); shot("p-event")
+    }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `태블릿 파스텔 달력`() { val s = open(dark = true); s.set(s.prefs.copy(pastel = true, pictures = true)); shot("p-wide") }
+
+    private fun widget(kind: Class<*>, w: Int, h: Int, name: String, hide: Boolean = false, look: kr.itda.widget.Look = kr.itda.widget.Look()) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         ViewPrefs(plans = listOf(threeTwo(D)), turn = DutyTurn(D.plusDays(1)), hideTitles = hide).save(app)
         val v = runBlocking(Dispatchers.IO) {
             Store.get(app).events().change(Sample.events.map { it.row() }, emptyList(), todos = TODOS.map { it.row() })
+            Widgets.setLook(app, 1, look)
             Widgets.draw(app, kind, 1, h, Quick(app, Sample.now))
         }
+        var seen: FrameLayout? = null
         c.activityRule.scenario.onActivity { a ->
             val box = FrameLayout(a); val px = a.resources.displayMetrics.density
-            box.addView(v.apply(a, box)); a.setContentView(box)
-            box.measure(View.MeasureSpec.makeMeasureSpec((w * px).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * px).toInt(), View.MeasureSpec.EXACTLY)); box.layout(0, 0, box.measuredWidth, box.measuredHeight)
-            box.getChildAt(0).captureRoboImage("build/outputs/roborazzi/$name.png")
+            val back = FrameLayout(a); box.addView(v.apply(a, android.appwidget.AppWidgetHostView(a))); back.addView(box, FrameLayout.LayoutParams((w * px).toInt(), (h * px).toInt())); a.setContentView(back); seen = box
         }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(200, java.util.concurrent.TimeUnit.MILLISECONDS)
+        c.activityRule.scenario.onActivity { seen!!.getChildAt(0).captureRoboImage("build/outputs/roborazzi/$name.png") }
         Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) }
     }
     @Test fun `위젯을 다시 그려도 줄이 쌓이지 않고 퇴근은 할 일에 없다`() {
@@ -200,21 +210,45 @@ class WorkTodoTest {
         assertEquals(1, made.size)
         fun draw(kind: Class<*>, list: List<Todo>) = runBlocking(Dispatchers.IO) { Store.get(app).events().change(emptyList(), emptyList(), todos = list.map { it.row() }); Widgets.draw(app, kind, 1, 560, Quick(app, Sample.now)) }
         c.activityRule.scenario.onActivity { a ->
+            fun rows(v: View): List<View> = v.findViewById<android.widget.ListView>(kr.itda.R.id.w_list).adapter?.let { x -> (0 until x.count).map { x.getView(it, null, FrameLayout(a)) } }.orEmpty()
+            fun words(v: View): List<String> = when (v) { is android.widget.TextView -> listOf("${v.text}").filter { v.visibility == View.VISIBLE }; is android.view.ViewGroup -> (0 until v.childCount).flatMap { words(v.getChildAt(it)) }; else -> emptyList() }
             for (kind in listOf(TodoWidget::class.java, BothWidget::class.java)) {
-                val v = draw(kind, TODOS + made).apply(a, FrameLayout(a)); fun n(id: Int) = v.findViewById<android.view.ViewGroup>(id).childCount
-                val body = n(kr.itda.R.id.w_body); val month = n(kr.itda.R.id.w_month); assertTrue(body > 0)
-                repeat(3) { draw(kind, TODOS).reapply(a, v) }
-                assertEquals(body, n(kr.itda.R.id.w_body)); assertEquals(month, n(kr.itda.R.id.w_month))
-                val out = arrayListOf<View>(); v.findViewsWithText(out, "퇴근", View.FIND_VIEWS_WITH_TEXT); assertTrue(out.isEmpty())
+                val v = draw(kind, TODOS + made).apply(a, android.appwidget.AppWidgetHostView(a)); val month = v.findViewById<android.view.ViewGroup?>(kr.itda.R.id.w_month); val n = month?.childCount
+                val before = rows(v).flatMap(::words); assertTrue(before.isNotEmpty())
+                repeat(3) { draw(kind, TODOS).reapply(a, v.also { x -> if (x.parent == null) android.appwidget.AppWidgetHostView(a).addView(x) }) }
+                assertEquals(before, rows(v).flatMap(::words)); assertEquals(n, month?.childCount); assertTrue(before.none { "퇴근" in it })
             }
+            // 끝내면 끝낸 일로 내려가고 되돌리기가 잠깐 뜬다. 새로 넣은 일은 짚어 준다
+            fun todo(kind: Class<*> = TodoWidget::class.java, now: java.time.LocalDateTime = Sample.now) = runBlocking(Dispatchers.IO) { Widgets.draw(app, kind, 1, 560, Quick(app, now)) }.apply(a, android.appwidget.AppWidgetHostView(a))
+            fun View.shown(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
+            runBlocking(Dispatchers.IO) { Quick(app, Sample.now).finish("2") }; Widgets.finished(app, "2", Sample.now)
+            todo().let { v -> val w = rows(v).flatMap(::words); assertTrue("$w", w.indexOf("소화기 압력 확인") > w.indexOf("끝낸 일") && "끝낸 일" in w); assertTrue(v.shown(kr.itda.R.id.w_undo)) }
+            assertTrue(!todo(now = Sample.now.plusSeconds(8)).shown(kr.itda.R.id.w_undo))
+            Widgets.turn(app, "1"); assertTrue(rows(todo()).flatMap(::words).let { "내일" !in it && "날짜 없음" !in it }); Widgets.turn(app, "1"); assertTrue("날짜 없음" in rows(todo()).flatMap(::words))
+            // 달을 넘기고 날을 고르고 오늘로 돌아온다. 날이 바뀌면 오늘이다
+            val both = BothWidget::class.java; fun text(v: View, id: Int): String { val x = v.findViewById<android.widget.TextView>(id); return x.text.toString() }
+            fun title(v: View) = text(v, kr.itda.R.id.w_title)
+            fun sub(v: View) = text(v, kr.itda.R.id.w_sub)
+            assertEquals("12월", title(todo(both))); assertTrue(!todo(both).shown(kr.itda.R.id.w_now)); Widgets.go(app, "1 2027-01-01", D); assertEquals("1월", title(todo(both))); assertTrue(todo(both).shown(kr.itda.R.id.w_now))
+            Widgets.pick(app, "1 2026-12-23", D); assertEquals("23일 수 · 야간 17:00 출근", sub(todo(both))); assertEquals("12월", title(todo(both, Sample.now.plusDays(1)))); Widgets.home(app, "1"); assertEquals("22일 화 · 주간 17:00 퇴근", sub(todo(both))); assertTrue(!todo(both).shown(kr.itda.R.id.w_now))
         }
         Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) }
         val s = open(tab = 0); s.set(s.prefs.copy(plans = listOf(threeTwo(D)))); s.putRecord(leave); c.waitForIdle()
         assertTrue("알림은 남는다", s.todos.any { it.bell }); c.onAllNodes(hasText("육아시간 2시간, 퇴근")).assertCountEquals(0); assertTrue(s.work(D)!!.text, s.work(D)!!.text.endsWith("퇴근")); shot("h-duty-out")
     }
-    @Test fun `할 일 위젯`() = widget(TodoWidget::class.java, 360, 260, "g-todo")
-    @Test fun `달력 위젯`() = widget(MonthWidget::class.java, 360, 380, "g-month")
-    @Test fun `합친 위젯`() = widget(BothWidget::class.java, 360, 560, "g-both")
-    @Test fun `제목을 가린 위젯`() = widget(BothWidget::class.java, 360, 560, "g-hide", true)
-    @Test @Config(qualifiers = "w390dp-h800dp-port-night-420dpi") fun `어두운 위젯`() = widget(BothWidget::class.java, 360, 560, "g-dark")
+    @Test fun `할 일 위젯`() { widget(TodoWidget::class.java, 360, 309, "g-todo-3"); }
+    @Test fun `할 일 위젯 낮게`() { widget(TodoWidget::class.java, 360, 206, "g-todo-2") }
+    @Test fun `할 일 위젯 한 칸`() { widget(TodoWidget::class.java, 360, 103, "g-todo-1") }
+    @Test fun `달력 위젯 한 칸`() = widget(MonthWidget::class.java, 360, 103, "g-month-1")
+    @Test fun `달력 위젯 두 칸`() = widget(MonthWidget::class.java, 360, 206, "g-month-2")
+    @Test fun `달력 위젯 세 칸`() = widget(MonthWidget::class.java, 360, 309, "g-month-3")
+    @Test fun `달력 위젯`() = widget(MonthWidget::class.java, 360, 412, "g-month-4")
+    @Test fun `달력 위젯 크게`() = widget(MonthWidget::class.java, 360, 515, "g-month-5", look = kr.itda.widget.Look(true, 60, false))
+    @Test fun `합친 위젯`() = widget(BothWidget::class.java, 360, 515, "g-both-5")
+    @Test fun `합친 위젯 세 칸`() = widget(BothWidget::class.java, 360, 309, "g-both-3")
+    @Test fun `합친 위젯 두 칸`() = widget(BothWidget::class.java, 360, 206, "g-both-2")
+    @Test fun `오늘 위젯`() = widget(kr.itda.widget.TodayWidget::class.java, 180, 206, "g-today")
+    @Test fun `제목을 가린 위젯`() = widget(BothWidget::class.java, 360, 515, "g-hide", true)
+    @Test @Config(qualifiers = "w390dp-h800dp-port-night-420dpi") fun `어두운 위젯`() = widget(BothWidget::class.java, 360, 515, "g-dark")
+    @Test @Config(qualifiers = "w390dp-h800dp-port-night-420dpi") fun `어두운 달력 위젯`() = widget(MonthWidget::class.java, 360, 412, "g-month-dark")
 }

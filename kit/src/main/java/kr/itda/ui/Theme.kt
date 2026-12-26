@@ -38,12 +38,10 @@ class Palette(
     val onAccent: Color get() = bg
     val tabs = listOf(home, cal, note, view)
     val tabsB = listOf(homeB, calB, noteB, viewB)
-    fun of(e: Event): Color = if (e.holiday) sun else when (e.color) {
-        EventColor.CAL -> cal; EventColor.HOME -> home; EventColor.VIEW -> view; EventColor.NOTE -> note
-    }
-    fun soft(e: Event): Color = if (e.holiday) sunB else when (e.color) {
-        EventColor.CAL -> calB; EventColor.HOME -> homeB; EventColor.VIEW -> viewB; EventColor.NOTE -> noteB
-    }
+    fun deep(c: EventColor) = Color(0xFF000000 or if (dark) c.deepDark else c.deep)
+    fun soft(c: EventColor) = Color(0xFF000000 or if (dark) c.softDark else c.soft)
+    fun of(e: Event): Color = if (e.holiday) sun else deep(e.color)
+    fun soft(e: Event): Color = if (e.holiday) sunB else soft(e.color)
 }
 
 private fun c(v: Long) = Color(0xFF000000 or v)

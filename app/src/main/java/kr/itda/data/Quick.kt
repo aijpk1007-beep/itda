@@ -23,6 +23,12 @@ class Quick(private val c: Context, val now: LocalDateTime = LocalDateTime.now()
     fun events(from: LocalDate, to: LocalDate): List<Event> = dao.eventList(from.toEpochDay(), to.toEpochDay()).map { it.event() }
     fun todo(id: String) = todos(LocalDateTime.of(2000, 1, 1, 0, 0)).firstOrNull { it.id == id }
 
+    /** 위젯에 보이는 것이 다음에 바뀌는 때. 오늘 일정이 끝나거나 할 일 시각이 지날 때, 없으면 자정 */
+    fun turns(): LocalDateTime {
+        val midnight = today.plusDays(1).atStartOfDay()
+        return (events(today, today).filter { !it.allDay && it.day == today }.map { it.end } + todos().filter { it.day == today }.mapNotNull { it.time }).map { today.atStartOfDay().plusMinutes(it.toLong() + 1) }.filter { it > now && it < midnight }.minOrNull() ?: midnight
+    }
+
     fun put(t: Todo) = runBlocking { dao.change(emptyList(), emptyList(), todos = listOf(t.row())) }
     /** 끝내거나 되돌린다. 끝나는 때를 물어야 할 출장이면 그 번호를 돌려준다 */
     fun finish(id: String): String? {

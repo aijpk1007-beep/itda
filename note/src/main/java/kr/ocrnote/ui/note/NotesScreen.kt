@@ -187,7 +187,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 model.current = row * columns
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).nestedScroll(pull)
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainer).pulls(pull)
         .pointerInput(Unit) {
             val taps = TwoFingerTaps()
             awaitEachGesture {

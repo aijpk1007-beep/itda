@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" android:src="@drawable/w_card" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingTop="6dp" android:paddingBottom="10dp">
+        <include layout="@layout/w_head" />
+        <LinearLayout android:id="@+id/w_month" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/w_ln" android:importantForAccessibility="no" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <ListView android:id="@+id/w_list" android:layout_width="match_parent" android:layout_height="match_parent" android:cacheColorHint="@android:color/transparent" android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent" android:scrollbars="none" />
+            <LinearLayout android:id="@+id/w_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone" />
+            <TextView android:id="@+id/w_none" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/w_mut" android:textSize="14sp" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+</FrameLayout>

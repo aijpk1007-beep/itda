@@ -55,7 +55,6 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kr.itda.core.DAY_MINUTES
 import kr.itda.core.Event
-import kr.itda.core.EventColor
 import kr.itda.core.Reminder
 import kr.itda.core.Repeat
 import kr.itda.core.clock
@@ -106,14 +105,8 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
             val clash = overlapping(e, s.events); val shift = s.work(e.day)
             T(clash?.let { "${clock(it.start)} – ${clock(it.end)} ${it.name}, 시간이 겹쳐요" } ?: shift?.let(::workText).orEmpty(), 14.sp, color = if (clash != null) p.sun else p.mut)
             Spacer(Modifier.height(12.dp)); Rule()
-            Line(Glyph.TAG, "색") {
-                EventColor.entries.forEachIndexed { i, c ->
-                    val tint = listOf(p.cal, p.home, p.view, p.note)[i]; val on = e.color == c
-                    Box(Modifier.size(48.dp).tap { s.change { it.copy(color = c) } }.semantics { contentDescription = listOf("초록", "파랑", "보라", "갈색")[i]; selected = on }, Alignment.Center) {
-                        Box(Modifier.size(32.dp).then(if (on) Modifier.border(2.5.dp, p.mut, CircleShape) else Modifier), Alignment.Center) { Box(Modifier.size(22.dp).clip(CircleShape).background(tint)) }
-                    }
-                }
-            }
+            Line(Glyph.TAG, "색") { T(e.color.label, 14.sp, color = p.deep(e.color), weight = FontWeight.Medium) }
+            ColorDots(e.color, Modifier.padding(bottom = 8.dp)) { x -> s.change { it.copy(color = x) } }
             Line(Glyph.CLOCK, "알림", { val next = Reminder.entries[(e.reminder.ordinal + 1) % Reminder.entries.size]; s.change { it.copy(reminder = next) }; if (next != Reminder.NONE) askNotify() }) { T(e.reminder.label + if (e.allDay && e.reminder != Reminder.NONE) " (아침 9시 기준)" else "", 14.sp, color = p.mut) }
             Line(Glyph.CALENDAR, "D-day", { s.change { it.copy(dday = !it.dday) } }) { T(if (e.dday) e.ddayLabel(s.today) ?: "지난 날" else "안 함", 14.sp, color = if (e.dday) p.cal else p.mut, weight = if (e.dday) FontWeight.Bold else FontWeight.Normal) }
             Line(Glyph.FLOW, "flow", { focus.clearFocus(); s.sheet = Sheet.FlowEdit(null) }) { T(if (e.steps.isEmpty()) "없음" else "${e.steps.size}줄", 14.sp, color = if (e.steps.isEmpty()) p.mut else p.cal) }

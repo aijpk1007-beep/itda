@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.concurrent.thread
 import kr.itda.core.Later
@@ -88,8 +89,14 @@ class SmallActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(loud); setTurnScreenOn(loud) } else if (loud) @Suppress("DEPRECATION") window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
     }
     /** 저장은 뒤에서 하고 창은 바로 닫는다 */
-    private fun leave(askFirst: Boolean = false, f: (Quick) -> Unit) {
-        val app = applicationContext; thread { f(Quick(app)); Reminders.refresh(app) }
+    private fun leave(askFirst: Boolean = false, new: String? = null, f: (Quick) -> Unit) {
+        val app = applicationContext
+        thread {
+            f(Quick(app)); if (new != null) Widgets.added(app, new)
+            Reminders.refresh(app)
+            // 짚어 준 바탕을 치운다
+            if (new != null && Widgets.any(app)) { Thread.sleep(Widgets.NEW + 200); Widgets.update(app) }
+        }
         if (askFirst && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else finish()
     }
 
@@ -107,19 +114,19 @@ class SmallActivity : ComponentActivity() {
         if (what == "loud") { Loud(t ?: return finish()); return }
         Box(Modifier.fillMaxSize().tap("닫기") { finish() }.windowInsetsPadding(WindowInsets.safeDrawing), Alignment.BottomCenter) {
             Column(Modifier.widthIn(max = 520.dp).padding(12.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(p.bg).hold().verticalScroll(rememberScrollState()).padding(18.dp)) {
-                if (what == "add") Add(x, often) else Again(x, t ?: return@Column finish())
+                if (what == "add") Add(x, often, runCatching { LocalDate.parse(id) }.getOrNull()) else Again(x, t ?: return@Column finish())
             }
         }
     }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    private fun Add(q: Quick, often: List<String>) {
+    private fun Add(q: Quick, often: List<String>, /** 위젯에서 고른 날 */ day: LocalDate?) {
         var text by remember { mutableStateOf("") }; val focus = remember { FocusRequester() }
         val g = TodoText.read(text, LocalDateTime.now(), q.prefs.cuts, q.book)
-        fun add() { if (g.name.isNotBlank()) { val t = g.todo(); leave(t.time != null) { it.put(t) } } }
+        fun add() { if (g.name.isNotBlank()) { val t = g.todo(day); leave(t.time != null, t.id) { it.put(t) } } }
         Title("할 일"); Input(text, "모레 아침 8시 퇴근", "할 일 적기", focus = focus, onDone = ::add) { text = it }
-        Heard(g, null, q.today)
+        Heard(g, day, q.today)
         FlowRow(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { often.filter { it != g.name }.forEach { n -> Choice(n) { text = if (g.name.isEmpty()) "$text $n".trim() else text.replace(g.name, n) } } }
         Wide("넣기", Glyph.OK, false, Modifier, true) { add() }
         LaunchedEffect(Unit) { focus.requestFocus() }

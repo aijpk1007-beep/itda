@@ -130,6 +130,9 @@ private fun Settings(s: CalState) {
         T("보기 설정", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
         Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { s.settingsOpen = false; s.workOpen = true }
         Go("할 일과 알림", "") { s.settingsOpen = false; s.sheet = Sheet.TodoSettings }
+        Go("색 정하기", "") { s.settingsOpen = false; s.sheet = Sheet.Colors }
+        Setting("근무 모양") { Segments(listOf(false to "글자만", true to "파스텔 바탕"), o.pastel) { s.set(o.copy(pastel = it)) } }
+        if (o.pastel) Setting("근무 앞 그림") { Segments(listOf(true to "넣기", false to "빼기"), o.pictures) { s.set(o.copy(pictures = it)) } }
         Setting("볼 것") { Segments(Show.entries.map { it to it.label }, o.show) { s.set(o.copy(show = it)) } }
         Setting("일정 이름") { Segments(listOf(1 to "한 줄", 2 to "두 줄"), o.lines) { s.set(o.copy(lines = it)) } }
         Setting("일정 색") { Segments(listOf(false to "옅게", true to "진하게"), o.solid) { s.set(o.copy(solid = it)) } }

@@ -150,19 +150,21 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi")
     fun `마지막 쪽에서 위로 당겨 새 쪽을 만들고 펜 옆 손바닥은 무시한다`() {
         open(); tap("펜으로 쓰기"); val root = c.onRoot(); fun pages() = notes.document!!.sheets.size
-        fun drag(from: Float, to: Float, name: String? = null) { root.performTouchInput { val x = width * .5f; down(Offset(x, height * from)); repeat(12) { moveTo(Offset(x, height * (from + (to - from) * (it + 1) / 12))) } }; if (name != null) shot(name); root.performTouchInput { up() }; settle() }
+        /** [hold]면 떼기 전에 잠깐 머문다 */
+        fun drag(from: Float, to: Float, hold: Boolean = true) { root.performTouchInput { val x = width * .5f; down(Offset(x, height * from)); repeat(12) { moveTo(Offset(x, height * (from + (to - from) * (it + 1) / 12))) } }; if (hold) c.mainClock.advanceTimeBy(400); root.performTouchInput { up() }; settle() }
         fun hover(action: Int) = c.runOnIdle { val e = MotionEvent.obtain(0, SystemClock.uptimeMillis(), action, 1, arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_STYLUS }), arrayOf(MotionEvent.PointerCoords().apply { x = 9f; y = 900f }), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_STYLUS, 0); hover.observe(e); e.recycle() }
         shot("new-foot")
         hover(MotionEvent.ACTION_HOVER_MOVE); drag(.8f, .25f); assertEquals(1, pages())
         hover(MotionEvent.ACTION_HOVER_EXIT); org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(800))
-        // 조금 당기면 제자리로 돌아온다
         fun top(i: Int) = c.onNodeWithTag(notes.document!!.sheets[i].page.id).fetchSemanticsNode().positionInRoot.y
-        val still = run { drag(.8f, .25f); if (pages() > 1) { c.onNodeWithContentDescription("실행 취소").performClick(); settle() }; repeat(2) { drag(.8f, .72f) }; assertEquals(1, pages()); shot("new-short"); top(0) }
+        // 끝까지 넘긴 손짓은 아무리 길어도 끝에서 멈춘다. 조금 당기거나 튕기면 제자리로 돌아온다
+        val rest = top(0); drag(.85f, .05f); assertEquals(1, pages()); val still = top(0); assertTrue("$still", still < rest - 100)
+        repeat(2) { drag(.8f, .6f) }; assertEquals(1, pages()); shot("new-short"); repeat(3) { drag(.85f, .2f, false) }; assertEquals(1, pages()); assertEquals(still, top(0), 2f)
         // 떼는 순간 보던 쪽이 건너뛰지 않고, 새 쪽이 바로 아래에 붙는다
-        var held = 0f; root.performTouchInput { val x = width * .5f; down(Offset(x, height * .8f)); repeat(14) { moveTo(Offset(x, height * (.8f - .035f * (it + 1)))) } }; shot("new-pull"); held = top(0); assertTrue("$held $still", held < still - 100)
+        root.performTouchInput { val x = width * .5f; down(Offset(x, height * .85f)); repeat(14) { moveTo(Offset(x, height * (.85f - .045f * (it + 1)))) } }; c.mainClock.advanceTimeBy(400); shot("new-pull"); val held = top(0); assertTrue("$held $still", held < still - 100)
         root.performTouchInput { up() }; settle(); assertEquals(2, pages()); shot("new-added"); assertEquals(held, top(0), 2f)
         // 비어 있어도 당길 때마다 하나씩 는다. 되돌리기 한 번에 하나씩 빠진다
-        repeat(6) { if (pages() < 3) drag(.8f, .25f) }; assertEquals(3, pages()); shot("new-page"); c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(2, pages())
+        repeat(8) { if (pages() < 3) drag(.85f, .2f) }; assertEquals(3, pages()); shot("new-page"); c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(2, pages())
         c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(1, pages())
     }
 

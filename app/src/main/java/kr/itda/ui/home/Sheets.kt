@@ -139,6 +139,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.TodoEdit -> s.todo(x.id)?.let { kr.itda.ui.cal.TodoEditor(s, it) }
         Sheet.TodoSettings -> kr.itda.ui.cal.TodoSettings(s)
         Sheet.Cuts -> kr.itda.ui.cal.CutsSheet(s)
+        Sheet.Colors -> kr.itda.ui.cal.ColorSheet(s)
         is Sheet.Work -> kr.itda.ui.cal.WorkSheet(s, x)
         is Sheet.TripEnd -> kr.itda.ui.cal.TripEnd(s, x.id)
         is Sheet.Photo -> {
