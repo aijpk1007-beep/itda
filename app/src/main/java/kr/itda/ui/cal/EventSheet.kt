@@ -74,6 +74,7 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     var focused by remember { mutableStateOf(false) }
     val typing = focused && keyboard
     var deleting by remember(e.id) { mutableStateOf(false) }
+    var coloring by remember(e.id) { mutableStateOf(false) }
     fun field(f: Field) { focus.clearFocus(); s.draft = s.draft?.copy(field = f) }
     fun save() { focus.clearFocus(); s.save() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
@@ -105,8 +106,9 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
             val clash = overlapping(e, s.events); val shift = s.work(e.day)
             T(clash?.let { "${clock(it.start)} – ${clock(it.end)} ${it.name}, 시간이 겹쳐요" } ?: shift?.let(::workText).orEmpty(), 14.sp, color = if (clash != null) p.sun else p.mut)
             Spacer(Modifier.height(12.dp)); Rule()
-            Line(Glyph.TAG, "색") { T(e.color.label, 14.sp, color = p.deep(e.color), weight = FontWeight.Medium) }
-            ColorDots(e.color, Modifier.padding(bottom = 8.dp)) { x -> s.change { it.copy(color = x) } }
+            // 열두 가지는 누를 때만 펼친다. 늘 펼쳐 두면 알림과 지우기가 화면 아래로 밀린다
+            Line(Glyph.TAG, "색", { coloring = !coloring }) { T(e.color.label, 14.sp, color = p.deep(e.color), weight = FontWeight.Medium) }
+            if (coloring) ColorDots(e.color, Modifier.padding(bottom = 8.dp)) { x -> s.change { it.copy(color = x) } }
             Line(Glyph.CLOCK, "알림", { val next = Reminder.entries[(e.reminder.ordinal + 1) % Reminder.entries.size]; s.change { it.copy(reminder = next) }; if (next != Reminder.NONE) askNotify() }) { T(e.reminder.label + if (e.allDay && e.reminder != Reminder.NONE) " (아침 9시 기준)" else "", 14.sp, color = p.mut) }
             Line(Glyph.CALENDAR, "D-day", { s.change { it.copy(dday = !it.dday) } }) { T(if (e.dday) e.ddayLabel(s.today) ?: "지난 날" else "안 함", 14.sp, color = if (e.dday) p.cal else p.mut, weight = if (e.dday) FontWeight.Bold else FontWeight.Normal) }
             Line(Glyph.FLOW, "flow", { focus.clearFocus(); s.sheet = Sheet.FlowEdit(null) }) { T(if (e.steps.isEmpty()) "없음" else "${e.steps.size}줄", 14.sp, color = if (e.steps.isEmpty()) p.mut else p.cal) }

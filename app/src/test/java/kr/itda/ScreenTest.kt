@@ -84,9 +84,10 @@ class ScreenTest {
 
     @Test fun `주간근무마다 반복하고 이날부터 지우기`() {
         val s = open(); tapLabel("일정 넣기"); c.onNodeWithContentDescription("일정 이름").run { performTextInput("순회"); performImeAction() }; c.waitForIdle()
-        tapText("반복"); tapText("주간근무마다"); shot("p-repeat"); tapLabel("넣기")
+        tapText("반복"); tapText("주간근무마다"); shot("p-repeat")
+        c.onAllNodesWithContentDescription("물빛").assertCountEquals(0); tapText("색"); shot("p-color"); tapLabel("물빛"); tapText("색"); tapLabel("넣기")
         val all = s.events.filter { it.name == "순회" }.sortedBy { it.day }
-        assertEquals(122, all.size); assertEquals(LocalDate.of(2026, 12, 25), all[1].day)
+        assertEquals(122, all.size); assertTrue(all.all { it.color.label == "물빛" }); assertEquals(LocalDate.of(2026, 12, 25), all[1].day)
         s.edit(all[3]); c.waitForIdle(); tapText("일정 지우기"); shot("p-delete"); tapText("이날부터 119번 모두 지우기")
         assertEquals(3, s.events.count { it.name == "순회" })
     }
