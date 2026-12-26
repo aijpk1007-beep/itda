@@ -28,6 +28,20 @@ internal fun pageEntry(page: Page): SearchEntry? =
     (listOfNotNull(page.bookmark) + page.outline?.lines().orEmpty()).map { it.trim() }.filter { it.isNotEmpty() }.distinct().takeIf { it.isNotEmpty() }
         ?.let { entry(page.noteId, page.id, SearchKind.PAGE, it.joinToString("\n")) }
 
+/** 손글씨 한 줄. 후보를 모두 적어 두어 하나라도 맞으면 찾는다 */
+internal class HeardRow(val box: PaperBox, val all: List<String>)
+internal fun handEntries(page: Page, rows: List<HeardRow>): List<SearchEntry> = rows.mapNotNull { r ->
+    val said = r.all.map { it.replace('\n', ' ').trim() }.filter { it.isNotEmpty() }.distinct().take(5).joinToString("\n")
+    if (said.isEmpty()) null else SearchEntry(noteId = page.noteId, pageId = page.id, kind = SearchKind.HAND, text = said, norm = handKey(said), cho = handInitials(said), x = r.box.x, y = r.box.y, w = r.box.w, h = r.box.h)
+} + SearchEntry(noteId = page.noteId, pageId = page.id, kind = SearchKind.READ, text = "", norm = "", cho = "")
+
+/** 후보 가운데 찾는 말이 든 것만 남기고, 줄에서 그 말의 자리로 좁힌다 */
+private fun SearchHit.narrow(query: String): SearchHit {
+    if (entry.kind != SearchKind.HAND) return this
+    val said = handLine(entry.text, query); val at = wordBox(PaperBox(entry.x, entry.y, entry.w, entry.h), said, query)
+    return copy(entry = entry.copy(text = said, x = at.x, w = at.w))
+}
+
 // 010에서 저장해 둔 글자 위치 파일에서 줄 단위로 읽는다. 아직 저장하지 않은 쪽은 건너뛴다.
 internal fun pdfEntries(files: File, page: Page): List<SearchEntry> {
     if (page.pdfId == null) return emptyList()
@@ -58,5 +72,5 @@ internal fun SearchDao.find(query: String, note: String? = null): List<SearchHit
     val key = searchKey(query)
     if (key.isEmpty()) return emptyList()
     val like = likeEscape(key)
-    return if (isInitialQuery(query)) byInitials(like, note) else byText(like, note)
+    return (if (isInitialQuery(query)) byInitials(like, note) else byText(like, note)).map { it.narrow(query) }
 }

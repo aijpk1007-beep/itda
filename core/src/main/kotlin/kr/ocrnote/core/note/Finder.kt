@@ -23,3 +23,9 @@ fun wordBox(line: PaperBox, text: String, query: String): PaperBox {
     if (text.isEmpty() || line.w <= 0f) return line
     return line.copy(x = line.x + line.w * m.start / text.length, w = line.w * (m.end - m.start) / text.length)
 }
+
+/** 손글씨를 읽은 후보들. 한 줄에 하나씩이고 맨 앞이 가장 그럴듯하다. 찾을 때는 후보끼리 이어 붙지 않게 줄마다 따로 정리한다 */
+fun handKey(heard: String) = heard.lines().joinToString("\n", transform = ::searchKey)
+fun handInitials(heard: String) = heard.lines().joinToString("\n", transform = ::searchInitials)
+/** 후보 가운데 [query]가 든 것. 없으면 맨 앞 */
+fun handLine(heard: String, query: String) = heard.lines().let { l -> l.firstOrNull { findMatch(it, query) != null } ?: l.first() }

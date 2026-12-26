@@ -56,6 +56,7 @@ import kr.ocrnote.core.note.findMatch
 import kr.ocrnote.core.note.snippetOf
 import kr.ocrnote.data.SearchHit
 import kr.ocrnote.data.SearchKind
+import kr.ocrnote.ui.note.HandHint
 import kr.ocrnote.ui.note.HitCrop
 import kr.ocrnote.ui.note.NoteFace
 
@@ -110,7 +111,7 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
     var recent by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }) }
     val focus = remember { FocusRequester() }; val focusing = LocalFocusManager.current
     LaunchedEffect(Unit) { if (f.word.isEmpty()) focus.requestFocus() }
-    LaunchedEffect(word, s.events, s.memos, s.links, s.todos, s.records, books) {
+    LaunchedEffect(word, s.events, s.memos, s.links, s.todos, s.records, books, books.model.hand.turn) {
         if (word.isEmpty()) { f.asked = ""; f.rows = emptyList(); return@LaunchedEffect }
         if (word != f.asked) delay(120)
         val (mine, theirs) = withContext(Dispatchers.Default) {
@@ -136,7 +137,8 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
             if (recent.isEmpty()) T("띄어쓰기는 가리지 않고, ㅂㅊ처럼 첫소리로도 찾아요. '작년 12월 점검'처럼 때를 함께 적어도 돼요.", 14.sp, color = p.mut, height = 1.55.em)
         } else if (f.rows.isEmpty()) { if (f.asked == word) Column(Modifier.fillMaxWidth().padding(20.dp, 60.dp, 20.dp, 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             T("$word, 찾은 것이 없어요", 18.sp, weight = FontWeight.Bold, align = TextAlign.Center)
-            T("손으로 쓴 글씨는 아직 찾지 못해요. 한 번도 열지 않은 문서는 이름으로만 찾아요.", 14.sp, Modifier.widthIn(max = 320.dp), p.mut, align = TextAlign.Center, height = 1.55.em)
+            HandHint(books.model.hand, Modifier.widthIn(max = 420.dp), firm = true)
+            T("한 번도 열지 않은 문서는 이름으로만 찾아요.", 14.sp, Modifier.widthIn(max = 320.dp), p.mut, align = TextAlign.Center, height = 1.55.em)
         } } else {
             val groups = order(from).associateWith { k -> f.rows.filter { it.kind == k } }.filterValues { it.isNotEmpty() }
             val kind = f.kind?.takeIf { it in groups }
@@ -147,6 +149,7 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
                     }
                 }
             }
+            HandHint(books.model.hand, Modifier.padding(start = 20.dp, end = 10.dp))
             LazyColumn(Modifier.fillMaxSize().imePadding(), f.list, contentPadding = PaddingValues(bottom = 60.dp)) {
                 for ((k, l) in groups) if (kind == null || k == kind) {
                     item("k${k.name}", "head") { T(k.label, 13.sp, Modifier.padding(start = 20.dp, top = 16.dp, bottom = 2.dp), p.mut) }

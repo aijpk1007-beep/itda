@@ -73,6 +73,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         emitAll(this@inModel.produceIn(viewModelScope))
     })
     val folderSave: FolderSave by lazy { parent?.folderSave ?: FolderSave(this) }
+    /** 손글씨 읽기. 딸린 화면도 하나를 함께 쓴다 */
+    val hand: HandWork by lazy { parent?.hand ?: HandWork(this) }
+    internal val penWords by lazy { PenWords(this) }
+    internal fun say(text: String) = android.widget.Toast.makeText(getApplication(), text, android.widget.Toast.LENGTH_SHORT).show()
     internal val faces: Faces by lazy { parent?.faces ?: Faces(getApplication()) }
 
     internal var autoReview by mutableStateOf(app.reviewPrefs.getBoolean("auto", false))
@@ -861,6 +865,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             try {
                 store.ensureTags()
                 store.ensureIndex()
+                withContext(Dispatchers.Main) { hand.start() }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -1006,7 +1011,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val page = hit?.entry?.pageId
         if (!doc) { if (hit == null) openBook(id) else go(id, page, hit.flash()) }
         else if (page == null) reader.open(id)
-        else reader.openFound(id, page, hit.entry.takeIf { it.kind == SearchKind.PDF }?.let { listOf(PaperBox(it.x, it.y, it.w, it.h)).encodeArea() }, word.trim())
+        else reader.openFound(id, page, hit.entry.takeIf { it.kind == SearchKind.PDF || it.kind == SearchKind.HAND }?.let { listOf(PaperBox(it.x, it.y, it.w, it.h)).encodeArea() }, word.trim())
     }
 
     internal suspend fun search(query: String, note: String? = null): List<SearchHit> =
@@ -1555,6 +1560,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             withContext(Dispatchers.IO) { store.save(current, discardEmpty, saved) }
             saved = current
             error = null
+            hand.wake()
         }
     }
 

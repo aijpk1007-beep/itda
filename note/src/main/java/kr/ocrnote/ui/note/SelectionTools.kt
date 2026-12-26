@@ -111,7 +111,7 @@ internal fun ShapeTools(settings: InkSettings) {
     }
 }
 
-internal enum class SelectionOption { COLOR, WIDTH, LAYER }
+internal enum class SelectionOption { COLOR, WIDTH, LAYER, TIDY }
 
 @Composable
 internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
@@ -134,6 +134,9 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
     var more by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     if (linking && sheet != null && items != null) ShortcutDialog(model, sheet, items.bounds) { linking = false }
+    val written = ink.any { it.tool == InkTool.PEN && it.points.figure == null }
+    var reading by remember { mutableStateOf(false) }
+    if (reading && sheet != null && items != null) ToTextDialog(model, sheet, items) { reading = false }
     Panel(modifier) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,6 +155,8 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     SelectionAction(Icons.Default.MoreHoriz, "더보기") { more = true }
                     Box {
                         GuardedMenu(more, { more = false }) {
+                            DropdownMenuItem({ Text("글자로 바꾸기") }, { more = false; reading = true }, enabled = written)
+                            DropdownMenuItem({ Text("글씨 정리") }, { more = false; option = SelectionOption.TIDY }, enabled = written)
                             DropdownMenuItem({ Text("붙여넣기") }, {
                                 more = false
                                 model.paste()
@@ -203,6 +208,9 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                             }))
                         }
                     }
+                }
+                SelectionOption.TIDY -> Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    for (even in listOf(false, true)) SmallAction(if (even) "크기도 고르게" else "줄만 맞추기", written) { if (!model.tidy(sheet, items, even)) model.say("이미 고르거나, 줄로 볼 글씨가 없어요.") }
                 }
                 SelectionOption.LAYER -> Row(Modifier.horizontalScroll(rememberScrollState())) {
                     for (layer in sheet.layers.filter { it.id != sheet.activeId }) {

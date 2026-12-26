@@ -65,4 +65,20 @@ class HandwritingTest {
         val l = (0..9).flatMap { line("오늘도 펌프를 돌려 보았다", 100f + it * 28, name = "r$it") }.takeLast(240); val t = System.nanoTime()
         repeat(50) { Handwriting.row(l) }; val ms = (System.nanoTime() - t) / 50e6; assertTrue(ms < 20) { "$ms" }; assertTrue(abs(Handwriting.row(l)!!.slope) < .01f)
     }
+    @Test fun `한 쪽을 줄로 나눈다`() {
+        val a = line("첫째 줄 글씨", 100f, name = "a"); val b = line("둘째 줄", 140f, name = "b"); val far = line("옆에 쓴 말", 101f, x0 = 330f, name = "c")
+        val under = InkBox("under", 38f, 143f, 180f, 145f); val draw = InkBox("draw", 300f, 300f, 420f, 420f)
+        val l = Handwriting.rows(b + under + a + draw + far)
+        assertEquals(listOf("a", "c", "b"), l.map { it.ids[0].take(1) }); assertEquals(listOf(0, 0, 1), l.map { it.line })
+        assertEquals(a.map { it.id }, l[0].ids); assertEquals(b.map { it.id }, l[2].ids)
+        // 글자 하나도 읽는다. 쪽을 꽉 채워 써도 모두 한 번씩만 들어간다
+        assertEquals(1, Handwriting.rows(line("가", 100f)).size)
+        val full = (1..24).flatMap { line("줄 가득 쓴 글씨가 이어진다", it * 30f, name = "r$it-") }; val rows = Handwriting.rows(full, lined)
+        assertEquals(24, rows.size); assertEquals(full.map { it.id }.sorted(), rows.flatMap { it.ids }.sorted())
+    }
+    @Test fun `후보끼리 이어 붙지 않게 찾는다`() {
+        val said = "점검 완료\n정검 완료"
+        assertEquals("점검완료\n정검완료", handKey(said)); assertEquals("ㅈㄱㅇㄹ\nㅈㄱㅇㄹ", handInitials(said))
+        assertEquals("정검 완료", handLine(said, "정검")); assertEquals("점검 완료", handLine(said, "없는 말"))
+    }
 }

@@ -41,6 +41,8 @@ internal class NoteFinder {
     var query by mutableStateOf("")
     var hits by mutableStateOf<List<SearchHit>>(emptyList())
     var index by mutableIntStateOf(0)
+    /** [hits]를 찾은 말 */
+    var asked = ""
 }
 
 private fun SearchKind.label() = when (this) {
@@ -50,6 +52,7 @@ private fun SearchKind.label() = when (this) {
     SearchKind.LINK -> "이음"
     SearchKind.PDF -> "문서"
     SearchKind.PAGE -> "쪽 이름"
+    SearchKind.HAND, SearchKind.READ -> "손글씨"
 }
 
 @Composable
@@ -83,7 +86,7 @@ internal fun SearchScreen(model: NotesModel, back: () -> Unit) {
     }
     Spacer(Modifier.height(8.dp))
     val groups = remember(hits) { hits.groupBy { it.entry.noteId }.values.toList() }
-    if (query.isNotBlank() && groups.isEmpty()) Column(Modifier.padding(16.dp)) { Muted("찾은 내용이 없습니다."); Muted("손글씨는 찾지 못해요. 쪽 이름을 붙여 두면 찾을 수 있어요. 스캔한 문서는 Viewer에서 글자를 읽어 둔 것만 찾아요.") }
+    if (query.isNotBlank() && groups.isEmpty()) Column(Modifier.padding(16.dp)) { Muted("찾은 내용이 없습니다."); HandHint(model.hand, firm = true); Muted("스캔한 문서는 Viewer에서 글자를 읽어 둔 것만 찾아요.") }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxWidth(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp)) {
             for (group in groups) {
@@ -102,7 +105,7 @@ internal fun SearchScreen(model: NotesModel, back: () -> Unit) {
                     }.padding(vertical = 8.dp, horizontal = 4.dp)) {
                         Muted((hit.pageNumber?.let { "${it}쪽 · " } ?: "") + hit.entry.kind.label())
                         val at = hit.entry
-                        if (at.kind == SearchKind.PDF) HitPicture(model, at.pageId, at.text, query, kr.ocrnote.core.note.PaperBox(at.x, at.y, at.w, at.h), Modifier.padding(top = 4.dp)) else Highlighted(hit, query)
+                        if (at.kind == SearchKind.PDF) HitPicture(model, at.pageId, at.text, query, kr.ocrnote.core.note.PaperBox(at.x, at.y, at.w, at.h), Modifier.padding(top = 4.dp)) else { Highlighted(hit, query); if (at.kind == SearchKind.HAND) HandPicture(model, at.pageId, kr.ocrnote.core.note.PaperBox(at.x, at.y, at.w, at.h), Modifier.padding(top = 4.dp)) }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
@@ -115,12 +118,16 @@ internal fun SearchScreen(model: NotesModel, back: () -> Unit) {
 @Composable
 internal fun NoteFindBar(model: NotesModel, noteId: String) {
     val finder = model.finder
-    LaunchedEffect(finder.query, noteId) {
+    val turn = model.hand.turn
+    LaunchedEffect(finder.query, noteId, turn) {
+        // 찾는 동안 새로 읽은 쪽도 더한다. 보던 자리는 그대로 둔다
+        if (finder.asked == finder.query && finder.query.isNotBlank()) { val at = finder.hits.getOrNull(finder.index); finder.hits = runCatching { model.search(finder.query, noteId) }.getOrDefault(finder.hits).filter { it.entry.kind != SearchKind.TITLE && it.entry.pageId != null }
+            finder.index = finder.hits.indexOfFirst { at != null && it.entry.pageId == at.entry.pageId && it.entry.y == at.entry.y && it.entry.kind == at.entry.kind }.coerceAtLeast(0); return@LaunchedEffect }
         if (finder.query.isBlank()) { finder.hits = emptyList(); return@LaunchedEffect }
         delay(150)
         finder.hits = runCatching { model.search(finder.query, noteId) }.getOrDefault(emptyList())
             .filter { it.entry.kind != SearchKind.TITLE && it.entry.pageId != null }
-        finder.index = 0
+        finder.index = 0; finder.asked = finder.query
         finder.hits.firstOrNull()?.let { model.go(noteId, it.entry.pageId, it.flash()) }
     }
     fun step(delta: Int) {
@@ -141,12 +148,15 @@ internal fun NoteFindBar(model: NotesModel, noteId: String) {
                 model.flash = null
             }
         }
+        if (finder.query.isNotBlank()) HandHint(model.hand, Modifier.padding(horizontal = 14.dp), finder.hits.isEmpty())
     }
 }
 
 /** 쪽 위에서 영역을 세 번 깜박인다. */
 @Composable
 internal fun BoxScope.FlashMark(model: NotesModel, pageId: String, scale: kr.ocrnote.core.note.PageScale) {
+    if (model.finder.open) for (h in model.finder.hits) if (h.entry.pageId == pageId && h.entry.kind == SearchKind.HAND) with(androidx.compose.ui.platform.LocalDensity.current) { val e = h.entry
+        Box(Modifier.offset(scale.screen(e.x - 2).toDp(), scale.screen(e.y - 2).toDp()).size(scale.screen(e.w + 4).toDp(), scale.screen(e.h + 4).toDp()).background(kr.ocrnote.ui.theme.searchHighlight.copy(alpha = .3f), MaterialTheme.shapes.small)) }
     val flash = model.flash?.takeIf { it.pageId == pageId } ?: return
     val alpha = remember(flash) { Animatable(0f) }
     LaunchedEffect(flash) {

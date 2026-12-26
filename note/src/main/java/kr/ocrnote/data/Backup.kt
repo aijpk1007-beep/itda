@@ -76,6 +76,8 @@ fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, ti
                         while (cursor.moveToNext()) {
                             tick()
                             val row = cursor.row()
+                            // 손글씨를 읽어 둔 것은 되돌린 뒤에 다시 읽는다. 예전 앱도 열 수 있다
+                            if (table == "SearchEntry" && row.getString("kind") in listOf("HAND", "READ")) continue
                             fun picture(path: String) {
                                 files.add(imagePath(path))
                                 if (File(root, "$path.original").isFile) files.add("$path.original")

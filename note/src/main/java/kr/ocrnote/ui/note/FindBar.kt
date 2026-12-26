@@ -59,7 +59,7 @@ internal fun FindBar(r: Reader, hits: List<Hit>, seeking: Boolean, side: Boolean
     fun step(by: Int) {
         if (hits.isEmpty()) return
         keys.clearFocus()
-        val i = if (r.hit in hits.indices) (r.hit + by).mod(hits.size) else hits.indexOfFirst { it.kind == HitKind.TEXT && it.index >= r.book.current }.let { if (it >= 0) it else 0 }
+        val i = if (r.hit in hits.indices) (r.hit + by).mod(hits.size) else hits.indexOfFirst { it.kind != HitKind.TITLE && it.index >= r.book.current }.let { if (it >= 0) it else 0 }
         r.show(hits[i], i)
     }
     Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, bottom = 6.dp)) {
@@ -85,12 +85,13 @@ internal fun FindNote(r: Reader, none: Boolean, modifier: Modifier = Modifier) {
     val p = LocalPalette.current; val at = r.scan.progress
     val say = when {
         r.scan.want == ScanReader.Want.OFF || r.scan.want == ScanReader.Want.ASK -> "스캔한 쪽은 아직 글자를 읽지 않아서 찾지 못해요."
-        r.scan.want != ScanReader.Want.ON -> if (none) "손글씨는 아직 찾지 못해요." else null
+        r.scan.want != ScanReader.Want.ON -> null
         r.scan.failed -> "글자 인식을 준비하지 못했어요. 인터넷에 연결하고 문서를 다시 열어 주세요."
         at != null -> "글자를 읽는 중이에요. ${at.second}쪽 가운데 ${at.first}쪽을 읽었어요."
-        none -> "스캔한 글자는 잘못 읽었을 수 있어요. 짧게 줄이거나 목차에서도 찾아보세요. 손글씨는 아직 찾지 못해요."
+        none -> "스캔한 글자는 잘못 읽었을 수 있어요. 짧게 줄이거나 목차에서도 찾아보세요."
         else -> null
     }
+    HandHint(r.root.hand, modifier, none, p.view)
     if (say != null) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         T(say, 13.sp, Modifier.weight(1f), p.mut)
         if (r.scan.want == ScanReader.Want.OFF) T("읽기", 14.sp, Modifier.tap { r.scan.answer(true) }.padding(horizontal = 12.dp, vertical = 8.dp), p.view, FontWeight.Bold)
@@ -133,7 +134,8 @@ internal fun HitPicture(model: NotesModel, page: Page, boxes: List<PaperBox>, mo
 /** 찾은 곳이 문서의 글이면 그 자리의 그림 */
 @Composable
 fun HitCrop(model: NotesModel, hit: kr.ocrnote.data.SearchHit, word: String) { val at = hit.entry
-    if (at.kind == kr.ocrnote.data.SearchKind.PDF) HitPicture(model, at.pageId, at.text, word, PaperBox(at.x, at.y, at.w, at.h)) }
+    if (at.kind == kr.ocrnote.data.SearchKind.PDF) HitPicture(model, at.pageId, at.text, word, PaperBox(at.x, at.y, at.w, at.h))
+    else if (at.kind == kr.ocrnote.data.SearchKind.HAND) HandPicture(model, at.pageId, PaperBox(at.x, at.y, at.w, at.h)) }
 
 /** 줄의 자리만 아는 찾은 곳 */
 @Composable

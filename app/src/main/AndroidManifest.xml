@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 인터넷 권한이 없다. 자료는 기기 밖으로 나가지 않는다 -->
+    <!-- 인터넷 권한은 손글씨 자료를 받을 때만 쓴다(note 모듈). 노트와 일정은 기기 밖으로 나가지 않는다 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />

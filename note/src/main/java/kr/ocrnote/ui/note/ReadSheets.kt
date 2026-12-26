@@ -97,6 +97,7 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
                     val i = from + n; val on = i == r.hit; val page = doc.sheets.getOrNull(h.index)?.page
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (on) p.viewB else Color.Transparent).tap { r.show(h, i) }.semantics(mergeDescendants = true) { contentDescription = "${h.index + 1}쪽, ${h.text}" }.padding(horizontal = 6.dp, vertical = 7.dp)) {
                         if (h.kind == HitKind.TEXT && page != null) { T("${h.index + 1}쪽", 13.sp, Modifier.padding(bottom = 3.dp), if (on) p.view else p.mut); HitPicture(r.book, page, h.boxes) }
+                        else if (h.kind == HitKind.HAND && page != null) { T("${h.index + 1}쪽", 13.sp, Modifier.padding(bottom = 3.dp), if (on) p.view else p.mut); HandPicture(r.book, page.id, h.boxes[0]) }
                         else Row(Modifier.heightIn(min = 34.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T(found(h.text, r.query), 15.sp, Modifier.weight(1f), lines = 3); T("${h.index + 1}쪽", 13.sp, color = p.mut) }
                     }
                 }

@@ -24,6 +24,9 @@ data class WrittenRow(val glyphs: List<Glyphs>, val size: Float, val slope: Floa
     fun at(x: Float) = base + slope * x
 }
 
+/** 한 쪽에서 찾은 글씨 한 줄. [ids]는 쓴 차례이고 [line]이 같으면 나란히 놓인 것이다. 글자가 하나뿐이면 [row]가 없다 */
+data class InkRow(val ids: List<String>, val box: PaperBox, val row: WrittenRow?, val size: Float, val line: Int = 0)
+
 /** 획을 옮기고 키우는 양. ([ax], [ay])를 두고 [scale]만큼 키운 뒤 [dy]만큼 내린다 */
 data class Nudge(val dy: Float, val scale: Float = 1f, val ax: Float = 0f, val ay: Float = 0f) {
     fun move(p: InkPoint) = p.copy(x = ax + (p.x - ax) * scale, y = ay + (p.y - ay) * scale + dy)
@@ -48,6 +51,35 @@ object Handwriting {
         val all = join(strokes.filter { it.h <= TALL && !(it.w > 60 && it.w > it.h * 5) || it === last })
         val first = all.first { last.id in it.ids }
         return row(syllables(all, first), last, rules, before)
+    }
+
+    /** 한 쪽의 글씨를 줄로 나눈다. 그림, 밑줄, 낙서는 뺀다. 위에서 아래로, 왼쪽에서 오른쪽으로 놓는다 */
+    fun rows(strokes: List<InkBox>, rules: List<Float> = emptyList()): List<InkRow> {
+        val order = HashMap<String, Int>(); val box = HashMap<String, InkBox>(); val left = LinkedHashMap<String, InkBox>()
+        strokes.forEachIndexed { i, s -> order[s.id] = i; box[s.id] = s; if (s.h <= TALL && !(s.w > 60 && s.w > s.h * 5)) left[s.id] = s }
+        val out = mutableListOf<InkRow>()
+        while (left.isNotEmpty()) {
+            // 점은 글자 크기를 모르게 하니 가장 큰 획에서 시작한다
+            val from = left.values.maxBy { maxOf(it.h, it.w) }; val y = (from.top + from.bottom) / 2
+            val near = left.values.filter { it !== from && abs((it.top + it.bottom) / 2 - y) < TALL * 1.5f } + from
+            val row = row(near, rules)
+            val (ids, size) = if (row != null) row.ids to row.size else {
+                val all = join(near); val one = syllables(all, all.first { from.id in it.ids }).first { from.id in it.ids }
+                one.ids to if (one.h in SMALL..TALL && one.right - one.left in 2f..TALL * 1.5f) one.h else 0f
+            }
+            ids.forEach(left::remove); left.remove(from.id)
+            if (size == 0f) continue
+            val b = ids.map(box::getValue); val l = b.minOf { it.left }; val t = b.minOf { it.top }
+            out += InkRow(ids.sortedBy(order::getValue), PaperBox(l, t, b.maxOf { it.right } - l, b.maxOf { it.bottom } - t), row, size)
+        }
+        // 나란히 놓인 것끼리 한 줄로 본다
+        val lines = mutableListOf<MutableList<InkRow>>()
+        for (r in out.sortedBy { it.box.y + it.box.h / 2 }) {
+            val c = r.box.y + r.box.h / 2
+            val same = lines.lastOrNull()?.takeIf { l -> l.any { abs(it.box.y + it.box.h / 2 - c) < minOf(it.size, r.size) * .6f } && l.none { it.box.x < r.box.x + r.box.w && r.box.x < it.box.x + it.box.w } }
+            if (same != null) same += r else lines += mutableListOf(r)
+        }
+        return lines.flatMapIndexed { i, l -> l.sortedBy { it.box.x }.map { it.copy(line = i) } }
     }
 
     /** 가, 노, 각처럼 떨어져 적힌 자음과 모음을 글자 하나로 묶는다. [at] 둘레만 본다 */

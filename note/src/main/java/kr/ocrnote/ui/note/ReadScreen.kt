@@ -120,9 +120,9 @@ internal fun PaneEmpty(pane: PaneDoors, busy: Boolean) {
 }
 
 /** 찾은 자리 */
-internal enum class HitKind(val label: String) { TITLE("목차와 책갈피"), MARK("칠한 곳과 메모"), TEXT("본문") }
+internal enum class HitKind(val label: String) { TITLE("목차와 책갈피"), MARK("칠한 곳과 메모"), TEXT("본문"), HAND("손글씨") }
 internal class Hit(val index: Int, val boxes: List<PaperBox>, val text: String, val kind: HitKind)
-private fun List<Hit>.byPage(doc: Document) = filter { it.kind == HitKind.TEXT }.groupBy({ doc.sheets.getOrNull(it.index)?.page?.id.orEmpty() }, { it.boxes }).mapValues { it.value.flatten() }
+private fun List<Hit>.byPage(doc: Document) = filter { it.kind == HitKind.TEXT || it.kind == HitKind.HAND }.groupBy({ doc.sheets.getOrNull(it.index)?.page?.id.orEmpty() }, { it.boxes }).mapValues { it.value.flatten() }
 
 /** 교재를 열어 두는 동안 할 일. Viewer와 작은 창이 함께 쓴다 */
 @Composable
@@ -159,9 +159,12 @@ private fun search(r: Reader): Pair<List<Hit>, Boolean> {
         val sheets = book.document?.sheets.orEmpty()
         val top = sheets.flatMapIndexed { i, s -> (listOfNotNull(s.page.bookmark) + s.page.outline?.lines().orEmpty()).map { it.trim() }.distinct().filter { findMatch(it, q) != null }.map { Hit(i, emptyList(), it, HitKind.TITLE) } } +
             sheets.flatMapIndexed { i, s -> s.marks.filter { findMatch(it.memo, q) != null || findMatch(it.quote, q) != null }.map { Hit(i, it.boxes, if (findMatch(it.memo, q) != null) it.memo else it.quote, HitKind.MARK) } }
+        // 손글씨는 읽어 둔 것에서 찾는다
+        val pages = sheets.withIndex().associate { it.value.page.id to it.index }
+        val hand = id?.let { runCatching { book.search(q, it) }.getOrNull() }.orEmpty().filter { it.entry.kind == kr.ocrnote.data.SearchKind.HAND }.mapNotNull { h -> pages[h.entry.pageId]?.let { i -> Hit(i, listOf(PaperBox(h.entry.x, h.entry.y, h.entry.w, h.entry.h)), h.entry.text, HitKind.HAND) } }
         val found = java.util.TreeMap<Int, List<Hit>>()
-        fun put(i: Int, t: ReadText) { val l = t.find(q).map { Hit(i, it.boxes, it.text, HitKind.TEXT) }; if (l.isNotEmpty() || found.containsKey(i)) { found[i] = l; hits = top + found.values.flatten() } }
-        hits = top
+        fun put(i: Int, t: ReadText) { val l = t.find(q).map { Hit(i, it.boxes, it.text, HitKind.TEXT) }; if (l.isNotEmpty() || found.containsKey(i)) { found[i] = l; hits = top + found.values.flatten() + hand } }
+        hits = top + hand
         // 찾는 동안 새로 읽은 쪽도 바로 더한다
         launch { r.scan.fresh.collect { (page, rows) -> val i = sheets.indexOfFirst { it.page.id == page.id }; if (i >= 0) sheets[i].page.let { p -> put(i, ReadText(rows).byColumns(p.width, p.height)) } } }
         for (i in 0..(book.document?.sheets?.lastIndex ?: -1)) {

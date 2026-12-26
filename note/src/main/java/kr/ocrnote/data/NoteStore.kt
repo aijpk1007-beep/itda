@@ -229,6 +229,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
                     val next = sheet.strokes.associateBy { it.id }
                     before.filter { next[it.id] != it }.forEach { dao.deleteStroke(it.id) }
                     dao.insertStrokes(sheet.strokes.filter { old[it.id] != it })
+                    search.forgetHand(sheet.page.id)
                 }
             }
             return
@@ -243,6 +244,8 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
             dao.insertStrokes(sheets.flatMap { it.strokes })
             dao.insert(sheets.flatMap { it.elements })
             if (index) {
+                val before = previous?.takeIf { it.note.id == note.id }?.sheets?.associate { it.page.id to it.strokes }.orEmpty()
+                for (s in sheets) if (before[s.page.id] != s.strokes) search.forgetHand(s.page.id)
                 search.clearContent(note.id)
                 search.clearGonePdf(note.id)
                 search.insertEntries(listOf(titleEntry(note)) + contentEntries(note, sheets))
@@ -271,6 +274,14 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         val rows = pdfEntries(filesDir, page); if (rows.isEmpty()) return
         // 읽는 사이에 문서가 지워졌을 수 있다
         db.runInTransaction { if (dao.page(page.id) != null && search.pdfEntries(page.id) == 0) search.insertEntries(rows) }
+    }
+    internal fun unreadHand(): Page? = search.unreadHand()
+    internal fun unreadCount(): Int = search.unreadCount()
+    /** 읽은 손글씨를 적어 둔다. 읽는 사이에 획이 바뀌었으면 적지 않는다 */
+    internal fun keepHand(seen: Sheet, rows: List<HeardRow>): Boolean = db.runInTransaction<Boolean> {
+        val page = dao.page(seen.page.id) ?: return@runInTransaction false
+        if (dao.layers(page.id).flatMap { dao.strokes(it.id) } != seen.strokes) return@runInTransaction false
+        search.forgetHand(page.id); search.insertEntries(handEntries(page, rows)); true
     }
     internal fun pagesOf(id: String): List<Page> = dao.pages(id).filter { it.pdfId != null }
     internal fun page(id: String): Page? = dao.page(id)

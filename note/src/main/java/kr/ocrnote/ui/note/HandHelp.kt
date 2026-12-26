@@ -122,14 +122,11 @@ internal class Guide {
     fun find(sheet: Sheet, id: String): WrittenRow? {
         val at = sheet.strokes.filter { it.layerId == sheet.activeId && it.tool == InkTool.PEN && it.points.samples.isNotEmpty() }.sortedBy { it.z }
         val end = at.indexOfLast { it.id == id }; if (end < 0) return null
-        val boxes = at.subList(maxOf(0, end - 240), end + 1).map { it.box() }
-        val rules = if (sheet.page.pdfId == null) Handwriting.rules(Stationery.valueOf(sheet.page.paper.name), sheet.page.width, sheet.page.height, gapOf(sheet.page.paperData) ?: LINE) else emptyList()
+        val boxes = at.subList(maxOf(0, end - 240), end + 1).map { it.inkBox() }
+        val rules = sheet.page.ruleLines()
         val found = Handwriting.row(boxes, rules) ?: return null
         return found.ids.firstNotNullOfOrNull { done[it] }?.let { Handwriting.row(boxes, rules, it) } ?: found
     }
-    private fun Stroke.box(): InkBox { var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
-        for (p in points.samples) { l = minOf(l, p.x); t = minOf(t, p.y); r = maxOf(r, p.x); b = maxOf(b, p.y) }
-        return InkBox(id, l, t, r, b) }
 }
 
 /** 쓰는 줄을 따라가며 선을 보이고, 손을 멈추면 켜 둔 것을 맞춘다. [writing]이면 펜이 닿아 있다 */

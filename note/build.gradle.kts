@@ -75,6 +75,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("com.google.android.gms:play-services-base:18.5.0")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition-korean:16.0.1")
+    // 손글씨를 획으로 읽는다 (한국어 자료를 한 번 받고 기기 안에서 읽는다)
+    implementation("com.google.mlkit:digital-ink-recognition:19.0.0")
 
     testImplementation(libs.robolectric)
     testImplementation(libs.junit4)

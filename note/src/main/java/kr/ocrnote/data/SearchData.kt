@@ -4,7 +4,8 @@ import androidx.room.*
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
-enum class SearchKind { TITLE, TEXT, OCR, LINK, PDF, PAGE }
+/** HAND는 손글씨를 읽은 줄이고 READ는 그 쪽의 손글씨를 다 읽었다는 표다. 둘은 백업하지 않고 다시 읽는다 */
+enum class SearchKind { TITLE, TEXT, OCR, LINK, PDF, PAGE, HAND, READ }
 
 // 저장하거나 고칠 때 함께 갱신하는 미리 만든 색인. norm은 띄어쓰기를 없앤 소문자, cho는 초성이다.
 @Entity(foreignKeys = [ForeignKey(Note::class, ["id"], ["noteId"], onDelete = ForeignKey.CASCADE)],
@@ -46,13 +47,21 @@ data class ExcerptTag(val excerptId: String, val tagId: String)
 // alive: 원래 쪽이 아직 있는가. bundleId: 원본이 속한 교재 묶음.
 data class ExcerptRow(@Embedded val excerpt: Excerpt, val alive: Boolean, val bundleId: String?)
 
+private const val UNREAD = """FROM Page p JOIN Note n ON n.id=p.noteId WHERE n.trashed=0 AND n.id NOT IN (SELECT snapshotId FROM Excerpt)
+    AND EXISTS (SELECT 1 FROM Layer l JOIN Stroke s ON s.layerId=l.id WHERE l.pageId=p.id AND s.tool='PEN')
+    AND NOT EXISTS (SELECT 1 FROM SearchEntry e WHERE e.pageId=p.id AND e.kind='READ')"""
+
 @Dao
 interface SearchDao {
     @Query("DELETE FROM SearchEntry WHERE noteId=:id") fun clearIndex(id: String)
-    @Query("DELETE FROM SearchEntry WHERE noteId=:id AND kind!='PDF'") fun clearContent(id: String)
-    @Query("""DELETE FROM SearchEntry WHERE noteId=:id AND kind='PDF'
+    @Query("DELETE FROM SearchEntry WHERE noteId=:id AND kind NOT IN ('PDF','HAND','READ')") fun clearContent(id: String)
+    @Query("""DELETE FROM SearchEntry WHERE noteId=:id AND kind IN ('PDF','HAND','READ')
         AND pageId NOT IN (SELECT id FROM Page WHERE noteId=:id)""") fun clearGonePdf(id: String)
     @Query("DELETE FROM SearchEntry WHERE noteId=:id AND kind='TITLE'") fun clearTitle(id: String)
+    @Query("DELETE FROM SearchEntry WHERE pageId=:page AND kind IN ('HAND','READ')") fun forgetHand(page: String)
+    /** 손으로 썼는데 아직 읽지 않은 쪽. 요즘 고친 노트부터 */
+    @Query("SELECT p.* $UNREAD ORDER BY n.updatedAt DESC, p.position LIMIT 1") fun unreadHand(): Page?
+    @Query("SELECT COUNT(*) $UNREAD") fun unreadCount(): Int
     @Insert fun insertEntries(entries: List<SearchEntry>)
 
     @Query("""SELECT id FROM Note WHERE id NOT IN (SELECT noteId FROM SearchEntry WHERE kind='TITLE')

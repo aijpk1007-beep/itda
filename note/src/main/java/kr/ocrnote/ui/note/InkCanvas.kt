@@ -494,6 +494,8 @@ internal class PageInk {
                     var writing: PointerId? = null
                     var androidPenId: Int? = null
                     var downTime = 0L
+                    /** S펜으로 글자를 쓰는 중 */
+                    var spelling = false
                     var landed = Offset.Zero; var strayed = 0f
                     var gesture: ElementGesture? = null
                     var laserTrail: LaserTrail? = null
@@ -626,6 +628,12 @@ internal class PageInk {
                             live = null
                             moving = null
                             gesture = null
+                            // S펜으로 글자 쓰기를 켰으면 획을 모아 글자로 넣는다
+                            if (model.ink.text && start.type == PointerType.Stylus && !sideButton && model.penWords.works && !model.busy && model.importing == null) {
+                                val sheet = model.document?.sheets?.find { it.page.id == pageId }
+                                if (sheet != null && model.writable(sheet)) { spelling = true; model.penWords.down(sheet.page, InkPoint(transform.points(start.position.x), transform.points(start.position.y)), start.uptimeMillis) }
+                                start.consume(); continue
+                            }
                             // 글로 쓰다가 S펜을 대면 펜으로 바뀐다. 그 획부터 바로 써진다
                             if (model.ink.text && start.isPen()) { model.ink.text = false; model.clearSelection(); focus.clearFocus() }
                             val sheet = model.document?.sheets?.find { it.page.id == pageId }
@@ -684,6 +692,22 @@ internal class PageInk {
                         // FLAG_CANCELED applies only to the pointer going up, never to a pen
                         // still down in the same event (e.g. Android just rejected a palm).
                         strayed = maxOf(strayed, (change.position - landed).getDistance())
+                        if (spelling) {
+                            val words = model.penWords; event.changes.forEach { it.consume() }
+                            change.forEachMoveSample { _, past -> words.move(transform.points(past.position.x), transform.points(past.position.y), past.uptimeMillis) }
+                            if (change.pressed) words.move(transform.points(change.position.x), transform.points(change.position.y), change.uptimeMillis)
+                            else {
+                                spelling = false; writing = null
+                                if (canceled == change.uptimeMillis || hover?.closing == true) words.cancel()
+                                // 쓰던 중이 아닐 때 톡 찍으면 커서만 옮긴다
+                                else if (words.empty && isElementTap(strayed, change.uptimeMillis - downTime)) {
+                                    words.cancel(); words.put = null
+                                    val at = InkPoint(transform.points(change.position.x), transform.points(change.position.y)); val body = model.document?.sheets?.find { it.page.id == pageId }?.let(model::bodyOf)
+                                    model.write(pageId, body?.takeIf { it.box.containsPoint(at) }?.let { change.position - Offset(transform.screen(it.x), transform.screen(it.y)) })
+                                } else words.up()
+                            }
+                            continue
+                        }
                         // 떠 있던 메뉴를 닫으려고 톡 찍은 펜은 종이에 아무것도 남기지 않는다
                         val closed = hover?.closing == true && change.isPen() && isElementTap(strayed, change.uptimeMillis - downTime)
                         if (closed && !change.pressed) pressed = null

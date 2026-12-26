@@ -5,8 +5,8 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <!-- 스캔과 글자 인식 도구가 넣는 인터넷 권한을 뺀다. 인식은 기기 안에서만 한다 -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- 손글씨를 읽는 한국어 자료를 받을 때만 쓴다. 앱이 먼저 묻고, 읽기는 기기 안에서만 한다. 노트와 일정을 보내는 기능은 없다 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <application>
         <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr_korean" />

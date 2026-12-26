@@ -70,6 +70,11 @@ internal fun WriteTools(model: NotesModel, letters: Boolean, onLetters: () -> Un
         Box(Modifier.width(box).height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (letters) p.noteB else Color.Transparent).tap { if (model.editing == null) model.write(); onLetters() }.semantics { contentDescription = "글꼴과 색" }, Alignment.Center) {
             T("가", 17.sp, color = if (letters) p.note else p.ink, weight = FontWeight.Bold)
         }
+        val words = model.penWords
+        BarTap(Glyph.PEN, "S펜으로 글자 쓰기", on = words.works, box = box) { if (words.works) words.use(false) else { words.use(true); if (model.hand.pack != HandWork.Pack.READY) words.asking = true else model.say("이제 S펜으로 쓰면 글자로 들어가요.") } }
+        if (words.asking) kr.ocrnote.ui.GuardedAlert({ words.asking = false; if (model.hand.pack != HandWork.Pack.READY) words.use(false) }, { kr.ocrnote.ui.SectionTitle("S펜으로 글자 쓰기") }, {
+            kr.ocrnote.ui.SmallAction(if (model.hand.pack == HandWork.Pack.READY) "시작" else "닫기") { words.asking = false; if (model.hand.pack == HandWork.Pack.ASK) words.use(false) } }, text = {
+            if (model.hand.pack == HandWork.Pack.READY) T("종이 아무 데나 S펜으로 쓰면 커서 자리에 글자로 들어가요.", 15.sp) else HandHint(model.hand, firm = true, why = "S펜으로 쓴 것을 글자로 넣으려면") })
     }
 }
 

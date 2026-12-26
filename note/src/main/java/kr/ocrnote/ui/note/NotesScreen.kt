@@ -311,6 +311,9 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
             val viewport = this@BoxWithConstraints.maxHeight - (PAGE_GUTTER * 2).dp
             // 종이가 끝나는 곳이 보이게 오른쪽에 자리를 남긴다
             val spare = if (large && rowWidth > area) (PAPER_END - margin).coerceAtLeast(0.dp) else 0.dp
+            // 크게 보고 있어도 새 쪽 단추와 동그라미는 화면 가운데에 있다
+            val whole = with(density) { (rowWidth + margin * 2 + spare).toPx() }; val seen = this@BoxWithConstraints.constraints.maxWidth.toFloat()
+            val middle = { if (whole <= seen) 0f else horizontal.value + (seen - whole) / 2 }
             Box(Modifier.width(rowWidth + margin * 2 + spare)) {
             LazyColumn(Modifier.fillMaxWidth().graphicsLayer { translationY = -pull.far }, state = list, userScrollEnabled = !model.pinned,
                 flingBehavior = if (paged) androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list)
@@ -335,9 +338,9 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                         }
                     }
                 }
-                if (growing) item(key = "new-page") { NewPageFoot(model, pull) }
+                if (growing) item(key = "new-page") { NewPageFoot(model, pull, Modifier.offset { IntOffset(middle().roundToInt(), 0) }) }
             }
-            if (growing && pull.far > 0f) ComingPage(doc, model, pull, width, {
+            if (growing && pull.far > 0f) ComingPage(middle, doc, model, pull, width, {
                 val info = list.layoutInfo; val foot = info.visibleItemsInfo.find { it.key == "new-page" }
                 (foot?.offset ?: info.viewportEndOffset) - info.viewportStartOffset - pull.far
             }, Modifier.matchParentSize())
@@ -358,6 +361,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val lasso = model.ink.lasso
         val selection = model.picked.takeIf { lasso }
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }
+        if (model.ink.text) PenWordsChoices(model.penWords, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 72.dp))
         TableBar(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp + (if (cover > 0.dp) cover - 40.dp else 0.dp)), LocalPalette.current.note, LocalPalette.current.noteB)
         val taped = model.tapeMenu
         if (taped != null) LaunchedEffect(taped, doc) { if (doc.sheets.none { s -> s.page.id == taped.first && s.strokes.any { it.id == taped.second } }) model.tapeMenu = null }
@@ -458,6 +462,7 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
         }
         if (!preview) model.tapeMenu?.takeIf { it.first == page.id }?.let { (_, id) -> sheet.strokes.find { it.id == id } }?.let { TapeHandles(model, sheet, it, scale) }
         if (!preview) TableLayer(model, sheet, scale, kr.itda.ui.Light.note, kr.itda.ui.Light.noteB)
+        if (!preview) PenWordsInk(model.penWords, page.id, scale)
         if (!preview) FlashMark(model, page.id, scale)
         if (!preview) KnotMarks(model, page, scale)
         if (!preview) ShortcutOutlines(sheet, scale)

@@ -213,4 +213,38 @@ class SearchStoreTest {
             assertNull(store.load(excerpt.snapshotId))
         } finally { db.close() }
     }
+
+    private fun inked(title: String): Document { val note = Note(title = title); val sheet = Sheet(Page(noteId = note.id, position = 0, paper = Paper.BLANK))
+        return Document(note, listOf(sheet.copy(strokes = listOf(Stroke(layerId = sheet.activeId, z = 0, tool = InkTool.PEN, color = 0, width = 2f, points = InkPoints(listOf(InkPoint(10f, 20f), InkPoint(110f, 40f)))))))) }
+    private fun NoteStore.keep(vararg said: String): Boolean { val p = unreadHand()!!; return keepHand(readSheet(p), listOf(HeardRow(PaperBox(10f, 20f, 100f, 20f), said.toList()))) }
+
+    @Test fun handwritingIsFoundByAnyCandidateAndForgottenWhenChanged() {
+        val db = memory()
+        try {
+            val store = NoteStore(db, context.filesDir); val a = inked("필기"); store.save(a); store.save(doc("글만", "점검"))
+            assertEquals(1, store.unreadCount()); assertTrue(store.keep("정검 완료", "점검 완료")); assertNull(store.unreadHand())
+            val hit = store.find("점검", a.note.id).single(); assertEquals(SearchKind.HAND, hit.entry.kind); assertEquals("점검 완료", hit.entry.text)
+            assertEquals(10f, hit.entry.x, .1f); assertEquals(40f, hit.entry.w, .1f); assertEquals(1, store.find("ㅈㄱㅇㄹ", a.note.id).size)
+            assertTrue(store.find("완료점검", a.note.id).isEmpty())
+            // 제목만 바꾸거나 글을 더해도 읽은 것은 남는다
+            val named = a.copy(note = a.note.copy(title = "새 이름")); store.save(named, previous = a); assertNull(store.unreadHand())
+            val s = named.sheets[0]; val typed = named.copy(sheets = listOf(s.copy(elements = listOf(Element(layerId = s.activeId, z = 1, type = BlockType.TEXT, x = 1f, y = 1f, w = 9f, h = 9f, text = "글")))))
+            store.save(typed, previous = named); assertNull(store.unreadHand()); assertEquals(1, store.find("점검", a.note.id).size)
+            // 획이 바뀌면 다시 읽는다. 읽는 사이에 바뀐 것은 적지 않는다
+            val old = store.readSheet(typed.sheets[0].page); val moved = typed.copy(sheets = listOf(typed.sheets[0].let { x -> x.copy(strokes = x.strokes.map { it.copy(points = InkPoints(listOf(InkPoint(50f, 60f), InkPoint(90f, 80f)))) }) }))
+            store.save(moved, previous = typed); assertTrue(store.find("점검", a.note.id).isEmpty()); assertEquals(1, store.unreadCount())
+            assertFalse(store.keepHand(old, listOf(HeardRow(PaperBox(0f, 0f, 1f, 1f), listOf("옛것"))))); assertTrue(store.keep("새것"))
+            store.update(moved.note.copy(trashed = true)); assertTrue(store.find("새것").isEmpty())
+        } finally { db.close() }
+    }
+
+    @Test fun backupLeavesHandwritingToBeReadAgain() {
+        val db = memory(); val other = memory(); val file = java.io.File(context.cacheDir, "hand.ocrnote")
+        try {
+            val store = NoteStore(db, context.filesDir); store.save(inked("필기")); store.keep("점검")
+            file.outputStream().use { db.backup(context.filesDir, BackupScope(), it) }
+            other.restore(context.filesDir, file, replace = false); val back = NoteStore(other, context.filesDir)
+            assertEquals(1, back.find("필기").size); assertTrue(back.find("점검").isEmpty()); assertEquals(1, back.unreadCount())
+        } finally { db.close(); other.close(); file.delete() }
+    }
 }

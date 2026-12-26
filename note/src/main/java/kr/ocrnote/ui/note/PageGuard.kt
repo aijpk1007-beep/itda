@@ -142,14 +142,14 @@ internal fun Modifier.pulls(pull: PullPage) = pointerInput(pull) { awaitEachGest
 
 /** 당겨서 열린 틈. 새로 올 종이가 흐리게 비치고, 가운데 동그라미가 차오르다가 ＋가 된다. [top]은 새 종이가 놓일 자리다 */
 @Composable
-internal fun ComingPage(doc: Document, model: NotesModel, pull: PullPage, width: androidx.compose.ui.unit.Dp, top: () -> Float, modifier: Modifier = Modifier) {
+internal fun ComingPage(middle: () -> Float, doc: Document, model: NotesModel, pull: PullPage, width: androidx.compose.ui.unit.Dp, top: () -> Float, modifier: Modifier = Modifier) {
     val p = LocalPalette.current; val last = doc.sheets.last().page; val sheet = remember(last.id, last.paper, last.paperData, last.paperColor) { doc.newSheet(doc.sheets.size) }
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds().clearAndSetSemantics { }, Alignment.TopCenter) {
         val low = constraints.maxHeight.toFloat()
         Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(0, top().roundToInt()) }.wrapContentHeight(Alignment.Top, true).graphicsLayer { alpha = .25f + .35f * pull.part; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha }) { PaperSheet(sheet, model, width, preview = true) }
         val full = pull.ready; val grow by androidx.compose.animation.core.animateFloatAsState(if (full) 1f else 0f, androidx.compose.animation.core.spring(.6f, 700f), label = "plus")
-        Column(Modifier.offset { val gap = low - top().coerceAtMost(low); androidx.compose.ui.unit.IntOffset(0, (low - gap / 2 - with(density) { 38.dp.toPx() }).roundToInt()) }.graphicsLayer { alpha = (pull.part * 2.5f).coerceAtMost(1f) }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.offset { val gap = low - top().coerceAtMost(low); androidx.compose.ui.unit.IntOffset(middle().roundToInt(), (low - gap / 2 - with(density) { 38.dp.toPx() }).roundToInt()) }.graphicsLayer { alpha = (pull.part * 2.5f).coerceAtMost(1f) }, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(46.dp).drawBehind {
                 val w = 3.dp.toPx(); val r = size.minDimension / 2 - w / 2
                 drawCircle(p.bg); drawCircle(p.note, r * grow + w / 2 * grow, alpha = grow.coerceIn(0f, 1f)); drawCircle(p.noteB, r, style = androidx.compose.ui.graphics.drawscope.Stroke(w))
