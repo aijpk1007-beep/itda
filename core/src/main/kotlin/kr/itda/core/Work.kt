@@ -127,10 +127,17 @@ data class DayWork(val base: Shift?, val shifts: List<Shift>, val records: List<
     val works: Boolean get() = shifts.any { it.works }
     /** 달력 칸의 짧은 글자 */
     val label: String get() = away?.let { short(it) } ?: shifts.filter { it.works }.takeIf { it.size > 1 }?.joinToString("+") { it.short } ?: main?.label.orEmpty()
+    /** 시간으로 쓴 휴가 때문에 바뀐 출퇴근. '06:00 퇴근' */
+    private val turns: List<String> get() = if (base?.works != true) emptyList() else records.filter { it.kind == RecordKind.LEAVE && !it.whole }.mapNotNull { r ->
+        r.during(base)?.let { (a, b) ->
+            fun at(t: Int) = clock(Math.floorMod(t, DAY_MINUTES))
+            if (a <= base.start) "${at(b)} 출근" else if (b >= base.end) "${at(a)} 퇴근" else "${at(a)}–${at(b)} ${r.name.ifBlank { "휴가" }}"
+        }
+    }
     /** '주간 → 연가'처럼 바뀐 것까지 */
     val text: String get() = listOfNotNull(
         if (away != null && base?.works == true) "${base.label} → ${away!!.title}" else away?.title ?: shifts.filter { it.works }.ifEmpty { shifts }.joinToString(" + ") { it.label }.takeIf { it.isNotEmpty() },
-        "당번".takeIf { duty },
+        *(if (away == null) turns else emptyList()).toTypedArray(), "당번".takeIf { duty },
     ).joinToString(" · ")
     private fun short(r: WorkRecord) = if (r.kind == RecordKind.LEAVE) r.name.ifBlank { "휴가" }.let { if (it.length > 4) it.take(3) + "…" else it } else r.kind.label
 }

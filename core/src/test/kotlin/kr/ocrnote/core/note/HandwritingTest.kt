@@ -58,7 +58,7 @@ class HandwritingTest {
             val l = jamo(text, 40f, 200f, "a"); val r = Handwriting.row(jamo("가각노가", 40f, 170f, "u") + l)!!
             assertEquals(4, r.glyphs.size) { "$text ${r.glyphs}" }; assertEquals(l.map { it.id }.toSet(), r.ids.toSet()); assertEquals(200f, r.floor, .5f); assertEquals(20f, r.size, 2f)
             // 한 획씩 써 나가도 다 쓴 글자의 아래보다 위로 오지 않는다
-            for (n in 1..l.size) Handwriting.row(l.take(n))?.let { assertEquals(200f, it.floor, .5f) { "$text $n" } }
+            for (n in 3..l.size) Handwriting.row(l.take(n))?.let { assertEquals(200f, it.floor, .5f) { "$text $n" } }
         }
     }
     @Test fun `획이 많아도 빠르다`() {

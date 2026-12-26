@@ -110,6 +110,9 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
     val items = selection?.items
     val ink = items?.strokes.orEmpty()
     var option by model.ink::selectionOption
+    // 넓은 화면에서는 한 줄에 놓아 종이를 덜 가린다
+    val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
+    val loosely = @Composable { Toggle("일부만 걸린 것도 고르기", if (model.ink.lassoBox) "모서리에서 모서리로 끌어요. 지금 층에서만 골라요" else "둘러서 골라요. 지금 층에서만 골라요", model.ink.lassoLoose) { model.ink.useLasso(loose = it) } }
     LaunchedEffect(selection?.pageId) { option = null }
     var deleting by remember { mutableStateOf(false) }
     if (deleting) ConfirmDelete("선택한 항목을 삭제할까요?", { deleting = false }) {
@@ -158,7 +161,8 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                         }
                     }
                 } else {
-                    Segments(listOf(false to "자유롭게", true to "네모로"), model.ink.lassoBox, Modifier.weight(1f).padding(start = 4.dp), fill = true) { model.ink.useLasso(box = it) }
+                    Segments(listOf(false to "자유롭게", true to "네모로"), model.ink.lassoBox, (if (wide) Modifier.width(210.dp) else Modifier.weight(1f)).padding(start = 4.dp), fill = true) { model.ink.useLasso(box = it) }
+                    if (wide) Box(Modifier.width(330.dp).padding(horizontal = 10.dp)) { loosely() }
                     SmallAction("붙여넣기", model.clipboard != null, model::paste)
                     ToolIcon(Icons.Default.Close, "올가미 닫기") {
                         model.clearSelection()
@@ -166,7 +170,7 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     }
                 }
             }
-            if (items == null || sheet == null) Toggle("일부만 걸린 것도 고르기", if (model.ink.lassoBox) "모서리에서 모서리로 끌어요. 지금 층에서만 골라요" else "둘러서 골라요. 지금 층에서만 골라요", model.ink.lassoLoose) { model.ink.useLasso(loose = it) }
+            if (!wide && (items == null || sheet == null)) Box(Modifier.padding(horizontal = 6.dp)) { loosely() }
             if (items != null && sheet != null) when (option) {
                 SelectionOption.COLOR -> {
                     // 가리개와 펜은 쓰는 색이 다르므로 따로 고른다

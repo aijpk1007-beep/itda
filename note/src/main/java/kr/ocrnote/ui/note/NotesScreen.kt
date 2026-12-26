@@ -350,7 +350,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 horizontal.dispatchRawDelta((horizontal.value + center.x) * factor - pan.x)
                 list.dispatchRawDelta((list.firstVisibleItemScrollOffset + center.y - list.layoutInfo.beforeContentPadding) * factor - pan.y)
             } }
-            PhonePaperLayer(model, !model.ink.text && !model.locked)
+            PhonePaperLayer(model, !model.ink.text && !model.locked, bottom = 60.dp)
         }
         shield()
         BackChip(model.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), gone = { model.cameFrom = null }) { model.scrollTo = it }

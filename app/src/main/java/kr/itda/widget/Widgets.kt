@@ -21,6 +21,7 @@ import kr.itda.R
 import kr.itda.core.Event
 import kr.itda.core.TODO_ORDER
 import kr.itda.core.Todo
+import kr.itda.core.bell
 import kr.itda.core.clock
 import kr.itda.core.eventsOn
 import kr.itda.core.line
@@ -70,7 +71,9 @@ object Widgets {
         val v = RemoteViews(c.packageName, R.layout.w_card); val today = q.today
         v.setOnClickPendingIntent(R.id.w_plus, Reminders.small(c, "add", ""))
         val now = LocalDateTime.now()
-        fun fresh(t: Todo) = t.done == null || t.done!! > now.minusNanos(STAY * 1_000_000)
+        // 첫 화면은 그려 둔 위젯에 덧그린다. 비우지 않으면 줄이 쌓인다
+        v.removeAllViews(R.id.w_body); v.removeAllViews(R.id.w_month); v.setViewVisibility(R.id.w_month, View.GONE); v.setViewVisibility(R.id.w_more, View.GONE)
+        fun fresh(t: Todo) = !t.bell && (t.done == null || t.done!! > now.minusNanos(STAY * 1_000_000))
         if (kind == TodoWidget::class.java) {
             v.setTextViewText(R.id.w_title, "할 일"); v.setOnClickPendingIntent(R.id.w_title, app(c, 0, null))
             fill(c, v, q, q.todos(now.minusSeconds(5)).filter(::fresh).sortedWith(TODO_ORDER), (high - 60) / 46, "남은 할 일이 없습니다")

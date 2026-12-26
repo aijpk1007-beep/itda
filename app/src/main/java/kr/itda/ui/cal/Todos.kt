@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kr.itda.core.bell
 import kr.itda.core.BEFORES
 import kr.itda.core.DAY_MINUTES
 import kr.itda.core.RecordKind
@@ -108,7 +109,7 @@ private fun Row1(s: CalState, t: Todo, time: String) {
 fun TodoBlock(s: CalState) {
     val p = LocalPalette.current; val now = s.home == s.today
     var all by remember { mutableStateOf(false) }
-    val list = if (now) (s.todos.open() + s.todos.filter { it.done != null && it.id in s.fading }).sortedWith(TODO_ORDER) else s.todos.filter { it.day == s.home }.sortedWith(TODO_ORDER)
+    val list = if (now) (s.todos.open() + s.todos.filter { it.done != null && it.id in s.fading && !it.bell }).sortedWith(TODO_ORDER) else s.todos.filter { it.day == s.home && !it.bell }.sortedWith(TODO_ORDER)
     val late = if (now) list.filter { it.done == null && it.day != null && it.day!! < s.today && it.from == null } else emptyList()
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {

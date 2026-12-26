@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
@@ -192,6 +193,24 @@ class WorkTodoTest {
             box.getChildAt(0).captureRoboImage("build/outputs/roborazzi/$name.png")
         }
         Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) }
+    }
+    @Test fun `위젯을 다시 그려도 줄이 쌓이지 않고 퇴근은 할 일에 없다`() {
+        val app = ApplicationProvider.getApplicationContext<Application>(); ViewPrefs(plans = listOf(threeTwo(D))).save(app)
+        val leave = WorkRecord("r", RecordKind.LEAVE, D, name = "육아시간", minutes = 120); val made = leave.todos(threeTwo(D).let { WorkBook(listOf(it)).base(D) })
+        assertEquals(1, made.size)
+        fun draw(kind: Class<*>, list: List<Todo>) = runBlocking(Dispatchers.IO) { Store.get(app).events().change(emptyList(), emptyList(), todos = list.map { it.row() }); Widgets.draw(app, kind, 1, 560, Quick(app, Sample.now)) }
+        c.activityRule.scenario.onActivity { a ->
+            for (kind in listOf(TodoWidget::class.java, BothWidget::class.java)) {
+                val v = draw(kind, TODOS + made).apply(a, FrameLayout(a)); fun n(id: Int) = v.findViewById<android.view.ViewGroup>(id).childCount
+                val body = n(kr.itda.R.id.w_body); val month = n(kr.itda.R.id.w_month); assertTrue(body > 0)
+                repeat(3) { draw(kind, TODOS).reapply(a, v) }
+                assertEquals(body, n(kr.itda.R.id.w_body)); assertEquals(month, n(kr.itda.R.id.w_month))
+                val out = arrayListOf<View>(); v.findViewsWithText(out, "퇴근", View.FIND_VIEWS_WITH_TEXT); assertTrue(out.isEmpty())
+            }
+        }
+        Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) }
+        val s = open(tab = 0); s.set(s.prefs.copy(plans = listOf(threeTwo(D)))); s.putRecord(leave); c.waitForIdle()
+        assertTrue("알림은 남는다", s.todos.any { it.bell }); c.onAllNodes(hasText("육아시간 2시간, 퇴근")).assertCountEquals(0); assertTrue(s.work(D)!!.text, s.work(D)!!.text.endsWith("퇴근")); shot("h-duty-out")
     }
     @Test fun `할 일 위젯`() = widget(TodoWidget::class.java, 360, 260, "g-todo")
     @Test fun `달력 위젯`() = widget(MonthWidget::class.java, 360, 380, "g-month")

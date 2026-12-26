@@ -47,8 +47,10 @@ fun Todo.rolled(today: LocalDate, work: WorkBook): Todo {
 }
 
 val TODO_ORDER: Comparator<Todo> = compareBy({ it.day == null }, { it.day }, { it.time ?: DAY_MINUTES }, { it.order })
+/** 휴가가 만든 퇴근, 출근, 다시 근무. 때가 되면 알리기만 하고 할 일 목록에는 넣지 않는다 */
+val Todo.bell: Boolean get() = from?.substringAfterLast(':') in setOf("leave", "back")
 /** 위젯과 Home에 보일 것. 지난 것, 오늘 것, 다가오는 것, 날짜 없는 것 차례다 */
-fun List<Todo>.open(): List<Todo> = filter { it.done == null }.sortedWith(TODO_ORDER)
+fun List<Todo>.open(): List<Todo> = filter { it.done == null && !it.bell }.sortedWith(TODO_ORDER)
 fun List<Todo>.on(day: LocalDate): List<Todo> = filter { it.day == day }.sortedWith(TODO_ORDER)
 
 /** 적은 글에서 알아들은 것. [name]은 날짜와 시각을 뺀 나머지다 */

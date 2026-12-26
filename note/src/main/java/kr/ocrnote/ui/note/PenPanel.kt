@@ -156,7 +156,7 @@ internal fun TextTap(label: String, modifier: Modifier = Modifier, icon: Glyph? 
 
 @Composable
 internal fun Toggle(label: String, hint: String?, on: Boolean, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
+    Column(Modifier.weight(1f).heightIn(min = 48.dp).tap { change(!on) }, Arrangement.Center) {
         T(label, 14.sp)
         if (hint != null) T(hint, 12.sp, color = LocalPalette.current.mut)
     }

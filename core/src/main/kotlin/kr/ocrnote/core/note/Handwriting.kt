@@ -53,7 +53,17 @@ object Handwriting {
     /** 가, 노, 각처럼 떨어져 적힌 자음과 모음을 글자 하나로 묶는다. [at] 둘레만 본다 */
     private fun syllables(all: List<Glyphs>, at: Glyphs): List<Glyphs> {
         val (near, far) = all.partition { abs(it.y - at.y) < TALL && abs(it.x - at.x) < TALL * 6 }
-        val tall = near.map { it.h }.filter { it >= SMALL }.sorted().let { if (it.isEmpty()) return all; it[(it.size - 1) * 4 / 5] }
+        // 처음에는 자모의 높이만 보인다. 묶인 글자의 높이로 다시 재어 한 번 더 묶는다
+        fun tall(l: List<Glyphs>) = l.filter { it.h >= SMALL }.let { k ->
+            // 자모가 낮게 떨어져 있으면 높이만으로는 글자 크기를 모르니 폭도 본다. 한글은 폭과 높이가 비슷하다
+            fun most(v: List<Float>) = v.sorted().let { if (it.size < 4) it.last() else it[(it.size - 1) * 4 / 5] }
+            if (k.isEmpty()) null else most(k.map { it.h }).let { h -> maxOf(h, minOf(most(k.map { it.right - it.left }), h * 1.8f)) }
+        }
+        val once = grown(near, tall(near) ?: return all)
+        return grown(once, tall(once)!!) + far
+    }
+
+    private fun grown(near: List<Glyphs>, tall: Float): List<Glyphs> {
         val left = near.toMutableList()
         while (true) {
             var best: Triple<Int, Int, Float>? = null
@@ -62,16 +72,16 @@ object Handwriting {
                 val dx = maxOf(a.left, b.left) - minOf(a.right, b.right); val dy = maxOf(a.top, b.top) - minOf(a.bottom, b.bottom)
                 val h = maxOf(a.bottom, b.bottom) - minOf(a.top, b.top); val w = maxOf(a.right, b.right) - minOf(a.left, b.left)
                 // 위아래로 놓인 자모: 폭이 겹치고 틈이 좁다. 다 자란 글자 둘은 윗줄과 아랫줄이다
-                val stacked = -dx >= minOf(a.right - a.left, b.right - b.left) * .4f && dy < tall * .32f && h <= tall * 1.9f && minOf(a.h, b.h) < tall * .72f
+                val stacked = -dx >= minOf(a.right - a.left, b.right - b.left) * .4f && dy < tall * .32f && h <= tall * 1.9f && minOf(a.h, b.h) < tall * .75f
                 // 옆으로 놓인 자모: 높이가 겹치고 거의 붙어 있다
-                val beside = -dy >= minOf(a.h, b.h) * .5f && dx < tall * .16f && w <= tall * 1.25f && h <= tall * 1.5f
+                val beside = -dy >= minOf(a.h, b.h) * .5f && dx < tall * .22f && w <= tall * 1.25f && h <= tall * 1.5f
                 if ((stacked || beside) && (best == null || maxOf(dx, dy) < best.third)) best = Triple(i, j, maxOf(dx, dy))
             }
             val (i, j) = best ?: break
             val a = left[i]; val b = left[j]; left.removeAt(i)
             left[j] = Glyphs(a.ids + b.ids, minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
         }
-        return left + far
+        return left
     }
 
     private fun row(all: List<Glyphs>, last: InkBox, rules: List<Float>, before: Float?): WrittenRow? {
