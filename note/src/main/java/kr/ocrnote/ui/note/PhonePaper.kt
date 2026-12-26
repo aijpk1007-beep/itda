@@ -156,7 +156,7 @@ internal fun BoxScope.PhonePaperLayer(model: NotesModel, pen: Boolean?, top: Dp 
     var writes by remember(id) { mutableStateOf(false) }; var rests by remember(id) { mutableStateOf(true) }
     val count = remember(id) { model.penCount }
     LaunchedEffect(model.penDown, model.penCount) { if (model.penDown || model.penCount != count) { writes = true; rests = false }; if (!model.penDown) { delay(700); rests = true; delay(900); writes = false } }
-    if (!model.penDown && !writes && (always || pen == true || model.zoom > 1.01f)) SizePill(model, Modifier.align(Alignment.TopEnd).padding(top = top + 10.dp, end = 10.dp), menu, { menu = it }, { z -> val s = sheet(); s?.let { rule(it) * (frame(it.page.id)?.width ?: 0f) / it.page.width / model.zoom * z / density.density * 25.4f / 160 } ?: 0f }) { z ->
+    if (!model.penDown && !writes && model.tables.on == null && (always || pen == true || model.zoom > 1.01f)) SizePill(model, Modifier.align(Alignment.TopEnd).padding(top = top + 10.dp, end = 10.dp), menu, { menu = it }, { z -> val s = sheet(); s?.let { rule(it) * (frame(it.page.id)?.width ?: 0f) / it.page.width / model.zoom * z / density.density * 25.4f / 160 } ?: 0f }) { z ->
         val s = sheet() ?: return@SizePill
         val to = z ?: if (model.zoom > 1.01f) 1f else maxOf(model.penZoom(s), if (gapOf(s.page.paperData) != null) 1.5f else 1f).let { if (it <= 1.02f) 2f else it }
         if (z != null && pen == true) model.views.edit().putFloat("$id.pen", z).apply()
