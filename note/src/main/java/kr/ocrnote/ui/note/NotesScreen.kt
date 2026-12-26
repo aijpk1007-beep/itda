@@ -362,7 +362,8 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val taped = model.tapeMenu
         if (taped != null) LaunchedEffect(taped, doc) { if (doc.sheets.none { s -> s.page.id == taped.first && s.strokes.any { it.id == taped.second } }) model.tapeMenu = null }
         if (lasso && selection == null) {
-            SelectionTools(model, Modifier.align(Alignment.TopCenter).padding(top = 6.dp).softCard())
+            // 휴대폰에서는 종이 맨 위에서 시작할 수 있게 쪽 이동 단추 위에 둔다
+            SelectionTools(model, (if (model.phone) Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp) else Modifier.align(Alignment.TopCenter).padding(top = 6.dp)).softCard())
         } else if (taped != null || shapeId != null || selection != null || (!lasso && model.selected != null && !model.ink.shapes && !(model.ink.text && model.editing?.id == model.selected))) {
             val info = list.layoutInfo
             for (item in info.visibleItemsInfo) for (col in 0 until columns) {

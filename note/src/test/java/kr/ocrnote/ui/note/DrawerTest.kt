@@ -47,7 +47,7 @@ class DrawerTest {
     /** 그림 한 장이 놓인 노트를 연다 */
     private fun open(x: Float = 180f, y: Float = 150f, w: Float = 240f, h: Float = 160f) {
         val app = RuntimeEnvironment.getApplication(); db = Room.databaseBuilder(app, NoteDatabase::class.java, "drawer-${java.util.UUID.randomUUID()}.db").build()
-        notes = ViewModelProvider(models, viewModelFactory { initializer { NotesModel(app, SavedStateHandle(), db) } })[NotesModel::class.java]; notes.ink.openWith(WriteFirst.PEN)
+        notes = ViewModelProvider(models, viewModelFactory { initializer { NotesModel(app, SavedStateHandle(), db) } })[NotesModel::class.java]; notes.ink.openWith(WriteFirst.PEN); notes.views.edit().putFloat("big", 1f).commit()
         val art = Art.photo(0)
         val bytes = java.io.ByteArrayOutputStream().also { art.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
         kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {

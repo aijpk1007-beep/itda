@@ -152,14 +152,18 @@ internal fun BoxScope.PhonePaperLayer(model: NotesModel, pen: Boolean?, top: Dp 
         caret?.let { (page, at, gap) -> frame(page)?.let { f -> val k = f.width / (doc.sheets.find { it.page.id == page }?.page?.width ?: return@let); val o = Offset(f.left + at.x * k, f.top + at.y * k); drawLine(brown.copy(alpha = glow.value), o.copy(y = o.y - gap * .8f * k), o, 2.dp.toPx()) } }
     }
     var menu by remember { mutableStateOf(false) }
-    if (!model.penDown && (always || pen == true || model.zoom > 1.01f)) SizePill(model, Modifier.align(Alignment.TopEnd).padding(top = top + 10.dp, end = 10.dp), menu, { menu = it }, { z -> val s = sheet(); s?.let { rule(it) * (frame(it.page.id)?.width ?: 0f) / it.page.width / model.zoom * z / density.density * 25.4f / 160 } ?: 0f }) { z ->
+    // 쓰는 동안에는 숨는다. 획 사이에 바로 나오면 그 자리에 이어 쓰는 획을 단추가 가로챈다
+    var writes by remember(id) { mutableStateOf(false) }; var rests by remember(id) { mutableStateOf(true) }
+    val count = remember(id) { model.penCount }
+    LaunchedEffect(model.penDown, model.penCount) { if (model.penDown || model.penCount != count) { writes = true; rests = false }; if (!model.penDown) { delay(700); rests = true; delay(900); writes = false } }
+    if (!model.penDown && !writes && (always || pen == true || model.zoom > 1.01f)) SizePill(model, Modifier.align(Alignment.TopEnd).padding(top = top + 10.dp, end = 10.dp), menu, { menu = it }, { z -> val s = sheet(); s?.let { rule(it) * (frame(it.page.id)?.width ?: 0f) / it.page.width / model.zoom * z / density.density * 25.4f / 160 } ?: 0f }) { z ->
         val s = sheet() ?: return@SizePill
         val to = z ?: if (model.zoom > 1.01f) 1f else maxOf(model.penZoom(s), if (gapOf(s.page.paperData) != null) 1.5f else 1f).let { if (it <= 1.02f) 2f else it }
         if (z != null && pen == true) model.views.edit().putFloat("$id.pen", z).apply()
         paper.auto = false; run { zoomTo(to) }
     }
     val next = remember(doc, model.current) { nextRow() }
-    if (pen == true && !model.penDown && next != null && !menu && model.picked == null && model.selected == null && model.tables.on == null)
+    if (pen == true && !model.penDown && rests && !model.ink.lasso && next != null && !menu && model.picked == null && model.selected == null && model.tables.on == null)
         Row(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = bottom + 14.dp).height(48.dp).shadow(4.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(16.dp)).tap("다음 줄") { goNext() }.semantics(mergeDescendants = true) { contentDescription = "다음 줄로" }.padding(horizontal = 14.dp),
             Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.RETURN, 18.dp, p.note); T("다음 줄", 14.sp, weight = androidx.compose.ui.text.font.FontWeight.Medium, lines = 1) }
 }

@@ -1,6 +1,17 @@
 package kr.ocrnote.ui.note
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import kr.itda.ui.T
+import kr.itda.ui.tap
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.Path
@@ -163,6 +174,8 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                 } else {
                     Segments(listOf(false to "자유롭게", true to "네모로"), model.ink.lassoBox, (if (wide) Modifier.width(210.dp) else Modifier.weight(1f)).padding(start = 4.dp), fill = true) { model.ink.useLasso(box = it) }
                     if (wide) Box(Modifier.width(330.dp).padding(horizontal = 10.dp)) { loosely() }
+                    if (!wide) { val on = model.ink.lassoLoose; val p = kr.itda.ui.LocalPalette.current
+                        Box(Modifier.padding(start = 6.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.noteB else Color.Transparent).border(1.dp, if (on) p.note else p.ln, RoundedCornerShape(12.dp)).tap { model.ink.useLasso(loose = !on) }.semantics { contentDescription = "일부만 걸린 것도 고르기"; selected = on }.padding(horizontal = 10.dp), Alignment.Center) { T("걸친 것도", 13.sp, color = if (on) p.note else p.mut, lines = 1) } }
                     SmallAction("붙여넣기", model.clipboard != null, model::paste)
                     ToolIcon(Icons.Default.Close, "올가미 닫기") {
                         model.clearSelection()
@@ -170,7 +183,6 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     }
                 }
             }
-            if (!wide && (items == null || sheet == null)) Box(Modifier.padding(horizontal = 6.dp)) { loosely() }
             if (items != null && sheet != null) when (option) {
                 SelectionOption.COLOR -> {
                     // 가리개와 펜은 쓰는 색이 다르므로 따로 고른다

@@ -72,7 +72,7 @@ class NoteScreenTest {
     @Test fun `도구 창들`() {
         edit(); text("펜")
         tap("내 펜 1 볼펜"); shot("n-pen")
-        c.onNodeWithText("더 보기").performClick(); shot("n-pen-more"); c.onNodeWithText("접기").performClick()
+        c.onNodeWithText("더 보기").performScrollTo().performClick(); shot("n-pen-more"); c.onNodeWithText("접기").performScrollTo().performClick()
         tap("펜 종류 레이저"); shot("n-laser")
         tap("펜 종류 볼펜"); tap("지우개"); assertTrue(notes.editingBook); tap("지우개"); shot("n-eraser")
         tap("필통"); shot("n-case"); tap("필통")
@@ -190,8 +190,8 @@ class NoteScreenTest {
         c.runOnIdle { notes.photo(android.net.Uri.fromFile(file)) }; waitFor { notes.document!!.sheets[0].elements.size == 2 && !notes.busy }; settle()
         c.runOnIdle { notes.selected = null }; settle()
         val photo = notes.document!!.sheets[0].elements.first { it.imagePath != null }
-        // 쪽 폭 460을 화면 폭에 맞춘다
-        val k = c.activity.resources.displayMetrics.widthPixels / 460f
+        // 쪽 폭 390을 화면 폭에 맞춘다
+        val k = c.activity.resources.displayMetrics.widthPixels / 390f
         c.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset((photo.x + photo.w / 2) * k, 124f * density + (photo.y + photo.h / 2) * k)) }; settle()
         assertEquals(photo.id, notes.selected); shot("w-photo")
     }

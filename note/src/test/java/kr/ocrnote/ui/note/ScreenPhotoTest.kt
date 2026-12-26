@@ -515,7 +515,8 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("추가").performClick()
         ui.onNodeWithText("새 노트").performClick()
         ui.onNodeWithText("바꾸기").performClick()
-        ui.onNodeWithText(if (tablet) "이 기기 화면에 맞춤" else "A4").assertIsSelected()
+        ui.onNodeWithText(if (tablet) "이 기기 화면에 맞춤" else "폰 화면").assertIsSelected()
+        if (!tablet) ui.onNodeWithText("A4").performClick()
         ui.onNodeWithText("가는 줄").performClick()
         ui.onNodeWithText("만들기").performClick()
         ui.waitUntil(15000) { ui.waitForIdle(); !model.busy && model.document != null }
@@ -1479,7 +1480,7 @@ class ScreenPhotoTest {
         val field = ui.onNode(isFocused() and hasSetTextAction())
         field.performTextInputSelection(androidx.compose.ui.text.TextRange(0, 5))
         ui.onNodeWithContentDescription("굵게").performClick()
-        photos("022-bar", "굵게")
+        photos("022-bar", note.title)
         val result = ui.runOnIdle {
             model.editing = null
             model.selected = null
@@ -1512,6 +1513,8 @@ class ScreenPhotoTest {
         model = ViewModelProvider(models, factory)[NotesModel::class.java]
         // 이 시험들은 펜 화면을 본다. 글이 먼저 나오는 것은 앱 시험에서 본다
         model.ink.openWith(WriteFirst.PEN)
+        // 휴대폰에서 저절로 커지는 것은 PhonePenTest에서 본다
+        model.views.edit().putFloat("big", 1f).commit()
         ui.setContent {
             if (!mounted.value) return@setContent
             OcrNoteTheme(dark.value) {
@@ -2235,7 +2238,8 @@ class ScreenPhotoTest {
         stylus(text.centerRight - Offset(110f, 0f), text.centerRight - Offset(94f, -15f),
             text.centerRight - Offset(72f, 25f))
         ui.runOnIdle {
-            check(strokes().size == 5 && strokes()[2].points.samples.map { it.pressure }.distinct().size > 1)
+            check(strokes().size == 5) { strokes().joinToString { "${it.tool} ${it.points.samples.first()} ${it.points.samples.last()}" } }
+            check(strokes()[2].points.samples.map { it.pressure }.distinct().size > 1)
             check(strokes()[2].points.nib == kr.ocrnote.core.note.Nib.FOUNTAIN)
             check(strokes().first().tool == InkTool.HIGHLIGHTER)
         }
@@ -2475,7 +2479,7 @@ class ScreenPhotoTest {
         val o = origin()
         stylusPath(listOf(Offset(-24f,-25f),Offset(300f,-15f),Offset(265f,50f),Offset(220f,270f),
             Offset(-22f,280f),Offset(-24f,-25f)).map { o + it })
-        ui.runOnIdle { check(model.picked?.items?.elements == listOf(label) && model.picked?.items?.strokes?.size == 1) }
+        ui.runOnIdle { check(model.picked?.items?.elements == listOf(label) && model.picked?.items?.strokes?.size == 1) { "${model.picked?.items?.elements?.size} ${model.picked?.items?.strokes?.map { it.points.samples.first() }} $o ${current().strokes.size}" } }
         photos("lasso", "잘라내기")
         drag(80, 90, 135, 140)
         val moved = ui.runOnIdle { current().elements.single().also { check(it.x > label.x && it.y > label.y) } }

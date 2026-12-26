@@ -39,7 +39,7 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
             strokingAlphaConstant = 105 / 255f
         }
         val states = mutableMapOf<Float, PDExtendedGraphicsState>()
-        fun tint(value: Float) = states.getOrPut(value) { PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = value; strokingAlphaConstant = value } }
+        fun tint(value: Float) = states.getOrPut(value) { PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = value } }
         val importer = com.tom_roush.pdfbox.multipdf.LayerUtility(pdf)
         var source: PDDocument? = null
         var last: String? = null
@@ -194,7 +194,7 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
     color(if (line.flatMark) kr.ocrnote.data.flatColor(line.color) else line.color)
     val marker = line.tool == InkTool.HIGHLIGHTER
     if (line.flatMark) setGraphicsStateParameters(PDExtendedGraphicsState().apply { blendMode = com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.DARKEN })
-    else if (marker) setGraphicsStateParameters(if (kr.ocrnote.markerAlpha(line.color) == kr.ocrnote.HIGHLIGHT_ALPHA) alpha else tint(kr.ocrnote.markerAlpha(line.color) / 255f))
+    else if (marker) setGraphicsStateParameters(if (kr.ocrnote.markerAlpha(line.color) == kr.ocrnote.HIGHLIGHT_ALPHA) alpha else PDExtendedGraphicsState().apply { (kr.ocrnote.markerAlpha(line.color) / 255f).let { nonStrokingAlphaConstant = it; strokingAlphaConstant = it } })
     val sensitivity = line.points.sensitivity
     val paths by lazy { line.points.paths(line.width) }
     val samples = line.points.samples

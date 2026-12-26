@@ -111,7 +111,7 @@ class ScreenTest {
 
     @Test fun `월에서 끌어서 다른 날로`() {
         val s = open(); tapLabel("접기")
-        val from = c.onAllNodesWithText("업무 회의", useUnmergedTree = true).fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot.center
+        val from = c.onAllNodesWithText("업무 회의", useUnmergedTree = true).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced && it.layoutInfo.isAttached }.maxBy { it.boundsInRoot.top }.boundsInRoot.center
         val cell = c.onNodeWithContentDescription("12월 24일 목요일, 일정 0개").fetchSemanticsNode().boundsInRoot.center
         c.onRoot().performTouchInput { down(from); advanceEventTime(600); moveTo(from + Offset(5f, 5f)); moveTo(cell) }
         shot("p-carry")

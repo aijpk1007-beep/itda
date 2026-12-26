@@ -542,6 +542,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal val phonePaper = PhonePaper()
     internal var penDown by mutableStateOf(false)
     internal var penUp by mutableStateOf<PenUp?>(null)
+    /** 남긴 획의 수. 아주 짧은 획도 쓰는 중인 것을 안다 */
+    internal var penCount by mutableIntStateOf(0)
     /** 오른쪽 끝까지 쓰면 종이가 따라온다 */
     var follow by mutableStateOf(views.getBoolean("follow", true)); private set
     fun follow(on: Boolean) { follow = on; views.edit().putBoolean("follow", on).apply() }

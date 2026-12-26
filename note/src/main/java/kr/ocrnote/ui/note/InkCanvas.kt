@@ -394,7 +394,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
                     recordingId = stamp?.recordingId, recordingMs = stamp?.ms ?: 0)
             }
             val placed = model.tables.place(sheet, added)
-            model.commitInk(sheet.page.id, sheet.activeId, emptyList(), placed)
+            model.commitInk(sheet.page.id, sheet.activeId, emptyList(), placed); model.penCount++
             pen?.handoff(placed, samples)
             model.tables.wrote(sheet.page.id, placed)
             if (shape == null && placed.last().cell == null) model.penUp = PenUp(sheet.page.id, samples.last().x, samples.last().y)
