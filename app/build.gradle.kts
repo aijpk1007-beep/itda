@@ -31,6 +31,8 @@ android {
         release {
             // 압축한 앱을 실제 기기에서 확인하기 전까지는 켜지 않는다
             isMinifyEnabled = false
+            // 쓰는 기기(갤럭시, Y700)는 모두 arm64다. 다른 기기용 손글씨 부품까지 넣으면 26MB가 늘어난다
+            ndk { abiFilters += "arm64-v8a" }
             signingConfig = signingConfigs.getByName(if (keystore != null) "stable" else "debug")
         }
     }

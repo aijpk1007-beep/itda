@@ -183,7 +183,7 @@ class WorkTodoTest {
         val s = open(); s.set(s.prefs.copy(pastel = true)); s.putRecord(WorkRecord("a", RecordKind.LEAVE, D.plusDays(6), name = "공가")); shot("p-month"); s.set(s.prefs.copy(pictures = true)); shot("p-month-picture")
         s.settingsOpen = true; shot("p-settings"); hit("색 정하기"); shot("p-colors"); hit("야간"); label("물빛"); assertEquals(kr.itda.core.EventColor.WATER, s.prefs.tints["야간"]); shot("p-colors-night"); s.sheet = null; shot("p-month-water")
         s.sheet = Sheet.Colors; c.waitForIdle(); c.onNode(hasText("처음 색으로")).performScrollTo(); hit("처음 색으로"); assertTrue(s.prefs.tints.isEmpty()); s.sheet = null
-        s.create(D); c.waitForIdle(); c.onNodeWithContentDescription("살구").performScrollTo(); label("살구"); assertEquals(kr.itda.core.EventColor.NOTE, s.draft!!.event.color); shot("p-event")
+        s.create(D); c.waitForIdle(); hit("색"); c.onNodeWithContentDescription("살구").performScrollTo(); label("살구"); assertEquals(kr.itda.core.EventColor.NOTE, s.draft!!.event.color); shot("p-event")
     }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `태블릿 파스텔 달력`() { val s = open(dark = true); s.set(s.prefs.copy(pastel = true, pictures = true)); shot("p-wide") }
 
