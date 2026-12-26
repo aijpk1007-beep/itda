@@ -25,6 +25,12 @@ class EntryTest {
         assertEquals(60, r.copy(minutes = 60).named("연가", true).minutes)
         assertEquals(day.end - 240, r.copy(start = day.end - 60, minutes = 60).spend(240, day).start); assertNull(r.copy(start = 600, minutes = 60).spend(0, day).start)
     }
+    @Test fun `들고 온 시간이 근무 밖이면 근무 끝에 붙인다`() {
+        val day = book.base(d)!!; val out = book.record("a", RecordKind.LEAVE, d, 1320, 1380)
+        assertEquals("근무 시간이 아니에요", book.problem(out)); val r = out.fitted(day)
+        assertEquals(day.end - 60 to day.end, r.during(day)); assertEquals(null, book.problem(r))
+        val inside = book.record("a", RecordKind.LEAVE, d, day.start + 60, day.start + 120); assertEquals(inside, inside.fitted(day))
+    }
     @Test fun `초과근무는 근무 날이면 퇴근에 붙고 쉬는 날이면 시작이 있다`() { assertNull(book.record("a", RecordKind.OVERTIME, d, 480, 540).start); assertEquals(540, book.record("a", RecordKind.OVERTIME, d.plusDays(3)).start) }
     @Test fun `근무 교환은 쉬는 날을 먼저 고른다`() { val r = book.record("a", RecordKind.SWAP, d); assertEquals(null, book.problem(r)); assertEquals(false, book.base(r.other!!)!!.works); assertEquals(Shift.DAY, r.shift) }
 }

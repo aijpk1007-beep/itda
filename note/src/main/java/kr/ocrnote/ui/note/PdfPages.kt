@@ -151,6 +151,8 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
     var slow by remember(page.id) { mutableStateOf(false) }
     if (bitmap == null && !slow) LaunchedEffect(page.id) { delay(500); slow = true }
     var failed by remember(page.id) { mutableStateOf(false) }
+    val loads = LocalLoads.current
+    if (loads != null) { remember(loads, page.id) { loads.wait(page.id) }; val done = bitmap != null; LaunchedEffect(loads, done) { if (done) loads.done(page.id) } }
     LaunchedEffect(page.id, edge, preview) {
         try {
             val source = pdfFile(context.filesDir, page.pdfId!!)

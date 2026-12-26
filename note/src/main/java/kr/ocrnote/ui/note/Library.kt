@@ -73,7 +73,7 @@ import kr.ocrnote.ui.*
 internal fun NameDialog(label: String, initial: String, cancel: () -> Unit, save: (String) -> Unit) {
     var value by rememberSaveable { mutableStateOf(initial) }
     GuardedAlert(onDismissRequest = cancel, platformWidth = false, title = { SectionTitle(label) },
-        text = { EditField(value, when (label) { "폴더 추가" -> "폴더 이름"; "새 태그" -> "태그 이름"; else -> "제목 없음" }, true, true) { value = it } },
+        text = { EditField(value, when (label) { "폴더 추가" -> "폴더 이름"; "새 태그" -> "태그 이름"; else -> "제목 없음" }, true, true, ready = label == "폴더 추가" || label == "새 폴더") { value = it } },
         confirmButton = {
             SmallAction("확인", (label != "폴더 추가" && label != "새 태그") || value.isNotBlank()) {
                 save(value.trim())
@@ -148,7 +148,7 @@ internal fun Chips(title: String, content: @Composable () -> Unit) {
 internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, pinned: Boolean = false, pin: (() -> Unit)? = null, viewer: Boolean = false, cancel: () -> Unit) {
     var action by rememberSaveable { mutableStateOf(Action.MENU) }
     val outside = LocalOutside.current
-    val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
+    val pdfs by model.textbooks.seen(emptyList())
     val clips by remember(note.id) { model.clips(note.id) }.collectAsState(emptyList())
     val books = clips.map { it.noteId }.distinct().size
     fun update(next: Note) {
@@ -253,19 +253,19 @@ private enum class Up { MAKE, VIEW, SORT, FILTER, MORE, MOVE }
 internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit) {
     val p = LocalPalette.current
     val book = bookPicker(model)
-    val pages by model.studyPages.collectAsStateWithLifecycle(emptyList())
-    val tabs by model.tabs.collectAsStateWithLifecycle(emptyList())
-    val linked by model.linkedPages.collectAsStateWithLifecycle(emptyList())
-    val loaded by model.books.collectAsStateWithLifecycle(null)
+    val pages by model.studyPages.seen(emptyList())
+    val tabs by model.tabs.seen(emptyList())
+    val linked by model.linkedPages.seen(emptyList())
+    val loaded by model.books.seen(null)
     val all = loaded.orEmpty()
     // 일정용 사본은 양식의 "쓴 것"에서 본다
     val books = remember(all) { all.filterNot { it.trashed || it.formId != null } }
-    val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
-    val tags by model.tags.collectAsStateWithLifecycle(emptyList())
+    val pdfs by model.textbooks.seen(emptyList())
+    val tags by model.tags.seen(emptyList())
     val shelf = remember(books, pages, tabs, linked) {
         StudyShelf(books.associateBy { it.id }, pages.groupBy { it.noteId }, tabs.groupBy { it.member.bookId }, linked.toSet())
     }
-    val shelved by model.folders.collectAsStateWithLifecycle<List<Folder>?>(null)
+    val shelved by model.folders.seen(null)
     val folders = shelved.orEmpty()
     val tree = remember(folders) { FolderTree(folders) }
     val outside = LocalOutside.current
@@ -276,7 +276,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     val prefs = LocalContext.current.getSharedPreferences("library", 0)
     var mode by rememberSaveable { mutableStateOf(prefs.shelfView("view")) }
     fun show(m: ShelfView) { mode = m; prefs.edit().putString("view", m.name).apply() }
-    val firsts by model.firstWords.collectAsStateWithLifecycle(emptyMap())
+    val firsts by model.firstWords.seen(emptyMap())
     var reviewing by model::reviewing
     LaunchedEffect(Unit) { if (startReview) reviewing = true }
     val due = dueReviews(model)
@@ -288,6 +288,7 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
         NewBook(model) { creating = false }
         return
     }
+    if (!kr.itda.ui.LocalShown.current && (searching || cut)) SideEffect { searching = false; cut = false }
     // 찾은 자리로 가면 공책이 열리므로 이 화면은 곧 사라진다.
     BackHandler(searching || cut) { searching = false; cut = false }
     if (searching) {
@@ -322,7 +323,10 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     var throwing by remember { mutableStateOf(false) }
     val narrowed = tag != null || star || kind != Shown.ALL
     val opened = { id: String -> model.views.getLong("$id.opened", 0) }
-    val rows = remember(all, folders, folderId, star, tag, trash, kind, pdfs, order, turned, pins) {
+    // 탭을 떠나면 열어 둔 창과 거르기를 접는다. 책장은 그대로 남아 있다
+    val shown = kr.itda.ui.LocalShown.current
+    if (!shown) SideEffect { up = null; picked = null; addingTag = false; addingFolder = false; folderMenu = null; target = null; throwing = false; trash = false; star = false; tag = null; kind = Shown.ALL }
+    val rows = remember(shown, all, folders, folderId, star, tag, trash, kind, pdfs, order, turned, pins) {
         val ids = pdfs.toSet(); val known = folders.mapTo(HashSet()) { it.id }
         val found = all.filter { n ->
             // 첫 화면에는 폴더에 넣지 않은 것만 놓는다. 거르는 동안에는 폴더 안의 것도 함께 찾는다

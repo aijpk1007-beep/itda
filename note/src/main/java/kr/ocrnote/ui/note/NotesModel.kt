@@ -48,8 +48,8 @@ internal fun Context.coverBitmap(key: String): Bitmap = withImportFile { file ->
 }
 
 const val MEMO_BOOK = "메모"
-internal const val PHONE_WIDTH = 460f
-internal const val PHONE_HEIGHT = 756f
+internal const val PHONE_WIDTH = 390f
+internal const val PHONE_HEIGHT = 844f
 /** 글 양옆 여백 */
 internal val Page.textMargin get() = if (width < 560) 28f else kr.ocrnote.core.note.MARGIN
 
@@ -69,9 +69,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     // 화면 수집이 끝나면 emitAll이 채널을 취소한다. 먼저 모델이 끝나도 Room 조회는
     // viewModelScope의 자식이므로 DB를 닫기 전에 진행 중인 쿼리까지 기다릴 수 있다.
-    private fun <T> Flow<T>.inModel() = flow {
+    private fun <T> Flow<T>.inModel(): Flow<T> = Known(flow {
         emitAll(this@inModel.produceIn(viewModelScope))
-    }
+    })
+    val folderSave: FolderSave by lazy { parent?.folderSave ?: FolderSave(this) }
+    internal val faces: Faces by lazy { parent?.faces ?: Faces(getApplication()) }
 
     internal var autoReview by mutableStateOf(app.reviewPrefs.getBoolean("auto", false))
     internal fun reviews(auto: Boolean) = db.reviews().cards(auto).inModel()
@@ -107,7 +109,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 열려 있는 정리하기 화면 */
     var desk by mutableStateOf<Tidy?>(null)
     /** 폴더와 노트의 자리를 바꾼다. 끝나면 그대로 되돌리는 일을 건네준다 */
-    @androidx.annotation.VisibleForTesting fun allFolders() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { db.notes().allFolders() }
+    fun allFolders() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { db.notes().allFolders() }
     @androidx.annotation.VisibleForTesting fun allNotes() = kotlinx.coroutines.runBlocking(Dispatchers.IO) { db.notes().books().first() }
     fun shelve(plan: ShelfPlan, done: (ShelfPlan) -> Unit = {}) { viewModelScope.launch {
         try { val back = shelving.withLock { withContext(Dispatchers.IO) { db.shelve(plan) } }; done(back) }
@@ -266,6 +268,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.let(store::readSheet) ?: store.firstSheet(id)
     }
 
+    internal suspend fun lastPage(id: String): Int? = readFromScreen { views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.position ?: 0 }
+
     suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }
     internal suspend fun pagesIn(id: String) = readFromScreen { db.notes().pages(id) }
     internal suspend fun sheetOf(id: String, page: String) = readFromScreen { db.notes().page(page)?.takeIf { it.noteId == id }?.let(store::readSheet) }
@@ -383,8 +387,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     fun quickNote() = Note(folderId = folder, cover = "none", paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
     /** 휴대폰에서는 글씨가 작아지지 않게 폭이 좁은 쪽으로 만든다 */
-    private val phone get() = getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
-    private fun firstPage(note: Note) = Sheet(if (phone) Page(noteId = note.id, position = 0, paper = note.paper, width = PHONE_WIDTH, height = PHONE_HEIGHT) else Page(noteId = note.id, position = 0, paper = note.paper))
+    private fun firstPage(note: Note) = Sheet(if (phone) Page(noteId = note.id, position = 0, paper = note.paper, width = PHONE_WIDTH, height = PHONE_HEIGHT, paperData = gapData(WIDE_LINE)) else Page(noteId = note.id, position = 0, paper = note.paper))
 
     internal suspend fun source(link: SourceLink): Sheet? {
         document?.sheets?.find { it.page.id == link.pageId }?.let { return it }
@@ -530,14 +533,30 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         pageView = PageView.entries.find { it.name == views.getString("$id.view", null) }
             ?: if (spread) PageView.DOUBLE else PageView.CONTINUOUS
         wholePage = views.getBoolean("$id.whole", false)
+        locked = id != null && views.getBoolean("$id.locked", false)
     }
 
     var zoom by mutableFloatStateOf(1f)
+    /** 휴대폰에서 크게 놓고 쓰기 */
+    val phone get() = getApplication<Application>().resources.configuration.smallestScreenWidthDp < 600
+    internal val phonePaper = PhonePaper()
+    internal var penDown by mutableStateOf(false)
+    internal var penUp by mutableStateOf<PenUp?>(null)
+    /** 오른쪽 끝까지 쓰면 종이가 따라온다 */
+    var follow by mutableStateOf(views.getBoolean("follow", true)); private set
+    fun follow(on: Boolean) { follow = on; views.edit().putBoolean("follow", on).apply() }
     var scrollTo by mutableStateOf<Int?>(null)
     /** 멀리 건너뛰기 전에 보던 쪽 */
     var cameFrom by mutableStateOf<Int?>(null)
     /** 쪽 고정: 손가락으로 움직이거나 키우지 않는다 */
     var pinned by mutableStateOf(false)
+    /** 필기 잠금: 보기만 한다. 공책마다 기억한다 */
+    var locked by mutableStateOf(false); private set
+    fun lock(on: Boolean) {
+        val id = document?.note?.id ?: return
+        if (on) { clearSelection(); editing = null; ink.exitSpecial(); ink.closePanel(); tapeMenu = null }
+        locked = on; views.edit().putBoolean("$id.locked", on).apply()
+    }
     // 지금 화면 가운데가 닿은 쪽 번호와 쪽 안 비율(가로, 세로). 그림을 화면 가운데에 놓는 데 쓴다.
     internal var viewCenter: Pair<Int, Pair<Float, Float>>? = null
     internal var importing by mutableStateOf<ImportStep?>(null)
@@ -1073,6 +1092,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     internal fun writable(sheet: Sheet = checkNotNull(document).sheets[current]): Boolean {
+        if (locked) {
+            android.widget.Toast.makeText(getApplication(), "필기 잠금 중이에요. 도구 줄에서 풀 수 있어요.", android.widget.Toast.LENGTH_SHORT).show()
+            return false
+        }
         if (!sheet.layer.visible) {
             android.widget.Toast.makeText(getApplication(), "숨긴 층입니다. 층을 보이게 하거나 다른 층을 선택하세요.",
                 android.widget.Toast.LENGTH_SHORT).show()
@@ -1376,7 +1399,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val doc = document ?: return
         val sheet = doc.sheets.getOrNull(index) ?: return
         if (busy || sheet.page.pdfId != null || sheet.page.paper == paper) return
-        replaceSheet(doc, sheet.copy(page = sheet.page.copy(paper = paper, paperData = null)))
+        replaceSheet(doc, sheet.copy(page = sheet.page.copy(paper = paper, paperData = sheet.page.paperData.takeIf { gapOf(it) != null && paper != Paper.SET })))
     }
 
     private fun updatePages(doc: Document, pages: List<Sheet>) {
@@ -1395,7 +1418,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         selected = null
         if (!stay) scrollTo = doc.sheets.size
         val made = doc.newSheet(doc.sheets.size)
-        val page = if (paper == null) made else made.copy(page = made.page.copy(paper = paper, paperData = null))
+        val page = if (paper == null) made else made.copy(page = made.page.copy(paper = paper, paperData = made.page.paperData.takeIf { gapOf(it) != null && paper != Paper.SET }))
         // 되돌리면 비어 있는 동안에만 다시 빠진다
         doc.sheets.lastOrNull()?.let { history.record(Edit.Body(it.page.id, it.activeId, "", 0, emptyMap(), listOf(page))) }
         change(doc.copy(sheets = doc.sheets + page))
@@ -1437,7 +1460,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal fun write(pageId: String? = null, position: androidx.compose.ui.geometry.Offset? = null) {
         val doc = document ?: return
         val sheet = doc.sheets.find { it.page.id == pageId } ?: doc.sheets[current]
-        if (busy || !writable(sheet)) return
+        if (busy || locked || !writable(sheet)) return
         val body = bodyOf(sheet) ?: newBody(sheet).also { made ->
             val next = doc.copy(sheets = doc.sheets.map { if (it.page.id == sheet.page.id) it.copy(elements = it.elements + made) else it })
             if (fresh === doc) fresh = next

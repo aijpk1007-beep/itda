@@ -45,7 +45,7 @@ internal fun excerptCard(sheet: Sheet, row: ExcerptRow, tags: List<String>): She
 
 @Composable
 internal fun TagPicker(model: NotesModel, title: String, initial: Set<String>, cancel: () -> Unit, done: (Set<String>) -> Unit) {
-    val tags by model.tags.collectAsStateWithLifecycle(emptyList())
+    val tags by model.tags.seen(emptyList())
     var chosen by rememberSaveable { mutableStateOf(initial.toList()) }
     // 새 태그: 1) 이름 2) 색. 이름 입력은 다른 이름 창과 같은 NameDialog를 쓴다.
     var step by rememberSaveable { mutableIntStateOf(0) }
@@ -99,9 +99,9 @@ internal fun TagPicker(model: NotesModel, title: String, initial: Set<String>, c
 @Composable
 internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
     val rows by model.excerpts.collectAsStateWithLifecycle(emptyList())
-    val tags by model.tags.collectAsStateWithLifecycle(emptyList())
+    val tags by model.tags.seen(emptyList())
     val links by model.excerptTags.collectAsStateWithLifecycle(emptyList())
-    val books by model.books.collectAsStateWithLifecycle(emptyList())
+    val books by model.books.seen(emptyList())
     var tagFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var bundleFilter by rememberSaveable { mutableStateOf<String?>(null) }
     var target by rememberSaveable { mutableStateOf<String?>(null) }

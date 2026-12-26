@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -84,6 +85,7 @@ import kr.ocrnote.core.note.Point
 import kr.ocrnote.core.note.Spot
 import kr.ocrnote.core.note.around
 import kr.ocrnote.core.note.decodeArea
+import kr.ocrnote.core.note.straightEnd
 import kr.ocrnote.data.Document
 import kr.ocrnote.data.Highlight
 import kr.ocrnote.data.MarkStyle
@@ -192,8 +194,10 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 }
             }
             val side = maxOf(0.dp, (roomW - width) / 2)
+            // 크게 볼 때 종이가 끝나는 곳이 보이게 자리를 남긴다
+            val spare = if (phone && width > roomW) PAPER_END else 0.dp
             Box(Modifier.fillMaxSize().horizontalScroll(across, enabled = !pinned)) {
-                LazyColumn(Modifier.width(maxOf(width, roomW)).fillMaxHeight().testTag("reader"), list, contentPadding = PaddingValues(start = side, end = side, top = top + 10.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = !pinned) {
+                LazyColumn(Modifier.width(maxOf(width, roomW) + spare).fillMaxHeight().testTag("reader"), list, contentPadding = PaddingValues(start = side, end = side + spare, top = top + 10.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = !pinned) {
                     items(doc.sheets, key = { it.page.id }) { s ->
                         val l = parts(s.page); val h = hits[s.page.id].orEmpty()
                         if (l.size < 2) ReadPage(r, s, raw(s.page, width), h, taps)
@@ -279,6 +283,10 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 }
             }
         }
+        if (phone && LocalPane.current == null) {
+            SideEffect { book.phonePaper.pinch = { c, by, pan -> pinch?.invoke(c, by, pan) } }
+            PhonePaperLayer(book, when (r.tool) { ReadTool.PEN, ReadTool.ERASER -> true; ReadTool.HAND -> false; else -> null }, if (r.full) 0.dp else top, 56.dp, always = false)
+        }
         if (doc.sheets.size > 1) Strip(r, doc, Modifier.align(Alignment.CenterEnd).padding(top = if (r.full) 0.dp else top, end = if (phone) 0.dp else 9.dp), { if (layout != ReadLayout.SCROLL && book.zoom <= 1f && r.tool == ReadTool.HAND) { r.step(1); true } else false }, seen) { f ->
             val at = f * doc.sheets.size; val i = at.toInt().coerceIn(doc.sheets.indices); r.pick = null
             r.go(i, (at - i - .3f).takeIf { it > 0f && layout == ReadLayout.SCROLL })
@@ -307,7 +315,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
     val ink = remember(page.id) { PageInk() }
     LaunchedEffect(page.id) { r.read(page) }
     val mine = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    DisposableEffect(page.id) { onDispose { if (r.frames[page.id] === mine[0]) r.frames.remove(page.id) } }
+    DisposableEffect(page.id) { onDispose { if (r.frames[page.id] === mine[0]) r.frames.remove(page.id); book.phonePaper.frames.remove(page.id) } }
     val drawing = r.tool == ReadTool.PEN || r.tool == ReadTool.ERASER
     val live = remember { mutableStateListOf<InkPoint>() }
     val soft = !LocalFrontBuffer.current
@@ -317,7 +325,8 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
     val index = page.position
     Box(Modifier.size(if (turned) height else width, if (turned) width else height).shadow(2.dp).background(if (r.tone == Tone.DARK) Color(0xFF1F1F1F) else PaperColors.sheet), Alignment.Center) {
         Box(Modifier.requiredSize(width, height).graphicsLayer { rotationZ = r.turn.toFloat() }.testTag(page.id)
-            .onGloballyPositioned { mine[0] = it; if (!part || r.frames[page.id]?.isAttached != true) r.frames[page.id] = it; r.moved++ }
+            .onGloballyPositioned { mine[0] = it; if (!part || r.frames[page.id]?.isAttached != true) r.frames[page.id] = it; r.moved++
+                if (book.phone && !part && r.turn == 0) book.phonePaper.frames[page.id] = androidx.compose.ui.geometry.Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
             .then(if (part) Modifier.pointerInput(page.id) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); mine[0]?.let { r.frames[page.id] = it } } } else Modifier)
             .semantics { contentDescription = "${index + 1}쪽" }
             .readInput(r, sheet, scale, live, taps)
@@ -556,7 +565,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                     val way = r.way; val text = r.texts[id]; val from = if ((way == MarkWay.FIT || way == MarkWay.UNDER) && (text?.on(p) == true || aside && text?.beside(p) == true)) text?.near(p) else null
                     if (from != null) brush(down, from, if (way == MarkWay.UNDER) MarkStyle.LINE else MarkStyle.FILL)
                     else {
-                        fun add(o: Offset) { val q = at(o); if (way == MarkWay.LINE || way == MarkWay.UNDER) { if (live.size > 1) live.removeAt(live.lastIndex); val a = live.firstOrNull(); live += InkPoint(q.x, if (a != null && abs(q.y - a.y) < abs(q.x - a.x) * .18f) a.y else q.y, .5f, if (a == null) 0 else 8) } else live += InkPoint(q.x, q.y, .5f, if (live.isEmpty()) 0 else 8) }
+                        fun add(o: Offset) { val q = at(o); if (way == MarkWay.LINE || way == MarkWay.UNDER) { if (live.size > 1) live.removeAt(live.lastIndex); val a = live.firstOrNull(); val end = if (a == null) InkPoint(q.x, q.y) else straightEnd(a, InkPoint(q.x, q.y)); live += InkPoint(end.x, end.y, .5f, if (a == null) 0 else 8) } else live += InkPoint(q.x, q.y, .5f, if (live.isEmpty()) 0 else 8) }
                         add(down.position)
                         try {
                             if (follow(down, ::add) != null && live.size > 1) r.book.commitInk(id, sheet.activeId, emptyList(), listOf(r.markStroke(sheet, live.toList())))

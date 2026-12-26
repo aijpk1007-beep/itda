@@ -113,6 +113,7 @@ internal suspend fun photoBitmap(file: File, limit: Int, linkedPng: Boolean = fa
 internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, file, limit) { value = photoBitmap(file, limit, linkedPng) }
     val photo = bitmap
+    LocalLoads.current?.let { l -> remember(l, file) { l.wait(file) }; LaunchedEffect(l, photo != null) { if (photo != null) l.done(file) } }
     if (photo == null) Muted("사진 미리보기 없음")
     else Image(
         photo.asImageBitmap(), "사진",
@@ -241,6 +242,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         if (stay.hold?.let { maxWidth < it } == true || model.wholePage != stay.whole || model.zoom != stay.zoom && model.zoom == 1f) stay.hold = null
         stay.room = room; stay.width = maxWidth; stay.zoom = model.zoom; stay.whole = model.wholePage
         val area = stay.hold ?: maxWidth
+        val large = model.phone && columns == 1 && LocalPane.current == null && !model.paired
         val column = (area.value - 2 * PAGE_GUTTER - 6 * (columns - 1)) / columns + 2 * PAGE_GUTTER
         val layout = pageFit(column, maxHeight.value, page.width, page.height)
         SideEffect { fit.floatValue = layout.wholeZoom }
@@ -307,11 +309,13 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         Box(Modifier.palmGuard().horizontalScroll(horizontal, enabled = !model.pinned)) {
             val paged = mode != PageView.CONTINUOUS && model.wholePage
             val viewport = this@BoxWithConstraints.maxHeight - (PAGE_GUTTER * 2).dp
-            Box(Modifier.width(rowWidth + margin * 2)) {
+            // 종이가 끝나는 곳이 보이게 오른쪽에 자리를 남긴다
+            val spare = if (large && rowWidth > area) (PAPER_END - margin).coerceAtLeast(0.dp) else 0.dp
+            Box(Modifier.width(rowWidth + margin * 2 + spare)) {
             LazyColumn(Modifier.fillMaxWidth().graphicsLayer { translationY = -pull.far }, state = list, userScrollEnabled = !model.pinned,
                 flingBehavior = if (paged) androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list)
                     else ScrollableDefaults.flingBehavior(),
-                horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(top = PAGE_GUTTER.dp, bottom = PAGE_GUTTER.dp + (kr.ocrnote.ui.photo.LocalPhotoDrawer.current?.cover ?: 0.dp)),
+                horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(end = spare, top = PAGE_GUTTER.dp, bottom = PAGE_GUTTER.dp + (kr.ocrnote.ui.photo.LocalPhotoDrawer.current?.cover ?: 0.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items((doc.sheets.size + columns - 1) / columns, key = { doc.sheets[it * columns].page.id }) { row ->
                     Row(if (paged) Modifier.heightIn(min = viewport.coerceAtLeast(0.dp)) else Modifier,
@@ -339,6 +343,15 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
             }, Modifier.matchParentSize())
             }
         }
+        if (large) {
+            SideEffect { model.phonePaper.pinch = { center, by, pan ->
+                val old = if (model.wholePage) fit.floatValue else model.zoom
+                model.wholePage = false; model.zoom = (old * by).coerceIn(1f, 5f); val factor = model.zoom / old - 1
+                horizontal.dispatchRawDelta((horizontal.value + center.x) * factor - pan.x)
+                list.dispatchRawDelta((list.firstVisibleItemScrollOffset + center.y - list.layoutInfo.beforeContentPadding) * factor - pan.y)
+            } }
+            PhonePaperLayer(model, !model.ink.text && !model.locked)
+        }
         shield()
         BackChip(model.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), gone = { model.cameFrom = null }) { model.scrollTo = it }
         val cover = kr.ocrnote.ui.photo.LocalPhotoDrawer.current?.cover ?: 0.dp
@@ -360,7 +373,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 if (taped != null && tape == null) continue
                 val element = sheet.elements.find { !lasso && it.id == model.selected }
                 val shape = shapeId?.let { id -> sheet.strokes.find { it.id == id && it.layerId == sheet.activeId } }
-                val bounds = tape?.let { it.points.tapeBox(it.width) } ?: shape?.let { inkBounds(it.points.samples) } ?: element?.frame ?: selection?.takeIf { it.pageId == item.key }?.items?.bounds ?: continue
+                val bounds = tape?.let { it.points.tapeAround(it.width) } ?: shape?.let { inkBounds(it.points.samples) } ?: element?.frame ?: selection?.takeIf { it.pageId == item.key }?.items?.bounds ?: continue
                 val factor = width / sheet.page.width
                 val top = with(density) { (item.offset - info.viewportStartOffset).toDp() } + factor * bounds.y
                 val bottom = top + factor * bounds.h
@@ -405,7 +418,9 @@ internal fun PaperSheet(sheet: Sheet, model: NotesModel, width: Dp, preview: Boo
     val session = LocalStudy.current
     val source = !preview && session?.root == model && model.paired && page.pdfId != null
     val input = if (preview || source && session?.selecting == true) Modifier else with(ink) { Modifier.inkInput(page.id, scale, model) }
-    Box(Modifier.testTag(page.id).then(if (drops == null) Modifier else Modifier.onGloballyPositioned { drops.pages[page.id] = it }).then(if (drawer == null) Modifier else Modifier.onGloballyPositioned { drawer.pages[page.id] = it }).width(width).height(width * (page.height / page.width)).shadow(2.dp)
+    val phone = model.phone && !preview
+    if (phone) DisposableEffect(page.id) { onDispose { model.phonePaper.frames.remove(page.id) } }
+    Box(Modifier.testTag(page.id).then(if (phone) Modifier.onGloballyPositioned { val o = it.positionInRoot(); model.phonePaper.frames[page.id] = androidx.compose.ui.geometry.Rect(o, it.size.toSize()) } else Modifier).then(if (drops == null) Modifier else Modifier.onGloballyPositioned { drops.pages[page.id] = it }).then(if (drawer == null) Modifier else Modifier.onGloballyPositioned { drawer.pages[page.id] = it }).width(width).height(width * (page.height / page.width)).shadow(2.dp)
         .background(PaperColors.sheet).clipToBounds()) {
         Box(Modifier.matchParentSize().then(input)) {
             if (page.rightMargin > 0 || page.bottomMargin > 0) Canvas(Modifier.matchParentSize()) {

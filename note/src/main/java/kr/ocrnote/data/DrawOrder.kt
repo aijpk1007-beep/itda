@@ -30,7 +30,7 @@ internal fun Sheet.tapes(hidden: Boolean = false) = strokes.filter { line ->
 
 // 같은 층의 같은 줄에서 닿은 가리개는 한 묶음이다. 저장 형식은 그대로 두고 그릴 때 계산한다.
 internal fun Sheet.tapeGroup(tape: Stroke): Set<String> {
-    val boxes = tapes().filter { it.layerId == tape.layerId && it.points.samples.isNotEmpty() }.map {
+    val boxes = tapes().filter { it.layerId == tape.layerId && it.points.samples.isNotEmpty() && kotlin.math.abs(it.points.tapeTurn() - tape.points.tapeTurn()) < 1f }.map {
         val outline = it.points.tapeOutline(it.width)
         TapeBox(it.id, outline.minOf { p -> p.x }, outline.minOf { p -> p.y },
             outline.maxOf { p -> p.x }, outline.maxOf { p -> p.y })

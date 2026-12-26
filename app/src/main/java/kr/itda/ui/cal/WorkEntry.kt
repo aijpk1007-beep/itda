@@ -131,8 +131,8 @@ fun WorkEntry(s: CalState, w: WorkDraft, keyboard: Boolean) {
                         Line(Glyph.CLOCK, "알림") { T(if (b >= base.end) "${dayClock(a)}에 퇴근" else if (a <= base.start) "${dayClock(b)}에 출근" else "${dayClock(a)}, ${dayClock(b)}", 14.sp, color = p.mut) }
                     }
                     if (r.name.isNotBlank()) {
-                        val t = Target(LeaveNames.target(r.name.trim())); val n = s.ties(t).size
-                        Line(Glyph.TIE, "${r.name} 규정", { focus.clearFocus(); s.sheet = if (n > 0) Sheet.Ties(t) else Sheet.Attach(t) }) { T(if (n > 0) "${n}개 보기" else "문서 잇기", 14.sp, color = p.cal) }
+                        val t = Target(LeaveNames.target(r.name.trim())); val tied = s.ties(t); val n = tied.size
+                        Line(Glyph.TIE, "참고 문서", { focus.clearFocus(); s.sheet = if (n > 0) Sheet.Ties(t) else Sheet.Attach(t) }) { T(if (n == 0) "없음, 잇기" else tiedTitle(tied.first()) + if (n > 1) " 외 ${n - 1}개" else "", 14.sp, color = p.cal, lines = 1) }
                     }
                 }
                 RecordKind.COVER -> Line(Glyph.CLOCK, "내 근무") { T(if (base != null) "그대로 서고 더해져요" else "없어서 대직만 서요", 14.sp, color = p.mut) }

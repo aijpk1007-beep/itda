@@ -71,7 +71,7 @@ class OrganizeTest {
     }
 
     @Test fun `들고 다니다가 넣고 바로 넣고 되돌린다`() {
-        open(); tidy(); shot("or-root"); tap("12월 점검"); tap("장보기"); assertTrue(hasText("노트 2권 들고 있어요"))
+        open(); tidy(); shot("or-root"); tap("12월 점검"); tap("장보기"); assertTrue(hasText("노트 2권 들고 있어요")); assertTrue(hasText("옮길 폴더를 누르세요"))
         for (x in listOf("폴더 업무, 5권", "폴더 점검, 3권", "폴더 2026년, 3권", "폴더 2월, 0권")) tap(x); shot("or-hold"); text("여기에 넣기"); until { place("o3").folderId == "m2" }; assertEquals("m2", place("o4").folderId); shot("or-put")
         // 옆 폴더로 가서 다시 들면 방금 넣은 폴더가 단추로 나온다
         text("2월"); shot("or-side"); text("1월"); tap("폴더 1주차, 3권"); tap("소방 점검표"); shot("or-quick"); text("2026년 › 2월에 바로 넣기"); until { place("o0").folderId == "m2" }
@@ -87,6 +87,21 @@ class OrganizeTest {
         tap("폴더 메뉴"); text("폴더만 지우기"); until { "x1" !in tree() }; assertEquals("점검 › 2026년", tree().path("y6"))
         repeat(4) { tap("되돌리기"); settle() }; until { tree().path("y6") == "업무 › 점검 › 2026년" }; assertTrue("x0" in tree() && "x1" in tree())
         tap("폴더와 노트 찾기"); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("점검"); settle(); shot("or-find"); c.onAllNodesWithText("소방 점검표").onLast().performClick(); settle(); assertEquals("w1", notes.desk!!.at)
+    }
+
+    private class Files(val at: java.io.File) : kr.ocrnote.ui.note.Place {
+        override fun folder(name: String) = Files(java.io.File(at, name).also { it.mkdirs() })
+        override fun file(name: String, mime: String, write: (java.io.OutputStream) -> Unit) { java.io.File(at, name).outputStream().use(write) }
+    }
+    @Test fun `폴더를 안의 폴더까지 휴대폰에 저장한다`() {
+        open(); val out = java.io.File(c.activity.cacheDir, "out").also { it.deleteRecursively(); it.mkdirs() }; val before = notes.allNotes()
+        long("폴더 업무, 5권"); text("휴대폰에 저장"); shot("fo-save"); assertTrue(hasText("노트 5권", true)); assertFalse(hasText("원본만"))
+        val f = notes.allFolders().first { it.id == "f2" }; c.runOnIdle { notes.folderSave.start(f, false, true, true) { Files(out) } }
+        until { hasText("폴더와 노트 5권을 저장했어요", true) }; shot("fo-saved"); text("확인")
+        val made = out.walk().filter { it.isFile }.map { it.relativeTo(out).path }.toList()
+        assertEquals("$made", 5, made.count { it.endsWith(".pdf") }); assertEquals(5, made.count { it.endsWith(".ocrnote") }); assertTrue("$made", made.any { it.endsWith("점검/2026년/1월/1주차/소방 점검표.pdf") })
+        assertTrue(out.walk().any { it.isDirectory && it.name == "2025년" }); assertTrue(out.walk().filter { it.extension == "pdf" }.all { it.readBytes().take(4) == "%PDF".toByteArray().toList() })
+        assertEquals(before, notes.allNotes())
     }
 
     /** 꾹 누른 뒤 [path]를 따라 끌고, 끝에서 [wait]만큼 머문다 */

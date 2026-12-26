@@ -10,7 +10,7 @@ enum class Stationery(val label: String, val category: String = "기본") {
     SET("세트 쪽", "세트");
 
     // Coordinates are page points, measured from the upper left.
-    fun draw(w: Float, h: Float, line: (Float, Float, Float, Float) -> Unit) {
+    fun draw(w: Float, h: Float, gap: Float = LINE, line: (Float, Float, Float, Float) -> Unit) {
         fun horizontal(y: Float) = line(0f, y, w, y)
         fun vertical(x: Float) = line(x, 0f, x, h)
         fun rows(step: Float, draw: (Float) -> Unit) {
@@ -38,7 +38,7 @@ enum class Stationery(val label: String, val category: String = "기본") {
                 val bottom = when (this) { TOP -> h; WIDE -> h * .65f; else -> h * .8f }
                 horizontal(if (this == TOP) top else bottom)
                 line(w * .3f, top, w * .3f, bottom)
-                rows(LINE) { y -> if (y > top && y < bottom) line(w * .3f, y, w, y) }
+                rows(gap) { y -> if (y > top && y < bottom) line(w * .3f, y, w, y) }
             }
             ERRORS -> {
                 vertical(w / 2)
@@ -68,7 +68,7 @@ enum class Stationery(val label: String, val category: String = "기본") {
                     DAY -> vertical(w * .16f)
                     else -> Unit
                 }
-                rows(if (this == DAY) h / 24 else LINE, ::horizontal)
+                rows(if (this == DAY) h / 24 else gap, ::horizontal)
             }
         }
     }

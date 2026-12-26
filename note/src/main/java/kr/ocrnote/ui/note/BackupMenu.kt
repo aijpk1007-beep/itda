@@ -178,7 +178,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
                             }
                         }
                         BackupPage.NOTE, BackupPage.GROUP -> {
-                            val groups by model.bundles.collectAsStateWithLifecycle(emptyList())
+                            val groups by model.bundles.seen(emptyList())
                             val group = page == BackupPage.GROUP
                             val choices = books.filter { book -> !group || groups.any { it.bookId == book.id } }
                             if (choices.isEmpty()) Muted("선택할 항목이 없습니다.")

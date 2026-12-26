@@ -205,7 +205,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         }
         val empty = sheets.all { sheet ->
             sheet.page.pdfId == null && sheet.page.bookmark == null && sheet.strokes.isEmpty() &&
-                sheet.page.paperData == null && sheet.shortcuts.isEmpty() && sheet.marks.isEmpty() &&
+                (sheet.page.paperData == null || kr.ocrnote.core.note.gapOf(sheet.page.paperData) != null) && sheet.shortcuts.isEmpty() && sheet.marks.isEmpty() &&
                 sheet.elements.all { it.link == null && it.type == BlockType.TEXT && it.text.isBlank() }
         }
         if (discardEmpty && note.title.isBlank() && empty && !dao.isMember(note.id)) return delete(note.id)
@@ -420,7 +420,7 @@ data class Document(val note: Note, val sheets: List<Sheet> = listOf(note.sheet(
                 paperData = spec?.copy(args = spec.args + ("x" to "1"))?.encode()))
         }
         return Sheet(Page(noteId = note.id, position = position, paper = note.paper,
-            width = first.width, height = first.height, paperColor = first.paperColor))
+            width = first.width, height = first.height, paperColor = first.paperColor, paperData = first.paperData.takeIf { kr.ocrnote.core.note.gapOf(it) != null }))
     }
 
     // view: 지금 화면 가운데의 쪽 안 비율(가로, 세로). 그림 하나를 넣을 때 그 자리에 놓는다.

@@ -25,7 +25,7 @@ class TearTapeTest {
     }
 
     @Test fun coveredWritingIsNotTouched() {
-        val cover = listOf(tape.tapeBox(20f))
+        val cover = listOf(TapeCover(tape, 20f))
         val line = InkPoints(listOf(InkPoint(50f, 50f), InkPoint(350f, 50f)))
         fun hit(x: Float) = line.touchedOutside(cover, 2f, InkPoint(x, 50f), InkPoint(x, 50f), 5f)
         assertFalse(hit(200f)); assertTrue(hit(70f)); assertTrue(hit(330f))

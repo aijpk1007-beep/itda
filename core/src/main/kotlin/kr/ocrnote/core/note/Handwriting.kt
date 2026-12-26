@@ -16,7 +16,7 @@ data class Glyphs(val ids: List<String>, val left: Float, val top: Float, val ri
 }
 
 /** 지금 쓰는 한 줄. [level]은 줄이 놓일 높이이고 [size]는 글자의 보통 높이다 */
-data class WrittenRow(val glyphs: List<Glyphs>, val size: Float, val slope: Float, val base: Float, val level: Float, /** 줄 있는 종이면 그 줄 */ val rule: Float?, /** 다음 줄까지 */ val step: Float) {
+data class WrittenRow(val glyphs: List<Glyphs>, val size: Float, val slope: Float, val base: Float, val level: Float, /** 줄 있는 종이면 그 줄 */ val rule: Float?, /** 다음 줄까지 */ val step: Float, /** 다 쓴 글자들의 맨 아래 */ val floor: Float = level) {
     val left get() = glyphs.minOf { it.left }
     val right get() = glyphs.maxOf { it.right }
     val ids get() = glyphs.flatMap { it.ids }
@@ -36,9 +36,9 @@ object Handwriting {
     private const val TALL = 72f
 
     /** 종이의 가로줄 높이. 줄이 없거나 문서면 비어 있다 */
-    fun rules(paper: Stationery, w: Float, h: Float): List<Float> {
+    fun rules(paper: Stationery, w: Float, h: Float, gap: Float = LINE): List<Float> {
         if (paper == Stationery.MUSIC || paper == Stationery.WRITING || paper == Stationery.SET) return emptyList()
-        val l = sortedSetOf<Float>(); paper.draw(w, h) { x, y, r, b -> if (y == b && r - x > w * .4f) l += y }
+        val l = sortedSetOf<Float>(); paper.draw(w, h, gap) { x, y, r, b -> if (y == b && r - x > w * .4f) l += y }
         return l.toList().takeIf { it.size > 5 }.orEmpty()
     }
 
@@ -46,6 +46,35 @@ object Handwriting {
     fun row(strokes: List<InkBox>, rules: List<Float> = emptyList(), before: Float? = null): WrittenRow? {
         val last = strokes.lastOrNull() ?: return null
         val all = join(strokes.filter { it.h <= TALL && !(it.w > 60 && it.w > it.h * 5) || it === last })
+        val first = all.first { last.id in it.ids }
+        return row(syllables(all, first), last, rules, before)
+    }
+
+    /** 가, 노, 각처럼 떨어져 적힌 자음과 모음을 글자 하나로 묶는다. [at] 둘레만 본다 */
+    private fun syllables(all: List<Glyphs>, at: Glyphs): List<Glyphs> {
+        val (near, far) = all.partition { abs(it.y - at.y) < TALL && abs(it.x - at.x) < TALL * 6 }
+        val tall = near.map { it.h }.filter { it >= SMALL }.sorted().let { if (it.isEmpty()) return all; it[(it.size - 1) * 4 / 5] }
+        val left = near.toMutableList()
+        while (true) {
+            var best: Triple<Int, Int, Float>? = null
+            for (i in left.indices) for (j in 0 until i) {
+                val a = left[i]; val b = left[j]
+                val dx = maxOf(a.left, b.left) - minOf(a.right, b.right); val dy = maxOf(a.top, b.top) - minOf(a.bottom, b.bottom)
+                val h = maxOf(a.bottom, b.bottom) - minOf(a.top, b.top); val w = maxOf(a.right, b.right) - minOf(a.left, b.left)
+                // 위아래로 놓인 자모: 폭이 겹치고 틈이 좁다. 다 자란 글자 둘은 윗줄과 아랫줄이다
+                val stacked = -dx >= minOf(a.right - a.left, b.right - b.left) * .4f && dy < tall * .32f && h <= tall * 1.9f && minOf(a.h, b.h) < tall * .72f
+                // 옆으로 놓인 자모: 높이가 겹치고 거의 붙어 있다
+                val beside = -dy >= minOf(a.h, b.h) * .5f && dx < tall * .16f && w <= tall * 1.25f && h <= tall * 1.5f
+                if ((stacked || beside) && (best == null || maxOf(dx, dy) < best.third)) best = Triple(i, j, maxOf(dx, dy))
+            }
+            val (i, j) = best ?: break
+            val a = left[i]; val b = left[j]; left.removeAt(i)
+            left[j] = Glyphs(a.ids + b.ids, minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
+        }
+        return left + far
+    }
+
+    private fun row(all: List<Glyphs>, last: InkBox, rules: List<Float>, before: Float?): WrittenRow? {
         val start = all.first { last.id in it.ids }
         val near = all.filter { it !== start && abs(it.y - start.y) < TALL && abs(it.x - start.x) < TALL * 4 && it.h >= SMALL }
         // 글자의 높이는 가까운 것들의 가운데 값이다. 마지막 획만으로는 점인지 글자인지 모른다
@@ -69,7 +98,9 @@ object Handwriting {
         // 글씨 바닥 바로 아래의 줄. 줄보다 조금 내려 써도 그 줄로 본다
         val rule = gap?.let { g -> rules.filter { it >= begun - g * .3f }.minOrNull()?.takeIf { it - begun < g * .75f && size < g * 1.3f } }
         val level = if (rule == null || before != null) begun else rule - (rule - begun).coerceIn(1f, gap!! * .3f)
-        return WrittenRow(glyphs, size, slope, base, level, rule, if (rule != null) gap!! else size * 1.9f)
+        // 쓰는 중인 마지막 글자는 아직 다 자라지 않았다
+        val floor = (solid.dropLast(1).takeIf { last.id in solid.last().ids } ?: solid).take(4).maxOf { it.bottom }
+        return WrittenRow(glyphs, size, slope, base, level, rule, if (rule != null) gap!! else size * 1.9f, floor)
     }
 
     /** 글자 바닥이 지나는 곧은 선의 기울기와 높이. 튀는 글자에 끌려가지 않는다 */

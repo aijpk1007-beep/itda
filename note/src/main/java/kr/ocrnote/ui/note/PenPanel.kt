@@ -304,6 +304,8 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
             if (!low || more) WidthDots(settings, brush, ::save)
             Slide(if (brush.tool == InkTool.PEN) "굵기" else "높이", "%.2fmm".format(brush.mm), kind.fraction(brush.mm)) { save(brush.withMm(kind.fromFraction(it))) }
             if (brush.tool == InkTool.PEN && brush.nib != Nib.BALL) Slide("압력", "${brush.sensitivity}%", brush.sensitivity / 100f, 10) { save(brush.copy(sensitivity = (it * 10).roundToInt() * 10)) }
+            if (brush.tool == InkTool.HIGHLIGHTER) { val now = if (brush.opacity == 0) 40 else brush.opacity
+                Slide("진하기", "$now%", (now - 10) / 90f, 18) { f -> val v = 10 + (f * 18).roundToInt() * 5; save(brush.copy(opacity = if (v == 40) 0 else v)) } }
             Slide("안정화", "${brush.smoothing}%", brush.smoothing / 100f, 10) { save(brush.copy(smoothing = (it * 10).roundToInt() * 10)) }
             if (brush.tool == InkTool.PEN && brush.nib == Nib.CALLIGRAPHY) Slide("촉 각도", "${brush.angle}°", brush.angle / 90f) { save(brush.copy(angle = (it * 90).roundToInt())) }
             if (brush.tool != InkTool.PEN) Segments(if (brush.tool == InkTool.TAPE) listOf(MarkerMode.FIT to "글자 맞춤", MarkerMode.STRAIGHT to "띠", MarkerMode.BOX to "네모")

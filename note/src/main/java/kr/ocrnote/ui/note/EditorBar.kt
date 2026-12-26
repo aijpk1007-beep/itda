@@ -310,7 +310,10 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     val toolRow: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxWidth().height(54.dp)) {
             val colors = maxWidth >= 860.dp
-            Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (model.locked) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                Icon(Glyph.LOCK, 20.dp, p.note); T("필기 잠금 중이에요", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
+                Box(Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(p.noteB).tap("필기 잠금 풀기") { model.lock(false) }.padding(horizontal = 14.dp), Alignment.Center) { T("풀기", 14.sp, color = p.note, weight = FontWeight.Bold) }
+            } else Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 WriteMode(ink.text || model.editing != null, enabled) { text ->
                     if (!text) { leave(); ink.text = false; ink.erasing = false }
                     else if (model.editing == null) { leave(); ink.erasing = false; if (sheet.page.pdfId != null) model.addText() else { ink.text = true; model.write() } }
@@ -489,7 +492,7 @@ private fun QuickColors(ink: InkSettings, enabled: Boolean, vertical: Boolean = 
 @Composable
 private fun BookTabs(root: NotesModel) {
     val p = LocalPalette.current
-    val books by root.books.collectAsState(emptyList())
+    val books by root.books.seen(emptyList())
     val now = root.document?.note?.id
     val band = if (p.dark) p.s2 else Color(0xffeeece4)
     Row(Modifier.fillMaxWidth().padding(start = 8.dp).height(42.dp).clip(RoundedCornerShape(topStart = 12.dp)).background(band), verticalAlignment = Alignment.Bottom) {
@@ -619,6 +622,7 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 Doing(Glyph.LAYER, "층", enabled && page.retryFrom == null, action = layers),
                 Doing(Glyph.SIDE, "나란히", enabled, root.paired) { if (root.paired) links.toggle(root) else side() },
                 Doing(Glyph.HAND, if (model.pinned) "쪽 고정 풀기" else "쪽 고정", on = model.pinned) { model.pinned = !model.pinned },
+                Doing(Glyph.LOCK, if (model.locked) "필기 잠금 풀기" else "필기 잠금", on = model.locked) { model.lock(!model.locked) },
                 outside?.let { o -> Doing(Glyph.TIE, "잇기", enabled) { o.tie(root.materials(), root.cutting()) } },
                 outside?.takeIf { it.knots(doc.note.id) > 0 }?.let { o -> Doing(Glyph.DOTS, "이음 ${o.knots(doc.note.id)}개") { o.list(doc.note.id, doc.sheets.any { it.page.pdfId != null }) } }))
             Segments(PageView.entries.map { it to it.label }, model.pageView, Modifier.fillMaxWidth().padding(top = 4.dp), fill = true) {
@@ -690,8 +694,8 @@ private fun ToolsSheet(ink: InkSettings, phone: Boolean, close: () -> Unit) {
 @Composable
 private fun PiecePicker(root: NotesModel, pick: (String?) -> Unit) {
     val p = LocalPalette.current
-    val books by root.books.collectAsState(emptyList())
-    val pdfs by root.textbooks.collectAsState(null)
+    val books by root.books.seen(emptyList())
+    val pdfs by root.textbooks.seen(null)
     val list = books.filter { it.id in pdfs.orEmpty() && !it.trashed && it.formId == null }
     kr.ocrnote.ui.GuardedAlert({ pick(null) }, { T("어느 문서에서 가져올까요", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp)) { pick(null) } }, text = {
         if (list.isEmpty()) T("책장에 PDF 문서가 없어요. Viewer에서 PDF를 먼저 가져와 주세요.", 14.sp, color = p.mut)
@@ -703,8 +707,8 @@ private fun PiecePicker(root: NotesModel, pick: (String?) -> Unit) {
 @Composable
 private fun TextbookPicker(root: NotesModel, close: () -> Unit) {
     val p = LocalPalette.current
-    val books by root.books.collectAsState(emptyList())
-    val pdfs by root.textbooks.collectAsState(null)
+    val books by root.books.seen(emptyList())
+    val pdfs by root.textbooks.seen(null)
     val now = root.document?.note?.id
     kr.ocrnote.ui.GuardedAlert(close, { T("함께 볼 문서", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp), action = close) }, text = {
         val list = books.filter { it.id in pdfs.orEmpty() && it.id != now && !it.trashed && it.formId == null }

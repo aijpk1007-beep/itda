@@ -1,5 +1,6 @@
 package kr.itda.ui.cal
 
+import kr.itda.core.fitted
 import kr.itda.core.todos
 import kr.itda.core.rolled
 import kr.itda.core.on
@@ -517,7 +518,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     fun workKind(k: RecordKind) {
         val w = work ?: return; if (w.record.kind == k) return
         val (day, start, end) = timeOf(w)
-        val r = book.record(w.record.id, k, day, start, end)
+        val r = book.record(w.record.id, k, day, start, end).let { it.fitted(book.base(it.day)) }
         work = WorkDraft(r, true, firstField(k), timed = start != null)
     }
     /** 고른 날과 시간. 시간을 고르지 않았으면 날만 */
@@ -560,7 +561,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
             Form.WORK -> {
                 val back = asideWork; asideWork = null; val d = day ?: today; val timed = a != null && b != null
                 val kind = back?.record?.kind ?: if (!timed && book.base(d)?.works == false) RecordKind.COVER else RecordKind.LEAVE
-                val made = book.record(back?.record?.id ?: UUID.randomUUID().toString(), kind, d, a, b, back?.record?.name.orEmpty())
+                val made = book.record(back?.record?.id ?: UUID.randomUUID().toString(), kind, d, a, b, back?.record?.name.orEmpty()).let { it.fitted(book.base(it.day)) }
                 val r = if (whole && made.whole && last != null) made.copy(lastDay = maxOf(d, last)) else made
                 work = WorkDraft(r, true, firstField(kind), timed = timed, free = back?.free == true, from = if (r.name.isEmpty()) r else r.copy(name = ""))
             }

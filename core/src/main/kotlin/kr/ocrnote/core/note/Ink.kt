@@ -234,8 +234,36 @@ fun InkPoints.hitsTape(point: InkPoint, width: Float): Boolean =
 fun marginStep(total: Float, margin: Float): Float =
     minOf((total - margin) / 4, (total - margin * 2).coerceAtLeast(0f))
 
-// Tape is horizontal in both fit and straight modes. Keep a single tap visible.
+/** 가리개가 기운 각도. 가로는 0, 세로는 90이다 */
+fun InkPoints.tapeTurn(): Float {
+    val a = samples.first(); val b = samples.last()
+    val t = Math.toDegrees(kotlin.math.atan2(b.y - a.y, b.x - a.x).toDouble()).toFloat()
+    val up = if (t > 90f) t - 180f else if (t <= -90f) t + 180f else t
+    return if (kotlin.math.abs(up) < .5f) 0f else up
+}
+fun InkPoints.tapeCentre() = InkPoint((samples.first().x + samples.last().x) / 2, (samples.first().y + samples.last().y) / 2)
+
+/** 가운데를 중심으로 돌린다 */
+fun InkPoint.around(o: InkPoint, degrees: Float): InkPoint {
+    if (degrees == 0f) return this
+    val r = Math.toRadians(degrees.toDouble()); val c = kotlin.math.cos(r).toFloat(); val s = kotlin.math.sin(r).toFloat()
+    return copy(x = o.x + (x - o.x) * c - (y - o.y) * s, y = o.y + (x - o.x) * s + (y - o.y) * c)
+}
+
 fun InkPoints.tapeOutline(width: Float): List<InkPoint> {
+    val turn = tapeTurn(); val o = tapeCentre()
+    return flatTape().flatOutline(width).map { it.around(o, turn) }
+}
+
+/** 같은 자리에서 가로로 눕힌 가리개 */
+fun InkPoints.flatTape(): InkPoints {
+    val turn = tapeTurn(); if (turn == 0f) return this
+    val o = tapeCentre()
+    return copy(samples = listOf(samples.first().around(o, -turn), samples.last().around(o, -turn)).map { it.copy(y = o.y) }, figure = null)
+}
+
+// Keep a single tap visible.
+private fun InkPoints.flatOutline(width: Float): List<InkPoint> {
     val a = samples.first()
     val b = samples.last()
     val y = (a.y + b.y) / 2

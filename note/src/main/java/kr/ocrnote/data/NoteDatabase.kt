@@ -48,7 +48,7 @@ enum class Paper {
     private val template get() = Stationery.valueOf(name)
     val label get() = template.label
     val category get() = template.category
-    fun draw(w: Float, h: Float, line: (Float, Float, Float, Float) -> Unit) = template.draw(w, h, line)
+    fun draw(w: Float, h: Float, gap: Float = kr.ocrnote.core.note.LINE, line: (Float, Float, Float, Float) -> Unit) = template.draw(w, h, gap, line)
 }
 
 object LibraryMigration : androidx.room.migration.Migration(12, 13) {

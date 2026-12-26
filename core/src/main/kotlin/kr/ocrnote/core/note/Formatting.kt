@@ -9,8 +9,13 @@ enum class Face(val label: String, val asset: String) {
 data class Letter(
     val size: Int = 20, val face: Face = Face.GOTHIC, val ink: Int? = null, val highlight: Int? = null,
     val bold: Boolean = false, val italic: Boolean = false, val underline: Boolean = false,
-    val strike: Boolean = false, val align: Int = 0, val spacing: Int = 140
+    val strike: Boolean = false, val align: Int = 0, val spacing: Int = 140,
+    /** 들여쓴 단. 문단 전체가 함께 들어간다 */
+    val indent: Int = 0
 )
+/** 들여쓰기 한 단의 너비와 가장 깊은 단 */
+const val INDENT = 24f
+const val MAX_INDENT = 6
 data class StyledRange(val start: Int, val end: Int, val style: Letter)
 data class Formatting(val runs: List<StyledRange> = emptyList(), val fill: Int? = null, val border: Int? = null) {
     fun at(i: Int): Letter {
@@ -63,7 +68,7 @@ data class Formatting(val runs: List<StyledRange> = emptyList(), val fill: Int? 
         return buildString {
             append("1,$fill,$border")
             for ((a, b, s) in runs) with(s) {
-                append(";$a,$b,$size,${face.ordinal},$ink,$highlight,$bold,$italic,$underline,$strike,$align,$spacing")
+                append(";$a,$b,$size,${face.ordinal},$ink,$highlight,$bold,$italic,$underline,$strike,$align,$spacing"); if (indent > 0) append(",$indent")
             }
         }
     }
@@ -84,7 +89,7 @@ data class Formatting(val runs: List<StyledRange> = emptyList(), val fill: Int? 
                     previous = b
                     StyledRange(a, b, Letter(v[2].toInt().coerceIn(6, 144), Face.entries[v[3].toInt()],
                         v[4].toIntOrNull(), v[5].toIntOrNull(), v[6].toBoolean(), v[7].toBoolean(),
-                        v[8].toBoolean(), v[9].toBoolean(), v[10].toInt().coerceIn(0, 2), v[11].toInt().coerceIn(100, 250)))
+                        v[8].toBoolean(), v[9].toBoolean(), v[10].toInt().coerceIn(0, 2), v[11].toInt().coerceIn(100, 250), (v.getOrNull(12)?.toIntOrNull() ?: 0).coerceIn(0, MAX_INDENT)))
                 }
                 Formatting(runs, header[1].toIntOrNull(), header[2].toIntOrNull())
             }.getOrDefault(Formatting())
@@ -138,13 +143,14 @@ fun Formatting.paragraphs(text: String, visit: (Int, Int, Letter, Float) -> Unit
 fun Formatting.height(text: String, width: Float): Float {
     if (runs.isEmpty()) return textHeight(text, width)
     var total = if (text.endsWith('\n')) LINE else 0f
-    paragraphs(text) { a, b, _, line ->
+    paragraphs(text) { a, b, style, line ->
+        val room = (width - style.indent * INDENT).coerceAtLeast(INDENT)
         var used = 0f
         total += line
         for (i in a until b) {
             if (text[i] == '\n' || text[i].isLowSurrogate()) continue
             val advance = at(i).size.toFloat()
-            if (used > 0 && used + advance > width) {
+            if (used > 0 && used + advance > room) {
                 used = 0f
                 total += line
             }

@@ -20,7 +20,11 @@ internal data class Brush(
     val reach: MarkerReach = MarkerReach.FULL,
     val angle: Int = Chisel.DEFAULT_ANGLE,
     val cover: Washi = Washi.STRIPE,
+    /** 형광펜 진하기(%). 0이면 처음 진하기다 */
+    val opacity: Int = 0,
 ) {
+    /** 획에 남길 색 */
+    val shade get() = if (tool != InkTool.HIGHLIGHTER || opacity == 0) color else (color and 0xffffff) or ((opacity * 255 / 100).coerceIn(1, 254) shl 24)
     val activeNib get() = if (tool == InkTool.HIGHLIGHTER) Nib.HIGHLIGHT else nib
     val widths get() = if (tool == InkTool.PEN) penWidths else broadWidths
     val width get() = if (tenths == 0) widths[size] else tenths / 10f
@@ -45,6 +49,7 @@ private fun SharedPreferences.readBrush(key: String, default: Brush): Brush = Br
     MarkerReach.entries.firstOrNull { it.name == getString("$key.reach", null) } ?: MarkerReach.FULL,
     getInt("$key.angle", Chisel.DEFAULT_ANGLE).coerceIn(0, 90),
     Washi.entries.firstOrNull { it.name == getString("$key.cover", null) } ?: Washi.STRIPE,
+    getInt("$key.opacity", 0).coerceIn(0, 100),
 )
 
 private fun SharedPreferences.Editor.writeBrush(key: String, brush: Brush) =
@@ -53,7 +58,7 @@ private fun SharedPreferences.Editor.writeBrush(key: String, brush: Brush) =
         .putInt("$key.color", brush.color).putInt("$key.size", brush.size)
         .putInt("$key.angle", brush.angle).putString("$key.cover", brush.cover.name).putInt("$key.tenths", brush.tenths).putString("$key.reach", brush.reach.name)
         .putString("$key.nib", brush.nib.name)
-        .putString("$key.style", brush.style.name).putString("$key.mode", brush.mode.name)
+        .putInt("$key.opacity", brush.opacity).putString("$key.style", brush.style.name).putString("$key.mode", brush.mode.name)
         .putInt("$key.pressure", brush.sensitivity).putInt("$key.smoothing", brush.smoothing)
 
 /** 내 펜 하나. 종류, 색, 굵기, 압력, 안정화를 저마다 기억한다. 레이저는 공책에 남지 않는다 */
@@ -348,6 +353,11 @@ internal class InkSettings(context: Context) {
     var selectionOption by mutableStateOf<SelectionOption?>(null)
 
     var lasso by mutableStateOf(false)
+    /** 올가미를 네모로 끈다 */
+    var lassoBox by mutableStateOf(prefs.getBoolean("lassoBox", false)); private set
+    /** 일부만 걸린 것도 고른다 */
+    var lassoLoose by mutableStateOf(prefs.getBoolean("lassoLoose", false)); private set
+    fun useLasso(box: Boolean = lassoBox, loose: Boolean = lassoLoose) { lassoBox = box; lassoLoose = loose; prefs.edit { putBoolean("lassoBox", box).putBoolean("lassoLoose", loose) } }
     var shapes by mutableStateOf(false)
     var vertices by mutableIntStateOf(5)
     var shapeId by mutableStateOf<String?>(null)

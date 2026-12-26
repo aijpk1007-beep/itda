@@ -30,6 +30,20 @@ class WashiTest {
             assertTrue(shapes.minOf { s -> s.minOf { it.y } } < 48f && shapes.maxOf { s -> s.maxOf { it.y } } > 52f, cover.name)
         }
     }
+    @Test fun `세로와 비스듬한 띠도 놓인 자리로 가리고 뜯는다`() {
+        val up = marks(InkPoints(listOf(InkPoint(50f, 140f), InkPoint(52f, 20f)), 0), 24f, MarkerMode.STRAIGHT, emptyList()).single().points
+        assertEquals(90f, up.tapeTurn(), .01f)
+        val box = up.tapeAround(24f)
+        assertEquals(38f, box.x, .01f); assertEquals(20f, box.y, .01f); assertEquals(24f, box.w, .01f); assertEquals(120f, box.h, .01f)
+        assertTrue(up.tapeHolds(24f, InkPoint(50f, 30f))); assertFalse(up.tapeHolds(24f, InkPoint(80f, 80f)))
+        assertTrue(TapeCover(up, 24f).holds(InkPoint(50f, 130f)))
+        // 가운데를 문지르면 위아래 두 조각이 남는다
+        val parts = up.tearTape(24f, InkPoint(20f, 80f), InkPoint(80f, 80f), 10f, false)!!
+        assertEquals(listOf(50f, 50f), parts.map { it.tapeAround(24f).h }.map { Math.round(it).toFloat() })
+        assertNull(up.tearTape(24f, InkPoint(100f, 20f), InkPoint(100f, 140f), 10f, false))
+        val lean = marks(InkPoints(listOf(InkPoint(0f, 0f), InkPoint(100f, 100f)), 0), 20f, MarkerMode.STRAIGHT, emptyList()).single().points
+        assertEquals(45f, lean.tapeTurn(), .01f); assertTrue(lean.tapeHolds(20f, InkPoint(90f, 92f))); assertFalse(lean.tapeHolds(20f, InkPoint(90f, 10f)))
+    }
     @Test fun `네모는 끈 만큼의 높이를 갖는다`() {
         val drag = InkPoints(listOf(InkPoint(20f, 50f), InkPoint(60f, 80f), InkPoint(140f, 130f)), 0, cover = Washi.FLOWER)
         val mark = marks(drag, 20f, MarkerMode.BOX, emptyList()).single()

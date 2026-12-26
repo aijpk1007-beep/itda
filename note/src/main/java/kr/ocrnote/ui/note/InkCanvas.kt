@@ -13,7 +13,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.ink.authoring.InProgressStrokesView
-import kr.ocrnote.HIGHLIGHT_ALPHA
+import kr.ocrnote.markerAlpha
 import kr.ocrnote.data.flatMark
 import kr.ocrnote.LivePen
 import kr.ocrnote.Lead
@@ -62,7 +62,7 @@ import kr.ocrnote.core.note.DIM_ALPHA
 private const val TAP_SLOP = 14f
 
 // A single fill keeps a marker translucent even where its round segments overlap.
-internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, color: Int, private val softInk: Boolean = false) {
+internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, private val color: Int, private val softInk: Boolean = false) {
     var interior: Pair<Path, Paint>? = null
     var meshes = emptyList<InkStroke>()
     var tape: PaperTape? = null
@@ -74,7 +74,7 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, colo
         else if (meshes.isEmpty()) canvas.drawPath(path, paint)
         else if (softInk) {
             // 불투명하게 그린 획을 한 겹으로 합쳐 한 번만 반투명 처리한다. 한 획 안의 겹침은 진해지지 않는다.
-            val layer = canvas.saveLayerAlpha(null, HIGHLIGHT_ALPHA)
+            val layer = canvas.saveLayerAlpha(null, markerAlpha(color))
             for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
             canvas.restoreToCount(layer)
         } else for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
@@ -83,7 +83,7 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, colo
     val path = Path()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
-        if (tool == InkTool.HIGHLIGHTER) alpha = 105
+        if (tool == InkTool.HIGHLIGHTER) alpha = markerAlpha(color)
     }
 
     fun outline(corners: List<InkPoint>) {
@@ -147,6 +147,8 @@ internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sen
 private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolean, val selection: Picked?, val handle: Int?,
     view: PenSurface?, origin: IntOffset, chisel: ChiselSurface? = null) {
     val selecting = settings.lasso && !erase
+    private val square = settings.lassoBox
+    private val loose = settings.lassoLoose
     val shape = settings.shape.takeIf { settings.shapes && !erase }
     private val vertices = settings.vertices
     private var target: Stroke? = null
@@ -175,7 +177,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
     private var snapped by mutableStateOf<InkPoints?>(null)
     val loop = Path()
     private val previewStroke by lazy {
-        Stroke(layerId = sheet.activeId, z = 0, tool = brush.tool, color = brush.color,
+        Stroke(layerId = sheet.activeId, z = 0, tool = brush.tool, color = brush.shade,
             width = brush.width, points = InkPoints(emptyList()))
     }
 
@@ -207,7 +209,11 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
 
     // 네모 가리개는 끄는 동안에도 끈 만큼의 높이로 보인다
     private val boxed get() = brush.tool == InkTool.TAPE && brush.mode == MarkerMode.BOX && samples.isNotEmpty()
-    val trace get() = previewStroke.copy(points = points().copy(style = brush.style),
+    // 가리개 띠는 끄는 동안에도 붙인 뒤와 같은 방향으로 놓인다
+    private fun shaped() = points().copy(style = brush.style).let { p ->
+        if (brush.tool == InkTool.TAPE && snapped == null && samples.isNotEmpty()) marks(p, brush.width, if (brush.mode == MarkerMode.STRAIGHT) MarkerMode.STRAIGHT else MarkerMode.BOX, emptyList()).single().points else p
+    }
+    val trace get() = previewStroke.copy(points = shaped(),
         width = if (boxed) maxOf(8f, kotlin.math.abs(samples.last().y - samples.first().y)) else brush.drawWidth,
         tool = if (snapped == null) brush.tool else InkTool.SHAPE).trace()
 
@@ -243,7 +249,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
     val whole = settings.whole
     private val erases = settings.erases
     /** 덮여 있는 가리개의 처음 자리. 이 획으로 가리개를 뜯어도 덮였던 답은 남는다 */
-    var covers: List<PaperBox> = emptyList()
+    var covers: List<TapeCover> = emptyList()
     var opened: Set<String> = emptySet()
     val samples = ArrayList<InkPoint>()
     var changed by mutableStateOf<List<Stroke>?>(null)
@@ -266,7 +272,10 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
                 val change = selection.bounds.drag(handle, raw.x - start.x, raw.y - start.y, sheet.page.width, sheet.page.height)
                 preview = selection.transform(change)
             } else if (previous == null) loop.moveTo(raw.x, raw.y)
-            else {
+            else if (square) {
+                samples.clear(); samples += listOf(start, raw.copy(y = start.y), raw, raw.copy(x = start.x))
+                loop.rewind(); loop.addRect(minOf(start.x, raw.x), minOf(start.y, raw.y), maxOf(start.x, raw.x), maxOf(start.y, raw.y), Path.Direction.CW)
+            } else {
                 samples.add(raw)
                 loop.lineTo(raw.x, raw.y)
             }
@@ -334,7 +343,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         if (!erase) return
         val tapes = sheet.tapes().filter { it.points.samples.isNotEmpty() }
         opened = tapes.filter { model.openedTapes[it.id] == true }.mapTo(hashSetOf()) { it.id }
-        covers = tapes.filter { it.id !in opened }.map { it.points.tapeBox(it.width) }
+        covers = tapes.filter { it.id !in opened }.map { TapeCover(it.points, it.width) }
     }
 
     /** Erases along everything [other] has drawn so far. */
@@ -348,7 +357,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
 
     fun finish(model: NotesModel, rows: List<List<PdfBox>>) {
         if (selecting) {
-            if (handle == null) model.picked = sheet.pick(samples)
+            if (handle == null) model.picked = sheet.pick(samples, loose)
             else preview?.let { model.replaceSelection(it) }
         } else if (!erase) {
             target?.let { old ->
@@ -364,7 +373,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             if (boxed && kotlin.math.abs(samples.last().x - samples.first().x) < 4f) return
             val stroke = Stroke(layerId = sheet.activeId, z = sheet.nextZ(),
                 tool = if (snapped != null) InkTool.SHAPE else brush.tool,
-                color = brush.color, width = brush.width, points = points())
+                color = brush.shade, width = brush.width, points = points())
             val ink = stroke.points.copy(style = brush.style)
             val underline = stroke.tool == InkTool.HIGHLIGHTER && brush.mode == MarkerMode.UNDERLINE
             val parts = if (stroke.tool == InkTool.HIGHLIGHTER || stroke.tool == InkTool.TAPE)
@@ -388,6 +397,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             model.commitInk(sheet.page.id, sheet.activeId, emptyList(), placed)
             pen?.handoff(placed, samples)
             model.tables.wrote(sheet.page.id, placed)
+            if (shape == null && placed.last().cell == null) model.penUp = PenUp(sheet.page.id, samples.last().x, samples.last().y)
             // 칸 안의 글씨는 줄에 맞춰 옮기지 않는다
             if (brush.tool == InkTool.PEN && shape == null && snapped == null && placed.last().cell == null) model.wrote = Wrote(sheet.page.id, added.last().id)
         } else {
@@ -582,6 +592,14 @@ internal class PageInk {
                             it.type == PointerType.Touch && !it.isConsumed &&
                                 !(guard.rejectFinger && (model.selected != null || model.picked != null || model.ink.shapeMenu))
                         }
+                        if (start != null && start.changedToDownIgnoreConsumed() && model.locked) {
+                            // 필기 잠금: 가리개를 열고 바로가기로 가는 것만 된다
+                            val sheet = model.document?.sheets?.find { it.page.id == pageId } ?: continue
+                            val point = InkPoint(transform.points(start.position.x), transform.points(start.position.y))
+                            writing = start.id; downTime = start.uptimeMillis; landed = start.position; strayed = 0f; live = null; moving = null; pressed = null
+                            gesture = ElementGesture(start, sheet.page, null, null, false, false, density).also { g -> g.tape = sheet.tapes().lastOrNull { it.points.tapeHolds(it.width, point) } }
+                            continue
+                        }
                         if (start != null && start.changedToDownIgnoreConsumed() && model.tapeMenu != null) {
                             // 가리개를 고치는 중에 다른 곳을 누르면 고치기만 끝낸다
                             model.tapeMenu = null
@@ -642,7 +660,7 @@ internal class PageInk {
                                         }
                                     gesture = ElementGesture(start, sheet.page, target, grip, draw || grip != null || ticks,
                                         selected != null, density)
-                                    if (!erase) gesture.tape = sheet.tapes().lastOrNull { it.points.tapeBox(it.width).containsPoint(point) }
+                                    if (!erase) gesture.tape = sheet.tapes().lastOrNull { it.points.tapeHolds(it.width, point) }
                                     pressed = gesture.tape?.takeIf { start.isPen() || !guard.rejectFinger }?.let { Pressed(pageId, it.id) }
                                 } else model.selected = null
                                 if (!model.ink.text) { focus.clearFocus(); model.editing = null }
@@ -712,7 +730,7 @@ internal class PageInk {
                                     model.followShortcut(sheetNow, hit)
                                 }
                             }
-                            if (!change.pressed && target == null && tape == null && !action.consume && !change.isPen() && !guard.rejectFinger && !action.wasSelected &&
+                            if (!model.locked && !change.pressed && target == null && tape == null && !action.consume && !change.isPen() && !guard.rejectFinger && !action.wasSelected &&
                                 isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis) &&
                                 model.tables.tap(pageId, InkPoint(transform.points(change.position.x), transform.points(change.position.y)), model.ink.text)) {
                                 change.consume()
@@ -724,7 +742,7 @@ internal class PageInk {
                                 val elapsed = change.uptimeMillis - action.down.uptimeMillis
                                 if (change.isPen() || !guard.rejectFinger) {
                                     // 꾹 누른 것은 보통 손을 떼기 전에 이미 고치기를 열었다
-                                    if (elapsed >= viewConfiguration.longPressTimeoutMillis) model.tapeMenu = pageId to tape.id
+                                    if (elapsed >= viewConfiguration.longPressTimeoutMillis && !model.locked) model.tapeMenu = pageId to tape.id
                                     else if (isElementTap(action.distance, elapsed)) {
                                         val open = model.openedTapes[tape.id] != true
                                         val group = sheetNow?.tapeGroup(tape) ?: setOf(tape.id)
@@ -754,7 +772,7 @@ internal class PageInk {
                                 }
                                 if (!change.pressed) model.replaceElement(pageId, target, moving)
                             } else if (!change.pressed && isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)
-                                && (target != null || action.wasSelected || model.ink.text)) {
+                                && !model.locked && (target != null || action.wasSelected || model.ink.text)) {
                                 live = null
                                 // 돌리는 손잡이를 톡 누르면 바로 선다
                                 if (action.handle == TURN && target != null) { model.replaceElement(pageId, target, target.copy(angle = 0f)); writing = null; gesture = null; continue }
@@ -858,6 +876,8 @@ internal class PageInk {
                 if (anchor == current.anchor) current.straighten()
             }
         }
+        val down = interactive && current != null && !current.selecting
+        if (down) DisposableEffect(Unit) { model.penDown = true; onDispose { model.penDown = false } }
         val holding = pressed
         val view = LocalView.current
         val hold = androidx.compose.ui.platform.LocalViewConfiguration.current.longPressTimeoutMillis
@@ -936,7 +956,7 @@ internal class PageInk {
                     strokeWidth = scale.points(2.dp.toPx())
                 }
                 scale(scale.pixelsPerPoint, pivot = Offset.Zero) {
-                    drawContext.canvas.nativeCanvas.drawPath(cache.get(target).path, border)
+                    drawContext.canvas.nativeCanvas.drawPath(cache.get(target).tape?.edge ?: cache.get(target).path, border)
                 }
             }
         }

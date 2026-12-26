@@ -1,5 +1,11 @@
 package kr.ocrnote.ui
 
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import kr.ocrnote.ui.theme.*
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.nativeCanvas
@@ -154,10 +160,13 @@ fun <T> ChoiceRow(options: List<T>, selected: T, enabled: Boolean, label: (T) ->
 }
 
 @Composable
-fun EditField(value: String, hint: String, enabled: Boolean, singleLine: Boolean = false, focused: () -> Unit = {}, change: (String) -> Unit) {
+fun EditField(value: String, hint: String, enabled: Boolean, singleLine: Boolean = false, focused: () -> Unit = {}, /** 열리자마자 자판을 띄운다 */ ready: Boolean = false, change: (String) -> Unit) {
+    val focus = remember { FocusRequester() }; val keys = LocalSoftwareKeyboardController.current
+    // 창이 자리를 잡은 뒤에 불러야 자판이 올라온다
+    if (ready) LaunchedEffect(Unit) { delay(120); runCatching { focus.requestFocus() }; keys?.show() }
     val style = if (singleLine) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.bodyLarge
     BasicTextField(
-        value, change, Modifier.fillMaxWidth().heightIn(min = 48.dp).onFocusChanged { if (it.isFocused) focused() },
+        value, change, Modifier.fillMaxWidth().heightIn(min = 48.dp).focusRequester(focus).onFocusChanged { if (it.isFocused) focused() },
         enabled = enabled, singleLine = singleLine,
         textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),

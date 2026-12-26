@@ -47,6 +47,20 @@ class HandwritingTest {
         val n = Handwriting.nudges(r, even = .3f, align = false); assertEquals(setOf("a2-1", "a2-2"), n.keys); val s = n["a2-1"]!!
         assertTrue(s.scale in .85f..<1f); assertEquals(0f, s.dy); assertEquals(200f, s.move(InkPoint(0f, 200f)).y, .01f)
     }
+    /** 가, 노, 각: 자음과 모음이 서로 떨어져 있다. 높이 20 */
+    private fun jamo(text: String, x0: Float, b: Float, name: String): List<InkBox> = text.flatMapIndexed { i, c -> val x = x0 + i * 24
+        fun box(n: Int, l: Float, t: Float, r: Float, d: Float) = InkBox("$name$i-$n", x + l, b - 20 + t, x + r, b - 20 + d)
+        when (c) { '가' -> listOf(box(1, 0f, 2f, 9f, 13f), box(2, 13f, 0f, 14f, 20f), box(3, 14f, 9f, 18f, 9f))
+            '노' -> listOf(box(1, 2f, 0f, 14f, 8f), box(2, 8f, 11f, 8.5f, 17f), box(3, 0f, 19f, 17f, 20f))
+            else -> listOf(box(1, 0f, 0f, 9f, 8f), box(2, 13f, 0f, 14f, 11f), box(3, 3f, 14f, 14f, 20f)) } }
+    @Test fun `떨어진 자모를 글자로 묶고 선은 글자 아래에 있다`() {
+        for (text in listOf("노가각노", "각가노가", "노노가각")) {
+            val l = jamo(text, 40f, 200f, "a"); val r = Handwriting.row(jamo("가각노가", 40f, 170f, "u") + l)!!
+            assertEquals(4, r.glyphs.size) { "$text ${r.glyphs}" }; assertEquals(l.map { it.id }.toSet(), r.ids.toSet()); assertEquals(200f, r.floor, .5f); assertEquals(20f, r.size, 2f)
+            // 한 획씩 써 나가도 다 쓴 글자의 아래보다 위로 오지 않는다
+            for (n in 1..l.size) Handwriting.row(l.take(n))?.let { assertEquals(200f, it.floor, .5f) { "$text $n" } }
+        }
+    }
     @Test fun `획이 많아도 빠르다`() {
         val l = (0..9).flatMap { line("오늘도 펌프를 돌려 보았다", 100f + it * 28, name = "r$it") }.takeLast(240); val t = System.nanoTime()
         repeat(50) { Handwriting.row(l) }; val ms = (System.nanoTime() - t) / 50e6; assertTrue(ms < 20) { "$ms" }; assertTrue(abs(Handwriting.row(l)!!.slope) < .01f)

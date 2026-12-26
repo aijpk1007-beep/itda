@@ -232,6 +232,7 @@ internal fun FolderMenu(f: Folder, tree: FolderTree, model: NotesModel, inside: 
     var step by rememberSaveable(f.id) { mutableStateOf("") }
     when (step) {
         "name" -> NameDialog("폴더 이름", withoutEmoji(f.name), close) { if (it.isNotBlank()) act("폴더 이름을 바꿨어요", ShelfPlan(listOf(f.copy(name = withEmoji(emojiOf(f.name), it))), viewer = viewer)) }
+        "save" -> FolderSaveSheet(f, tree, model, viewer, close)
         "emoji" -> ShelfSheet("", close) { EmojiPicker(emojiOf(f.name)) { e -> withEmoji(e, f.name).takeIf(String::isNotBlank)?.let { act("폴더 이모지를 바꿨어요", ShelfPlan(listOf(f.copy(name = it)), viewer = viewer)) }; close() } }
         "in" -> NameDialog("폴더 추가", "", close) { act("'${f.plainName}' 안에 '$it' 폴더를 만들었어요", ShelfPlan(listOf(newFolder(tree, it, f.id, viewer)), viewer = viewer)) }
         "merge" -> ShelfSheet("어디에 합칠까요?", close) { FolderPick(tree, model, viewer, null, false, { tree.within(it, f.id) }, null) { to -> val t = tree[to] ?: return@FolderPick; close()
@@ -246,6 +247,7 @@ internal fun FolderMenu(f: Folder, tree: FolderTree, model: NotesModel, inside: 
             WideRow("안에 새 폴더", Glyph.ADD) { step = "in" }
             if (tree.of(f.id).none { it.name in months }) WideRow("안에 1월~12월 폴더 만들기", Glyph.CALENDAR) { close(); val base = tree.room(f.id); act("'${f.plainName}' 안에 1월~12월 폴더를 만들었어요", ShelfPlan(months.mapIndexed { i, m -> newFolder(tree, m, f.id, viewer).copy(position = base + i) }, viewer = viewer)) }
             if (tree.all.any { !tree.within(it.id, f.id) }) WideRow("다른 폴더와 합치기", Glyph.LAYER) { step = "merge" }
+            WideRow("휴대폰에 저장", Glyph.DOWN) { step = "save" }
             WideRow("폴더만 지우기", Glyph.TRASH) { close(); val out = tree.above(f.id); act("폴더만 지웠어요. 안에 있던 것은 ${tree[out]?.let { "'${it.plainName}'에" } ?: "그대로"} 있어요", ShelfPlan(drop = setOf(f.id), viewer = viewer)); moved(out) }
         }
     }

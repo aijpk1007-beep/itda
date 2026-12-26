@@ -39,7 +39,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import kr.ocrnote.data.*
+import kr.ocrnote.core.note.LINE
 import kr.ocrnote.core.note.PageSpec
+import kr.ocrnote.core.note.WIDE_LINE
+import kr.ocrnote.core.note.gapData
+import kr.ocrnote.core.note.gapOf
 import kr.ocrnote.core.note.PAGE_HEIGHT
 import kr.ocrnote.core.note.PAGE_WIDTH
 import kr.ocrnote.core.note.PaperSets
@@ -60,7 +64,7 @@ internal val Note.plainTitle get() = kr.itda.core.withoutEmoji(title)
 fun Note.called(words: String?) = if (plainTitle.isBlank() && !words.isNullOrBlank()) kr.itda.core.withEmoji(emoji, words) else displayTitle
 /** 이름 없는 노트의 첫 글 */
 @Composable
-internal fun NotesModel.words(): Map<String, String> { val l by firstWords.collectAsStateWithLifecycle(emptyMap()); return l }
+internal fun NotesModel.words(): Map<String, String> { val l by firstWords.seen(emptyMap()); return l }
 /** 흰 표지의 왼쪽 줄 색. 노트마다 다르고 바뀌지 않는다 */
 internal val Note.line get() = Cover.turns[id.hashCode().mod(Cover.turns.size)].spine
 internal val Note.emoji get() = kr.itda.core.emojiOf(title)
@@ -272,7 +276,7 @@ internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPaper(paper: P
     val sx = size.width / w
     val sy = size.height / h
     val thickness = (if (paper == Paper.BOLD) 1.8f * sx else .6f * sx).coerceAtLeast(1f)
-    paper.draw(w, h) { x, y, right, bottom ->
+    paper.draw(w, h, gapOf(data) ?: LINE) { x, y, right, bottom ->
         val from = Offset(x * sx, y * sy)
         if (paper == Paper.DOT) drawCircle(color, maxOf(1f, sx * 1.4f), from)
         else drawLine(color, from, Offset(right * sx, bottom * sy), thickness)
@@ -307,7 +311,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSetPage(spec: P
 
 @Composable
 internal fun BookTags(model: NotesModel, initial: String, close: () -> Unit, save: (String) -> Unit) {
-    val tags by model.tags.collectAsStateWithLifecycle(emptyList())
+    val tags by model.tags.seen(emptyList())
     var selected by rememberSaveable { mutableStateOf(initial) }
     var adding by rememberSaveable { mutableStateOf(false) }
     val names = selected.lines().filter(String::isNotBlank)
@@ -394,14 +398,13 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
     val tablet = androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600
     // 태블릿은 예전 "format" 기억(A4가 기본이던 값)을 쓰지 않아 처음에 화면 맞춤이 선택된다.
     var format by rememberSaveable {
-        val saved = prefs.getString("size", null) ?: prefs.getString("format", null).takeUnless { tablet }
-        mutableStateOf(Format.entries.find { it.name == saved } ?: if (tablet) Format.SCREEN else Format.A4)
+        val saved = prefs.getString(if (tablet) "size" else "phone.size", null) ?: prefs.getString("format", null).takeIf { false }
+        mutableStateOf(Format.entries.find { it.name == saved } ?: if (tablet) Format.SCREEN else Format.PHONE)
     }
     var landscape by rememberSaveable { mutableStateOf(prefs.getBoolean("landscape", false)) }
     var editingCover by rememberSaveable { mutableStateOf(true) }
     var tags by rememberSaveable { mutableStateOf("") }
     var tagging by rememberSaveable { mutableStateOf(false) }
-    var language by rememberSaveable { mutableStateOf("한국어") }
     var category by rememberSaveable { mutableStateOf(paper.category) }
     var source by rememberSaveable { mutableStateOf("서식") }
     var custom by rememberSaveable { mutableStateOf<android.net.Uri?>(null) }
@@ -417,6 +420,8 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
     val tall = if (format == Format.SCREEN) screenHeight else format.h
     val w = if (landscape) tall else format.w
     val h = if (landscape) format.w else tall
+    // 휴대폰 폭의 종이는 줄 사이를 넓게 둔다
+    val wide = !tablet && format == Format.PHONE
     if (tagging) BookTags(model, tags, { tagging = false }) { tags = it }
     optionsFor?.let { kind ->
         SetOptionsSheet(kind, set?.takeIf { it.kind == kind }, { optionsFor = null }) { chosen, color ->
@@ -434,12 +439,12 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
             SectionTitle("새 노트")
             SmallAction("만들기", !model.busy && model.importing == null) {
                 val defaults = prefs.edit()
-                defaults.putString("paper", paper.name).putString("size", format.name)
+                defaults.putString("paper", paper.name).putString(if (tablet) "size" else "phone.size", format.name)
                     .putBoolean("landscape", landscape).apply()
                 val chosen = set.takeIf { custom == null }
                 val note = Note(title = title.trim(), cover = cover,
-                    paper = if (chosen != null) Paper.SET else paper, folderId = model.folder, tagNames = tags, language = language)
-                val page = Page(noteId = note.id, position = 0, paper = paper, width = w, height = h, paperColor = tint)
+                    paper = if (chosen != null) Paper.SET else paper, folderId = model.folder, tagNames = tags)
+                val page = Page(noteId = note.id, position = 0, paper = paper, width = w, height = h, paperColor = tint, paperData = gapData(WIDE_LINE).takeIf { wide })
                 if (custom != null && pdf) model.bookPdf(custom, note)
                 else if (chosen != null) model.open(newBook = Document(note, setSheets(chosen, note.id, w, h, tint)))
                 else model.open(newBook = Document(note, listOf(Sheet(page))), image = custom)
@@ -475,15 +480,6 @@ internal fun NewBook(model: NotesModel, cancel: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(112.dp)) {
                             ChoiceRow(listOf(false, true), landscape, true, { if (it) "가로" else "세로" }, true) { landscape = it }
-                        }
-                        var languages by remember { mutableStateOf(false) }
-                        Box {
-                            SmallAction("손글씨 인식 · $language ▾") { languages = true }
-                            GuardedMenu(languages, { languages = false }) {
-                                listOf("한국어", "영어", "일본어", "중국어").forEach {
-                                    DropdownMenuItem({ Text(it) }, { language = it; languages = false })
-                                }
-                            }
                         }
                     }
                 }

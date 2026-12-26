@@ -128,7 +128,7 @@ class WorkTodoTest {
         val s = open(); s.sheet = Sheet.Work(D); shot("w-day"); hit("휴가"); shot("w-leave-new"); label("넣기"); assertEquals("휴가 종류를 골라 주세요", s.work!!.problem); s.set(s.prefs.copy(official = true)); hit("연가"); shot("w-leave"); label("넣기")
         assertEquals("주간 → 연가", s.work(D)!!.text); assertNull(s.sheet); shot("w-leave-month")
         s.tie(Sample.memos[0], Target("leave:연가")); assertEquals(1, s.ties(Target("leave:연가")).size); assertTrue(!s.free(s.memo("n1")!!))
-        s.openWork(D, RecordKind.LEAVE, s.records.single().id); c.waitForIdle(); c.onNode(hasText("연가 규정")).performScrollTo().assertIsDisplayed(); shot("w-leave-old")
+        s.openWork(D, RecordKind.LEAVE, s.records.single().id); c.waitForIdle(); c.onNode(hasText("참고 문서")).performScrollTo().assertIsDisplayed(); shot("w-leave-old")
         hit("기록 지우기"); assertEquals("주간", s.work(D)!!.text); s.notice!!.undo!!(); assertEquals("주간 → 연가", s.work(D)!!.text)
     }
     @Test fun `육아시간은 당긴 퇴근을 알린다`() {

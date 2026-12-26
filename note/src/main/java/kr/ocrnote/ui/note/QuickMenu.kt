@@ -255,6 +255,8 @@ internal fun QuickMenu(model: NotesModel) {
         }
     }
     fun act(h: Hot?) {
+        // 이미 쥔 펜을 또 찍으면 바로 쓰겠다는 뜻이다
+        if (h?.of == Of.PEN && h.i == held()) { tick(true); return close() }
         when (h?.of) {
             null -> return
             Of.HUB -> { mine = !mine; center() }

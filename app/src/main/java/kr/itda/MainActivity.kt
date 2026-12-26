@@ -113,6 +113,8 @@ import kr.ocrnote.ui.photo.PhotoOrigins
 import kr.ocrnote.ui.photo.bytes
 import kr.ocrnote.ui.photo.rememberPhotoDrawer
 import kr.ocrnote.ui.note.savePart
+import kr.ocrnote.ui.note.seen
+import kr.ocrnote.ui.note.warm
 import kr.ocrnote.ui.note.savePhoto
 import androidx.compose.runtime.rememberCoroutineScope
 import kr.itda.ui.cal.tie
@@ -128,6 +130,7 @@ import kr.ocrnote.ui.note.NotesScreen
 import kr.ocrnote.ui.theme.OcrNoteTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.view.MotionEvent
@@ -249,12 +252,15 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     LaunchedEffect(tab) { val was = before; before = tab; if (was == 3 && tab != 3) notes.reader.leaveScreen() else if (tab == 3) notes.reader.arriveScreen() }
     var wasEditing by remember { mutableStateOf(false) }
     LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; s.finder = null; s.side = null; s.written = null }; wasEditing = notes.editingBook }
-    val texts by notes.textbooks.collectAsStateWithLifecycle(emptyList())
+    LaunchedEffect(notes) { delay(700); notes.warm() }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    LaunchedEffect(tab) { focus.clearFocus() }
+    val texts by notes.textbooks.seen(emptyList())
     val doors = remember(s, notes, texts) { NoteDoors({ if (it in texts) toViewer(it) else toNotes { notes.openBook(it) } }, { e, n -> if (n in texts) toViewer(n, event = e) else toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
     val context = androidx.compose.ui.platform.LocalContext.current
     // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
-    val shelf by notes.books.collectAsStateWithLifecycle(null)
-    val words by notes.firstWords.collectAsStateWithLifecycle(emptyMap())
+    val shelf by notes.books.seen(null)
+    val words by notes.firstWords.seen(emptyMap())
     val books = remember(shelf, texts, words, s) {
         val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
         Books(notes, all, words, pdfs, { x ->
@@ -378,7 +384,10 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
-            when (tab) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) + backRoom else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 244.dp else 52.dp) + backRoom, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } }
+            // 다녀온 탭은 살려 둔다. 쓰거나 읽는 화면은 떠나면 닫는다
+            val been = remember { mutableStateListOf<Int>() }
+            LaunchedEffect(tab) { if (tab !in been) been += tab }
+            for (i in 0..3) if (i == tab || i in been && !(i == 2 && notes.editingBook) && !(i == 3 && !notes.reader.home)) key(i) { kr.itda.ui.Kept(i == tab) { when (i) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 244.dp else 52.dp) + backRoom else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 244.dp else 52.dp) + backRoom, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } } } }
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
@@ -420,6 +429,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         s.sheet?.let { sheet = it }
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
         NoticeBar(s)
+        OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.FolderSaveHost(notes) }
         }
     } }
 }

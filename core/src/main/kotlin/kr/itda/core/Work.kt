@@ -239,6 +239,7 @@ data class WorkBook(val plans: List<WorkPlan> = emptyList(), val turn: DutyTurn?
             RecordKind.LEAVE, RecordKind.TRAINING -> when {
                 now.away != null -> "이 날은 이미 ${now.away!!.title}이에요"
                 r.kind == RecordKind.LEAVE && now.base != null && r.day == r.lastDay && !now.works -> "이 날은 ${now.base.label}이에요"
+                r.kind == RecordKind.LEAVE && !r.fits(now.base) -> "근무 시간이 아니에요"
                 rest.isDuty(r.day) -> "이 날은 당번이에요. 당번을 바꿔야 할 수 있어요"
                 else -> null
             }

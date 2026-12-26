@@ -116,7 +116,9 @@ internal fun Organize(d: Tidy, tree: FolderTree, books: List<Note>, model: Notes
     // 폴더 위에 머물면 그 안으로 들어간다. 되돌아가는 단추와 지나온 길도 같다
     val hover by remember(tree, at) { derivedStateOf { drag?.let { g -> spots.entries.firstOrNull { (k, r) -> r.contains(g.at) && k.kind in listOf(Landing.FOLDER, Landing.PIN, Landing.UP, Landing.WAY) }?.key?.takeIf { s -> s.id != at && g.ids.none { s.id != null && it in tree && tree.within(s.id, it) } && (s.kind == Landing.UP || s.kind == Landing.WAY || tree.of(s.id).isNotEmpty()) } } } }
     LaunchedEffect(hover) { val h = hover ?: return@LaunchedEffect; delay(750); haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); go(h.id) }
-    LaunchedEffect(at) { val way = d.step; d.step = 0; if (way != 0) { slide.snapTo(way.toFloat()); slide.animateTo(0f, tween(180)) } }
+    // 왼쪽 목록이 정말 다른 단계로 바뀔 때만 넘어가는 동작을 보인다
+    val level = if (at == null || tree.of(at).isNotEmpty()) at else tree.above(at)
+    LaunchedEffect(level) { val way = d.step; d.step = 0; if (way != 0) { slide.snapTo(way.toFloat()); slide.animateTo(0f, tween(180)) } }
     LaunchedEffect(d.say) { if (d.say != null) { delay(5000); d.say = null } }
     val edge = with(density) { 60.dp.toPx() }
     LaunchedEffect(drag != null) { while (drag != null) {
@@ -134,7 +136,7 @@ internal fun Organize(d: Tidy, tree: FolderTree, books: List<Note>, model: Notes
     @Composable
     fun folder(f: Folder, spot: Spot, on: Boolean, sub: String) {
         val held = f.id in d.hold || drag?.ids?.contains(f.id) == true
-        Row(Modifier.spot(spot).fillMaxWidth().padding(vertical = 1.dp).lit(spot).clip(RoundedCornerShape(12.dp)).background(if (on) p.bg else Color.Transparent).alpha(if (held) .45f else 1f).tap { go(f.id) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "폴더 ${f.plainName}, $sub" }.heightIn(min = 54.dp).padding(horizontal = 7.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Row(Modifier.spot(spot).fillMaxWidth().padding(vertical = 1.dp).lit(spot).clip(RoundedCornerShape(12.dp)).background(if (on) soft else Color.Transparent).alpha(if (held) .45f else 1f).tap { go(f.id) }.semantics(mergeDescendants = true) { selected = on; contentDescription = "폴더 ${f.plainName}, $sub" }.heightIn(min = 54.dp).padding(horizontal = 7.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             SmallFolder(f.name, f.tint, 27.dp)
             Column(Modifier.weight(1f)) { T(f.plainName, 14.sp, color = p.ink, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 2); T(sub, 12.sp, color = p.mut, lines = 1) }
             if (tree.of(f.id).isNotEmpty()) Icon(Glyph.RIGHT, 12.dp, p.mut)
@@ -149,7 +151,7 @@ internal fun Organize(d: Tidy, tree: FolderTree, books: List<Note>, model: Notes
                 Row(Modifier.spot(s).lit(s).fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).tap { go(to) }.semantics(mergeDescendants = true) { contentDescription = "바깥 폴더로" }.padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.LEFT, 14.dp, accent); T(if (at != level) tree[level]!!.plainName else tree[out]?.plainName ?: "전체", 14.sp, color = accent, weight = FontWeight.Bold, lines = 1) }
             } else {
                 item("none") { val s = Spot(Landing.OUT, null)
-                    Row(Modifier.spot(s).lit(s).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (at == null) p.bg else Color.Transparent).tap { go(null) }.semantics(mergeDescendants = true) { selected = at == null }.heightIn(min = 54.dp).padding(horizontal = 7.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Box(Modifier.width(27.dp), Alignment.Center) { Icon(Glyph.PAGES, 20.dp, p.mut) }; Column { T("폴더 없음", 14.sp, weight = if (at == null) FontWeight.Bold else FontWeight.Medium, lines = 2); T("${books.count { it.shelf(viewer) !in tree }}권", 12.sp, color = p.mut, lines = 1) } } }
+                    Row(Modifier.spot(s).lit(s).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (at == null) soft else Color.Transparent).tap { go(null) }.semantics(mergeDescendants = true) { selected = at == null }.heightIn(min = 54.dp).padding(horizontal = 7.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Box(Modifier.width(27.dp), Alignment.Center) { Icon(Glyph.PAGES, 20.dp, p.mut) }; Column { T("폴더 없음", 14.sp, weight = if (at == null) FontWeight.Bold else FontWeight.Medium, lines = 2); T("${books.count { it.shelf(viewer) !in tree }}권", 12.sp, color = p.mut, lines = 1) } } }
                 val pins = tree.all.filter { it.pinned }
                 if (pins.isNotEmpty()) { item("hp") { T("고정", 12.sp, Modifier.padding(start = 8.dp, top = 10.dp, bottom = 2.dp), p.mut, FontWeight.Medium) }; items(pins, { "p" + it.id }) { f -> folder(f, Spot(Landing.PIN, f.id), false, tree.path(tree.above(f.id)).ifEmpty { "${totals[f.id] ?: 0}권" }) }; item("hf") { T("폴더", 12.sp, Modifier.padding(start = 8.dp, top = 10.dp, bottom = 2.dp), p.mut, FontWeight.Medium) } }
             }
@@ -180,7 +182,7 @@ internal fun Organize(d: Tidy, tree: FolderTree, books: List<Note>, model: Notes
                     if (ok) land(g)
                 }
             }.spot(Spot(Landing.COLUMN, ALL))) {
-                val broad = maxWidth >= 700.dp; val level = if (at == null || tree.of(at).isNotEmpty()) at else tree.above(at)
+                val broad = maxWidth >= 700.dp
                 val left = if (maxWidth < 420.dp) maxWidth * .4f else if (broad) 220.dp else 190.dp
                 Row(Modifier.fillMaxSize()) {
                     Row(Modifier.graphicsLayer { translationX = slide.value * 28.dp.toPx(); alpha = 1f - kotlin.math.abs(slide.value) * .7f }) {
@@ -214,8 +216,10 @@ internal fun Organize(d: Tidy, tree: FolderTree, books: List<Note>, model: Notes
             fun act(t: String, strong: Boolean = false, on: Boolean = true, go: () -> Unit) = Box(Modifier.height(46.dp).alpha(if (on) 1f else .4f).clip(RoundedCornerShape(12.dp)).background(if (strong) soft else Color.Transparent).then(if (on) Modifier.tap(onClick = go) else Modifier).padding(horizontal = 13.dp), Alignment.Center) { T(t, 15.sp, color = if (strong) accent else p.bg, weight = FontWeight.Bold, lines = 1) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (held.isNotEmpty()) {
-                    T("${what(held)} 들고 있어요", 14.sp, Modifier.weight(1f).padding(start = 8.dp), p.bg, lines = 2); act("놓기") { d.hold = emptySet() }
-                    act(if (at == null && held.any { it !in tree }) "폴더에서 빼기" else if (at == null) "맨 바깥에 놓기" else "여기에 넣기", true, held.any { can(it, at) }) { put(held, at) }
+                    val fits = held.any { can(it, at) }
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) { T("${what(held)} 들고 있어요", 14.sp, color = p.bg, lines = 2); if (!fits) T("옮길 폴더를 누르세요", 13.sp, color = p.bg.copy(alpha = .75f), lines = 1) }
+                    act("취소") { d.hold = emptySet() }
+                    if (fits) act(if (at == null && held.any { it !in tree }) "폴더에서 빼기" else if (at == null) "맨 바깥에 놓기" else "여기에 넣기", true) { put(held, at) }
                 } else { T(d.say.orEmpty(), 14.sp, Modifier.weight(1f).padding(start = 8.dp), p.bg, lines = 2); if (d.done.isNotEmpty()) act("되돌리기") { undo() } }
             }
             val quick = recent.filter { it in tree && it != at && held.any { h -> can(h, it) } }.take(3)

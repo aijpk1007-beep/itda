@@ -41,13 +41,14 @@ internal data class Picked(val strokes: List<Stroke> = emptyList(), val elements
 
 internal data class LassoSelection(val pageId: String, val layerId: String, val items: Picked)
 
-internal fun Sheet.pick(loop: List<InkPoint>): LassoSelection? {
+/** [loose]면 일부만 걸린 것도 고른다 */
+internal fun Sheet.pick(loop: List<InkPoint>, loose: Boolean = false): LassoSelection? {
     if (!layer.visible) return null
     val lasso = Lasso(loop)
     // 표는 넓어서 가운데만 스쳐도 걸린다. 네 귀퉁이까지 둘러싼 것만 고르고 안의 글씨도 함께 고른다
-    val things = elements.filter { it.layerId == activeId && lasso.selects(it.box) && (it.type != BlockType.TABLE || it.box.corners().all { c -> lasso.contains(c.x, c.y) }) }
+    val things = elements.filter { it.layerId == activeId && (if (loose && it.type != BlockType.TABLE) lasso.touches(it.box) else lasso.selects(it.box)) && (it.type != BlockType.TABLE || it.box.corners().all { c -> lasso.contains(c.x, c.y) }) }
     val inside = things.flatMap { e -> e.table?.let { inkIn(e, it).all }.orEmpty() }.mapTo(HashSet()) { it.id }
-    val items = Picked(strokes.filter { it.layerId == activeId && (it.id in inside || lasso.selects(it.points)) }, things)
+    val items = Picked(strokes.filter { it.layerId == activeId && (it.id in inside || (if (loose) lasso.touches(it.points) else lasso.selects(it.points))) }, things)
     return if (items.empty) null else LassoSelection(page.id, activeId, items)
 }
 

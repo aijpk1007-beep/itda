@@ -27,6 +27,12 @@ private fun PdfBox.hit(a: InkPoint, b: InkPoint): Boolean {
     return clip(a.x, b.x-a.x, left, right) && clip(a.y, b.y-a.y, top, bottom)
 }
 
+/** 끄는 쪽으로 곧은 선의 끝. 가로나 세로에서 10도 안쪽이면 딱 맞춘다 */
+fun straightEnd(from: InkPoint, to: InkPoint): InkPoint {
+    val dx = abs(to.x - from.x); val dy = abs(to.y - from.y); val near = tan(Math.toRadians(10.0)).toFloat()
+    return if (dy <= dx * near) to.copy(y = from.y) else if (dx <= dy * near) to.copy(x = from.x) else to
+}
+
 fun marks(ink: InkPoints, width: Float, mode: MarkerMode, rows: List<List<PdfBox>>,
     reach: MarkerReach = MarkerReach.FULL): List<Mark> {
     val p = ink.samples
@@ -38,7 +44,10 @@ fun marks(ink: InkPoints, width: Float, mode: MarkerMode, rows: List<List<PdfBox
         Mark(InkPoints(listOf(InkPoint(x,y), InkPoint(end,y)), 0, ink.style, band, cover = ink.cover), size)
     // 네모 가리개는 끈 만큼의 높이를 갖는다. 띠와 똑같이 저장한다
     if (mode == MarkerMode.BOX) return listOf(line(p.first().x, p.last().x, (p.first().y+p.last().y)/2, max(8f, abs(p.last().y-p.first().y))))
-    if (mode != MarkerMode.STRAIGHT) {
+    if (mode == MarkerMode.STRAIGHT) {
+        val a = p.first(); val b = straightEnd(a, p.last())
+        return listOf(Mark(InkPoints(listOf(InkPoint(a.x, a.y), InkPoint(b.x, b.y)), 0, ink.style, cover = ink.cover), drawn))
+    } else {
         val matches = rows.mapNotNull { row ->
             val cells = row.filter { cell ->
                 cell.right > cell.left && cell.bottom > cell.top && cell.text.isNotBlank() &&

@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -44,21 +45,38 @@ internal fun TapeHandles(model: NotesModel, sheet: Sheet, saved: Stroke, scale: 
     val now by rememberUpdatedState(saved)
     val shown = model.tapeShown?.takeIf { it.id == saved.id } ?: saved
     val b = shown.points.tapeBox(shown.width)
+    val turn = shown.points.tapeTurn(); val centre = shown.points.tapeCentre()
     DisposableEffect(saved.id) { onDispose { model.tapeShown = null } }
     fun dp(v: Float) = with(density) { scale.screen(v).toDp() }
-    Box(Modifier.offset { IntOffset(scale.screen(b.x).roundToInt(), scale.screen(b.y).roundToInt()) }.size(dp(b.w), dp(b.h)).border(1.5.dp, p.note, RoundedCornerShape(3.dp)))
+    Box(Modifier.offset { IntOffset(scale.screen(b.x).roundToInt(), scale.screen(b.y).roundToInt()) }.size(dp(b.w), dp(b.h)).rotate(turn).border(1.5.dp, p.note, RoundedCornerShape(3.dp)))
     // -1 왼쪽 끝, 0 가운데, 1 오른쪽 끝
     for (side in listOf(0, -1, 1)) key(side) {
         val touch = 44.dp
         val wide = if (side == 0) maxOf(dp(b.w) - 20.dp, 20.dp) else touch
         val high = if (side == 0) maxOf(dp(b.h), touch) else touch
         Box(Modifier.offset {
-            val x = scale.screen(when (side) { -1 -> b.x; 1 -> b.x + b.w; else -> b.x + b.w / 2 })
-            IntOffset((x - wide.toPx() / 2 + side * 8.dp.toPx()).roundToInt(), (scale.screen(b.y + b.h / 2) - high.toPx() / 2).roundToInt())
-        }.size(wide, high).semantics { contentDescription = when (side) { -1 -> "가리개 왼쪽 끝"; 1 -> "가리개 오른쪽 끝"; else -> "가리개 옮기기" } }
+            val at = InkPoint(when (side) { -1 -> b.x; 1 -> b.x + b.w; else -> b.x + b.w / 2 } + scale.points(side * 8.dp.toPx()), b.y + b.h / 2).around(centre, turn)
+            IntOffset((scale.screen(at.x) - wide.toPx() / 2).roundToInt(), (scale.screen(at.y) - high.toPx() / 2).roundToInt())
+        }.size(wide, high).rotate(turn).semantics { contentDescription = when (side) { -1 -> "가리개 왼쪽 끝"; 1 -> "가리개 오른쪽 끝"; else -> "가리개 옮기기" } }
             .pointerInput(saved.id, side, scale) {
                 var dx = 0f; var dy = 0f
                 fun next(): Stroke {
+                    val lean = now.points.tapeTurn()
+                    // 손잡이가 띠와 함께 돌아 있어서 끈 거리도 띠의 방향으로 온다
+                    if (lean != 0f) {
+                        val from = now.points.tapeCentre(); val f = now.points.flatTape(); val l = f.samples.minOf { it.x }; val r = f.samples.maxOf { it.x }
+                        fun spot(x: Float) = InkPoint(x, from.y).around(from, lean).let { it.copy(x = it.x.coerceIn(0f, sheet.page.width), y = it.y.coerceIn(0f, sheet.page.height)) }
+                        val to = when (side) {
+                            -1 -> listOf(spot(minOf(l + dx, r - MIN_TAPE * 2)), InkPoint(r, from.y).around(from, lean))
+                            1 -> listOf(InkPoint(l, from.y).around(from, lean), spot(maxOf(r + dx, l + MIN_TAPE * 2)))
+                            else -> {
+                                val by = InkPoint(dx, dy).around(InkPoint(0f, 0f), lean); val box = now.points.tapeAround(now.width)
+                                val mx = by.x.coerceIn(minOf(0f, -box.x), maxOf(0f, sheet.page.width - box.x - box.w)); val my = by.y.coerceIn(minOf(0f, -box.y), maxOf(0f, sheet.page.height - box.y - box.h))
+                                now.points.samples.let { s -> listOf(s.first(), s.last()) }.map { it.copy(x = it.x + mx, y = it.y + my) }
+                            }
+                        }
+                        return now.copy(points = now.points.copy(samples = to, figure = null))
+                    }
                     val o = now.points.tapeBox(now.width)
                     val page = sheet.page
                     val y = o.y + o.h / 2

@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kr.itda.ui.Segments
 import kr.ocrnote.core.note.*
 import kr.ocrnote.core.note.encodeArea
 import kr.ocrnote.data.InkTool
@@ -157,7 +158,7 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                         }
                     }
                 } else {
-                    Muted("현재 층에서 둘러서 선택", Modifier.weight(1f).padding(start = 8.dp))
+                    Segments(listOf(false to "자유롭게", true to "네모로"), model.ink.lassoBox, Modifier.weight(1f).padding(start = 4.dp), fill = true) { model.ink.useLasso(box = it) }
                     SmallAction("붙여넣기", model.clipboard != null, model::paste)
                     ToolIcon(Icons.Default.Close, "올가미 닫기") {
                         model.clearSelection()
@@ -165,14 +166,15 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     }
                 }
             }
+            if (items == null || sheet == null) Toggle("일부만 걸린 것도 고르기", if (model.ink.lassoBox) "모서리에서 모서리로 끌어요. 지금 층에서만 골라요" else "둘러서 골라요. 지금 층에서만 골라요", model.ink.lassoLoose) { model.ink.useLasso(loose = it) }
             if (items != null && sheet != null) when (option) {
                 SelectionOption.COLOR -> {
                     // 가리개와 펜은 쓰는 색이 다르므로 따로 고른다
                     val (tapes, lines) = ink.partition { it.tool == InkTool.TAPE }
                     Column {
-                        for (group in listOf(lines, tapes)) if (group.isNotEmpty()) Colors(model.ink, if (group === tapes) PaperColors.tape else PaperColors.palette, group.map { it.color }.distinct().singleOrNull()) { color ->
+                        for (group in listOf(lines, tapes)) if (group.isNotEmpty()) Colors(model.ink, if (group === tapes) PaperColors.tape else PaperColors.palette, group.map { it.color or (255 shl 24) }.distinct().singleOrNull()) { color ->
                             val ids = group.mapTo(hashSetOf()) { it.id }
-                            model.replaceSelection(items.copy(strokes = ink.map { if (it.id in ids) it.copy(color = color) else it }))
+                            model.replaceSelection(items.copy(strokes = ink.map { if (it.id !in ids) it else if (it.tool == InkTool.HIGHLIGHTER) it.copy(color = (color and 0xffffff) or (it.color and (255 shl 24))) else it.copy(color = color) }))
                         }
                     }
                 }

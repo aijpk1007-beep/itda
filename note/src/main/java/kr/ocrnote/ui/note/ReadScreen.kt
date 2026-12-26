@@ -182,10 +182,10 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val book = r.book; val root = r.root
     val outside = LocalOutside.current
     val context = LocalContext.current
-    val books by root.books.collectAsStateWithLifecycle(null)
-    val texts by root.textbooks.collectAsStateWithLifecycle(null)
-    val tabs by root.tabs.collectAsStateWithLifecycle(emptyList())
-    val folders by root.readFolders.collectAsStateWithLifecycle(emptyList())
+    val books by root.books.seen(null)
+    val texts by root.textbooks.seen(null)
+    val tabs by root.tabs.seen(emptyList())
+    val folders by root.readFolders.seen(emptyList())
     val pdfs = remember(texts) { texts.orEmpty().toSet() }
     val shelf = remember(books, pdfs) { books.orEmpty().filter { !it.trashed && it.id in pdfs } }
     LaunchedEffect(Unit) { r.beside = false }
@@ -588,8 +588,8 @@ private fun Ghost(r: Reader, origin: Offset) = r.ghost?.let { at ->
 internal fun BesideBook(r: Reader, drops: DropPages) {
     val p = LocalPalette.current; val root = r.root; val book = r.book
     val outside = LocalOutside.current
-    val books by root.books.collectAsStateWithLifecycle(null)
-    val texts by root.textbooks.collectAsStateWithLifecycle(null)
+    val books by root.books.seen(null)
+    val texts by root.textbooks.seen(null)
     val shelf = remember(books, texts) { val t = texts.orEmpty().toSet(); books.orEmpty().filter { !it.trashed && it.id in t } }
     Follow(r, books, texts, shelf, true)
     LaunchedEffect(Unit) { r.arriveScreen() }
@@ -659,7 +659,7 @@ internal fun BookRow(b: Note, model: NotesModel, on: Boolean, book: Boolean = tr
 /** PDF를 고르고, 폴더가 있으면 넣을 폴더도 고른다. 폴더 안에서 가져오면 그 폴더에 바로 넣는다 */
 @Composable
 internal fun pdfImport(r: Reader): () -> Unit {
-    val outside = LocalOutside.current; val folders by r.root.readFolders.collectAsStateWithLifecycle(emptyList()); val tree = remember(folders) { kr.ocrnote.data.FolderTree(folders) }
+    val outside = LocalOutside.current; val folders by r.root.readFolders.seen(emptyList()); val tree = remember(folders) { kr.ocrnote.data.FolderTree(folders) }
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
     val file = rememberLauncherForActivityResult(OpenMultipleDocuments()) { l -> when { l.isEmpty() -> Unit; r.home && r.folder in tree -> r.import(l, r.folder, say); folders.isEmpty() -> r.import(l, null, say); else -> r.incoming = l } }
     if (r.incoming.isNotEmpty()) ShelfSheet(if (r.incoming.size == 1) "어느 폴더에 넣을까요?" else "${r.incoming.size}권을 어느 폴더에 넣을까요?", { r.incoming = emptyList() }) { FolderPick(tree, r.root, true, null, false) { r.import(r.incoming, it, say) } }

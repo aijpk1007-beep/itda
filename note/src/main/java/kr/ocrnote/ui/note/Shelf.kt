@@ -122,9 +122,22 @@ internal fun Note.white(book: Boolean) = cover == "none" && !book
 internal fun BookFace(note: Note, model: NotesModel, book: Boolean, big: Boolean, modifier: Modifier = Modifier) {
     if (!note.showsPage(book, big)) return BookCover(note.cover, null, modifier, note.emoji, note.line)
     val shape = RoundedCornerShape(4.dp, 10.dp, 10.dp, 4.dp)
-    val first by produceState<Sheet?>(null, note.id, note.updatedAt) { value = model.firstSheet(note.id) }
+    val white = note.white(book)
+    // 그림에 드는 것이 바뀌면 이름도 바뀐다
+    val key = remember(note.id, note.updatedAt, note.plainTitle, white) { "${note.id}~${note.updatedAt}_${note.plainTitle.hashCode().toUInt()}~${if (white) "w" else "p"}" }
     BoxWithConstraints(modifier.aspectRatio(COVER).shadow(2.dp, shape).clip(shape).background(kr.ocrnote.ui.PaperColors.sheet).clipToBounds(), Alignment.TopStart) {
-        val white = note.white(book); val blank = white && first?.let { it.page.pdfId == null && it.written() == null } == true
+        val width = maxWidth; val height = maxHeight
+        KeptPicture(model.faces, key, constraints.maxWidth) { FaceInside(note, model, white, width, height) }
+        if (white) { CoverLine(note.line); CoverEmoji(note.emoji) } else Box(Modifier.fillMaxHeight().fillMaxWidth(.05f).background(Color.Black.copy(alpha = .05f)))
+    }
+}
+
+/** 표지 안의 첫 쪽. 읽었으면 true */
+@Composable
+private fun FaceInside(note: Note, model: NotesModel, white: Boolean, maxWidth: Dp, maxHeight: Dp): Boolean {
+    val first by produceState<Sheet?>(null, note.id, note.updatedAt) { value = model.firstSheet(note.id) }
+    Box(Modifier.fillMaxSize().clipToBounds(), Alignment.TopStart) {
+        val blank = white && first?.let { it.page.pdfId == null && it.written() == null } == true
         // 아직 쓴 것이 없으면 흰 종이에 이름만 작게 적는다
         if (blank && note.plainTitle.isNotBlank()) { val size = with(LocalDensity.current) { (maxWidth * .1f).toSp() }; T(note.plainTitle, size, Modifier.padding(start = maxWidth * .14f, top = maxHeight * .1f, end = maxWidth * .08f), kr.ocrnote.ui.PaperColors.ink, lines = 3) }
         else if (!blank) first?.let { sheet ->
@@ -136,8 +149,8 @@ internal fun BookFace(note: Note, model: NotesModel, book: Boolean, big: Boolean
             val x = zoom?.let { minOf(k * it.x, width - room) } ?: 0.dp; val y = zoom?.let { minOf(k * it.y, (k * sheet.page.height - maxHeight).coerceAtLeast(0.dp)) } ?: 0.dp
             Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(left - x, -y)) { PaperSheet(sheet, model, width, preview = true) }
         }
-        if (white) { CoverLine(note.line); CoverEmoji(note.emoji) } else Box(Modifier.fillMaxHeight().fillMaxWidth(.05f).background(Color.Black.copy(alpha = .05f)))
     }
+    return first != null
 }
 
 /** 글과 필기가 있는 자리에 여백을 조금 둔 것. 빈 쪽이면 없다 */

@@ -85,10 +85,10 @@ internal fun FindNote(r: Reader, none: Boolean, modifier: Modifier = Modifier) {
     val p = LocalPalette.current; val at = r.scan.progress
     val say = when {
         r.scan.want == ScanReader.Want.OFF || r.scan.want == ScanReader.Want.ASK -> "스캔한 쪽은 아직 글자를 읽지 않아서 찾지 못해요."
-        r.scan.want != ScanReader.Want.ON -> null
+        r.scan.want != ScanReader.Want.ON -> if (none) "손글씨는 아직 찾지 못해요." else null
         r.scan.failed -> "글자 인식을 준비하지 못했어요. 인터넷에 연결하고 문서를 다시 열어 주세요."
         at != null -> "글자를 읽는 중이에요. ${at.second}쪽 가운데 ${at.first}쪽을 읽었어요."
-        none -> "스캔한 글자는 잘못 읽었을 수 있어요. 짧게 줄이거나 목차에서도 찾아보세요."
+        none -> "스캔한 글자는 잘못 읽었을 수 있어요. 짧게 줄이거나 목차에서도 찾아보세요. 손글씨는 아직 찾지 못해요."
         else -> null
     }
     if (say != null) Row(modifier, verticalAlignment = Alignment.CenterVertically) {

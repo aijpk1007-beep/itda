@@ -33,6 +33,19 @@ class Lasso(private val loop: List<InkPoint>) {
 
     fun selects(box: PaperBox) = contains(box.x + box.w / 2, box.y + box.h / 2)
 
+    /** 조금이라도 걸렸는지 */
+    fun touches(ink: InkPoints, r: Float = 0f): Boolean {
+        val box = bounds ?: return false; val l = ink.samples
+        if (l.isEmpty() || !ink.near(InkPoint(box.x, box.y), InkPoint(box.x + box.w, box.y + box.h), r)) return false
+        return l.any { contains(it.x, it.y) } || l.zipWithNext().any { (a, b) -> cuts(a, b) }
+    }
+    fun touches(box: PaperBox): Boolean = bounds != null && box.corners().let { c -> c.any { contains(it.x, it.y) } || loop.any { box.containsPoint(it) } || c.indices.any { cuts(c[it], c[(it + 1) % 4]) } }
+    private fun cuts(a: InkPoint, b: InkPoint) = loop.indices.any { crossing(a, b, loop[it], loop[(it + 1) % loop.size]) }
+    private fun crossing(a: InkPoint, b: InkPoint, c: InkPoint, d: InkPoint): Boolean {
+        fun side(p: InkPoint, q: InkPoint, r: InkPoint) = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+        return side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
+    }
+
     fun selects(ink: InkPoints): Boolean {
         val box = bounds ?: return false
         if (!ink.near(InkPoint(box.x, box.y), InkPoint(box.x + box.w, box.y + box.h), 0f)) return false

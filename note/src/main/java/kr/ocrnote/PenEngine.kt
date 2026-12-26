@@ -17,6 +17,8 @@ import kr.ocrnote.core.note.*
 import kr.ocrnote.data.Stroke
 
 internal const val HIGHLIGHT_ALPHA = 105
+/** 형광펜의 진하기는 색의 투명도 자리에 적는다. 전에 칠한 것은 255라서 처음 진하기로 보인다 */
+internal fun markerAlpha(color: Int) = (color ushr 24).let { if (it == 255 || it == 0) HIGHLIGHT_ALPHA else it }
 private const val PRESSURE_BLEND = .5f
 
 internal fun Nib.inkColor(color: Int) =

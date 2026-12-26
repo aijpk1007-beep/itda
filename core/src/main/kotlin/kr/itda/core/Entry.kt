@@ -34,6 +34,10 @@ fun WorkBook.record(id: String, kind: RecordKind, day: LocalDate, start: Int? = 
         RecordKind.OVERTIME -> WorkRecord(id, kind, day, start = if (works) null else start ?: 540, minutes = length ?: 60)
     }
 }
+/** 시간으로 쓰는 휴가가 근무 시간 안에 드는지. 근무를 모르면 따지지 않는다 */
+fun WorkRecord.fits(base: Shift?): Boolean = base?.works != true || during(base)?.let { (a, b) -> a >= base.start && b <= base.end } ?: true
+/** 다른 양식에서 들고 온 시간이 근무 밖이면 쓰지 않고, 길이만 지켜 근무 끝에 붙인다 */
+fun WorkRecord.fitted(base: Shift?): WorkRecord = if (kind != RecordKind.LEAVE || fits(base)) this else copy(start = null, minutes = minOf(minutes, base!!.end - base.start))
 /** 휴가 이름을 고른다. [keep]이면 고른 시간을 지키고 아니면 그 휴가에 맞는 길이로 바꾼다 */
 fun WorkRecord.named(name: String, keep: Boolean): WorkRecord = if (keep) copy(name = name) else spend(if (name in LeaveNames.hourly) 120 else if (name == "반차") 240 else 0, null).copy(name = name)
 /** 휴가의 길이. 0이면 하루 종일이다. 시작을 안 정했으면 근무 끝에 붙어 있고 정했으면 근무 안에 들게 당긴다 */

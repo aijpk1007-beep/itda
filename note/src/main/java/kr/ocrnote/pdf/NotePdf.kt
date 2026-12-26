@@ -39,7 +39,7 @@ internal fun writeNotePdf(context: Context, sheets: List<Sheet>, options: PdfOpt
             strokingAlphaConstant = 105 / 255f
         }
         val states = mutableMapOf<Float, PDExtendedGraphicsState>()
-        fun tint(value: Float) = states.getOrPut(value) { PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = value } }
+        fun tint(value: Float) = states.getOrPut(value) { PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = value; strokingAlphaConstant = value } }
         val importer = com.tom_roush.pdfbox.multipdf.LayerUtility(pdf)
         var source: PDDocument? = null
         var last: String? = null
@@ -169,7 +169,7 @@ private fun PDPageContentStream.ruling(page: Page, font: () -> PDType0Font) {
     page.spec?.takeIf { page.paper == Paper.SET }?.let { return setRuling(page, it, font) }
     color(if (page.paperColor == Color.BLACK) Color.GRAY else PaperColors.rule.toArgb())
     setLineWidth(when (page.paper) { Paper.DOT -> 2.8f; Paper.BOLD -> 1.8f; else -> .6f })
-    page.paper.draw(page.width, page.height) { x, y, right, bottom ->
+    page.paper.draw(page.width, page.height, kr.ocrnote.core.note.gapOf(page.paperData) ?: kr.ocrnote.core.note.LINE) { x, y, right, bottom ->
         moveTo(x, y)
         lineTo(right, bottom)
     }
@@ -194,7 +194,7 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
     color(if (line.flatMark) kr.ocrnote.data.flatColor(line.color) else line.color)
     val marker = line.tool == InkTool.HIGHLIGHTER
     if (line.flatMark) setGraphicsStateParameters(PDExtendedGraphicsState().apply { blendMode = com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.DARKEN })
-    else if (marker) setGraphicsStateParameters(alpha)
+    else if (marker) setGraphicsStateParameters(if (kr.ocrnote.markerAlpha(line.color) == kr.ocrnote.HIGHLIGHT_ALPHA) alpha else tint(kr.ocrnote.markerAlpha(line.color) / 255f))
     val sensitivity = line.points.sensitivity
     val paths by lazy { line.points.paths(line.width) }
     val samples = line.points.samples
@@ -218,7 +218,8 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
             fill()
         }
     } else if (line.tool == InkTool.TAPE) {
-        fun trace(shape: List<InkPoint>) { shape.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; closePath() }
+        val turn = line.points.tapeTurn(); val o = line.points.tapeCentre()
+        fun trace(flat: List<InkPoint>) { val shape = flat.map { it.around(o, turn) }; shape.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }; closePath() }
         val torn = line.points.tornTape(line.width)
         trace(torn)
         fill()
@@ -300,8 +301,9 @@ private fun PDPageContentStream.textBox(e: Element, font: (Face) -> PDType0Font)
         val line = mutableListOf<TextPart>()
         var width = 0f
         val step = height * e.textScale
+        val indent = paragraph.indent * INDENT * e.textScale
         fun flush() {
-            var x = e.x + (e.w - width) * paragraph.align / 2
+            var x = e.x + indent + (e.w - indent - width) * paragraph.align / 2
             val baseline = top + step / 2 + (line.maxOfOrNull { it.style.size } ?: 20) * .35f * e.textScale
             for (part in line) {
                 part.style.highlight?.let {
@@ -354,7 +356,7 @@ private fun PDPageContentStream.textBox(e: Element, font: (Face) -> PDType0Font)
                 }
             }
             val advance = units * style.size * e.textScale / 1000
-            if (width + advance > e.w + .001f && line.isNotEmpty()) flush()
+            if (width + advance > e.w - indent + .001f && line.isNotEmpty()) flush()
             val part = line.lastOrNull()?.takeIf { it.style == style && it.font == face }
                 ?: TextPart(style, face).also { line.add(it) }
             part.text.append(glyph)

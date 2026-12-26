@@ -64,12 +64,12 @@ private enum class Reading(val label: String) { ALL("모두"), NOW("읽는 중")
 @Composable
 internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outside: Outside?, wide: Boolean, import: () -> Unit) {
     val p = LocalPalette.current; val root = r.root
-    val pages by root.pageCounts.collectAsStateWithLifecycle(emptyList())
+    val pages by root.pageCounts.seen(emptyList())
     val tree = remember(folders) { FolderTree(folders) }
     val books = remember(shelf) { shelf.filter { it.formId == null } }
     val count = remember(pages) { pages.associate { it.noteId to it.count } }
     var folder by r::folder
-    val every by root.books.collectAsStateWithLifecycle(emptyList())
+    val every by root.books.seen(emptyList())
     val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("library", 0)
     var view by remember { mutableStateOf(prefs.shelfView("viewer.view")) }
     var order by remember { mutableStateOf(ReadOrder.entries.find { it.name == prefs.getString("viewer.order", null) } ?: ReadOrder.READ) }
@@ -88,7 +88,10 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
     books.find { it.id == menu }?.let { n -> BookActions(n, folders, root, viewer = true) { menu = null } }
     val recent = r.recent(books); val totals = remember(tree, books) { tree.totals(books, true) }
     /** 마지막에 보던 쪽 번호와 전체 쪽 수 */
-    fun at(b: Note): Pair<Int, Int> = (r.lastPage(b.id) + 1).let { i -> val n = count[b.id] ?: 0; minOf(i, maxOf(n, 1)) to n }
+    // 다른 탭에서 읽고 와도 쪽 번호가 맞게, 다시 보일 때 새로 읽는다
+    val shown = kr.itda.ui.LocalShown.current
+    if (!shown) SideEffect { reading = Reading.ALL; up = ""; folderMenu = null; menu = null }
+    fun at(b: Note): Pair<Int, Int> = ((if (shown) r.lastPage(b.id) else 0) + 1).let { i -> val n = count[b.id] ?: 0; minOf(i, maxOf(n, 1)) to n }
     fun opened(b: Note) = root.views.getLong("${b.id}.opened", 0)
     fun state(b: Note) = at(b).let { (i, n) -> if (opened(b) == 0L && i <= 1) Reading.NEW else if (n > 0 && i >= n) Reading.DONE else Reading.NOW }
     fun sorted(l: List<Note>) = when (order) { ReadOrder.READ -> l.sortedWith(compareBy({ opened(it) }, { it.createdAt })); ReadOrder.NAME -> l.sortedWith(compareBy(kr.ocrnote.core.note.naturalNames) { it.plainTitle }); ReadOrder.ADDED -> l.sortedBy { it.createdAt } }.let { if (order.down != turned) it.reversed() else it }

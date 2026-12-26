@@ -1478,7 +1478,7 @@ class ScreenPhotoTest {
         }
         val field = ui.onNode(isFocused() and hasSetTextAction())
         field.performTextInputSelection(androidx.compose.ui.text.TextRange(0, 5))
-        ui.onNodeWithText("굵게").performClick()
+        ui.onNodeWithContentDescription("굵게").performClick()
         photos("022-bar", "굵게")
         val result = ui.runOnIdle {
             model.editing = null

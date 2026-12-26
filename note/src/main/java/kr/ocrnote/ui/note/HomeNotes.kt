@@ -53,10 +53,10 @@ internal fun dayName(day: LocalDate, today: LocalDate) = when (day) {
 @Composable
 fun HomeNotes(model: NotesModel, needs: List<Need>, today: LocalDate, list: LazyListState, open: (String) -> Unit, openFor: (Need, String) -> Unit, quick: () -> Unit, create: () -> Unit, library: () -> Unit) {
     val p = LocalPalette.current
-    val all by model.books.collectAsStateWithLifecycle(null)
-    val pdfs by model.textbooks.collectAsStateWithLifecycle(emptyList())
-    val folders by model.folders.collectAsStateWithLifecycle(emptyList())
-    val words by model.firstWords.collectAsStateWithLifecycle(emptyMap())
+    val all by model.books.seen(null)
+    val pdfs by model.textbooks.seen(emptyList())
+    val folders by model.folders.seen(emptyList())
+    val words by model.firstWords.seen(emptyMap())
     val books = remember(all) { all?.filterNot { it.trashed || it.formId != null } } ?: return
     val texts = remember(pdfs) { pdfs.toSet() }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
@@ -133,7 +133,8 @@ private fun Heading(title: String, action: String? = null, glyph: Glyph? = null,
 @Composable
 private fun Recent(note: Note, model: NotesModel, words: String?, big: Boolean, wide: Boolean, textbook: Boolean, today: LocalDate, open: () -> Unit) {
     val p = LocalPalette.current
-    val seen by produceState<Sheet?>(null, note.id, note.updatedAt) { value = model.lastSheet(note.id) }
+    val at = model.views.getString("${note.id}.page", null)
+    val page by produceState<Int?>(null, note.id, at) { value = model.lastPage(note.id)?.plus(1) }
     val height = if (wide) 194.dp else 124.dp
     val width = if (big) (if (wide) 312.dp else 188.dp) else if (wide) 146.dp else 94.dp
     val shape = RoundedCornerShape(5.dp, 10.dp, 10.dp, 5.dp)
@@ -142,11 +143,14 @@ private fun Recent(note: Note, model: NotesModel, words: String?, big: Boolean, 
             Box(Modifier.width(if (wide) 7.dp else 6.dp).fillMaxHeight().background(if (note.cover == "none") note.line else kr.ocrnote.core.note.CoverShot.parse(note.cover)?.line?.let { androidx.compose.ui.graphics.Color(it) } ?: Cover.find(note.cover).spine))
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), Alignment.TopStart) {
                 val room = maxWidth
-                seen?.let { sheet -> Box(Modifier.wrapContentHeight(Alignment.Top, true)) { PaperSheet(sheet, model, room, preview = true) } }
+                KeptPicture(model.faces, remember(note.id, note.updatedAt, at) { "${note.id}~${note.updatedAt}_${at.hashCode().toUInt()}~r${if (big) "b" else ""}" }, constraints.maxWidth) {
+                    val seen by produceState<Sheet?>(null, note.id, note.updatedAt) { value = model.lastSheet(note.id) }
+                    seen?.let { sheet -> Box(Modifier.wrapContentHeight(Alignment.Top, true)) { PaperSheet(sheet, model, room, preview = true) } }
+                    seen != null
+                }
             }
         }
         T(note.called(words), 14.sp, Modifier.padding(top = 7.dp), weight = FontWeight.Bold, lines = 1)
-        val page = seen?.page?.position?.plus(1)
         T(if (big) (if (textbook) "이어 읽기" else "이어 쓰기") else if (textbook && page != null) "${page}쪽 보는 중" else dayName(dayOf(note.updatedAt), today),
             12.sp, Modifier.padding(top = 1.dp), if (big) p.note else p.mut, if (big) FontWeight.Bold else FontWeight.Normal, lines = 1)
     }

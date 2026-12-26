@@ -15,13 +15,20 @@ enum class Washi(val label: String) { PLAIN("민무늬"), STRIPE("빗금"), DOT(
 /** 무늬 한 겹. 다각형을 한 번에 칠한다. dark면 테이프 색을 어둡게 한 색, 아니면 흰색 */
 class WashiInk(val shapes: List<List<InkPoint>>, val alpha: Float, val dark: Boolean = false)
 
-/** 가리개의 자리. 띠와 네모 모두 가로로 놓인다 */
+/** 가로로 눕혀 본 가리개의 자리. 기울었으면 [tapeTurn]만큼 가운데를 중심으로 돌려 그린다 */
 fun InkPoints.tapeBox(width: Float): PaperBox {
-    val corners = tapeOutline(width)
+    val corners = flatTape().tapeOutline(width)
     return PaperBox(corners[0].x, corners[0].y, corners[2].x - corners[0].x, corners[2].y - corners[0].y)
 }
 
-/** 양 끝을 톱니로 뜯은 종이테이프 모양. 톱니는 자리 안쪽으로만 들어간다 */
+/** 기울어진 채로 다 들어가는 자리 */
+fun InkPoints.tapeAround(width: Float): PaperBox {
+    val c = tapeOutline(width); val x = c.minOf { it.x }; val y = c.minOf { it.y }
+    return PaperBox(x, y, c.maxOf { it.x } - x, c.maxOf { it.y } - y)
+}
+fun InkPoints.tapeHolds(width: Float, p: InkPoint) = tapeBox(width).containsPoint(p.around(tapeCentre(), -tapeTurn()))
+
+/** 양 끝을 톱니로 뜯은 종이테이프 모양. 가로로 눕힌 모양이다. 톱니는 자리 안쪽으로만 들어간다 */
 fun InkPoints.tornTape(width: Float): List<InkPoint> {
     val b = tapeBox(width)
     val teeth = max(3, (b.h / 3.4f).roundToInt())
@@ -112,6 +119,11 @@ fun Washi.inks(box: PaperBox): List<WashiInk> {
  */
 fun InkPoints.tearTape(width: Float, from: InkPoint, to: InkPoint, radius: Float, whole: Boolean): List<InkPoints>? {
     if (samples.isEmpty()) return null
+    val turn = tapeTurn()
+    if (turn != 0f) {
+        val o = tapeCentre()
+        return flatTape().tearTape(width, from.around(o, -turn), to.around(o, -turn), radius, whole)?.map { part -> part.copy(samples = part.samples.map { it.around(o, turn) }) }
+    }
     val b = tapeBox(width)
     // 지나간 선 가운데 띠의 높이에 걸친 부분만 본다
     val top = b.y - radius
@@ -141,9 +153,15 @@ const val MIN_TAPE = 6f
 /** 같은 무늬로 자리만 바꾼 가리개 */
 fun InkPoints.spanTape(left: Float, right: Float, y: Float) = copy(samples = listOf(InkPoint(left, y), InkPoint(right, y)), figure = null)
 
+/** 덮고 있는 가리개 한 장 */
+class TapeCover(points: InkPoints, width: Float) {
+    private val box = points.tapeBox(width); private val turn = points.tapeTurn(); private val o = points.tapeCentre()
+    fun holds(p: InkPoint) = box.containsPoint(p.around(o, -turn))
+}
+
 /** 덮인 자리 [covers] 밖으로 보이는 부분에 지우개가 닿았는지 본다. 덮인 답은 지우지 않는다 */
-fun InkPoints.touchedOutside(covers: List<PaperBox>, width: Float, from: InkPoint, to: InkPoint, radius: Float): Boolean {
-    fun hidden(p: InkPoint) = covers.any { p.x in it.x..it.x + it.w && p.y in it.y..it.y + it.h }
+fun InkPoints.touchedOutside(covers: List<TapeCover>, width: Float, from: InkPoint, to: InkPoint, radius: Float): Boolean {
+    fun hidden(p: InkPoint) = covers.any { it.holds(p) }
     val paths = if (figure?.breaks?.isNotEmpty() == true) contours() else listOf(samples)
     for (path in paths) {
         var run = ArrayList<InkPoint>()

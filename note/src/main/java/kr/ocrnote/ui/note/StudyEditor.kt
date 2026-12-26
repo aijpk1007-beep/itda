@@ -193,8 +193,8 @@ internal class PanelInput(private val palmSize: Float, private val slop: Float, 
 @Composable
 internal fun StudyEditor(doc: Document, root: NotesModel) {
     val session = root.links
-    val tabs = root.tabs.collectAsState(emptyList()).value
-    val bundles = root.bundles.collectAsState(emptyList()).value
+    val tabs = root.tabs.seen(emptyList()).value
+    val bundles = root.bundles.seen(emptyList()).value
     val config = LocalConfiguration.current
     val context = LocalContext.current
     val folding = remember(context) {
@@ -355,7 +355,7 @@ private fun Pane(model: NotesModel, note: Boolean, session: LinkSession, input: 
 
 @Composable
 private fun ManageBundle(root: NotesModel, dismiss: () -> Unit) {
-    val books by root.books.collectAsState(emptyList())
+    val books by root.books.seen(emptyList())
     val members = root.links.members
     val id = root.document!!.note.id
     val colors = notebookColors.values.toList()

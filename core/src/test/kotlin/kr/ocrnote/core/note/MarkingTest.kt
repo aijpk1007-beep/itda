@@ -46,8 +46,13 @@ class MarkingTest {
     @Test fun horizontalAndFallback() {
         val ink = stroke(InkPoint(30f,3f), InkPoint(19f,50f), InkPoint(5f,7f))
         val straight = marks(ink, 8f, MarkerMode.STRAIGHT, rows)
-        assertEquals(listOf(InkPoint(30f,5f), InkPoint(5f,5f)), straight.single().points.samples)
-        assertEquals(straight, marks(ink, 8f, MarkerMode.FIT, emptyList()))
+        // 직선은 끄는 쪽으로 곧고, 가로에 가까우면 딱 가로다
+        assertEquals(listOf(InkPoint(30f,3f), InkPoint(5f,3f)), straight.single().points.samples)
+        assertEquals(listOf(InkPoint(30f,5f), InkPoint(5f,5f)), marks(ink, 8f, MarkerMode.FIT, emptyList()).single().points.samples)
+        val down = marks(stroke(InkPoint(10f,0f), InkPoint(14f,60f)), 8f, MarkerMode.STRAIGHT, rows).single()
+        assertEquals(listOf(InkPoint(10f,0f), InkPoint(10f,60f)), down.points.samples)
+        val lean = marks(stroke(InkPoint(10f,0f), InkPoint(50f,40f)), 8f, MarkerMode.STRAIGHT, rows).single()
+        assertEquals(listOf(InkPoint(10f,0f), InkPoint(50f,40f)), lean.points.samples)
         assertEquals(ink, marks(ink, 8f, MarkerMode.FREE, rows).single().points)
     }
 
