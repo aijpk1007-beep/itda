@@ -36,8 +36,11 @@ class Palette(
     /** 시간표의 flow 선 */
     val twig = Color(if (dark) 0xFF5D8F79 else 0xFF8FBDA7)
     val onAccent: Color get() = bg
-    val tabs = listOf(home, cal, note, view)
-    val tabsB = listOf(homeB, calB, noteB, viewB)
+    /** 이음의 청록 */
+    val tie = Color(if (dark) 0xFF8FD0E0 else 0xFF1F6F83)
+    val tieB = Color(if (dark) 0xFF1D3D46 else 0xFFDCF0F4)
+    val tabs = listOf(home, cal, note, view, tie)
+    val tabsB = listOf(homeB, calB, noteB, viewB, tieB)
     fun deep(c: EventColor) = Color(0xFF000000 or if (dark) c.deepDark else c.deep)
     fun soft(c: EventColor) = Color(0xFF000000 or if (dark) c.softDark else c.soft)
     fun of(e: Event): Color = if (e.holiday) sun else deep(e.color)

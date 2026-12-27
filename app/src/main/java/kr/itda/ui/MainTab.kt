@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,12 +73,12 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
-val TabNames = listOf("Home", "Calendar", "Note", "Viewer")
+val TabNames = listOf("Home", "Calendar", "Note", "Viewer", "이음")
 private val Spring = CubicBezierEasing(.22f, 1f, .36f, 1f)
 private val CssEase = CubicBezierEasing(.25f, .1f, .25f, 1f)
 /** 원본 아이콘 색. 어두운 화면에서도 타일은 그대로 두고 선만 밝힌다 */
 private class Tint(val fg: Color, val bg: Color)
-private val tints = listOf(0xFF4964A5 to 0xFFE3E9FA, 0xFF397B61 to 0xFFE0F0E8, 0xFFA66B36 to 0xFFF8E9D9, 0xFF7954A5 to 0xFFEEE6F8).map { Tint(Color(it.first), Color(it.second)) }
+private val tints = listOf(0xFF4964A5 to 0xFFE3E9FA, 0xFF397B61 to 0xFFE0F0E8, 0xFFA66B36 to 0xFFF8E9D9, 0xFF7954A5 to 0xFFEEE6F8, 0xFF1F6F83 to 0xFFDCF0F4).map { Tint(Color(it.first), Color(it.second)) }
 
 @Composable
 fun reducedMotion(): Boolean {
@@ -89,10 +90,10 @@ fun reducedMotion(): Boolean {
 val TabsRoom = 20.dp
 
 /**
- * 제목 줄. 휴대폰은 누르면 네 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 휴대폰에서 펼치면 폭에 고르게 놓이고, 본문은 크기를 바꾸지 않고 [TabsRoom]만큼 내려간다.
+ * 제목 줄. 휴대폰은 누르면 다섯 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 휴대폰에서 펼치면 폭에 고르게 놓이고, 본문은 크기를 바꾸지 않고 [TabsRoom]만큼 내려간다.
  */
 @Composable
-fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, /** 왼쪽 위의 ← */ back: (@Composable () -> Unit)? = null, room: Dp = 0.dp, tools: @Composable RowScope.() -> Unit) {
+fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, /** 탭 이름 대신 보일 제목과 누르면 할 일 */ title: Pair<String, () -> Unit>? = null, /** 왼쪽 위의 ← */ back: (@Composable () -> Unit)? = null, room: Dp = 0.dp, tools: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     val full = open || wide
     var played by remember { mutableIntStateOf(0) }
@@ -119,12 +120,13 @@ fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (B
             if (open && !wide) Text(name, Modifier.zIndex(2f).offset(8.dp + cell * i, 55.dp).width(cell), p.mut, 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
         }
         if (!named) return@BoxWithConstraints
-        val title by animateFloatAsState(if (open && !wide) 0f else 1f, tween(if (open) 120 else 250, if (open) 0 else 160), label = "title")
+        val shown by animateFloatAsState(if (open && !wide) 0f else 1f, tween(if (open) 120 else 250, if (open) 0 else 160), label = "title")
         Row(
-            Modifier.padding(start = shift + if (wide) 252.dp else 54.dp).height(64.dp).alpha(title).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
+            Modifier.padding(start = shift + if (wide) 310.dp else 54.dp).height(64.dp).alpha(shown).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            Text(TabNames[tab], color = p.ink, style = TextStyle(fontSize = 23.sp, fontStyle = FontStyle.Italic, letterSpacing = (-.6).sp), maxLines = 1)
+            if (title != null) T(title.first, 18.sp, Modifier.widthIn(max = if (wide) 420.dp else (this@BoxWithConstraints.maxWidth - 234.dp).coerceAtLeast(90.dp)).tap("이름 바꾸기", onClick = title.second).padding(vertical = 12.dp), weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1)
+            else Text(TabNames[tab], color = p.ink, style = TextStyle(fontSize = 23.sp, fontStyle = if (tab == 4) FontStyle.Normal else FontStyle.Italic, letterSpacing = (-.6).sp), maxLines = 1)
             if (!wide) Icon(Glyph.DOWN, 15.dp, p.mut)
         }
         Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, content = tools)
@@ -146,6 +148,10 @@ private val book by lazy {
     ).map(::path)
 }
 
+/** 다른 화면에 작게 놓는 메인탭 아이콘 */
+@Composable
+fun TabIcon(i: Int) = V15Icon(i, LocalDate.now(), 0)
+
 /** V15 원본 아이콘. 좌표와 움직임은 design/v5.2-original/MAIN_TAB_FINAL.html과 같다 */
 @Composable
 private fun V15Icon(i: Int, today: LocalDate, play: Int) {
@@ -158,7 +164,7 @@ private fun V15Icon(i: Int, today: LocalDate, play: Int) {
     Canvas(Modifier.fillMaxSize()) {
         val box = if (i == 3) 100f else 48f
         scale(size.width / box, Offset.Zero) {
-            when (i) { 0 -> home(fg, time.value); 1 -> calendar(fg, today, time.value); 2 -> note(fg, time.value); else -> viewer(fg, time.value) }
+            when (i) { 0 -> home(fg, time.value); 1 -> calendar(fg, today, time.value); 2 -> note(fg, time.value); 3 -> viewer(fg, time.value); else -> branch(fg, time.value) }
         }
     }
 }
@@ -194,6 +200,19 @@ private fun DrawScope.calendar(fg: Color, today: LocalDate, t: Float) {
             it.nativeCanvas.drawText(today.dayOfMonth.toString(), 21f, 34f, paint)
         }
     }
+}
+
+private val limbs by lazy { listOf("M20 24C27 24 23 12.5 30 12.5", "M20 24C27 24 23 35.5 30 35.5").map(::path) }
+/** 이음. 큰 카드에서 가지가 뻗고 작은 카드 둘이 붙는다 */
+private fun DrawScope.branch(fg: Color, t: Float) {
+    val dark = fg.red + fg.green + fg.blue > 1.8f; val back = if (dark) Color(0xFF2F6474) else Color(0xFFA9D5DF); val front = if (dark) Color(0xFF1B3A43) else Color(0xFFF0FAFC)
+    val m = PathMeasure()
+    for ((i, l) in limbs.withIndex()) {
+        val u = CssEase.transform(((t - 120 - i * 120) / 380f).coerceIn(0f, 1f)); if (u > 0) { m.setPath(l, false); val part = Path(); m.getSegment(0f, m.length * u, part, true); drawPath(part, fg, style = line(2.5f)) }
+        val v = CssEase.transform(((t - 380 - i * 120) / 360f).coerceIn(0f, 1f)); val at = Offset(30f, if (i == 0) 6f else 29f)
+        if (v > 0) scale(.6f + .4f * v, Offset(30f, at.y + 6.5f)) { drawRoundRect(front, at, Size(13f, 13f), CornerRadius(4f), alpha = v); drawRoundRect(fg, at, Size(13f, 13f), CornerRadius(4f), line(2.5f), alpha = v) }
+    }
+    drawRoundRect(back, Offset(5f, 16f), Size(15f, 16f), CornerRadius(4.5f)); drawRoundRect(fg, Offset(5f, 16f), Size(15f, 16f), CornerRadius(4.5f), line(2.5f))
 }
 
 private fun smooth(p: Float) = p * p * (3 - 2 * p)

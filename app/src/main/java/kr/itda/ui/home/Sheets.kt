@@ -98,6 +98,7 @@ import kr.itda.ui.LocalPalette
 import kr.itda.ui.Segments
 import kr.itda.ui.T
 import kr.itda.ui.cal.CalState
+import kr.itda.ui.ieum.*
 import kr.itda.ui.cal.EventBody
 import kr.itda.ui.cal.NoteLine
 import kr.itda.ui.cal.Notice
@@ -142,6 +143,12 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         Sheet.Colors -> kr.itda.ui.cal.ColorSheet(s)
         is Sheet.Work -> kr.itda.ui.cal.WorkSheet(s, x)
         is Sheet.TripEnd -> kr.itda.ui.cal.TripEnd(s, x.id)
+        is Sheet.Into -> LocalIeum.current?.let { IntoSheet(it, x.things) }
+        is Sheet.IeumMenu -> LocalIeum.current?.let { IeumMenuSheet(it, x.id) }
+        is Sheet.IeumName -> LocalIeum.current?.let { IeumNameSheet(it, x.id) }
+        Sheet.IeumTrash -> LocalIeum.current?.let { IeumTrashSheet(it) }
+        is Sheet.TieLook -> LocalIeum.current?.let { TieWaySheet(it, x.at) }
+        is Sheet.TieSee -> LocalIeum.current?.let { TieSeeSheet(it, x) }
         is Sheet.Photo -> {
             Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)
             Next("사진 빼기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) }

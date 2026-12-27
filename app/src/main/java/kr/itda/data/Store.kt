@@ -102,6 +102,13 @@ fun WorkRecord.row() = RecordRow(id, kind.name, day.toEpochDay(), lastDay.toEpoc
 
 fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
+/** 이음 하나. 판과 마인드맵은 [body]에 [kr.itda.core.Ieum.body]로 적는다. id가 "box"인 줄은 아직 판에 놓지 않고 모은 것이다 */
+@Entity(tableName = "ieum")
+data class IeumRow(@PrimaryKey val id: String, val name: String, val pinned: Boolean, val trashed: Long?, val made: Long, val touched: Long, val body: String) {
+    fun ieum() = kr.itda.core.Ieum.read(id, name, body, pinned, trashed, made, touched)
+}
+fun kr.itda.core.Ieum.row() = IeumRow(id, name, pinned, trashed, made, touched, body())
+
 class Whole(val events: List<EventRow>, val memos: List<MemoRow>, val ties: List<TieRow>, val boards: List<BoardRow>, val todos: List<TodoRow>, val records: List<RecordRow>)
 
 @Dao
@@ -187,6 +194,18 @@ interface EventDao {
     @Query("SELECT DISTINCT noteId FROM tie")
     fun tiedNotes(): List<String>
 
+    @Query("SELECT * FROM ieum")
+    fun ieums(): Flow<List<IeumRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putIeums(rows: List<IeumRow>)
+
+    @Query("DELETE FROM ieum WHERE id IN (:ids)")
+    suspend fun removeIeums(ids: List<String>)
+
+    @Transaction
+    suspend fun changeIeums(put: List<IeumRow>, gone: List<String>) { if (gone.isNotEmpty()) removeIeums(gone); if (put.isNotEmpty()) putIeums(put) }
+
     @Query("SELECT * FROM board")
     fun boards(): Flow<List<BoardRow>>
 
@@ -198,8 +217,8 @@ interface EventDao {
     suspend fun sweepBoards()
 }
 
-/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class], version = 7, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리. 8: 이음 탭 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class], version = 8, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 
@@ -210,6 +229,22 @@ abstract class Store : RoomDatabase() {
         }
     }
 }
+
+/** 이어 둔 것을 Calendar, Note, Viewer에 보이는 방식 */
+enum class TieWay { MARK, BODY, SIDE, OFF }
+/** 화면 밝기 */
+enum class Bright(val label: String) { AUTO("기기 따라"), LIGHT("밝게"), DARK("어둡게") }
+/** Home의 오늘에서 끌 수 있는 칸 */
+enum class HomePart(val label: String) { MEMO("메모"), DDAY("다가오는 D-day"), IEUM("하던 이음"), TODO("할 일"), LEFT("못 끝낸 것"), NEXT("다가오는 일정") }
+
+/** 이음 탭의 설정과, 이음을 다른 탭에 보이는 방식 */
+data class TiePrefs(
+    val cal: TieWay = TieWay.BODY, /** 할 일만 볼지, 이은 것을 모두 볼지 */ val calAll: Boolean = false,
+    val note: TieWay = TieWay.SIDE, val noteAll: Boolean = false, val view: TieWay = TieWay.MARK, val viewAll: Boolean = false,
+    /** 새 판을 열면 가져오기도 함께 연다 */ val panel: Boolean = true, val left: Boolean = false,
+    /** 앱 안 브라우저. 사용자가 켜기 전에는 인터넷에 닿지 않는다 */ val web: Boolean = false,
+    val mapFirst: Boolean = false, val apart: Boolean = true, /** 휴대폰은 처음에 전체가 보인다 */ val fit: Boolean = true,
+)
 
 /** 캘린더 보기 설정 */
 data class ViewPrefs(
@@ -244,6 +279,11 @@ data class ViewPrefs(
     val pictures: Boolean = false,
     /** 근무, 휴가, 할 일마다 고른 색. 앱과 위젯이 함께 쓴다 */
     val tints: Map<String, EventColor> = emptyMap(),
+    val ties: TiePrefs = TiePrefs(),
+    val bright: Bright = Bright.AUTO,
+    val large: Boolean = false,
+    /** Home의 오늘에서 끈 칸 */
+    val homeOff: Set<HomePart> = emptySet(),
 ) {
 
     companion object {
@@ -255,7 +295,7 @@ data class ViewPrefs(
             x.keys().forEach { k -> if (k !in HERE) when (val v = x.get(k)) { is Boolean -> e.putBoolean(k, v); is Int -> if (k == "duty") e.putLong(k, v.toLong()) else e.putInt(k, v); is Long -> e.putLong(k, v); is String -> e.putString(k, v) } }
             check(e.commit())
         }
-        private val HERE = setOf("homeNotes", "homeTies", "tieHints")
+        private val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb")
         fun load(c: Context): ViewPrefs = file(c).run {
             ViewPrefs(
                 Show.entries.getOrElse(getInt("show", 0)) { Show.ALL }, getInt("lines", 2), getBoolean("solid", false),
@@ -266,6 +306,13 @@ data class ViewPrefs(
                 getBoolean("official", false), getString("cuts", "")!!.split('\n').mapNotNull { it.split('\t').takeIf { l -> l.size == 2 } }.associate { it[0] to it[1] }, getBoolean("hideTitles", false),
                 Later.entries.getOrElse(getInt("later", 0)) { Later.FIVE },
                 getBoolean("pastel", false), getBoolean("pictures", false), Tints.decode(getString("tints", "")!!),
+                TiePrefs().let { d ->
+                    fun way(k: String, x: TieWay) = getString(k, null)?.let { n -> TieWay.entries.firstOrNull { it.name == n } } ?: x
+                    TiePrefs(way("tieCal", d.cal), getBoolean("tieCalAll", d.calAll), way("tieNote", d.note), getBoolean("tieNoteAll", d.noteAll), way("tieView", d.view), getBoolean("tieViewAll", d.viewAll),
+                        getBoolean("iePanel", d.panel), getBoolean("ieLeft", d.left), getBoolean("ieWeb", d.web), getBoolean("ieMap", d.mapFirst), getBoolean("ieApart", d.apart), getBoolean("ieFit", d.fit))
+                },
+                Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
+                getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
             )
         }
     }
@@ -276,5 +323,8 @@ data class ViewPrefs(
         putString("plans", plans.joinToString("\n") { it.encode() }); if (turn != null) putString("turn", turn.encode()) else remove("turn")
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
+        ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
+            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieFit", t.fit) }
+        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name })
     }.apply()
 }

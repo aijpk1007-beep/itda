@@ -1,0 +1,213 @@
+package kr.itda.ui.ieum
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import kr.itda.core.Ieum
+import kr.itda.core.IeumDesk
+import kr.itda.core.ThingKind
+import kr.itda.ui.Glyph
+import kr.itda.ui.Icon
+import kr.itda.ui.IconTap
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.Segments
+import kr.itda.ui.T
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.hold
+import kr.itda.ui.home.Help
+import kr.itda.ui.home.Next
+import kr.itda.ui.home.Title
+import kr.itda.ui.tap
+
+/** 이음 탭. 고른 이음이 없으면 모든 이음을 보인다. [photos]는 사진 서랍을 연다 */
+@Composable
+fun IeumScreen(i: IeumState, photos: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val wide = maxWidth >= 600.dp; val span = maxWidth; val measure = rememberTextMeasurer(400); val context = LocalContext.current; val sizer = remember(i, measure) { Sizer(i, measure) }
+    SideEffect { if (i.sizes !== sizer) i.sizes = sizer }
+    LaunchedEffect(i.s.writing) { i.settled() }
+    if (i.now == null) All(i, wide) else Open(i, wide, photos)
+    i.naming?.let { NameThing(i, it) }
+    i.photo?.let { t -> Box(Modifier.fillMaxSize().background(Color(0xCC000000)).tap("닫기") { i.photo = null }.padding(18.dp), Alignment.Center) { FilePicture(t, Modifier.fillMaxWidth().widthIn(max = 700.dp).height((span - 36.dp).coerceAtMost(700.dp) / t.ratio.coerceIn(.4f, 3f))) } }
+}
+
+// ---- 모든 이음
+
+/** 판의 모양을 작게 그린다 */
+@Composable
+fun Thumb(i: IeumState, x: Ieum, modifier: Modifier) {
+    val p = LocalPalette.current; val pan = x.pans.first(); val rooms = remember(x) { val d = IeumDesk(x.things) { t -> when (t.kind) { ThingKind.PAGE, ThingKind.PHOTO, ThingKind.CLIP -> 190f to 170f; ThingKind.MEMO, ThingKind.QUOTE -> 210f to 90f; ThingKind.INK -> 120f to 60f; ThingKind.GROUP -> 120f to 24f; else -> 205f to 58f } }; d.whole(pan) to (pan.groups.keys + pan.spots.keys).mapNotNull { k -> d.room(pan, k)?.let { k to it } }.toMap() }
+    Canvas(modifier.background(p.desk)) {
+        val all = rooms.first ?: return@Canvas; val k = minOf(size.width / (all.w + 60), size.height / (all.h + 60)); val at = Offset((size.width - all.w * k) / 2 - all.x * k, (size.height - all.h * k) / 2 - all.y * k)
+        withTransform({ translate(at.x, at.y); scale(k, k, Offset.Zero) }) {
+            pan.groups.keys.forEach { g -> rooms.second[g]?.let { r -> drawRoundRect(p.hueSoft(x[g]?.color ?: 0), Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(20f)); drawRoundRect(p.hue(x[g]?.color ?: 0).copy(alpha = .5f), Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(20f), Stroke(1.dp.toPx() / k)) } }
+            pan.lines.forEach { (a, b) -> val u = rooms.second[a]?.mid; val w = rooms.second[b]?.mid; if (u != null && w != null) { val m = (u.x + w.x) / 2; drawPath(Path().apply { moveTo(u.x, u.y); cubicTo(m, u.y, m, w.y, w.x, w.y) }, p.mut.copy(alpha = .6f), style = Stroke(1.2.dp.toPx() / k)) } }
+            pan.spots.keys.forEach { c -> rooms.second[c]?.let { r -> val t = x[c] ?: return@let; val fill = when (t.kind) { ThingKind.EVENT, ThingKind.TODO, ThingKind.WORK -> p.calB; ThingKind.MEMO -> p.slip; ThingKind.TEXT -> p.tabsB[4]; ThingKind.INK -> Color.Transparent; ThingKind.PAGE, ThingKind.QUOTE -> if (t.web) p.tabsB[4] else if (t.doc) p.viewB else p.noteB; else -> p.homeB }
+                drawRoundRect(fill, Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(14f)); if (t.kind != ThingKind.INK) drawRoundRect(p.mut.copy(alpha = .35f), Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(14f), Stroke(.8.dp.toPx() / k)) } }
+        }
+    }
+}
+
+@Composable
+private fun All(i: IeumState, wide: Boolean) {
+    val p = LocalPalette.current; val l = i.live; val box = i.waiting; val columns = if (wide) 3 else 2
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 16.dp).padding(top = 8.dp, bottom = 96.dp)) {
+            val starts = listOf<Quad>(Quad(Glyph.ADD, "새 이음판", "빈 판에서 시작") { i.start() }, Quad(Glyph.CALENDAR, "일정에서", "하루를 골라 시작") { i.start(Source.CAL) }, Quad(Glyph.MARKER, "칠한 글에서", "형광펜을 모아 시작") { i.start(Source.VIEW) }, Quad(Glyph.WEB, "인터넷에서", "찾은 것으로 시작") { i.start(Source.NET) })
+            starts.chunked(if (wide) 4 else 2).forEachIndexed { r, row -> Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) { row.forEachIndexed { n, (g, a, b, go) -> val main = r == 0 && n == 0
+                Row(Modifier.weight(1f).heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).background(if (main) p.tabs[4] else p.sf).border(1.dp, if (main) p.tabs[4] else p.ln, RoundedCornerShape(18.dp)).tap(onClick = go).semantics(mergeDescendants = true) {}.padding(horizontal = 14.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(g, 22.dp, if (main) p.onAccent else p.tabs[4]); Column { T(a, 15.sp, color = if (main) p.onAccent else p.ink, weight = FontWeight.Bold, lines = 1); T(b, 12.sp, color = if (main) p.onAccent.copy(alpha = .85f) else p.mut, lines = 1, tight = true) } } } } }
+            T("모든 이음", 18.sp, Modifier.padding(top = 12.dp, bottom = 10.dp), weight = FontWeight.Bold)
+            if (l.isEmpty()) T(if (i.ready) "아직 이음이 없어요. 일정, 노트, 문서를 한 판에 모아 이어 보세요." else "", 15.sp, Modifier.padding(bottom = 14.dp), p.mut)
+            l.chunked(columns).forEach { r -> Row(Modifier.fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(12.dp)) {
+                r.forEach { x -> Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(18.dp)).tap("이음 열기") { i.open(x.id) }) {
+                    Thumb(i, x, Modifier.fillMaxWidth().height(if (wide) 150.dp else 112.dp))
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).padding(vertical = 9.dp)) { Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { if (x.pinned) Icon(Glyph.UP, 14.dp, p.tabs[4]); T(x.name, 15.sp, weight = FontWeight.Bold, lines = 1) }; T(i.when_(x), 12.sp, color = p.mut, lines = 1) }; IconTap(Glyph.MORE, "${x.name} 더 보기", size = 18.dp, box = 42.dp) { i.s.sheet = Sheet.IeumMenu(x.id) } }
+                } }
+                repeat(columns - r.size) { Spacer(Modifier.weight(1f)) }
+            } }
+            if (box.isNotEmpty()) { Row(Modifier.padding(top = 12.dp, bottom = 8.dp), Arrangement.spacedBy(8.dp), Alignment.Bottom) { T("모은 것", 18.sp, weight = FontWeight.Bold); T("아직 어느 판에도 없어요", 13.sp, color = p.mut) }
+                box.chunked(columns).forEach { r -> Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) { r.forEach { t -> val on = i.pick.any { it.id == t.id }
+                    Column(Modifier.weight(1f).heightIn(min = 82.dp).clip(RoundedCornerShape(14.dp)).background(if (t.kind == ThingKind.MEMO) p.slip else p.sf).border(if (on) 2.5.dp else 1.dp, if (on) p.tabs[4] else p.ln, RoundedCornerShape(14.dp)).tap { i.flip(t) }.semantics(mergeDescendants = true) { selected = on }.padding(12.dp), Arrangement.spacedBy(6.dp)) {
+                        if (t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP) FilePicture(t, Modifier.fillMaxWidth().height(74.dp).clip(RoundedCornerShape(8.dp))) else glyph(t, i.done(t))?.let { Icon(it, 18.dp, tint(t)) }
+                        if (t.kind == ThingKind.MEMO) kr.itda.ui.HandText(i.title(t), 21.sp, lines = 2) else T(i.title(t).ifBlank { "사진" }, 14.sp, weight = FontWeight.Medium, lines = 3); i.sub(t).takeIf { it.isNotEmpty() }?.let { T(it, 12.sp, color = p.mut, lines = 1) } } }
+                    repeat(columns - r.size) { Spacer(Modifier.weight(1f)) } } } }
+            if (i.gone.isNotEmpty()) Next("휴지통 ${i.gone.size}", Glyph.TRASH) { i.s.sheet = Sheet.IeumTrash }
+        }
+        if (i.pick.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).padding(14.dp).shadow(10.dp, RoundedCornerShape(20.dp)).background(p.bg).hold().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+            T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 16.dp, box = 40.dp) { i.pick = emptyList() }; IconTap(Glyph.TRASH, "모은 것에서 빼기", size = 18.dp, box = 42.dp) { i.forget(i.pick); i.pick = emptyList() }
+            if (l.isNotEmpty()) Quiet("있는 판에", soft = true) { val k = i.pick; i.pick = emptyList(); i.s.sheet = Sheet.Into(k) }; Go(null, "새 판으로") { val k = i.pick; i.pick = emptyList(); i.into(i.make().id, k, true) }
+        }
+    }
+}
+private data class Quad(val g: Glyph, val a: String, val b: String, val go: () -> Unit)
+
+@Composable
+fun ColumnScope.IeumMenuSheet(i: IeumState, id: String) {
+    val x = i.all.firstOrNull { it.id == id } ?: return; val s = i.s; fun done(f: () -> Unit) { s.sheet = null; f() }
+    Title(x.name); Next("이름 바꾸기", Glyph.PEN) { s.sheet = Sheet.IeumName(id) }; Next(if (x.pinned) "고정 풀기" else "맨 앞에 고정", Glyph.UP) { done { i.pin(id) } }; Next("복제", Glyph.COPY) { done { i.copy(id) } }
+    if (i.id == id) { Next("판 하나 더", Glyph.ADD) { done { i.addPan(); i.look(false) } }; if (x.pans.size > 1) Next("이 판 지우기", Glyph.TRASH) { done { i.look(false); i.dropPan() } }
+        if (x.map?.many == true) Next(if (x.map!!.apart) "주제를 하나로 모으기" else "주제마다 나누기", Glyph.BRANCH) { done { i.editMap { it.copy(apart = !it.apart) } } } }
+    Next("휴지통으로", Glyph.TRASH) { done { i.trash(id) } }
+}
+@Composable
+fun ColumnScope.IeumTrashSheet(i: IeumState) {
+    Title("이음 휴지통"); if (i.gone.isEmpty()) Help("비어 있어요"); i.gone.forEach { x -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) { T(x.name, 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1); Quiet("되살리기", soft = true) { i.restore(x.id) }; Quiet("완전히 지우기") { i.erase(x.id) } } }
+}
+@Composable
+fun ColumnScope.IeumNameSheet(i: IeumState, id: String) { val x = i.all.firstOrNull { it.id == id } ?: return; Title("이음 이름"); Naming(x.name, false) { i.rename(id, it); i.s.sheet = null } }
+
+@Composable
+private fun Naming(old: String, lines: Boolean, done: (String) -> Unit) {
+    val p = LocalPalette.current; var v by remember { mutableStateOf(TextFieldValue(old, TextRange(0, old.length))) }; val f = remember { FocusRequester() }
+    LaunchedEffect(Unit) { f.requestFocus() }
+    BasicTextField(v, { v = if (lines) it else it.copy(text = it.text.replace("\n", " ")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).focusRequester(f).semantics { contentDescription = "이름" }.padding(14.dp), textStyle = TextStyle(p.ink, 17.sp), singleLine = !lines, maxLines = 8, cursorBrush = SolidColor(p.tabs[4]), keyboardOptions = if (lines) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done(v.text) }))
+    Go(null, "저장", Modifier.fillMaxWidth().padding(top = 12.dp), v.text.isNotBlank()) { done(v.text) }
+}
+/** 카드나 가지, 묶음의 글을 고친다 */
+@Composable
+private fun NameThing(i: IeumState, id: String) {
+    val p = LocalPalette.current; val t = i.now?.get(id) ?: return
+    Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { i.naming = null }.padding(20.dp), Alignment.TopCenter) { Column(Modifier.padding(top = 60.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(22.dp)).background(p.bg).hold().padding(18.dp)) {
+        T(when (t.kind) { ThingKind.GROUP -> "묶음 이름"; ThingKind.MEMO -> "메모"; ThingKind.TODO -> "할 일"; else -> "가지 이름" }, 17.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold); Naming(if (t.kind == ThingKind.MEMO) i.s.memo(t.ref)?.text.orEmpty() else i.title(t), t.kind == ThingKind.MEMO) { i.name(id, it) } } }
+}
+
+// ---- 판과 마인드맵
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
+    val tap = if (wide) 46.dp else 42.dp
+    val p = LocalPalette.current; val x = i.now ?: return; val o = i.s.prefs.ties
+    Column(Modifier.fillMaxSize()) {
+        if (!i.quiet) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Arrangement.Center) {
+            Box(Modifier.height(48.dp), Alignment.Center) { Segments(listOf(false to "판", true to "마인드맵"), i.mapOn) { if (it != i.mapOn) i.look(it) } }
+            if (i.mapOn && x.map != null) { IconTap(if (i.list) Glyph.BRANCH else Glyph.DOTS, if (i.list) "그림으로" else "목록으로", size = 20.dp, box = tap) { i.list = !i.list; i.sel = null }; IconTap(Glyph.EYE, "가리기", size = 20.dp, box = tap, color = if (i.shown != null) p.tabs[4] else p.ink) { i.sel = null; if (i.shown == null) i.shown = emptySet() else { i.shown = null; i.onlyUnsure = false } } }
+            if (!i.mapOn) IconTap(Glyph.EYE, "보기만", size = 20.dp, box = tap) { i.panel = null; i.sel = null; i.hand = Hand.MOVE; i.quiet = true }
+            IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = tap) { i.s.sheet = Sheet.IeumMenu(x.id) }
+            if (!i.mapOn && x.pans.size > 1) x.pans.forEachIndexed { n, q -> Box(Modifier.height(48.dp).tap { i.turn(n) }.semantics { selected = n == i.page }, Alignment.Center) { T(q.name, 14.sp, Modifier.clip(RoundedCornerShape(11.dp)).background(if (n == i.page) p.tabsB[4] else p.s2).padding(horizontal = 12.dp, vertical = 8.dp), if (n == i.page) p.tabs[4] else p.ink, FontWeight.Medium, 1) } }
+            if (!i.mapOn) Quiet(if (x.map == null || !wide) "마인드맵으로" else "다시 마인드맵으로", g = Glyph.BRANCH, soft = true) { i.sketch() } else if (x.map != null) Quiet(if (wide) "모두 판에 펼치기" else "펼치기", g = Glyph.PAGES, soft = true) { i.spreading = x.map!!.tree.it }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (i.mapOn) IeumMap(i, wide)
+            else if (wide) Row(Modifier.fillMaxSize()) {
+                val side = @Composable { if (i.panel != null) IeumPanel(i, true, Modifier.width(368.dp).fillMaxHeight(), photos); if (i.panel != null) Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)) }
+                if (o.left) side(); Box(Modifier.weight(1f)) { IeumBoard(i, true); SideEffect { i.camera().cover = 0f } }; if (!o.left && i.panel != null) { Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); IeumPanel(i, true, Modifier.width(368.dp).fillMaxHeight(), photos) }
+            } else BoxWithConstraints {
+                val high = if (i.panel == null) 0.dp else maxHeight * if (i.tall) .9f else .56f; val px = with(LocalDensity.current) { high.toPx() }
+                IeumBoard(i, false); SideEffect { i.camera().cover = px }
+                if (i.panel != null) IeumPanel(i, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(high).shadow(14.dp, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)), photos)
+            }
+            val fresh = i.fresh
+            if (x.map != null && !i.mapOn && fresh.isNotEmpty() && i.panel == null && !i.quiet && i.sel == null) Row(Modifier.align(Alignment.TopEnd).padding(top = 66.dp, end = 10.dp).shadow(6.dp, RoundedCornerShape(15.dp)).background(p.bg).hold().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { T("새로 넣은 ${fresh.size}개", 14.sp, lines = 1); Quiet("마인드맵에도 넣기") { i.grow() }; IconTap(Glyph.CLOSE, "넣지 않기", size = 15.dp, box = 42.dp) { i.later() } }
+        }
+    }
+    var root by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.fillMaxSize().onGloballyPositioned { root = it.boundsInRoot().topLeft }) { i.held?.let { (l, at) -> Row(Modifier.offset { IntOffset((at.x - root.x).roundToInt() - 40, (at.y - root.y).roundToInt() - 70) }.widthIn(max = 220.dp).shadow(12.dp, RoundedCornerShape(13.dp)).background(p.bg).border(2.dp, p.tabs[4], RoundedCornerShape(13.dp)).padding(horizontal = 14.dp, vertical = 11.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { glyph(l.first())?.let { Icon(it, 17.dp, tint(l.first())) }; T(if (l.size == 1) i.title(l[0]).ifBlank { "사진" } else "${l.size}개", 14.sp, weight = FontWeight.Medium, lines = 1) } } }
+    if (i.pre != null) PreviewSheet(i, wide)
+    if (i.spreading != null) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { i.spreading = null }, Alignment.BottomCenter) { Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).hold().padding(20.dp)) { Title("어디에 펼칠까요"); Next("${i.pan.name}의 빈 곳에", Glyph.PAGES) { i.spread(false) }; Next("새 판에", Glyph.ADD) { i.spread(true) } } }
+}

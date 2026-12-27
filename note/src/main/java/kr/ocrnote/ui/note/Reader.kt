@@ -147,6 +147,20 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         private set
     internal var way by mutableStateOf(MarkWay.entries.getOrElse(prefs.getInt("way", 0)) { MarkWay.FIT })
         private set
+    /** 처음 여는 문서를 넘기는 방식 */
+    internal var usual by mutableStateOf(ReadLayout.entries.getOrElse(prefs.getInt("layout", 0)) { ReadLayout.SCROLL })
+        private set
+    internal fun usual(value: ReadLayout) { usual = value; prefs.edit { putInt("layout", value.ordinal) }; if (bookId?.let { prefs.contains("$it.layout") } == false) { layout = value; goal = Goal(book.current) } }
+    /** 손가락으로 칠할 때 낱말이 아니라 글자까지 맞춘다 */
+    internal var letters by mutableStateOf(prefs.getBoolean("letters", false))
+        private set
+    internal fun byLetter(value: Boolean) { letters = value; prefs.edit { putBoolean("letters", value) } }
+    internal var glass by mutableStateOf(prefs.getBoolean("glass", true))
+        private set
+    internal fun useGlass(value: Boolean) { glass = value; prefs.edit { putBoolean("glass", value) } }
+    internal var ribbon by mutableStateOf(prefs.getBoolean("ribbon", true))
+        private set
+    internal fun useRibbon(value: Boolean) { ribbon = value; prefs.edit { putBoolean("ribbon", value) } }
     /** 직접 만든 형광펜 색. 최근 것이 앞이다 */
     internal var ownTints by mutableStateOf(prefs.getString("ownTints", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() })
         private set

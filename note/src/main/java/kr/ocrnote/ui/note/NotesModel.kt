@@ -276,6 +276,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }
     internal suspend fun pagesIn(id: String) = readFromScreen { db.notes().pages(id) }
+    internal suspend fun highlightsIn(id: String) = readFromScreen { db.notes().bookHighlights(id) }
     internal suspend fun sheetOf(id: String, page: String) = readFromScreen { db.notes().page(page)?.takeIf { it.noteId == id }?.let(store::readSheet) }
 
     /** 일정에서 새로 연 공책. 아무것도 쓰지 않고 닫으면 남기지 않는다 */
@@ -389,7 +390,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         viewModelScope.launch { while (busy) delay(16); switchTo(book) }
     }
 
-    fun quickNote() = Note(folderId = folder, cover = "none", paper = if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
+    fun quickNote() = Note(folderId = folder, cover = "none", paper = ink.paper ?: if (phone) kr.ocrnote.data.Paper.LINED else kr.ocrnote.data.Paper.BLANK).let { open(newBook = Document(it, listOf(firstPage(it)))) }
     /** 휴대폰에서는 글씨가 작아지지 않게 폭이 좁은 쪽으로 만든다 */
     private fun firstPage(note: Note) = Sheet(if (phone) Page(noteId = note.id, position = 0, paper = note.paper, width = PHONE_WIDTH, height = PHONE_HEIGHT, paperData = gapData(WIDE_LINE)) else Page(noteId = note.id, position = 0, paper = note.paper))
 

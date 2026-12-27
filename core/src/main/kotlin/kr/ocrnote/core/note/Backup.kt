@@ -43,7 +43,7 @@ fun ZipFile.preview(): BackupInfo {
     return verified("format") { stream ->
         val input = DataInputStream(stream)
         val version = input.readInt()
-        require(version in 1..10)
+        require(version in 1..11)
         BackupInfo(input.readLong(), input.readInt(), version).also { require(it.count >= 0) }
     }
 }

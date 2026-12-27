@@ -9,14 +9,11 @@ import kr.itda.core.LeaveNames
 import kr.itda.core.WorkRecord
 import kr.itda.core.record
 import kr.itda.core.WorkPlan
-import kr.itda.core.WorkBook
 import kr.itda.core.TodoText
 import kr.itda.core.Todo
 import kr.itda.core.RecordKind
 import kr.itda.core.DutyTurn
-import kr.itda.core.DayWork
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,34 +22,24 @@ import java.time.LocalDateTime
 import java.time.YearMonth
 import java.util.UUID
 import kr.itda.core.Board
-import kr.itda.core.Spot
 import kr.itda.core.DAY_MINUTES
 import kr.itda.core.Event
 import kr.itda.core.Flow
 import kr.itda.core.MAX_STEPS
 import kr.itda.core.Memo
 import kr.itda.core.MemoGuess
-import kr.itda.core.MemoText
 import kr.itda.core.Step
 import kr.itda.core.nearDay
-import kr.itda.core.nextToday
 import kr.itda.core.Repeat
-import kr.itda.core.SNAP
-import kr.itda.core.Show
 import kr.itda.core.Tie
 import kr.itda.core.Place
-import kr.itda.core.Tied
-import kr.itda.core.StepKind
 import kr.itda.core.TodoRepeat
 import kr.itda.core.clock
-import kr.itda.core.eventsOn
-import kr.itda.core.firstFreeStart
 import kr.itda.core.keeps
 import kr.itda.core.repeatDays
 import kr.itda.data.ViewPrefs
 import kr.ocrnote.core.note.timeLines
 import kr.ocrnote.ui.note.PageText
-import kr.ocrnote.ui.note.UseFor
 
 enum class Mode(val label: String) { MONTH("월"), WEEK("주"), LIST("목록"), YEAR("한눈에") }
 enum class Field(val label: String) { DAY("날짜"), START("시작"), END("끝"), REPEAT("반복") }
@@ -124,70 +111,25 @@ sealed interface Sheet {
     data class Add(val day: LocalDate) : Sheet
     /** 출장을 시작했을 때 끝나는 시각을 묻는다 */
     data class TripEnd(val id: String) : Sheet
+    /** 자료를 어느 이음에 넣을지 */
+    data class Into(val things: List<kr.itda.core.Thing>) : Sheet
+    data class IeumMenu(val id: String) : Sheet
+    data class IeumName(val id: String) : Sheet
+    data object IeumTrash : Sheet
+    /** 이음을 보이는 방식 고르기 */
+    data class TieLook(val at: kr.itda.ui.ieum.TieAt) : Sheet
+    /** 표시를 눌러 이은 것을 본다. [id]는 일정이나 공책이다 */
+    data class TieSee(val at: kr.itda.ui.ieum.TieAt, val id: String, val page: String? = null) : Sheet
     /** 이은 사진을 크게 본다 */
     data class Photo(val tie: Tie) : Sheet
 }
 
-/** 앱 전체가 함께 쓰는 상태. 저장은 [change]로 넘긴다 */
-@Stable
-class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (ViewPrefs) -> Unit, private val change: (Change) -> Unit) {
-    var now by mutableStateOf(now)
-    val today: LocalDate by derivedStateOf { this.now.toLocalDate() }
-    val minute: Int get() = now.hour * 60 + now.minute
-    var events by mutableStateOf(emptyList<Event>())
-    var memos by mutableStateOf(emptyList<Memo>())
-    var links by mutableStateOf(emptyList<Tie>())
-    var boards by mutableStateOf(emptyList<Board>())
-    var todos by mutableStateOf(emptyList<Todo>())
-    var records by mutableStateOf(emptyList<WorkRecord>())
-    val book: WorkBook by derivedStateOf { WorkBook(this.prefs.plans, this.prefs.turn, records) }
-    /** 그날의 근무. 근무를 쓰지 않으면 null */
-    fun work(d: LocalDate): DayWork? = book.takeIf { it.used }?.on(d)
-    /** 근무 설정 화면 */
-    var workOpen by mutableStateOf(false)
-    /** 찾기를 어느 탭에서 열었는지. 닫혀 있으면 null이다 */
-    var find by mutableStateOf<Int?>(null)
-    val finding = kr.itda.ui.Finding()
-    fun startFinding(from: Int = tab) { finding.clear(); settingsOpen = false; find = from }
-    /** 펼쳐 놓은 이음 판의 일정 */
-    var board by mutableStateOf<String?>(null)
-    /** 일정에서 연 공책 (일정, 공책). 여기에 쓰면 저절로 이어진다 */
-    var watching by mutableStateOf<Pair<String, String>?>(null)
-    /** 일정에서 연 교재 (일정, 교재). 일정용으로 쓸 때 이 일정이 먼저 나온다 */
-    var reading by mutableStateOf<Pair<String, String>?>(null)
-    var prefs by mutableStateOf(prefs); private set
-    var tab by mutableStateOf(0)
-    /** Home의 스크롤. 다른 화면에 다녀와도 보던 자리다 */
-    val homeScroll = androidx.compose.foundation.ScrollState(0)
-    val homeList = androidx.compose.foundation.lazy.LazyListState()
-    /** Home에서 보는 날 */
-    var home: LocalDate by mutableStateOf(now.toLocalDate())
-    /** 하루 목록에서 펼친 일정. 고르지 않았으면 다음 일정이 펼쳐진다 */
-    private var openRow by mutableStateOf<Pair<LocalDate, String>?>(null)
-    var sheet by mutableStateOf<Sheet?>(null)
-    var mode by mutableStateOf(Mode.MONTH)
-    var day by mutableStateOf(now.toLocalDate())
-    var month: YearMonth by mutableStateOf(YearMonth.from(now))
-    /** 휴대폰에서 고른 주 아래에 펼친 하루 */
-    var band by mutableStateOf(true)
-    var dayOpen by mutableStateOf(false)
-    var settingsOpen by mutableStateOf(false)
-    /** 일정을 들고 있는 동안에는 달이 넘어가지 않는다 */
-    var carrying by mutableStateOf(false)
-    var timeline by mutableStateOf(false)
-    var heatDuty by mutableStateOf(false)
-    var draft by mutableStateOf<Draft?>(null)
-    var work by mutableStateOf<WorkDraft?>(null)
-    var task by mutableStateOf<TodoDraft?>(null)
-    /** 일정, 할 일, 복무 가운데 하나를 쓰고 있다 */
-    val writing get() = draft != null || work != null || task != null
-    /** 일정, 할 일, 복무를 오갈 때 두고 온 쪽. 적은 이름이 남아 있게 한다 */
-    private var asideTask: TodoDraft? = null
-    private var asideEvent: Draft? = null
-    private var asideWork: WorkDraft? = null
-    var notice by mutableStateOf<Notice?>(null)
-    var direction by mutableStateOf(1); private set
+/** 설정의 묶음. 전체 다음은 메인탭 차례다 */
+enum class SetTab(val label: String) { ALL("전체"), HOME("Home"), CAL("Calendar"), NOTE("Note"), VIEW("Viewer"), TIE("이음") }
 
+/** 앱 전체가 함께 쓰는 상태. 자료는 [CalCore], 이음은 [TieState]에 있다 */
+@Stable
+class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> Unit, change: (Change) -> Unit) : TieState(prefs, now, savePrefs, change) {
     /** 시각이 바뀐다. 오늘을 보고 있었으면 자정이 지나 새 오늘을 본다 */
     fun tick(t: LocalDateTime) {
         val was = today
@@ -196,26 +138,12 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     }
 
     /** 백업을 되돌린 뒤. 저장한 설정을 다시 읽은 것이다 */
-    fun renewed(p: ViewPrefs) { prefs = p; notice = null; sheet = null; board = null }
-    fun set(p: ViewPrefs) { prefs = p; savePrefs(p) }
     /** 그날의 일정. 달력은 같은 날을 여러 번 물으니 일정이 바뀔 때까지 적어 둔다 */
-    fun on(d: LocalDate): List<Event> { val l = events; if (daysOf !== l) { daysOf = l; days = HashMap() }; return days.getOrPut(d) { eventsOn(d, l) } }
-    private var daysOf: List<Event>? = null
-    private var days = HashMap<LocalDate, List<Event>>()
     fun shown(d: LocalDate): List<Event> = on(d).filter(prefs.show::keeps)
-    fun past(e: Event) = e.isPast(today, minute)
-    fun event(id: String?): Event? = events.firstOrNull { it.id == id }
-    fun memo(id: String?): Memo? = memos.firstOrNull { it.id == id }
 
     fun pick(d: LocalDate, toggle: Boolean) {
         if (toggle && d == day && band) { band = false; return }
         select(d); band = true
-    }
-    fun select(d: LocalDate) {
-        day = d
-        if (tab == 0) home = d
-        val m = YearMonth.from(d)
-        if (m != month) { direction = if (m > month) 1 else -1; month = m }
     }
     fun openDay(d: LocalDate, sheet: Boolean) { select(d); band = true; dayOpen = sheet }
     fun go(m: YearMonth) { direction = if (m > month) 1 else -1; month = m; day = if (m == YearMonth.from(today)) today else m.atDay(1); band = false }
@@ -224,11 +152,11 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
 
     /** 쓰던 일정을 그만둔다. 고친 것이 있으면 먼저 묻는다 */
     fun closeDraft() { if (!writing) return; if (listOfNotNull(task, asideTask).any { it.touched } || listOfNotNull(draft, asideEvent).any { it.event != it.from } || listOfNotNull(work, asideWork).any { it.record != it.from }) sheet = Sheet.Quit else dropDraft() }
-    fun dropDraft() { draft = null; work = null; task = null; asideEvent = null; asideWork = null; asideTask = null }
     /** 열린 것부터 하나씩 닫는다. 닫을 것이 없으면 false */
     fun back(): Boolean {
         when {
             sheet != null -> sheet = null
+            setting != null -> setting = null
             finder != null -> finder = null
             writing -> closeDraft()
             find != null -> find = null
@@ -236,7 +164,6 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
             timeline -> timeline = false
             workOpen -> workOpen = false
             tab != 1 -> return false
-            settingsOpen -> settingsOpen = false
             dayOpen -> dayOpen = false
             mode == Mode.YEAR -> mode = Mode.MONTH
             else -> return false
@@ -244,10 +171,6 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         return true
     }
 
-    fun create(d: LocalDate = if (tab == 0) home else day, start: Int? = null, length: Int = 60) {
-        val s = (start ?: firstFreeStart(d, events, today, minute)).coerceIn(0, DAY_MINUTES - SNAP); dropDraft()
-        draft = Draft(Event(UUID.randomUUID().toString(), "", d, s, (s + length).coerceAtMost(DAY_MINUTES)), true, field = if (start != null) Field.START else Field.DAY, timed = start != null)
-    }
     fun edit(e: Event) {
         if (e.holiday) { notice = Notice("${e.name}, 공휴일이에요"); return }
         draft = Draft(if (e.allDay) e.copy(start = 540, end = 600) else e, false)
@@ -287,9 +210,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     }
 
     // ---- 하루 목록
-    fun openId(d: LocalDate): String? = openRow?.takeIf { it.first == d }?.second ?: if (d == today) nextToday(events, today, minute)?.id else null
     fun toggleRow(d: LocalDate, id: String) { openRow = d to if (openId(d) == id) "" else id }
-    fun open(e: Event) { openRow = e.day to e.id }
     fun note(e: Event, text: String) { val t = text.trim(); if (t != e.note) apply(Change(listOf(e.copy(note = t)))) }
     fun openTimeline(d: LocalDate) { select(d); timeline = true }
 
@@ -314,166 +235,9 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         home = today; open(to)
     }
 
-    // ---- 메모와 이음
-    fun free(m: Memo) = m.eventId == null || !known(m.eventId)
-    /** 이음이 걸린 곳이 아직 있는지 */
-    private fun known(id: String?) = id != null && (event(id) != null || todo(id) != null || id.startsWith("leave:"))
-    /** 이음이 걸린 곳의 이름 */
-    fun nameOf(id: String?): String? = event(id)?.let { "${nearDay(it.day, today)} ${it.name}" } ?: todo(id)?.name ?: id?.takeIf { it.startsWith("leave:") }?.drop(6)
-    /** 오늘은 아직 잇지 않은 메모 모두, 다른 날은 그날 쓴 것 */
-    fun slips(d: LocalDate) = memos.filter { free(it) && it.day == null && (d == today || it.written == d) }.sortedByDescending { it.order }
-    /** 더 이은 메모는 그 자리에 있는 메모로 보인다 */
-    fun ties(t: Target): List<Tied> = (memos.filter { if (t.eventId != null) it.eventId == t.eventId else free(it) && it.day == t.day } + links.filter { it.at(t) }.mapNotNull { x -> if (x.memoId == null) x else memo(x.memoId)?.copy(eventId = x.eventId, day = x.day, order = x.order) }).sortedBy { it.order }.distinctBy { it.id }
-    private fun Tie.at(t: Target) = to == null && if (t.eventId != null) eventId == t.eventId else to == null && eventId == null && day == t.day
-    /** 메모를 더 이은 것 가운데 이 자리의 것 */
-    private fun extra(m: Memo) = links.firstOrNull { it.memoId == m.id && it.to == null && it.eventId == m.eventId && it.day == m.day }
-    /** 달력 칸에 모이는 메모 */
-    fun memosOn(d: LocalDate) = memos.filter { free(it) && (it.day ?: it.written) == d }.sortedBy { it.order }
-
-    /** 그날 쓰고 아직 잇지 않은 메모. 날짜에 이은 것은 '이 날'에 있다 */
-    fun wrote(d: LocalDate) = memosOn(d).filter { it.day == null }
-
-    fun addMemo(text: String): Memo {
-        val m = Memo(UUID.randomUUID().toString(), text, today, System.currentTimeMillis(), day = home.takeIf { it > today })
-        apply(Change(memos = listOf(m)))
-        if (m.day != null) notice = Notice("${nearDay(home, today)} 목록의 '이 날'에 두었어요")
-        return m
-    }
-    fun saveMemo(id: String, text: String) {
-        val m = memo(id) ?: return
-        if (text.isBlank()) dropMemo(m, "빈 메모를 지웠어요") else if (text != m.text) apply(Change(memos = listOf(m.copy(text = text))))
-    }
-    /** 메모 공책으로 옮긴 뒤 쪽지를 뗀다 */
-    fun moved(m: Memo, undo: () -> Unit) { dropMemo(m, "메모 노트에 옮겼어요"); val back = notice?.undo; notice = Notice("메모 노트에 옮겼어요") { undo(); back?.invoke() } }
-    fun dropMemo(m: Memo, say: String = "메모를 지웠어요") { val more = links.filter { it.memoId == m.id }; sheet = null; doing(if (more.isEmpty()) say else "$say. ${more.size + if (free(m) && m.day == null) 0 else 1}곳에서 모두 없어졌어요", Change(memosGone = listOf(m.id), tiesGone = more.map { it.id })) }
-    fun tie(x: Tied, t: Target) {
-        sheet = null
-        val to = nameOf(t.eventId)
-        when (x) {
-            // 더 이은 자리를 옮기면 그 자리만 옮긴다
-            is Memo -> extra(x)?.let { doing("${to ?: nearDay(t.day!!, today)}에 옮겼어요", Change(ties = listOf(it.copy(eventId = t.eventId, day = t.day)))) } ?: doing(to?.let { "${it}에 이었어요" } ?: "${nearDay(t.day!!, today)}에 두었어요", Change(memos = listOf(x.copy(eventId = t.eventId, day = t.day))))
-            is Tie -> if (tied(x, t)) notice = Notice("이미 이어져 있어요") else doing("${to ?: nearDay(t.day!!, today)}에 이었어요", Change(ties = listOf(x.copy(eventId = t.eventId, day = t.day))))
-        }
-        event(t.eventId)?.let(::open)
-    }
-    /** 고른 사진을 한꺼번에 잇는다 */
-    fun tiePhotos(l: List<Tie>, t: Target) {
-        val e = event(t.eventId); if (l.isEmpty() || !known(t.eventId) && t.day == null) return
-        sheet = null
-        doing("${nameOf(t.eventId) ?: nearDay(t.day!!, today)}에 사진 ${l.size}장을 이었어요", Change(ties = l.map { it.copy(eventId = t.eventId, day = t.day) }))
-        if (e != null && board == null) open(e)
-    }
-    fun tied(x: Tie, t: Target) = links.any { it.at(t) && it.same(x) }
-    /** 자료 고르는 창에서 누를 때마다 잇고 푼다 */
-    fun toggleTie(x: Tie, t: Target) {
-        val old = links.filter { it.at(t) && it.same(x) }
-        apply(if (old.isEmpty()) Change(ties = listOf(x.copy(eventId = t.eventId, day = t.day))) else Change(tiesGone = old.map { it.id }))
-    }
-    /** 꾹 누르기 안내. 써 본 적이 없으면 앱을 두 번 켤 때까지 보인다 */
-    var tieHint by mutableStateOf(prefs.tieHints < 2); private set
-    fun tiesSeen() { if (tieHint && !hinted) { hinted = true; set(prefs.copy(tieHints = prefs.tieHints + 1)) } }
-    private var hinted = false
-    fun knowsTies() { if (tieHint) { tieHint = false; set(prefs.copy(tieHints = 2)) } }
-    /** 자료 고르는 창에서 이어 둔 것을 켜고 끈다. 창을 닫지 않는다 */
-    fun toggle(x: Tied, t: Target) = when (x) {
-        is Memo -> { val m = memo(x.id) ?: x; val more = extra(m.copy(eventId = t.eventId, day = t.day)); apply(if (more != null) Change(tiesGone = listOf(more.id)) else Change(memos = listOf(if (ties(t).any { it.id == x.id }) m.copy(eventId = null, day = null) else m.copy(eventId = t.eventId, day = t.day)))) }
-        is Tie -> toggleTie(x, t)
-    }
-    fun untie(x: Tied) = when (x) {
-        is Memo -> doing("이음을 풀었어요. 메모는 그대로예요", extra(x)?.let { Change(tiesGone = listOf(it.id)) } ?: Change(memos = listOf(x.copy(eventId = null, day = null))))
-        is Tie -> doing(if (x.photo) "사진을 뺐어요" else "이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = listOf(x.id)))
-    }
-    /** 이 공책이나 쪽이 이어진 곳. 지운 일정은 뺀다 */
-    fun places(noteId: String, pageId: String? = null) = around(noteId, pageId).distinctBy { it.id }.sortedBy { it.day ?: event(it.eventId)?.day }
-    /** 이 자리에서 본 이음. 다른 곳에서 여기로 이은 것은 뒤집어서 넣는다 */
-    private fun around(noteId: String, pageId: String?) = links.filter { it.place.on(noteId, pageId) && (it.eventId == null || known(it.eventId)) } + links.mapNotNull { it.flip() }.filter { it.place.on(noteId, pageId) && (it.to!!.noteId.removePrefix(Tie.MEMO).let { m -> m == it.to!!.noteId || memo(m) != null }) }
-
-    // ---- 한 자료를 여러 곳에 잇기
-    /** 이음의 가운데. 여러 곳에 이은 자료 자신이다. [x]는 저장된 이음이다 */
-    fun mates(x: Tie): List<Tie> = links.filter { it.same(x) && (it.eventId == null || known(it.eventId)) }.sortedBy { it.order }
-    /** 메모가 맨 처음 놓인 곳도 센다 */
-    fun home(x: Tie): Tie? = memo(x.memoId)?.takeIf { !free(it) || it.day != null }?.let { m -> Tie.of(m).copy(id = "home", eventId = m.eventId.takeIf { !free(m) }, day = m.day.takeIf { free(m) }) }
-    fun spots(x: Tie): List<Tie> = listOfNotNull(home(x)) + mates(x)
-    fun count(x: Tie) = spots(x).size
-    /** 문서나 노트의 자리에 잇는다 */
-    fun tie(x: Tie, to: Place) {
-        sheet = null
-        val name = to.title
-        if (x.place == to || links.any { it.same(x) && it.to == to } || links.any { it.place == to && it.to == x.place }) { notice = Notice("이미 이어져 있어요"); return }
-        doing("${name}에 이었어요", Change(ties = listOf(x.copy(id = x.id.takeIf { i -> i.isNotEmpty() && links.none { it.id == i } } ?: UUID.randomUUID().toString(), eventId = null, day = null, to = to, order = System.currentTimeMillis()))))
-    }
-    /** 옮긴 글([x])과 원래 자리를 잇고, 되돌리는 일을 돌려준다. 알림은 부르는 쪽이 띄운다 */
-    fun settle(x: Tie, to: Place): () -> Unit { val t = x.copy(id = UUID.randomUUID().toString(), to = to, order = System.currentTimeMillis()); apply(Change(ties = listOf(t))); return { apply(Change(tiesGone = listOf(t.id))) } }
-    /** 메모를 두고 한 곳 더 잇는다. 아직 아무 데도 없으면 그곳에 둔다 */
-    fun more(m: Memo, t: Target) {
-        if (free(m) && m.day == null) return tie(m, t)
-        if (ties(t).any { it.id == m.id }) { sheet = null; notice = Notice("이미 이어져 있어요"); return }
-        tie(Tie.of(m).copy(id = UUID.randomUUID().toString(), order = System.currentTimeMillis()), t)
-    }
-    /** 이미 이은 것을 다른 곳으로 옮긴다 */
-    fun shift(x: Tie, t: Target) { sheet = null; if (tied(x, t)) notice = Notice("이미 이어져 있어요") else doing("${nameOf(t.eventId) ?: nearDay(t.day!!, today)}에 옮겼어요", Change(ties = listOf(x.copy(eventId = t.eventId, day = t.day, to = null)))) }
-    fun shift(x: Tie, p: Place) { sheet = null; if (x.place == p) notice = Notice("같은 자리예요") else doing("${p.title}에 옮겼어요", Change(ties = listOf(x.copy(eventId = null, day = null, to = p)))) }
-    /** 이 자리에서만 푼다 */
-    fun untieAt(x: Tie) { if (x.id == "home") memo(x.memoId)?.let { doing("여기서만 풀었어요. 다른 곳에는 남아 있어요", Change(memos = listOf(it.copy(eventId = null, day = null)))) } else doing(if (count(links.firstOrNull { it.id == x.id } ?: x) > 1) "여기서만 풀었어요. 다른 곳에는 남아 있어요" else "이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = listOf(x.id))) }
-    /** 이음을 모두 푼다. 자료는 그대로다 */
-    fun untieAll(x: Tie) { val l = mates(x); val m = memo(x.memoId)?.takeIf { home(x) != null }; doing("${l.size + if (m == null) 0 else 1}곳의 이음을 풀었어요. ${if (x.memoId != null) "메모" else "자료"}는 그대로예요", Change(memos = listOfNotNull(m?.copy(eventId = null, day = null)), tiesGone = l.map { it.id })) }
-
-    /** 쪽 위에 보일 고리 하나. [hub]는 가운데 자료이고 [here]는 이 자리로 온 이음이다. 이 자리가 가운데면 null이다 */
-    class Knot(val hub: Tie, val here: Tie?, val area: String?, val page: Int, val count: Int)
-    /** 이 문서나 쪽의 고리들. 같은 자료는 하나로 모은다 */
-    fun knots(noteId: String, pageId: String? = null): List<Knot> {
-        val own = links.filter { it.place.on(noteId, pageId) && (it.eventId == null || known(it.eventId)) }.distinctBy { Triple(it.noteId, it.pageId, it.area) }.map { Knot(it, null, it.area, it.page, count(it)) }
-        val come = links.filter { x -> x.to?.on(noteId, pageId) == true && (x.memoId == null || memo(x.memoId) != null) }.map { Knot(it, it, it.to!!.area, it.to!!.page, count(it)) }
-        return (own + come).sortedBy { it.page }
-    }
-    /** 오늘 일정과 오늘 날짜에 이어 둔 문서. 일정 차례다 */
-    fun booksToday(): List<Tie> { val e = on(today).map { it.id }; return links.filter { it.textbook && !it.photo && if (it.eventId == null) it.day == today else it.eventId in e }.sortedBy { e.indexOf(it.eventId).let { i -> if (i < 0) 99 else i } }.distinctBy { it.noteId to it.pageId } }
-    fun placeName(x: Tie) = x.to?.let { p -> memo(p.noteId.removePrefix(Tie.MEMO))?.title?.ifBlank { "메모" } ?: p.title } ?: nameOf(x.eventId) ?: x.day?.let { nearDay(it, today) }.orEmpty()
-    /** 이어진 일정이나 날로 간다 */
-    fun goTo(x: Tie) {
-        x.to?.let { p -> sheet = null; memo(p.noteId.removePrefix(Tie.MEMO))?.let { sheet = Sheet.MemoEdit(it.id); return }; opening = p; return }
-        todo(x.eventId)?.let { sheet = Sheet.TodoEdit(it.id); return }
-        val e = event(x.eventId); val d = e?.day ?: x.day ?: return
-        sheet = null; timeline = false; board = null; tab = 0; select(d); set(prefs.copy(homeNotes = false, homeTies = false)); e?.let(::open)
-    }
-    /** 메모의 줄을 flow에 넣고 메모는 이음으로 남긴다 */
-    /** 열어 달라고 한 문서나 노트의 자리. 앱이 열고 비운다 */
-    var opening by mutableStateOf<Place?>(null)
-    fun intoFlow(m: Memo, e: Event) {
-        val lines = MemoText.steps(m.text); val to = Flow.append(e.steps, lines); val n = to.size - e.steps.size
-        if (n == 0) { notice = Notice(if (e.steps.size >= MAX_STEPS) "한 일정에 여덟 줄까지 넣을 수 있어요" else "이미 flow에 있어요"); return }
-        sheet = null
-        doing("${nearDay(e.day, today)} ${e.name} flow에 " + (if (n < lines.size) "${lines.size}줄 중 " else "") + "${n}줄 넣었어요", Change(listOf(e.copy(steps = to)), memos = if (ties(Target(e.id)).any { it.id == m.id }) emptyList() else listOf((memo(m.id) ?: m).copy(eventId = e.id, day = null))))
-        open(e)
-    }
-    private fun stepsOf(x: Tied) = if (x is Memo) MemoText.steps(x.text) else listOf(Step(x.title.take(kr.itda.core.MAX_STEP_TEXT), StepKind.CHECK))
-    fun intoFlow(x: Tied, e: Event) {
-        if (x is Memo) return intoFlow(x, e)
-        if (e.steps.size >= MAX_STEPS) { notice = Notice("한 일정에 여덟 줄까지 넣을 수 있어요"); return }
-        sheet = null; doing("flow에 넣었어요", Change(listOf(e.copy(steps = Flow.append(e.steps, stepsOf(x)))))); open(e)
-    }
-    fun inFlow(m: Tied, e: Event) = stepsOf(m).let { l -> l.isNotEmpty() && l.all { x -> e.steps.any { it.text == x.text } } }
-    fun outOfFlow(m: Tied, e: Event) {
-        val names = stepsOf(m).map { it.text }
-        doing("flow에서 뺐어요. 이음은 그대로예요", Change(listOf(e.copy(steps = Flow.without(e.steps, e.steps.indices.filterTo(HashSet()) { e.steps[it].text in names })))))
-    }
-    fun eventFrom(m: Memo, tie: Boolean, flow: Boolean = false) {
-        sheet = null
-        create(MemoGuess.day(m.text, today)?.takeIf { it >= today } ?: m.day ?: today)
-        draft = draft?.let { it.copy(event = it.event.copy(name = m.title.take(40), steps = if (flow) Flow.append(emptyList(), MemoText.steps(m.text)) else emptyList()), memoId = m.id, tie = tie) }
-    }
-
-    fun eventFrom(x: Tie) {
-        sheet = null
-        create(today)
-        draft = draft?.copy(material = x)
-    }
-
     // ---- 할 일
     /** 알림에서 연 할 일. 앱이 막 떠서 아직 못 읽었어도 읽는 대로 열린다 */
     fun open(todo: String) { sheet = Sheet.TodoEdit(todo) }
-    /** 번호나 이음에 적힌 "todo:번호"로 찾는다 */
-    fun todo(id: String?): Todo? = id?.removePrefix("todo:")?.let { k -> todos.firstOrNull { it.id == k } }
     /** 달력에 보이는 할 일. 출장이 만든 알림은 출장 줄이 대신한다 */
     fun todosOn(d: LocalDate) = todos.on(d).filter { it.from == null }
     /** 방금 끝낸 것. 줄을 그은 채로 잠깐 남아 있다 */
@@ -589,61 +353,6 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     private fun recordTodos(r: WorkRecord) = r.todos(work(r.day)?.base, todos)
     fun setWork(plans: List<WorkPlan>, turn: DutyTurn? = prefs.turn) { set(prefs.copy(plans = plans.sortedBy { it.from }, turn = turn)); roll() }
 
-    // ---- 이음 판
-    fun openBoard(id: String) { sheet = null; board = id }
-    fun openBoard(t: Target) = openBoard(boardId(t))
-    /** 날짜의 판은 일정 번호 대신 `day:`와 날짜를 쓴다 */
-    fun boardId(t: Target) = t.eventId ?: "day:${t.day!!.toEpochDay()}"
-    fun boardTarget(id: String) = if (id.startsWith("day:")) Target(day = LocalDate.ofEpochDay(id.removePrefix("day:").toLong())) else Target(id)
-    /** 서랍에서 끌어 놓은 자료. 이으면서 놓은 자리도 적는다 */
-    fun drop(x: Tie, t: Target, at: Spot?) {
-        if (tied(x, t)) { notice = Notice("이미 판에 있어요"); return }
-        val b = boardOf(boardId(t)) ?: Board(boardId(t))
-        doing("${x.title}, 판에 놓았어요", Change(ties = listOf(x.copy(eventId = t.eventId, day = t.day, to = null)), boards = if (at == null) emptyList() else listOf(b.put(x.id, at))))
-    }
-    /** 이은 것의 차례를 바꾼다. 일정 창과 판에서 같은 차례로 보인다 */
-    fun reorder(t: Target, id: String, to: Int) {
-        val old = ties(t); val from = old.indexOfFirst { it.id == id }; if (from < 0 || to !in old.indices || from == to) return
-        val new = old.toMutableList().apply { add(to, removeAt(from)) }
-        val slots = old.map { it.order }.let { l -> if (l.toSet().size == l.size) l else l.indices.map { l.first() + it } }
-        val moved = new.zip(slots).filter { (x, o) -> x.order != o }
-        apply(Change(memos = moved.mapNotNull { (x, o) -> (x as? Memo)?.takeIf { extra(it) == null }?.let { memo(it.id)!!.copy(order = o) } },
-            ties = moved.mapNotNull { (x, o) -> (x as? Tie)?.copy(order = o) ?: (x as? Memo)?.let(::extra)?.copy(order = o) }))
-    }
-    fun boardOf(id: String) = boards.firstOrNull { it.eventId == id }
-    fun saveBoard(b: Board) { if (b != boardOf(b.eventId)) apply(Change(boards = listOf(b))) }
-    fun tidyBoard(b: Board) { val old = boardOf(b.eventId); saveBoard(b); if (old != null) notice = Notice("가지런히 놓았어요") { saveBoard(old) } }
-    /** 판에서 바로 쓴 메모 */
-    fun memoOnBoard(id: String) { val t = boardTarget(id); val m = Memo(UUID.randomUUID().toString(), "", today, System.currentTimeMillis(), eventId = t.eventId, day = t.day); apply(Change(memos = listOf(m))); sheet = Sheet.MemoEdit(m.id, true) }
-
-    // ---- 일정용 사본
-    private fun useOf(e: Event) = nearDay(e.day, today).let { d -> UseFor(e.id, e.id, e.day, e.name, "$d ${e.name}", if (e.allDay) d else "$d ${clock(e.start)}") }
-    private fun useOf(d: LocalDate) = UseFor("D$d", null, d, "", nearDay(d, today), nearDay(d, today))
-    /** 오늘 날짜와 아직 지나지 않은 일정 */
-    fun uses(): List<UseFor> = listOf(useOf(today)) + events.filter { !it.holiday && !past(it) && it.lastDay >= today }.sortedWith(compareBy({ it.day }, { it.start })).take(14).map(::useOf)
-    fun useOfCopy(id: String): UseFor? = links.filter { it.noteId == id }.firstNotNullOfOrNull { x -> event(x.eventId)?.let(::useOf) ?: x.day?.takeIf { x.eventId == null }?.let(::useOf) }
-    /** 이 양식을 지금 쓴다면 어느 일정인지. 함께 연 일정, 이어 둔 일정 가운데 가장 가까운 것 */
-    fun nextUse(form: String, copies: List<String>): UseFor? {
-        val ids = copies + form
-        event(reading?.takeIf { it.second in ids }?.first)?.let { return useOf(it) }
-        return links.filter { it.noteId in ids }.mapNotNull { event(it.eventId) }.distinctBy { it.id }.filter { !past(it) && it.lastDay >= today }.minWithOrNull(compareBy({ it.day }, { it.start }))?.let(::useOf)
-    }
-    /** 사본을 잇고, 같은 일정에 있던 양식의 이음은 뺀다. 되돌리는 일을 돌려준다 */
-    fun tieCopy(u: UseFor, form: String, copy: Tie): () -> Unit {
-        val t = if (u.eventId != null) Target(u.eventId) else Target(day = u.day)
-        val old = links.filter { it.at(t) && it.noteId == form }; val x = copy.copy(eventId = t.eventId, day = t.day)
-        apply(Change(ties = listOf(x), tiesGone = old.map { it.id }))
-        return { apply(Change(ties = old, tiesGone = listOf(x.id))) }
-    }
-    fun untieCopy(copy: String, form: Tie): () -> Unit {
-        val old = links.filter { it.noteId == copy }
-        val back = old.map { form.copy(id = UUID.randomUUID().toString(), eventId = it.eventId, day = it.day, to = it.to) }
-        apply(Change(ties = back, tiesGone = old.map { it.id }))
-        return { apply(Change(ties = old, tiesGone = back.map { it.id })) }
-    }
-    /** 이 쪽에서 자리를 정해 이은 것 */
-    fun parts(noteId: String, pageId: String) = knots(noteId, pageId).filter { it.area != null }
-
     // ---- 공책 옆줄과 공책 속 달력
     /** 옆줄에서 넘겨 본 날 (공책, 날) */
     var side by mutableStateOf<Pair<String, LocalDate>?>(null)
@@ -687,31 +396,4 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         open(e)
     }
     fun flowNew(lines: List<Step>, x: Tie) { eventFrom(x); draft = draft?.let { it.copy(event = it.event.copy(steps = Flow.append(emptyList(), lines))) } }
-
-    private fun short(d: LocalDate) = "${d.monthValue}월 ${d.dayOfMonth}일"
-    /** 저장하고 되돌리기를 보여 준다 */
-    private fun doing(say: String, c: Change) {
-        val ids = c.put.mapTo(HashSet()) { it.id } + c.remove; val mids = c.memos.mapTo(HashSet()) { it.id } + c.memosGone
-        val old = events.filter { it.id in ids }; val oldM = memos.filter { it.id in mids }
-        val tids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; val oldT = links.filter { it.id in tids }
-        val dids = c.todos.mapTo(HashSet()) { it.id } + c.todosGone; val oldD = todos.filter { it.id in dids }
-        val rids = c.records.mapTo(HashSet()) { it.id } + c.recordsGone; val oldR = records.filter { it.id in rids }
-        val back = Change(old, c.put.map { it.id } - old.mapTo(HashSet()) { it.id }, oldM, c.memos.map { it.id } - oldM.mapTo(HashSet()) { it.id }, oldT, c.ties.map { it.id } - oldT.mapTo(HashSet()) { it.id },
-            todos = oldD, todosGone = c.todos.map { it.id } - oldD.mapTo(HashSet()) { it.id }, records = oldR, recordsGone = c.records.map { it.id } - oldR.mapTo(HashSet()) { it.id })
-        apply(c)
-        notice = Notice(say) { apply(back) }
-    }
-
-    /** 화면에 먼저 보이고 저장한다 */
-    private fun apply(c: Change) {
-        // 일정 창을 연 채로 바깥에서 flow가 바뀌면 적던 것에도 넣는다
-        draft?.let { d -> val new = c.put.firstOrNull { it.id == d.event.id }; if (new != null && new.steps != event(new.id)?.steps) draft = d.copy(event = d.event.copy(steps = new.steps)) }
-        if (c.put.isNotEmpty() || c.remove.isNotEmpty()) { val ids = c.put.mapTo(HashSet()) { it.id } + c.remove; events = events.filter { it.id !in ids } + c.put }
-        if (c.memos.isNotEmpty() || c.memosGone.isNotEmpty()) { val ids = c.memos.mapTo(HashSet()) { it.id } + c.memosGone; memos = memos.filter { it.id !in ids } + c.memos }
-        if (c.ties.isNotEmpty() || c.tiesGone.isNotEmpty()) { val ids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; links = links.filter { it.id !in ids } + c.ties }
-        if (c.todos.isNotEmpty() || c.todosGone.isNotEmpty()) { val ids = c.todos.mapTo(HashSet()) { it.id } + c.todosGone; todos = todos.filter { it.id !in ids } + c.todos }
-        if (c.records.isNotEmpty() || c.recordsGone.isNotEmpty()) { val ids = c.records.mapTo(HashSet()) { it.id } + c.recordsGone; records = records.filter { it.id !in ids } + c.records }
-        if (c.boards.isNotEmpty()) { val ids = c.boards.mapTo(HashSet()) { it.eventId }; boards = boards.filter { it.eventId !in ids } + c.boards }
-        change(c)
-    }
 }

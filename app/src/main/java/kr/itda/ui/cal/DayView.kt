@@ -79,6 +79,7 @@ fun DayPanel(s: CalState, d: LocalDate) {
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
         DayRows(s, d, list, if (s.prefs.show == Show.EVENTS) emptyList() else s.book.spans(d), p.cal)
+        kr.itda.ui.ieum.DayBoxes(s, d)
     }
 }
 

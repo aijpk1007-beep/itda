@@ -76,7 +76,6 @@ fun CalendarScreen(s: CalState) = BoxWithConstraints(Modifier.fillMaxSize()) {
 
     if (!panel) Box(Modifier.align(Alignment.BottomEnd).padding(16.dp).size(56.dp).shadow(8.dp, RoundedCornerShape(19.dp)).background(p.cal).tap { s.create() }.semantics { contentDescription = "일정 넣기" }, Alignment.Center) { Icon(Glyph.ADD, 26.dp, p.bg) }
     BottomSheet(s.dayOpen, { s.dayOpen = false }) { Column(Modifier.verticalScroll(rememberScrollState())) { DayPanel(s, s.day) } }
-    BottomSheet(s.settingsOpen, { s.settingsOpen = false }) { Settings(s) }
 }
 
 @Composable
@@ -122,42 +121,6 @@ private fun Main(s: CalState, wide: Boolean, modifier: Modifier) = Box(modifier)
 @Composable
 private fun Months(s: CalState, modifier: Modifier, content: @Composable (YearMonth) -> Unit) =
     Turning(s.month, { it.year * 12 + it.monthValue }, { YearMonth.of((it - 1).floorDiv(12), (it - 1).mod(12) + 1) }, modifier.fillMaxWidth(), !s.carrying, s::go, content)
-
-@Composable
-private fun Settings(s: CalState) {
-    val o = s.prefs
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
-        T("보기 설정", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
-        Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { s.settingsOpen = false; s.workOpen = true }
-        Go("할 일과 알림", "") { s.settingsOpen = false; s.sheet = Sheet.TodoSettings }
-        Go("색 정하기", "") { s.settingsOpen = false; s.sheet = Sheet.Colors }
-        Setting("근무 모양") { Segments(listOf(false to "글자만", true to "파스텔 바탕"), o.pastel) { s.set(o.copy(pastel = it)) } }
-        if (o.pastel) Setting("근무 앞 그림") { Segments(listOf(true to "넣기", false to "빼기"), o.pictures) { s.set(o.copy(pictures = it)) } }
-        Setting("볼 것") { Segments(Show.entries.map { it to it.label }, o.show) { s.set(o.copy(show = it)) } }
-        Setting("일정 이름") { Segments(listOf(1 to "한 줄", 2 to "두 줄"), o.lines) { s.set(o.copy(lines = it)) } }
-        Setting("일정 색") { Segments(listOf(false to "옅게", true to "진하게"), o.solid) { s.set(o.copy(solid = it)) } }
-        Setting("지난 일정") { Segments(Past.entries.map { it to it.label }, o.past) { s.set(o.copy(past = it)) } }
-        Setting("메모") { Segments(listOf(true to "보임", false to "숨김"), o.memos) { s.set(o.copy(memos = it)) } }
-        Setting("한 주의 시작") { Segments(listOf(false to "일", true to "월"), o.mondayFirst) { s.set(o.copy(mondayFirst = it)) } }
-        val c = LocalContext.current; val name = remember(c) { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() }
-        Setting("앱 버전") { T(name ?: "알 수 없음", 14.sp, color = LocalPalette.current.mut, lines = 1) }
-    }
-}
-
-/** 따로 된 화면으로 가는 설정 줄 */
-@Composable
-private fun Go(name: String, now: String, onClick: () -> Unit) {
-    val p = LocalPalette.current
-    Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).tap(onClick = onClick), verticalAlignment = Alignment.CenterVertically) { T(name, 15.sp, Modifier.weight(1f)); T(now, 14.sp, color = p.cal, weight = FontWeight.Medium, lines = 1); Icon(Glyph.RIGHT, 16.dp, p.mut) }
-}
-
-@Composable
-private fun Setting(name: String, choice: @Composable () -> Unit) {
-    val p = LocalPalette.current
-    Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { T(name, 15.sp, Modifier.weight(1f)); choice() }
-}
 
 /** 화면 위에 잠깐 뜨는 말. 되돌릴 수 있으면 단추가 붙는다 */
 @Composable

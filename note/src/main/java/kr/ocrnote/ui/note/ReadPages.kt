@@ -291,7 +291,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
             SideEffect { book.phonePaper.pinch = { c, by, pan -> pinch?.invoke(c, by, pan) } }
             PhonePaperLayer(book, when (r.tool) { ReadTool.PEN, ReadTool.ERASER -> true; ReadTool.HAND -> false; else -> null }, if (r.full) 0.dp else top, 56.dp, always = false)
         }
-        if (doc.sheets.size > 1 || doc.sheets[0].marks.isNotEmpty()) MarkStrip(r, doc, Modifier.align(Alignment.CenterEnd).padding(top = if (r.full) 0.dp else top, end = if (phone) 0.dp else 9.dp), { if (layout != ReadLayout.SCROLL && book.zoom <= 1f && r.tool == ReadTool.HAND) { r.step(1); true } else false }, seen, layout != ReadLayout.SCROLL) { f ->
+        if (r.ribbon && (doc.sheets.size > 1 || doc.sheets[0].marks.isNotEmpty())) MarkStrip(r, doc, Modifier.align(Alignment.CenterEnd).padding(top = if (r.full) 0.dp else top, end = if (phone) 0.dp else 9.dp), { if (layout != ReadLayout.SCROLL && book.zoom <= 1f && r.tool == ReadTool.HAND) { r.step(1); true } else false }, seen, layout != ReadLayout.SCROLL) { f ->
             val at = f * doc.sheets.size; val i = at.toInt().coerceIn(doc.sheets.indices); r.pick = null
             r.go(i, (at - i - .3f).takeIf { it > 0f && layout == ReadLayout.SCROLL })
         }
@@ -352,7 +352,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
             val clips = r.clips[page.id].orEmpty(); val parts = taps.parts(page.id)
             val pick = r.pick?.takeIf { it.pageId == page.id }
             Canvas(Modifier.matchParentSize()) { overlay(page, scale, clips, parts, hits, pick, r.flash?.takeIf { it.pageId == page.id }) }
-            r.lens?.takeIf { it.first == page.id && r.turn == 0 }?.let { (_, spot) ->
+            r.lens?.takeIf { it.first == page.id && r.turn == 0 && r.glass }?.let { (_, spot) ->
                 val now by rememberUpdatedState(spot)
                 Box(Modifier.matchParentSize().magnifier({ now }, { now - Offset(0f, 82.dp.toPx()) }, zoom = 1.5f, size = androidx.compose.ui.unit.DpSize(210.dp, 62.dp), cornerRadius = 18.dp, elevation = 6.dp))
             }
@@ -487,7 +487,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
         /** 형광펜으로 글을 따라 칠한다. 손잡이 없이 칠해질 모습만 보인다 */
         suspend fun AwaitPointerEventScope.brush(down: PointerInputChange, from: Spot, style: MarkStyle): Highlight? {
             val text = r.texts[id] ?: return null; var last: Pick? = null; var made: Highlight? = null; val touch = down.type == PointerType.Touch
-            fun show(o: Offset) { val to = text.near(at(o), from) ?: return; val t = text.pick(from, to)
+            fun show(o: Offset) { val to = text.near(at(o), from) ?: return; val t = if (touch && r.letters) text.letters(from, to) else text.pick(from, to)
                 if (touch) { if (last != null && last?.boxes != t.boxes) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); r.lens = id to Offset(o.x, scale.screen(text.rows[to.row][to.cell].let { (it.top + it.bottom) / 2 })) }
                 last = Pick(id, t.boxes, t.text, from = from, to = to); r.brushing = Highlight(pageId = id, style = style, tint = r.shade, area = t.boxes.encodeArea()) }
             r.picking = true; show(down.position)

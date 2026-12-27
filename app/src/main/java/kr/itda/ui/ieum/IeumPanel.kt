@@ -1,0 +1,293 @@
+package kr.itda.ui.ieum
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.time.YearMonth
+import java.util.UUID
+import kr.itda.core.Memo
+import kr.itda.core.Place
+import kr.itda.core.Thing
+import kr.itda.core.ThingKind
+import kr.itda.core.Todo
+import kr.itda.core.monthWeeks
+import kr.itda.ui.cal.nameOf
+import kr.itda.ui.Glyph
+import kr.itda.ui.HandText
+import kr.itda.ui.Icon
+import kr.itda.ui.IconTap
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.Segments
+import kr.itda.ui.T
+import kr.itda.ui.TabIcon
+import kr.itda.ui.cal.LocalBooks
+import kr.itda.ui.cal.TieCard
+import kr.itda.ui.hold
+import kr.itda.ui.tap
+import kr.ocrnote.core.note.PaperBox
+import kr.ocrnote.core.note.encodeArea
+import kr.ocrnote.ui.note.Marked
+import kr.ocrnote.ui.note.Material
+import kr.ocrnote.ui.note.marks
+import kr.ocrnote.ui.note.pages
+import kr.ocrnote.ui.note.paperSize
+import kr.ocrnote.ui.note.quoteAt
+import kr.ocrnote.ui.note.sentences
+
+/** 가져올 곳의 그림. 앞의 셋은 메인탭의 아이콘 그대로다 */
+@Composable
+fun SourceIcon(x: Source, size: androidx.compose.ui.unit.Dp, on: Boolean = false) {
+    val p = LocalPalette.current; val shape = RoundedCornerShape(11.dp)
+    val (c, b, g) = when (x) { Source.CAL -> Triple(p.cal, p.calB, null); Source.NOTE -> Triple(p.note, p.noteB, null); Source.VIEW -> Triple(p.view, p.viewB, null); Source.PHOTO -> Triple(p.home, p.homeB, Glyph.PICTURE); Source.NET -> Triple(p.tabs[4], p.tabsB[4], Glyph.WEB); Source.WRITE -> Triple(p.note, p.noteB, Glyph.PEN); Source.BOX -> Triple(p.sun, p.sunB, Glyph.TRAY) }
+    Box(Modifier.size(size).clip(shape).background(b).then(if (on) Modifier.border(2.dp, c, shape) else Modifier).padding(if (g == null) 5.dp else 0.dp), Alignment.Center) { if (g == null) TabIcon(x.ordinal + 1) else Icon(g, size * .56f, c) }
+}
+
+/** 누르면 [tap], 꾹 누르거나 [aside]면 옆으로 끌면 판으로 가져간다 */
+@Composable
+fun Modifier.carry(i: IeumState, id: Any, aside: Boolean, things: () -> List<Thing>, label: String, tap: () -> Unit): Modifier {
+    val here = remember { arrayOfNulls<LayoutCoordinates>(1) }; val get by rememberUpdatedState(things); val go by rememberUpdatedState(tap); val view = LocalView.current
+    return onGloballyPositioned { here[0] = it }.semantics(mergeDescendants = true) { contentDescription = label; onClick { go(); true } }.pointerInput(id, aside) {
+        awaitEachGesture {
+            val down = awaitFirstDown(); var last = down.position; val slop = viewConfiguration.touchSlop; var lift = false
+            try { withTimeout(260) { while (true) {
+                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@withTimeout
+                if (!c.pressed) { if (!c.isConsumed) { c.consume(); go() }; return@withTimeout }
+                if (c.isConsumed) return@withTimeout
+                val d = c.position - down.position; last = c.position
+                if (aside && kotlin.math.abs(d.x) > slop && kotlin.math.abs(d.x) > kotlin.math.abs(d.y)) { c.consume(); lift = true; return@withTimeout }
+                if (d.getDistance() > slop * 1.5f) return@withTimeout
+            } } } catch (_: PointerEventTimeoutCancellationException) { lift = true }
+            if (!lift) return@awaitEachGesture
+            val l = get(); fun at(o: Offset) = here[0]?.takeIf { it.isAttached }?.localToRoot(o) ?: o
+            var moved = false; view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); if (l.isNotEmpty()) i.hover(l, at(last))
+            var ok = false
+            try { while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; if ((c.position - down.position).getDistance() > slop) moved = true; last = c.position; c.consume(); if (!c.pressed) { ok = true; break }; if (l.isNotEmpty()) i.hover(l, at(last)) } } finally { if (ok && moved) i.drop() else { i.held = null; i.over = null }; if (ok && !moved) go() }
+        }
+    }
+}
+/** 고른 것이 여럿이면 함께 끈다 */
+private fun IeumState.with(t: Thing) = if (pick.any { it.id == t.id }) pick else listOf(t)
+fun IeumState.flip(t: Thing) { pick = if (pick.any { it.id == t.id }) pick.filter { it.id != t.id } else pick + t }
+
+/** 가져오기. 휴대폰은 아래에서 올라오고 태블릿은 옆에 선다 */
+@Composable
+fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Unit) {
+    val p = LocalPalette.current; val src = i.panel ?: return; val swipe = remember { floatArrayOf(0f) }
+    fun to(x: Source) { i.pick = emptyList(); if (x == Source.PHOTO) photos() else i.panel = x }
+    @Composable fun rail() = Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f)) { Source.entries.forEach { x -> Column(Modifier.weight(1f).tap { to(x) }.semantics { selected = x == src }.padding(vertical = 3.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { SourceIcon(x, 38.dp, x == src); T(if (x == Source.CAL && !wide) "일정" else x.label, 11.5.sp, weight = if (x == src) FontWeight.Bold else FontWeight.Normal, color = if (x == src) p.ink else p.mut, lines = 1, tight = true) } } }
+        IconTap(Glyph.CLOSE, "가져오기 닫기", size = 18.dp, box = 40.dp) { i.panel = null; i.tall = false; i.pick = emptyList() }
+    }
+    Column(modifier.background(p.bg).hold()) {
+        if (!wide) Box(Modifier.fillMaxWidth().height(24.dp).draggable(rememberDraggableState { swipe[0] += it }, Orientation.Vertical, onDragStarted = { swipe[0] = 0f }, onDragStopped = { if (swipe[0] < -30) i.tall = true else if (swipe[0] > 30) { if (i.tall) i.tall = false else i.panel = null } }).tap(if (i.tall) "패널 줄이기" else "패널 키우기") { i.tall = !i.tall }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
+        else { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) }
+        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal") { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> IeumWeb(i, wide); Source.WRITE -> Scrolled("write") { Write(i) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
+        if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
+            if (i.pick.size > 1) Quiet("묶어서 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
+        }
+        if (!wide) { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() }
+    }
+}
+private fun groupName(i: IeumState): String { val t = i.pick.first(); return if (t.kind == ThingKind.PAGE || t.kind == ThingKind.QUOTE) i.brief(t.from, 20) else if (i.panel == Source.CAL) "${i.day.monthValue}월 ${i.day.dayOfMonth}일" else "" }
+
+@Composable
+private fun Scrolled(id: String, body: @Composable ColumnScope.() -> Unit) = key(id) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 16.dp), content = body) }
+@Composable
+internal fun Say(t: String) = T(t, 13.sp, Modifier.padding(vertical = 8.dp), LocalPalette.current.mut)
+
+/** 패널의 한 줄 */
+@Composable
+internal fun ThingRow(i: IeumState, t: Thing, wide: Boolean) {
+    val p = LocalPalette.current; val on = i.pick.any { it.id == t.id }; val shape = RoundedCornerShape(13.dp); val title = i.title(t)
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 54.dp).clip(shape).background(if (t.kind == ThingKind.MEMO) p.slip else if (t.kind == ThingKind.EVENT) p.calB else p.sf).border(if (on) 2.5.dp else 1.dp, if (on) p.tabs[4] else p.ln, shape).carry(i, t.id, wide, { i.with(t) }, title) { i.flip(t) }.semantics { selected = on }.padding(horizontal = 13.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        if (t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP) FilePicture(t, Modifier.size(56.dp, 44.dp).clip(RoundedCornerShape(8.dp))) else if (t.kind == ThingKind.QUOTE) Box(Modifier.size(5.dp, 34.dp).clip(CircleShape).background(if (t.color != 0) Color(t.color) else p.view)) else if (t.kind != ThingKind.MEMO) glyph(t, i.done(t))?.let { Icon(it, 19.dp, tint(t)) }
+        Column(Modifier.weight(1f)) { if (t.kind == ThingKind.MEMO) HandText(title, 22.sp, lines = 2) else T(title.ifBlank { t.from.ifBlank { "사진" } }, 15.sp, weight = FontWeight.Medium, lines = 3, strike = i.done(t)); i.sub(t).takeIf { it.isNotEmpty() }?.let { T(it, 12.sp, color = p.mut, lines = 1) } }
+        if (t.id in i.pan.spots) T("판에 있음", 12.sp, color = p.tabs[4], lines = 1)
+    }
+}
+
+@Composable
+private fun ColumnScope.Days(i: IeumState, wide: Boolean) {
+    val p = LocalPalette.current; val s = i.s; var month by remember { mutableStateOf(YearMonth.from(i.day)) }
+    // 휴대폰은 한 주만 보여 그날 것이 바로 보인다. 크게 펴면 한 달이다
+    val short = !wide && !i.tall; val m = if (short) YearMonth.from(i.day) else month
+    fun go(k: Long) { if (short) { i.day = i.day.plusDays(7 * k); i.pick = emptyList() } else month = month.plusMonths(k) }
+    Row(verticalAlignment = Alignment.CenterVertically) { T("${m.year}년 ${m.monthValue}월", 16.sp, Modifier.weight(1f).then(if (wide) Modifier else Modifier.tap(if (short) "한 달 보기" else "한 주 보기") { month = m; i.tall = short }).padding(start = 4.dp, top = 10.dp, bottom = 10.dp), weight = FontWeight.Bold); IconTap(Glyph.LEFT, if (short) "앞 주" else "앞 달", size = 17.dp, box = 42.dp) { go(-1) }; IconTap(Glyph.RIGHT, if (short) "다음 주" else "다음 달", size = 17.dp, box = 42.dp) { go(1) } }
+    val weeks = monthWeeks(m, s.prefs.mondayFirst).let { l -> if (short) l.filter { i.day in it } else l }
+    Row { weeks[0].forEach { T(nameOf(it), 12.sp, Modifier.weight(1f), p.mut, align = TextAlign.Center) } }
+    weeks.forEach { w -> Row { w.forEach { d -> val mine = short || YearMonth.from(d) == m; val on = d == i.day; val l = if (mine) i.ofDay(d) else emptyList()
+        Box(Modifier.weight(1f).height(if (wide) 46.dp else 44.dp).then(if (mine) Modifier.carry(i, d, false, { i.ofDay(d) }, "${d.monthValue}월 ${d.dayOfMonth}일 보기") { i.day = d; i.pick = emptyList() } else Modifier), Alignment.TopCenter) { if (mine) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(top = 3.dp).size(30.dp).clip(CircleShape).background(if (on) p.cal else Color.Transparent), Alignment.Center) { T("${d.dayOfMonth}", 15.sp, color = if (on) p.onAccent else if (s.on(d).any { it.holiday } || d.dayOfWeek.value == 7) p.sun else p.ink, weight = if (on || d == s.today) FontWeight.Bold else FontWeight.Normal, lines = 1) }
+            Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(3.dp)) { repeat(l.size.coerceAtMost(3)) { Box(Modifier.size(4.dp).clip(CircleShape).background(p.cal)) } }
+        } }
+    } } }
+    val l = i.ofDay(i.day)
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("${i.day.monthValue}월 ${i.day.dayOfMonth}일", 16.sp, Modifier.weight(1f).padding(start = 4.dp), weight = FontWeight.Bold); if (l.size > 1) Quiet("하루 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(l, group = "${i.day.monthValue}월 ${i.day.dayOfMonth}일") } }
+    if (l.isEmpty()) Say("이날은 일정도 할 일도 없어요") else l.forEach { ThingRow(i, it, wide) }
+}
+
+/** 노트와 문서. 쪽을 누르면 펼치고, 끌면 통째로 놓인다 */
+@Composable
+private fun Books(i: IeumState, wide: Boolean, doc: Boolean) {
+    val p = LocalPalette.current; val books = LocalBooks.current ?: return; val live = books.live.filter { (it.id in books.texts) == doc && it.formId == null }
+    var book by rememberSaveable(doc) { mutableStateOf<String?>(if (doc) "" else null) }; var page by remember(doc, book) { mutableStateOf<Material?>(null) }; var word by rememberSaveable(doc) { mutableStateOf("") }
+    val b = live.firstOrNull { it.id == book }
+    page?.let { m -> OnePage(i, m, wide, { page = null }) { d -> page = d }; return }
+    if (b != null) { androidx.activity.compose.BackHandler { book = if (doc) "" else null }
+        val l by produceState<List<Material>?>(null, b.id) { value = books.model.pages(b.id, doc) }
+        Scrolled("b" + b.id) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { IconTap(Glyph.LEFT, "목록으로", size = 18.dp, box = 42.dp) { book = if (doc) "" else null }; T(books.name(b), 16.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1) }
+            Say("쪽을 누르면 펼쳐져요. 끌면 통째로 놓여요"); var most by remember(b.id) { mutableStateOf(24) }
+            l.orEmpty().take(most).chunked(if (wide) 2 else 3).forEach { r -> Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
+                r.forEach { x -> val t = Thing.page(x.place()); Column(Modifier.weight(1f).carry(i, x.pageId!!, wide, { listOf(t) }, "${x.page + 1}쪽 펼치기") { page = x }, horizontalAlignment = Alignment.CenterHorizontally) { TieCard(t.place!!.tie(), Modifier.fillMaxWidth().aspectRatio(.86f)); T("${x.page + 1}쪽" + if (t.id in i.pan.spots) ", 판에 있음" else "", 12.sp, Modifier.padding(top = 3.dp), if (t.id in i.pan.spots) p.tabs[4] else p.mut, lines = 1) } }
+                repeat((if (wide) 2 else 3) - r.size) { Spacer(Modifier.weight(1f)) }
+            } }
+            if ((l?.size ?: 0) > most) Quiet("더 보기", Modifier.fillMaxWidth(), Glyph.DOWN) { most += 48 }
+        }
+        return
+    }
+    val marks by produceState<List<Marked>?>(null, live.map { it.id }, doc) { if (doc) value = books.model.marks(live.map { it.id }) }
+    Scrolled("list$doc") {
+        if (doc) Segments(listOf("" to "칠한 글", "-" to "문서"), if (book == "-") "-" else "", Modifier.padding(vertical = 6.dp)) { book = it }
+        if (live.size > 6 || doc && book == "" && (marks?.size ?: 0) > 8) Find(word, if (doc && book == "") "칠한 글에서 찾기" else if (doc) "문서 이름" else "노트 이름") { word = it }
+        if (doc && book == "") { val l = marks ?: return@Scrolled
+            if (l.isEmpty()) Say("Viewer에서 칠한 글이 여기에 모여요") else l.filter { word.isBlank() || it.quote.contains(word.trim(), true) }.take(120).forEach { m -> ThingRow(i, Thing.quote(m.quote, m.at.place()).copy(color = m.color), wide) }
+        } else { val l = live.filter { word.isBlank() || books.name(it).contains(word.trim(), true) }
+            if (l.isEmpty()) Say(if (doc) "아직 문서가 없어요" else "아직 노트가 없어요")
+            l.take(60).forEach { n -> Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).tap { book = n.id }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { kr.ocrnote.ui.note.NoteFace(books.model, n, doc, Modifier.size(34.dp, 45.dp)); T(books.name(n), 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2); Icon(Glyph.RIGHT, 16.dp, p.mut) } }
+        }
+    }
+}
+fun Material.place() = Place(noteId, pageId, page, title, textbook, area)
+
+@Composable
+internal fun Find(v: String, hint: String, modifier: Modifier = Modifier, done: (() -> Unit)? = null, change: (String) -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.fillMaxWidth().padding(vertical = 5.dp).height(46.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Icon(Glyph.FIND, 17.dp, p.mut)
+        Box(Modifier.weight(1f), Alignment.CenterStart) { if (v.isEmpty()) T(hint, 15.sp, color = p.mut, lines = 1); BasicTextField(v, change, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = TextStyle(p.ink, 15.sp), singleLine = true, cursorBrush = SolidColor(p.tabs[4]), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (done == null) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Go), keyboardActions = if (done == null) androidx.compose.foundation.text.KeyboardActions.Default else androidx.compose.foundation.text.KeyboardActions(onGo = { done() })) }
+        if (v.isNotEmpty()) IconTap(Glyph.CLOSE, "지우기", size = 14.dp, box = 34.dp) { change("") }
+    }
+}
+
+/** 한 쪽을 크게 보고 문장이나 부분을 가져온다 */
+@Composable
+private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, turn: (Material) -> Unit) {
+    val p = LocalPalette.current; val books = LocalBooks.current ?: return; val context = LocalContext.current
+    androidx.activity.compose.BackHandler(onBack = back)
+    val pages by produceState<List<Material>>(emptyList(), m.noteId) { value = books.model.pages(m.noteId, m.textbook) }
+    val paper by produceState<Pair<Float, Float>?>(null, m.pageId) { value = books.model.paperSize(m.noteId, m.pageId!!) }
+    val lines by produceState<List<Pair<List<PaperBox>, String>>?>(null, m.pageId) { value = if (m.textbook) books.model.sentences(context, m) else emptyList() }
+    var cut by rememberSaveable(m.textbook) { mutableStateOf(!m.textbook) }; var sel by remember(m.pageId, cut) { mutableStateOf<PaperBox?>(null) }; val whole = Thing.page(m.place())
+    fun part(): Thing? = sel?.let { Thing.page(m.copy(area = listOf(it).encodeArea()).place()) }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconTap(Glyph.LEFT, "쪽 고르기로", size = 18.dp, box = 42.dp, onClick = back); T("${m.title} ${m.page + 1}쪽", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+            pages.getOrNull(m.page - 1)?.let { x -> IconTap(Glyph.UP, "앞쪽", size = 18.dp, box = 42.dp) { i.pick = emptyList(); turn(x) } }; pages.getOrNull(m.page + 1)?.let { x -> IconTap(Glyph.DOWN, "뒤쪽", size = 18.dp, box = 42.dp) { i.pick = emptyList(); turn(x) } }
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            if (m.textbook) Segments(listOf(false to "골라 오기", true to "오려 오기"), cut) { cut = it; i.pick = emptyList(); if (it && !wide) i.tall = true }
+            if (sel != null) Go(null, "조각 놓기") { part()?.let { i.place(listOf(it)) }; sel = null } else Quiet("통째로", g = Glyph.TRAY_IN, soft = true) { i.place(listOf(whole)) }
+        }
+        T(if (cut) "가져올 곳을 네모로 그리세요. 그린 조각을 판으로 끌어도 돼요" else if (lines?.isEmpty() == true) "이 쪽에는 고를 글자가 없어요. 오려 오기로 가져와 주세요" else "문장을 누르세요. 끌면 바로 놓여요", 13.sp, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), p.mut)
+        val (w, h) = paper ?: return@Column; val now by rememberUpdatedState(sel)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(w / h).then(if (!cut) Modifier else Modifier.semantics { contentDescription = "오려 올 쪽" }.pointerInput(m.pageId, w) { val k = size.width / w
+                awaitEachGesture { val down = awaitFirstDown(); val o = down.position / k; val s = now; if (s != null && o.x in s.x..s.x + s.w && o.y in s.y..s.y + s.h) return@awaitEachGesture; var moved = false
+                    while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; if (!c.pressed) break; if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                        if (moved) { c.consume(); val t = c.position / k; val x0 = minOf(o.x, t.x).coerceIn(0f, w); val y0 = minOf(o.y, t.y).coerceIn(0f, h); sel = PaperBox(x0, y0, maxOf(o.x, t.x).coerceIn(0f, w) - x0, maxOf(o.y, t.y).coerceIn(0f, h) - y0).takeIf { it.w > 12 && it.h > 12 } } }
+                    if (!moved) sel = null } }).drawWithContent { drawContent(); sel?.let { b -> val k = size.width / w; val o = Offset(b.x * k, b.y * k); val z = Size(b.w * k, b.h * k); drawRoundRect(p.tabs[4].copy(alpha = .1f), o, z, CornerRadius(5.dp.toPx())); drawRoundRect(p.tabs[4], o, z, CornerRadius(5.dp.toPx()), Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } }) {
+                TieCard(whole.place!!.tie(), Modifier.fillMaxSize()); val k = maxWidth / w
+                if (cut) sel?.let { b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).carry(i, "cut$b", wide, { listOfNotNull(part()) }, "오린 조각") {}) }
+                else lines.orEmpty().forEach { (boxes, text) -> val t = Thing.quote(text, m.copy(area = boxes.encodeArea()).place()); val on = i.pick.any { it.id == t.id }; boxes.forEachIndexed { n, b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).clip(RoundedCornerShape(3.dp)).background(if (on) p.tabs[4].copy(alpha = .28f) else Color.Transparent).carry(i, t.id + n, wide, { i.with(t) }, if (n == 0) text else "") { i.flip(t) }) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.Write(i: IeumState) {
+    val p = LocalPalette.current; var kind by rememberSaveable { mutableStateOf(ThingKind.MEMO) }; var text by rememberSaveable { mutableStateOf("") }; val memo = kind == ThingKind.MEMO
+    Segments(listOf(ThingKind.MEMO to "메모", ThingKind.TODO to "할 일", ThingKind.TEXT to "제목"), kind, Modifier.padding(vertical = 8.dp)) { kind = it }
+    Box(Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(14.dp)).background(if (memo) p.slip else p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(14.dp)) {
+        if (text.isEmpty()) T(when (kind) { ThingKind.MEMO -> "메모를 쓰세요"; ThingKind.TODO -> "할 일을 쓰세요"; else -> "가지나 묶음의 제목" }, 16.sp, color = p.mut)
+        BasicTextField(text, { text = if (memo) it else it.replace("\n", " ") }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = if (memo) TextStyle(p.ink, 25.sp, fontFamily = kr.itda.ui.Hand) else TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))
+    }
+    Go(null, "놓기", Modifier.fillMaxWidth().padding(top = 10.dp), text.isNotBlank()) { i.place(listOf(i.written(kind, text.trim()))); text = "" }
+    if (kind != ThingKind.TEXT) Say(if (memo) "여기서 쓴 메모는 Home에도 보여요" else "여기서 만든 할 일은 Home에도 보여요")
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 54.dp).tap { i.panel = null; i.hand = Hand.PEN }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(Glyph.PEN, 20.dp, p.note); T("판에 펜으로 바로 쓰기", 15.sp, weight = FontWeight.Medium) }
+}
+/** 새로 쓴 메모와 할 일은 앱의 메모와 할 일이 된다 */
+fun IeumState.written(kind: ThingKind, text: String): Thing = when (kind) {
+    ThingKind.MEMO -> s.addMemo(text).let { Thing.of(ThingKind.MEMO, it.id, it.title) }
+    ThingKind.TODO -> Todo(UUID.randomUUID().toString(), text, order = System.currentTimeMillis()).let { s.saveTodo(it); Thing.of(ThingKind.TODO, it.id, it.name) }
+    else -> Thing(newId(), ThingKind.TEXT, text)
+}
+
+@Composable
+private fun ColumnScope.Box1(i: IeumState, wide: Boolean) { val l = i.waiting; Say("아직 어느 판에도 없는 것이에요. 다른 앱에서 공유한 것도 여기에 와요"); if (l.isEmpty()) T("모아 둔 것이 없어요", 15.sp, Modifier.padding(vertical = 8.dp)) else l.forEach { ThingRow(i, it, wide) } }

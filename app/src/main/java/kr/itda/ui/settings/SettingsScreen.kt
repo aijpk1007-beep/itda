@@ -1,0 +1,153 @@
+package kr.itda.ui.settings
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kr.itda.core.Past
+import kr.itda.core.Show
+import kr.itda.data.Bright
+import kr.itda.data.HomePart
+import kr.itda.data.TiePrefs
+import kr.itda.ui.BackTile
+import kr.itda.ui.Glyph
+import kr.itda.ui.Icon
+import kr.itda.ui.LocalPalette
+import kr.itda.ui.Segments
+import kr.itda.ui.T
+import kr.itda.ui.TabIcon
+import kr.itda.ui.cal.CalState
+import kr.itda.ui.cal.SetTab
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.hold
+import kr.itda.ui.ieum.Find
+import kr.itda.ui.ieum.IeumState
+import kr.itda.ui.ieum.TieAt
+import kr.itda.ui.ieum.TieChoice
+import kr.itda.ui.tap
+import kr.ocrnote.ui.note.NotesModel
+import kr.ocrnote.ui.note.SettingItem
+import kr.ocrnote.ui.note.noteSettings
+import kr.ocrnote.ui.note.openBackup
+import kr.ocrnote.ui.note.readSettings
+
+/** 이름이 왼쪽, 고르는 것이 오른쪽. 좁으면 아래로 내려간다 */
+@Composable
+private fun One(name: String, choice: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { T(name, 15.sp, Modifier.padding(bottom = 6.dp), weight = FontWeight.Medium); choice() }
+@Composable
+private fun Go(name: String, now: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap(onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val p = LocalPalette.current
+    T(name, 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2); if (now.isNotEmpty()) T(now, 14.sp, color = p.mut, lines = 1); Icon(Glyph.RIGHT, 16.dp, p.mut) }
+@Composable
+private fun Flip(name: String, on: Boolean, hint: String? = null, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap { change(!on) }.semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "켬" else "끔" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+    val p = LocalPalette.current; Column(Modifier.weight(1f)) { T(name, 15.sp, weight = FontWeight.Medium); if (hint != null) T(hint, 12.sp, color = p.mut) }
+    Box(Modifier.size(48.dp, 28.dp).clip(CircleShape).background(if (on) p.home else p.mut.copy(alpha = .4f)).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(22.dp).clip(CircleShape).background(p.bg)) }
+}
+
+private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): List<SettingItem> { val o = s.prefs; val t = o.ties; fun tie(x: TiePrefs) { s.set(s.prefs.copy(ties = x)) }; fun shut(f: () -> Unit) { s.setting = null; f() }
+    return when (tab) {
+        SetTab.ALL -> listOf(
+            SettingItem("화면 밝기", "어둡게 다크 모드") { One("화면 밝기") { Segments(Bright.entries.map { it to it.label }, o.bright, Modifier.fillMaxWidth(), true) { s.set(o.copy(bright = it)) } } },
+            SettingItem("글자 크기", "크게") { One("글자 크기") { Segments(listOf(false to "기기 설정대로", true to "더 크게"), o.large, Modifier.fillMaxWidth(), true) { s.set(o.copy(large = it)) } } },
+            SettingItem("색 정하기", "일정 근무 파스텔") { Go("색 정하기") { s.sheet = Sheet.Colors } },
+            SettingItem("알림", "할 일 소리 기본 시각") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
+            SettingItem("위젯", "홈 화면 투명도") { One("위젯") { T("홈 화면의 빈 곳을 꾹 누르고 위젯에서 it:da를 고르세요. 크기, 밝기, 투명도는 놓은 위젯을 꾹 눌러 바꿔요.", 14.sp, color = LocalPalette.current.mut) } },
+            SettingItem("백업과 복원", "저장 옮기기 자동") { Go("백업과 복원") { shut { s.tab = 2; notes.close(); notes.openBackup() } } },
+            SettingItem("휴지통", "지운 이음 노트 되살리기") { Go("이음 휴지통", "${i.gone.size}") { s.sheet = Sheet.IeumTrash }; T("노트와 문서의 휴지통은 Note와 Viewer 책장의 ⋯에 있어요.", 13.sp, color = LocalPalette.current.mut) },
+            SettingItem("권한", "알림 사진 마이크 허용") { val c = LocalContext.current; Go("권한", "휴대폰 설정") { runCatching { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
+            SettingItem("앱 버전", "정보") { val c = LocalContext.current; val v = remember(c) { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() }; Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("앱 버전", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); T(v ?: "알 수 없음", 14.sp, color = LocalPalette.current.mut, lines = 1) } },
+        )
+        SetTab.HOME -> HomePart.entries.map { x -> SettingItem(x.label, "오늘 보여 줄 칸") { Flip(x.label, x !in o.homeOff) { on -> s.set(o.copy(homeOff = if (on) o.homeOff - x else o.homeOff + x)) } } }
+        SetTab.CAL -> listOf(
+            SettingItem("근무", "당번 비번 근무표 교대") { Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { shut { s.tab = 1; s.workOpen = true } } },
+            SettingItem("휴가 이름", "연가 육아시간 복무") { Go("휴가 이름") { s.sheet = Sheet.Cuts } },
+            SettingItem("할 일과 알림", "") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
+            SettingItem("색 정하기", "일정 근무") { Go("색 정하기") { s.sheet = Sheet.Colors } },
+            SettingItem("근무 모양", "파스텔 글자 그림") { One("근무 모양") { Segments(listOf(false to "글자만", true to "파스텔 바탕"), o.pastel) { s.set(o.copy(pastel = it)) } }; if (o.pastel) One("근무 앞 그림") { Segments(listOf(true to "넣기", false to "빼기"), o.pictures) { s.set(o.copy(pictures = it)) } } },
+            SettingItem("볼 것", "일정 근무") { One("볼 것") { Segments(Show.entries.map { it to it.label }, o.show) { s.set(o.copy(show = it)) } } },
+            SettingItem("일정 이름", "줄 수") { One("일정 이름") { Segments(listOf(1 to "한 줄", 2 to "두 줄"), o.lines) { s.set(o.copy(lines = it)) } } },
+            SettingItem("일정 색", "옅게 진하게") { One("일정 색") { Segments(listOf(false to "옅게", true to "진하게"), o.solid) { s.set(o.copy(solid = it)) } } },
+            SettingItem("지난 일정", "흐리게") { One("지난 일정") { Segments(Past.entries.map { it to it.label }, o.past) { s.set(o.copy(past = it)) } } },
+            SettingItem("메모", "숨김") { One("메모") { Segments(listOf(true to "보임", false to "숨김"), o.memos) { s.set(o.copy(memos = it)) } } },
+            SettingItem("한 주의 시작", "일요일 월요일") { One("한 주의 시작") { Segments(listOf(false to "일", true to "월"), o.mondayFirst) { s.set(o.copy(mondayFirst = it)) } } },
+            look(i, TieAt.CAL),
+        )
+        SetTab.NOTE -> noteSettings(notes) + look(i, TieAt.NOTE)
+        SetTab.VIEW -> readSettings(notes) + look(i, TieAt.VIEW)
+        SetTab.TIE -> listOf(
+            SettingItem("새 판을 열 때", "가져오기 빈 판") { One("새 판을 열 때") { Segments(listOf(true to "가져오기도 함께", false to "빈 판만"), t.panel, Modifier.fillMaxWidth(), true) { tie(t.copy(panel = it)) } } },
+            SettingItem("가져오기 자리", "패널 왼쪽 오른쪽") { One("가져오기 자리 (태블릿)") { Segments(listOf(true to "왼쪽", false to "오른쪽"), t.left, Modifier.fillMaxWidth(), true) { tie(t.copy(left = it)) } } },
+            SettingItem("인터넷", "브라우저 웹") { Flip("인터넷", t.web, "여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트와 일정은 나가지 않아요") { tie(t.copy(web = it)) } },
+            SettingItem("이음을 열면", "처음 화면 판 마인드맵") { One("이음을 열면") { Segments(listOf(false to "판", true to "마인드맵"), t.mapFirst, Modifier.fillMaxWidth(), true) { tie(t.copy(mapFirst = it)) } } },
+            SettingItem("주제가 여러 개면", "마인드맵 하나로") { One("주제가 여러 개면") { Segments(listOf(true to "주제마다 따로", false to "하나로 모으기"), t.apart, Modifier.fillMaxWidth(), true) { tie(t.copy(apart = it)) } } },
+            SettingItem("휴대폰은 전체 크기로 열기", "확대") { Flip("휴대폰은 전체 크기로 열기", t.fit) { tie(t.copy(fit = it)) } },
+        )
+    }
+}
+private fun look(i: IeumState, at: TieAt) = SettingItem("이음 보이기", "표시 옆에 숨기기") { One("이음 보이기") { Column { TieChoice(i, at) } } }
+
+/** 탭마다의 설정과 전체 설정. 휴대폰은 위에서 탭을 고르고 태블릿은 왼쪽에 늘어놓는다 */
+@Composable
+fun SettingsScreen(s: CalState, i: IeumState, notes: NotesModel) {
+    val p = LocalPalette.current; var tab by remember { mutableStateOf(s.setting ?: SetTab.ALL) }; s.setting?.let { tab = it }; var word by remember { mutableStateOf("") }
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).hold()) { val wide = maxWidth >= 600.dp
+        @Composable fun mark(x: SetTab) = Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (x == SetTab.ALL) p.s2 else p.tabsB[x.ordinal - 1]).padding(if (x == SetTab.ALL) 0.dp else 4.dp), Alignment.Center) { if (x == SetTab.ALL) Icon(Glyph.GEAR, 20.dp, p.ink) else TabIcon(x.ordinal - 1) }
+        @Composable fun page(modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            @Composable fun group(x: SetTab, l: List<SettingItem>) { if (l.isNotEmpty()) Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                T(x.label, 19.sp, Modifier.padding(top = 12.dp, bottom = 8.dp), if (x == SetTab.ALL) p.ink else p.tabs[x.ordinal - 1], FontWeight.Bold)
+                l.forEach { item -> key(x, item.name) { Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(16.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 2.dp)) { item.body(this) } } } } }
+            val w = word.trim()
+            if (w.isEmpty()) group(tab, items(tab, s, i, notes)) else { val found = SetTab.entries.map { x -> x to items(x, s, i, notes).filter { w in it.name || w in it.words || w in x.label } }; found.forEach { (x, l) -> group(x, l) }; if (found.all { it.second.isEmpty() }) T("찾는 설정이 없어요", 15.sp, Modifier.padding(24.dp), p.mut) }
+        }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BackTile("설정 닫기", p.home, p.homeB) { s.setting = null }; T("설정", 21.sp, weight = FontWeight.Bold) }
+            if (wide) Row(Modifier.weight(1f)) {
+                Column(Modifier.width(230.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { Find(word, "설정 찾기") { word = it }
+                    SetTab.entries.forEach { x -> val on = x == tab && word.isBlank(); Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.s2 else Color.Transparent).tap { word = ""; s.setting = x; tab = x }.padding(horizontal = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { mark(x); T(x.label, 15.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1) } } }
+                Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); key(tab) { page(Modifier.weight(1f).fillMaxHeight()) }
+            } else {
+                Find(word, "설정 찾기", Modifier.padding(horizontal = 16.dp)) { word = it }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) { SetTab.entries.forEach { x -> val on = x == tab && word.isBlank(); Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) p.s2 else Color.Transparent).tap { word = ""; s.setting = x; tab = x }.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) { mark(x); T(x.label, 11.5.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true) } } }
+                key(tab) { page(Modifier.weight(1f).fillMaxWidth()) }
+            }
+        }
+    }
+}

@@ -118,6 +118,8 @@ fun BoardView(s: CalState, id: String, wide: Boolean) {
                 T(e?.name ?: nearDay(target.day!!, s.today), 17.sp, weight = FontWeight.Bold, lines = 1)
                 T("${if (e != null) nearDay(e.day, s.today) else "날짜에 이은 것"} ${if (e != null) "이음 " else ""}${ties.size}", 13.sp, color = p.mut, lines = 1)
             }
+            val ieum = kr.itda.ui.ieum.LocalIeum.current
+            if (e != null && ieum != null) IconTap(Glyph.BRANCH, "이음 탭으로", size = 21.dp, box = 46.dp, color = p.tabs[4]) { s.board = null; s.tab = 4; ieum.fromEvent(e.id, e.name) }
             if (wide) {
                 Chip("선 긋기", Glyph.TIE, linking) { linking = !linking; first = null }
                 Chip("가지런히", Glyph.PAGES, false) { s.tidyBoard(Board(id, lines = board?.lines.orEmpty()).sorted(cards.map { it.id }, ::size)) }

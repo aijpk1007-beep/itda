@@ -131,6 +131,25 @@ class DataTest {
         }
     }
 
+    @Test fun `일곱째 판에서 넘어와도 자료가 남고 이음이 저장된다`() {
+        val name = "seven.db"; app.deleteDatabase(name)
+        val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/7.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n ->
+                val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } }
+            } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO board VALUES('e','','')"); db.version = 7
+        }
+        val x = kr.itda.core.Ieum("i", "점검 준비", made = 3).with(kr.itda.core.Thing.of(kr.itda.core.ThingKind.EVENT, "e")).pan(0) { it.copy(spots = mapOf("event:e" to kr.itda.core.Pt(1f, 2f))) }
+        repeat(2) { n -> Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
+            assertEquals("e", runBlocking { events().boards().first() }.single().eventId)
+            if (n == 0) runBlocking { events().changeIeums(listOf(x.row(), x.copy(id = "gone").row()), emptyList()); events().changeIeums(emptyList(), listOf("gone")) }
+            assertEquals(listOf(x), runBlocking { events().ieums().first() }.map { it.ieum() }); close()
+        } }
+    }
+
     @Test fun `할 일 알림은 완료와 미루기가 되고 출장은 끝을 묻는다`() {
         shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
         val dao = Store.get(app).events(); val at = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES).minusMinutes(1)

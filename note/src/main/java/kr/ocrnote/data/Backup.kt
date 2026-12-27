@@ -67,7 +67,7 @@ fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, ex
                 .use { it.moveToFirst(); it.getInt(0) }
             require(scope.note == null || count > 0)
             // 노트만 든 파일은 예전 앱도 열 수 있게 9로 적는다
-            zip.header(BackupInfo(System.currentTimeMillis(), count, if (extra != null) 10 else 9))
+            zip.header(BackupInfo(System.currentTimeMillis(), count, if (extra != null) 11 else 9))
             val files = linkedSetOf<String>()
             zip.part("rows.jsonl") { stream ->
                 val writer = stream.bufferedWriter()

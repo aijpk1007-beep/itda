@@ -77,6 +77,7 @@ fun EventBody(s: CalState, e: Event) {
             }
             TieStrip(s, Target(e.id), ties)
         }
+        kr.itda.ui.ieum.EventBoxes(s, e.id)
     }
 }
 

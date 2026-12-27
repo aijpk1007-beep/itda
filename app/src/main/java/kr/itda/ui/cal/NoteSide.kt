@@ -146,6 +146,7 @@ fun NoteSide(s: CalState, x: PageText) {
     Column(Modifier.fillMaxSize().background(p.bg).drawBehind { drawLine(p.ln, Offset.Zero, Offset(0f, size.height), 1.dp.toPx()) }) {
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 10.dp, top = 4.dp, bottom = 24.dp)) {
         DayTitle(s, x, d)
+        kr.itda.ui.ieum.SideBoxes(s, here, x.material.pageId)
         if (timed) SmallGrid(s, d, s.newLines(x, d), ::go) else {
             val list = s.on(d); val next = if (d == s.today) nextToday(s.events, s.today, s.minute)?.id else null
             if (list.isEmpty()) T("이 날은 비어 있어요.", 14.sp, Modifier.padding(vertical = 12.dp), p.mut)

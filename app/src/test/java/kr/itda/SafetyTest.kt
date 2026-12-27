@@ -50,24 +50,32 @@ class SafetyTest {
     private val prefs = ViewPrefs(lines = 3, plans = listOf(threeTwo(day)), cuts = mapOf("ㅈㄱ" to "점검"), pastel = true)
 
     private fun <T> io(f: suspend () -> T): T { var r: Result<T>? = null; Thread { r = runCatching { runBlocking { f() } } }.apply { start(); join() }; return r!!.getOrThrow() }
-    private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row())) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
+    private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row())); dao.changeIeums(listOf(ieum.row()), emptyList()) }; clip().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(4, 5)) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
+    private val ieum = Ieum("i", "점검 준비", made = 3).with(Thing.of(ThingKind.EVENT, events[0].id)).with(Thing("clip", ThingKind.CLIP, ratio = 1.5f)).pan(0) { it.copy(spots = mapOf("event:${events[0].id}" to Pt(1f, 2f), "clip" to Pt(300f, 2f))) }
+    private fun clip() = File(app.filesDir, "ieum/clip.jpg")
     private fun picture() = File(app.filesDir, "photos/abc.jpg")
-    private fun wipe() { io { dao.change(emptyList(), events.map { it.id }, memosGone = memos.map { it.id }, tiesGone = listOf("t1", "t2"), todosGone = listOf("d1"), recordsGone = listOf("r1")); Store.get(app).clearAllTables() }; ViewPrefs().save(app); picture().delete() }
+    private fun wipe() { io { dao.change(emptyList(), events.map { it.id }, memosGone = memos.map { it.id }, tiesGone = listOf("t1", "t2"), todosGone = listOf("d1"), recordsGone = listOf("r1")); Store.get(app).clearAllTables() }; ViewPrefs().save(app); picture().delete(); clip().delete() }
     private fun saved() = File(app.cacheDir, "all.ocrnote").also { f -> io { notes.backup(app.filesDir, BackupScope(), f.outputStream(), CalendarBackup(app)) } }
     private fun check() {
         val w = io { dao.whole() }
         assertEquals(events.toSet(), w.events.map { it.event() }.toSet()); assertEquals(memos.toSet(), w.memos.map { it.memo() }.toSet())
         assertEquals(setOf(tie, photo), w.ties.map { it.tie() }.toSet()); assertEquals(listOf(board), w.boards.map { it.board() })
         assertEquals(listOf(todo), w.todos.map { it.todo() }); assertEquals(listOf(record), w.records.map { it.record() })
-        assertArrayEquals(byteArrayOf(1, 2, 3), picture().readBytes())
+        assertArrayEquals(byteArrayOf(1, 2, 3), picture().readBytes()); assertEquals(listOf(ieum), io { dao.ieums().first() }.map { it.ieum() }); assertArrayEquals(byteArrayOf(4, 5), clip().readBytes())
         ViewPrefs.load(app).let { assertEquals(prefs, it) }
     }
 
     @Test fun `앱을 지웠다 깔아도 백업으로 모두 되돌아온다`() {
         fill(); val f = saved(); wipe()
-        ZipFile(f).use { z -> assertEquals(10, z.preview().version); assertTrue(CalendarBackup(app).describe(z).startsWith("일정 ${events.size}개, 할 일 1개")) }
+        ZipFile(f).use { z -> assertEquals(11, z.preview().version); assertTrue(CalendarBackup(app).describe(z).startsWith("일정 ${events.size}개, 할 일 1개")) }
         val before = CalendarBackup.restored.value
         io { notes.restore(app.filesDir, f, false, CalendarBackup(app)) }; check(); assertEquals(before + 1, CalendarBackup.restored.value)
+    }
+
+    @Test fun `이음에 놓인 사진과 조각은 치우지 않는다`() {
+        val l = listOf(ieum.with(Thing("photo:abc", ThingKind.PHOTO, "", Tie.PHOTO + "abc"))); fill(); val gone = File(app.filesDir, "ieum/gone.jpg").apply { writeBytes(byteArrayOf(1)) }; listOf(picture(), clip(), gone).forEach { it.setLastModified(1000) }
+        kr.itda.ui.cal.sweepPhotos(app, kr.itda.ui.ieum.usedPhotos(l)); kr.itda.ui.ieum.sweepClips(app, l); assertTrue(picture().exists() && clip().exists()); assertFalse(gone.exists())
+        kr.itda.ui.cal.sweepPhotos(app, emptySet()); assertFalse(picture().exists())
     }
 
     @Test fun `더하면 지금 것을 남기고 바꾸면 백업만 남는다`() {

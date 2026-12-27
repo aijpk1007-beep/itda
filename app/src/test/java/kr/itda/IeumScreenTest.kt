@@ -1,0 +1,138 @@
+package kr.itda
+
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.time.LocalDate
+import kr.itda.core.*
+import kr.itda.data.TieWay
+import kr.itda.ui.ItdaTheme
+import kr.itda.ui.cal.CalState
+import kr.itda.ui.cal.SetTab
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.ieum.IeumState
+import kr.itda.ui.ieum.Source
+import kr.itda.ui.ieum.shared
+import kr.itda.ui.ieum.webAddress
+import kr.itda.ui.ieum.webAllowed
+import kr.ocrnote.ui.note.NotesModel
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 이음 탭. 자료는 모두 예시다 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ko-rKR-w390dp-h800dp-port-420dpi")
+class IeumScreenTest {
+    @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
+    private lateinit var ie: IeumState
+    private lateinit var notes: NotesModel
+    private fun open(tab: Int = 4, dark: Boolean = false, fill: Boolean = true): CalState {
+        val s = Sample.state(); notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
+        s.todos = listOf(Todo("t1", "점검표 가져오기", s.today, 840), Todo("t2", "절연저항계 빌리기", s.today, null))
+        ie = IeumState(s); ie.show(if (fill) listOf(board(), Ieum("i2", "전기 공부 정리", made = 1, touched = 1).with(Thing.of(ThingKind.EVENT, "g")).pan(0) { it.copy(spots = mapOf("event:g" to Pt(40f, 40f))) }, box()) else emptyList()); s.tab = tab
+        c.setContent { ItdaTheme(dark) { App(s, notes, ie = ie, time = { s.now }) } }; settle(); return s
+    }
+    private fun box() = listOf(Thing.of(ThingKind.MEMO, "n3"), Thing.web("w9", "https://example.com/pump", "펌프 점검 순서", "example.com"), Thing("x9", ThingKind.TEXT, "예비 부품 확인")).fold(Ieum(Ieum.BOX, "모은 것")) { b, t -> b.with(t) }
+    private fun board(): Ieum {
+        val l = listOf(Thing.of(ThingKind.EVENT, "d"), Thing.of(ThingKind.TODO, "t1"), Thing.of(ThingKind.TODO, "t2"), Thing.of(ThingKind.MEMO, "n2"), Thing("p", ThingKind.PAGE, "", "study", null, 0, false, null, "전기 공부"), Thing("q", ThingKind.QUOTE, "절연저항은 1MΩ보다 커야 한다", "study", null, 0, false, "0,0,1,1", "전기 공부"),
+            Thing.web("w", "https://example.com/safe", "작업 전 안전 확인", "example.com"), Thing("g1", ThingKind.GROUP, "챙길 것"), Thing("x", ThingKind.TEXT, "11시까지 끝내기"))
+        val pan = Pan("판 1", mapOf("event:d" to Pt(300f, 60f), "todo:t1" to Pt(40f, 260f), "todo:t2" to Pt(40f, 340f), "memo:n2" to Pt(330f, 230f), "p" to Pt(620f, 40f), "q" to Pt(610f, 300f), "w" to Pt(330f, 420f), "x" to Pt(40f, 60f)),
+            listOf("event:d" to "g1", "event:d" to "memo:n2", "event:d" to "p", "p" to "q", "memo:n2" to "w"), mapOf("g1" to listOf("todo:t1", "todo:t2")))
+        return l.fold(Ieum("i1", "전기설비 점검 준비", made = 2, touched = 5)) { a, t -> a.with(t) }.pan(0) { pan }
+    }
+    private fun settle() { repeat(12) { Thread.sleep(30); c.waitForIdle() } }
+    private fun shot(name: String) { settle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png") }
+    private fun hit(t: String) { c.onAllNodesWithText(t).onFirst().performClick(); settle() }
+    private fun label(t: String) { c.onAllNodesWithContentDescription(t).onFirst().performClick(); settle() }
+
+    @Test fun `휴대폰에서 판과 마인드맵을 본다`() { walk("p") }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 판과 마인드맵을 본다`() { walk("t") }
+    @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세운 태블릿에서 판과 마인드맵을 본다`() { walk("u") }
+    private fun walk(k: String) {
+        val s = open(); shot("ie-$k-all"); c.onNodeWithText("전기설비 점검 준비").assertExists(); c.onNodeWithText("펌프 점검 순서").assertExists()
+        c.runOnIdle { ie.open("i1") }; shot("ie-$k-board")
+        c.runOnIdle { ie.sel = "event:d" }; shot("ie-$k-pick"); c.runOnIdle { ie.sel = null; ie.panel = Source.CAL }; shot("ie-$k-cal"); c.runOnIdle { ie.panel = Source.NOTE }; shot("ie-$k-note"); c.runOnIdle { ie.panel = Source.WRITE }; shot("ie-$k-write"); c.runOnIdle { ie.panel = Source.BOX }; shot("ie-$k-box"); c.runOnIdle { ie.panel = Source.NET }; shot("ie-$k-net")
+        c.runOnIdle { ie.panel = null; ie.sketch() }; shot("ie-$k-pre"); assertNotNull(ie.pre)
+        c.onAllNodes(hasText("마인드맵으로 옮기기") or hasText("마인드맵 만들기") or hasText("이대로 만들기")).let { l -> if (l.fetchSemanticsNodes().isNotEmpty()) l.onFirst().performClick() }; shot("ie-$k-map")
+        assertNotNull(ie.now!!.map); assertTrue(ie.mapOn)
+        c.runOnIdle { ie.sel = "g1" }; shot("ie-$k-twig"); c.runOnIdle { ie.sel = null; ie.shown = emptySet() }; shot("ie-$k-hide"); c.runOnIdle { ie.shown = null; ie.list = true }; shot("ie-$k-list"); c.runOnIdle { ie.list = false; ie.spreading = "g1" }; shot("ie-$k-spread")
+        hit("새 판에"); assertEquals(2, ie.now!!.pans.size); assertFalse(ie.mapOn); shot("ie-$k-two")
+        // 뒤로는 하나씩 닫고 목록으로 나온다
+        c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertNull(ie.id); assertEquals(4, s.tab)
+    }
+
+    @Test fun `새 판을 만들어 일정을 끌어다 놓고 되돌린다`() {
+        val s = open(fill = false); shot("ie-p-first"); hit("일정에서"); assertEquals(1, ie.live.size); assertEquals(Source.CAL, ie.panel); shot("ie-p-days")
+        // 누르면 고르고, 고른 것을 놓는다
+        val row = c.onAllNodesWithText("전기설비 점검", substring = true).filter(hasClickAction()).onFirst(); row.performClick(); settle(); assertEquals(1, ie.pick.size); shot("ie-p-picked")
+        c.runOnIdle { ie.place(ie.pick) }; settle(); assertTrue("event:d" in ie.pan); val n = ie.pan.spots.size
+        // 끌면 바로 놓인다
+        val from = c.onAllNodesWithText("점검표 가져오기", substring = true).onLast(); from.performScrollTo(); settle(); val b = from.fetchSemanticsNode().boundsInRoot.center; val high = c.onRoot().fetchSemanticsNode().size.height
+        c.onRoot().performTouchInput { down(b); advanceEventTime(700); moveBy(Offset(0f, -4f)); repeat(20) { moveTo(Offset(width * .5f, b.y + (high * .3f - b.y) * (it + 1) / 20f), 20) } }; shot("ie-p-drag"); c.onRoot().performTouchInput { up() }; settle()
+        assertTrue("todo:t1" in ie.pan); assertEquals(n + 1, ie.pan.spots.size)
+        c.runOnIdle { ie.undo() }; settle(); assertEquals(n, ie.pan.spots.size)
+        // 메모를 고치면 원본이 바뀐다
+        c.runOnIdle { ie.place(listOf(Thing.of(ThingKind.MEMO, "n3"))); ie.name("memo:n3", "드라이버와 장갑 챙기기") }; settle(); assertEquals("드라이버와 장갑 챙기기", s.memo("n3")!!.text)
+    }
+
+    @Test fun `손가락 두 개로 줄이고 카드를 옮긴다`() {
+        open(); c.runOnIdle { ie.open("i1") }; settle(); val z = ie.camera().zoom; assertTrue(z < 1f); val before = ie.pan.spots
+        c.onRoot().performTouchInput { pinch(center + Offset(-60f, 0f), center + Offset(-220f, 0f), center + Offset(60f, 0f), center + Offset(220f, 0f), 300) }; settle(); assertTrue(ie.camera().zoom > z * 1.5f); assertEquals(before, ie.pan.spots)
+        c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 90f) }; settle()
+        val at = c.onNodeWithContentDescription("카드 11시까지 끝내기").fetchSemanticsNode().boundsInRoot.center
+        c.onRoot().performTouchInput { down(at); advanceEventTime(600); repeat(10) { moveBy(Offset(0f, 12f), 20) }; up() }; settle(); assertNotEquals(before["x"], ie.pan.spots["x"]); assertEquals(before - "x", ie.pan.spots - "x")
+        c.runOnIdle { ie.undo() }; settle(); assertEquals(before, ie.pan.spots)
+    }
+
+    @Test fun `이음을 달력에서 고른 방식대로 보인다`() {
+        val s = open(1); c.runOnIdle { s.openDay(s.today, true); s.open(s.event("d")!!) }; settle(); shot("ie-p-calbox"); c.onAllNodesWithText("전기설비 점검 준비").onFirst().assertExists(); c.onAllNodesWithText("점검표 가져오기").onLast().assertExists()
+        c.runOnIdle { ie.goTo(Thing.of(ThingKind.TODO, "t1")) }; settle(); assertTrue(s.sheet is Sheet.TodoEdit); c.runOnIdle { s.sheet = Sheet.TieLook(kr.itda.ui.ieum.TieAt.CAL) }; shot("ie-p-look"); hit("표시만"); assertEquals(TieWay.MARK, s.prefs.ties.cal); c.runOnIdle { s.sheet = null }; shot("ie-p-calmark")
+        c.onAllNodesWithContentDescription("이음 전기설비 점검 준비").onFirst().performClick(); settle(); assertTrue(s.sheet is Sheet.TieSee); c.runOnIdle { s.sheet = Sheet.TieLook(kr.itda.ui.ieum.TieAt.CAL) }; settle(); hit("숨기기"); assertEquals(TieWay.OFF, s.prefs.ties.cal)
+    }
+
+    @Test fun `예전 일정 판을 새 이음으로 보내고 쪽을 이음에 넣는다`() {
+        val s = open(1); c.runOnIdle { s.openBoard("d") }; settle(); shot("ie-p-old"); label("이음 탭으로"); assertEquals(4, s.tab); assertEquals("전기설비 점검", ie.now!!.name); assertTrue("event:d" in ie.pan); assertTrue(ie.pan.lines.isNotEmpty()); shot("ie-p-from")
+        c.runOnIdle { ie.close(); s.sheet = Sheet.Into(listOf(Thing.of(ThingKind.MEMO, "n3"))) }; shot("ie-p-into"); c.onAllNodesWithText("전기설비 점검 준비").onLast().performClick(); settle(); assertTrue("memo:n3" in ie.live.first { it.id == "i1" }.pans[0])
+        c.runOnIdle { s.sheet = Sheet.IeumMenu("i1") }; shot("ie-p-menu"); hit("휴지통으로"); assertEquals(1, ie.gone.size); c.runOnIdle { ie.restore("i1") }; settle(); assertTrue(ie.gone.isEmpty())
+    }
+
+    @Test fun `노트 위에 이음이 보이고 눌러서 간다`() {
+        val s = open(2); c.runOnIdle { notes.openBook("study") }; c.waitUntil(15000) { settle(); notes.document != null && !notes.busy }; shot("ie-p-onnote")
+        c.onNode(hasContentDescription("이음 전기설비 점검 준비")).performClick(); shot("ie-p-notesee"); c.onAllNodesWithText("이음 열기").onFirst().performClick(); settle(); assertEquals(4, s.tab); assertEquals("i1", ie.id); shot("ie-p-flash")
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 노트 옆에 이음이 보인다`() { open(2); c.runOnIdle { notes.openBook("study") }; c.waitUntil(15000) { settle(); notes.document != null && !notes.busy }; shot("ie-t-onnote") }
+
+    @Test fun `설정은 탭마다 있고 찾을 수 있다`() {
+        val s = open(0); shot("se-p-home0"); label("설정"); assertEquals(SetTab.ALL, s.setting); shot("se-p-all")
+        for (x in SetTab.entries.drop(1)) { c.runOnIdle { s.setting = x }; shot("se-p-${x.name.lowercase()}") }
+        c.onNodeWithContentDescription("설정 찾기").performTextInput("돋보기"); shot("se-p-find"); c.onNode(hasText("돋보기") and hasClickAction() and !hasSetTextAction()).performClick(); settle(); assertFalse(notes.reader.let { readGlass(it) })
+        label("설정 닫기"); assertNull(s.setting)
+        c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.MEMO))) }; settle(); c.onNodeWithText("메모 적기").assertDoesNotExist()
+        for (t in 2..4) { c.runOnIdle { s.tab = t }; settle(); label("설정"); assertEquals(SetTab.entries[t + 1], s.setting); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertNull(s.setting); assertEquals(t, s.tab) }
+    }
+    private fun readGlass(r: Any): Boolean = c.activity.getSharedPreferences("reader", 0).getBoolean("glass", true)
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 설정`() { val s = open(1); for (x in SetTab.entries) { c.runOnIdle { s.setting = x }; shot("se-t-${x.name.lowercase()}") } }
+    @Test fun `어두운 화면`() { val s = open(4, true); shot("ie-d-all"); c.runOnIdle { ie.open("i1") }; shot("ie-d-board"); c.runOnIdle { s.setting = SetTab.TIE }; shot("se-d-tie") }
+
+    @Test fun `웹 주소는 안전한 것만 열고 공유한 글을 받는다`() {
+        assertEquals("https://example.com/a", webAddress("http://example.com/a")); assertEquals("https://example.com", webAddress(" example.com ")); assertTrue(webAddress("펌프 점검")!!.startsWith("https://m.search.naver.com/")); assertNull(webAddress("  "))
+        assertTrue(webAddress("3.5 규격")!!.startsWith("https://m.search")); listOf("http://a.com", "intent://x", "file:///data", "javascript:1", "content://a", "market://a", null).forEach { assertFalse("$it", webAllowed(it)) }; assertTrue(webAllowed("https://a.com"))
+        val w = shared("펌프 점검 순서 https://example.com/p?x=1", null, "a")!!; assertEquals(ThingKind.WEB, w.kind); assertEquals("펌프 점검 순서", w.text); assertEquals("https://example.com/p?x=1", w.ref); assertEquals("example.com", w.from)
+        assertEquals(ThingKind.TEXT, shared("예비 부품", null, "b")!!.kind); assertNull(shared("  ", null, "c"))
+    }
+    @Test fun `인터넷은 켜기 전에는 열리지 않는다`() {
+        val s = open(); c.runOnIdle { ie.open("i1"); ie.panel = Source.NET }; settle(); c.onNodeWithText("인터넷을 켤까요").assertExists(); c.onNodeWithContentDescription("찾을 말이나 주소").assertDoesNotExist(); assertFalse(s.prefs.ties.web)
+        hit("켜기"); assertTrue(s.prefs.ties.web); c.onNodeWithContentDescription("찾을 말이나 주소").assertExists(); shot("ie-p-net2")
+        c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); shot("ie-p-net3"); assertEquals("https://example.com/pump", ie.url)
+        hit("주소"); assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.ref == "https://example.com/pump" })
+    }
+}

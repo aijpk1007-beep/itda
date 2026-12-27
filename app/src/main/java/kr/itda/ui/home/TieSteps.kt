@@ -89,6 +89,7 @@ internal fun TieSteps(s: CalState, x: Sheet.PlaceBook) {
             Title("무엇을 이을까요")
             x.options.forEach { o -> Pick(what(o), if (o.pageId == null) "노트 한 권" else tiedTitle(o), { TieCard(o, Modifier.size(74.dp, 58.dp)) }) { what = o; step = if (where == null) 2 else 3 } }
             x.cut?.let { cut -> Pick("한 부분 고르기", "쪽에서 이을 부분을 둘러요", { Box(Modifier.size(74.dp, 58.dp).border(2.dp, p.cal, RoundedCornerShape(8.dp)), Alignment.Center) { Icon(Glyph.CUT, 22.dp, p.cal) } }) { s.sheet = null; cut() } }
+            Together(s, x.options)
         }
         2 -> what?.let { m ->
             Title(if (move != null) "어디로 옮길까요" else "어디에 이을까요")
@@ -98,6 +99,7 @@ internal fun TieSteps(s: CalState, x: Sheet.PlaceBook) {
                 Tab.DAY -> Days(s, m) { goal(At(Target(day = it))) }
                 Tab.BOOK -> Shelf(except = m.noteId.takeIf { m.pageId == null }) { goal(On(it.tie().place)) }
             }
+            if (move == null) Together(s, listOf(m))
         }
         else -> { val m = what ?: return; val g = where ?: return
             Title(if (move != null) "이리로 옮길까요" else "이렇게 이을까요")
@@ -110,6 +112,10 @@ internal fun TieSteps(s: CalState, x: Sheet.PlaceBook) {
         }
     }
 }
+
+/** 이음판으로 가는 길 */
+@Composable
+private fun Together(s: CalState, l: List<Tie>) { if (kr.itda.ui.ieum.LocalIeum.current != null && l.none { it.photo }) Next("이음판에 놓기", Glyph.BRANCH) { s.sheet = Sheet.Into(l.take(1).map { m -> m.memoId?.let { kr.itda.core.Thing.of(kr.itda.core.ThingKind.MEMO, it, m.name) } ?: kr.itda.core.Thing.page(m.place) }) } }
 
 private fun what(m: Tie) = when { m.memoId != null -> "메모"; m.photo -> "사진"; m.area != null -> "고른 부분"; m.pageId != null -> "이 쪽"; m.textbook -> "문서 전체"; else -> "노트 전체" }
 private fun goalName(s: CalState, g: Goal) = when (g) { is At -> s.event(g.t.eventId)?.name ?: s.nameOf(g.t.eventId) ?: g.t.day?.let { nearDay(it, s.today) }.orEmpty(); is On -> g.p.name }

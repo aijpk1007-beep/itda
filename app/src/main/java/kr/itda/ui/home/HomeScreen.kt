@@ -107,6 +107,7 @@ import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.Pill
 import kr.itda.ui.T
+import kr.itda.data.HomePart
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.DayRows
 import kr.itda.ui.cal.Sheet
@@ -161,7 +162,7 @@ private fun TodaySide(s: CalState, one: Boolean, pen: () -> Unit) = BoxWithConst
 
 @Composable
 private fun Today(s: CalState, pen: () -> Unit) {
-    val p = LocalPalette.current; val d = s.home
+    val p = LocalPalette.current; val d = s.home; val off = s.prefs.homeOff
     Column(Modifier.fillMaxWidth()) {
         Head(s, d)
         AnimatedContent(d, Modifier.fillMaxWidth(), {
@@ -173,10 +174,11 @@ private fun Today(s: CalState, pen: () -> Unit) {
                     Text(buildAnnotatedString { sayToday(s.events, s.book, s.today, s.minute).forEach { x -> if (x.strong) withStyle(SpanStyle(p.ink, fontWeight = FontWeight.ExtraBold)) { append(kr.itda.ui.keepWords(x.text)) } else append(x.text) } },
                         Modifier.padding(start = 2.dp, top = 10.dp), p.ink, 20.sp, fontWeight = FontWeight.Medium, lineHeight = 1.45.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
                 }
-                Memos(s, day, pen)
+                if (HomePart.MEMO !in off) Memos(s, day, pen)
                 if (day == s.today) {
                     val near = ddays(s.events, s.today).take(3)
-                    if (near.isNotEmpty()) Dday(s, near)
+                    if (near.isNotEmpty() && HomePart.DDAY !in off) Dday(s, near)
+                    if (HomePart.IEUM !in off) kr.itda.ui.ieum.LastIeum(s)
                 }
                 Spacer(Modifier.height(14.dp))
                 DayRows(s, day, s.on(day), s.book.spans(day), p.home, said = day == s.today, home = true)
@@ -267,9 +269,10 @@ private fun WeekStrip(s: CalState, d: LocalDate) {
 private fun Beside(s: CalState, toTop: () -> Unit) {
     val p = LocalPalette.current; val line = Modifier.drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
-        TodoBlock(s)
+        val off = s.prefs.homeOff
+        if (HomePart.TODO !in off) TodoBlock(s)
         val left = Flow.leftovers(s.events, s.today)
-        if (left.isNotEmpty()) Column {
+        if (left.isNotEmpty() && HomePart.LEFT !in off) Column {
             Heading("못 끝낸 것")
             left.forEach { l ->
                 val text = l.event.steps[l.index].text
@@ -281,7 +284,7 @@ private fun Beside(s: CalState, toTop: () -> Unit) {
             }
         }
         val next = upcoming(s.events, s.today)
-        if (next.isNotEmpty()) Column {
+        if (next.isNotEmpty() && HomePart.NEXT !in off) Column {
             Heading("다가오는 일정")
             next.forEach { (e, until) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).tap { s.select(e.day); if (!e.holiday) s.open(e); toTop() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {

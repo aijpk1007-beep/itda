@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 인터넷 권한은 손글씨 자료를 받을 때만 쓴다(note 모듈). 노트와 일정은 기기 밖으로 나가지 않는다 -->
+    <!-- 인터넷 권한은 손글씨 자료를 받을 때와, 사용자가 이음의 인터넷을 켜고 연 쪽을 보일 때만 쓴다. 노트와 일정은 기기 밖으로 나가지 않는다 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -28,6 +28,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- 다른 브라우저의 공유를 이음의 모은 것에 받는다 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
             <!-- 공책 백업 파일(.ocrnote) 열기 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -40,6 +46,9 @@
                 <data android:scheme="content" android:host="*" android:pathPattern=".*\\.ocrnote" android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- 웹 화면이 구글에 쓰임새를 보내지 않게 한다 -->
+        <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true" />
+        <meta-data android:name="android.webkit.WebView.EnableSafeBrowsing" android:value="false" />
         <receiver android:name=".data.ReminderReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

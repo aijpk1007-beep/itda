@@ -336,6 +336,10 @@ internal class InkSettings(context: Context) {
     fun openWith(value: WriteFirst) { opening = value; prefs.edit { putString("opening", value.name) } }
     var finger by mutableStateOf(prefs.getBoolean("finger", false))
         private set
+    /** 바로 쓰기로 만드는 노트의 종이. null이면 휴대폰은 줄, 태블릿은 빈 종이다 */
+    var paper by mutableStateOf(kr.ocrnote.data.Paper.entries.find { it.name == prefs.getString("paper", null) })
+        private set
+    fun usePaper(value: kr.ocrnote.data.Paper?) { paper = value; prefs.edit { putString("paper", value?.name) } }
     var whole by mutableStateOf(prefs.getBoolean("whole", true))
         private set
     var eraserSize by mutableIntStateOf(prefs.getInt("radius", 1))
