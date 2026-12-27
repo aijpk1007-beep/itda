@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -120,7 +122,7 @@ private fun BoxScope.TableFrame(desk: TableDesk, e: Element, g: Grid, scale: Pag
     fun px(v: Float) = scale.screen(v)
     val x = px(e.x); val y = px(e.y); val w = px(g.width); val h = px(g.height)
     /** 손짓 하나. 어디를 잡았는지는 닿을 때 정하고, 움직이지 않으면 누른 것으로 본다 */
-    fun Modifier.grab(what: (Offset) -> Pair<TableGrip, Int>?, tap: (Offset) -> Unit): Modifier {
+    fun Modifier.grab(what: (Offset) -> Pair<TableGrip, Int>?, slide: ((Offset, Offset) -> Unit)? = null, tap: (Offset) -> Unit): Modifier {
         val mine = arrayOfNulls<LayoutCoordinates>(1)
         return onGloballyPositioned { mine[0] = it }.pointerInput(e.id) {
             fun at(o: Offset) = whole[0]!!.localPositionOf(mine[0]!!, o)
@@ -134,6 +136,7 @@ private fun BoxScope.TableFrame(desk: TableDesk, e: Element, g: Grid, scale: Pag
                         val to = at(c.position); if ((to - from).getDistance() > viewConfiguration.touchSlop) far = true
                         c.consume(); if (!c.pressed) break
                         if (far && grip != null) desk.drag(grip.first, grip.second, zoom.points(to.x - from.x), zoom.points(to.y - from.y))
+                        else if (far) slide?.invoke(from, to)
                     }
                     if (ok && !far) tap(from) else desk.drop(ok)
                 } finally { desk.drop(false) }
@@ -142,21 +145,26 @@ private fun BoxScope.TableFrame(desk: TableDesk, e: Element, g: Grid, scale: Pag
     }
     fun Modifier.at(l: Float, t: Float) = offset { IntOffset(l.roundToInt(), t.roundToInt()) }
     with(density) {
-        val strip = 25.dp.toPx(); val reach = 32.dp.toPx(); val near = 11.dp.toPx(); val part = desk.part
+        val strip = 25.dp.toPx(); val reach = 32.dp.toPx(); val near = 11.dp.toPx(); val area = desk.picked(g); val line = desk.line
         // 쪽 끝에 붙은 표도 손잡이가 보이게 안쪽으로 당긴다
         val top = maxOf(0f, y - reach); val left = maxOf(0f, x - reach)
-        Box(Modifier.at(x, y).size(w.toDp(), h.toDp()).border(1.6.dp, tint))
+        Box(Modifier.at(x, y).size(w.toDp(), h.toDp()).drawBehind {
+            // 고른 칸은 옅게 칠하고 둘레를 긋는다
+            if (area != null) { val b = g.box(area); val o = Offset(px(b.x), px(b.y)); val z = Size(px(b.w), px(b.h)); drawRect(tint.copy(alpha = .16f), o, z); drawRect(tint, o, z, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
+        }.border(2.dp, tint))
+        fun rowsIn(o: Offset) = now.let { (a, b) -> b.row((zoom.points(o.y) - a.y).coerceIn(0f, b.height - .1f)) }
+        fun colsIn(o: Offset) = now.let { (a, b) -> b.col((zoom.points(o.x) - a.x).coerceIn(0f, b.width - .1f)) }
         val cols = List(g.cols.size + 1) { px(g.left(it)) }; val rows = List(g.rows.size + 1) { px(g.top(it)) }
-        Box(Modifier.at(x, top).size(w.toDp() + 12.dp, reach.toDp()).grab({ o -> val (a, b) = now; val i = b.cols.indices.firstOrNull { abs(zoom.screen(a.x + b.left(it) + b.cols[it].size) - o.x) < near }; i?.let { TableGrip.COL to it } }) { o -> val (a, b) = now; b.col(zoom.points(o.x) - a.x).takeIf { it >= 0 }?.let { desk.pick(false, it) } }
+        Box(Modifier.at(x, top).size(w.toDp() + 12.dp, reach.toDp()).grab({ o -> val (a, b) = now; val i = b.cols.indices.firstOrNull { abs(zoom.screen(a.x + b.left(it) + b.cols[it].size) - o.x) < near }; i?.let { TableGrip.COL to it } }, { a, b -> desk.pick(false, colsIn(a), colsIn(b), false) }) { o -> val (a, b) = now; b.col(zoom.points(o.x) - a.x).takeIf { it >= 0 }?.let { desk.pick(false, it) } }
             .drawBehind {
-                for (i in g.cols.indices) drawRoundRect(if (part == TableDesk.Part(false, i)) tint else soft, Offset(cols[i] + 1.dp.toPx(), reach - strip), Size(cols[i + 1] - cols[i] - 2.dp.toPx(), 21.dp.toPx()), CornerRadius(6.dp.toPx()))
+                for (i in g.cols.indices) drawRoundRect(if (line == false && area != null && i in area.c0..area.c1) tint else soft, Offset(cols[i] + 1.dp.toPx(), reach - strip), Size(cols[i + 1] - cols[i] - 2.dp.toPx(), 21.dp.toPx()), CornerRadius(6.dp.toPx()))
                 for (i in g.cols.indices) drawLine(tint, Offset(cols[i + 1], reach - 20.dp.toPx()), Offset(cols[i + 1], reach - 9.dp.toPx()), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-            }) { for (i in g.cols.indices) Box(Modifier.at(cols[i], 0f).size((cols[i + 1] - cols[i]).toDp(), reach.toDp()).semantics { contentDescription = "${i + 1}째 칸 고르기"; selected = part == TableDesk.Part(false, i); onClick { desk.pick(false, i); true } }) }
-        Box(Modifier.at(left, y).size(reach.toDp(), h.toDp() + 12.dp).grab({ o -> val (a, b) = now; val i = b.rows.indices.firstOrNull { abs(zoom.screen(a.y + b.top(it) + b.rows[it].size) - o.y) < near * .82f }; i?.let { TableGrip.ROW to it } }) { o -> val (a, b) = now; b.row(zoom.points(o.y) - a.y).takeIf { it >= 0 }?.let { desk.pick(true, it) } }
+            }) { for (i in g.cols.indices) Box(Modifier.at(cols[i], 0f).size((cols[i + 1] - cols[i]).toDp(), reach.toDp()).semantics { contentDescription = "${i + 1}째 칸 고르기"; selected = line == false && area != null && i in area.c0..area.c1; onClick { desk.pick(false, i); true } }) }
+        Box(Modifier.at(left, y).size(reach.toDp(), h.toDp() + 12.dp).grab({ o -> val (a, b) = now; val i = b.rows.indices.firstOrNull { abs(zoom.screen(a.y + b.top(it) + b.rows[it].size) - o.y) < near * .82f }; i?.let { TableGrip.ROW to it } }, { a, b -> desk.pick(true, rowsIn(a), rowsIn(b), false) }) { o -> val (a, b) = now; b.row(zoom.points(o.y) - a.y).takeIf { it >= 0 }?.let { desk.pick(true, it) } }
             .drawBehind {
-                for (i in g.rows.indices) drawRoundRect(if (part == TableDesk.Part(true, i)) tint else soft, Offset(reach - strip, rows[i] + 1.dp.toPx()), Size(21.dp.toPx(), rows[i + 1] - rows[i] - 2.dp.toPx()), CornerRadius(6.dp.toPx()))
+                for (i in g.rows.indices) drawRoundRect(if (line == true && area != null && i in area.r0..area.r1) tint else soft, Offset(reach - strip, rows[i] + 1.dp.toPx()), Size(21.dp.toPx(), rows[i + 1] - rows[i] - 2.dp.toPx()), CornerRadius(6.dp.toPx()))
                 for (i in g.rows.indices) drawLine(tint, Offset(reach - 20.dp.toPx(), rows[i + 1]), Offset(reach - 9.dp.toPx(), rows[i + 1]), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
-            }) { for (i in g.rows.indices) Box(Modifier.at(0f, rows[i]).size(reach.toDp(), (rows[i + 1] - rows[i]).toDp()).semantics { contentDescription = "${i + 1}째 줄 고르기"; selected = part == TableDesk.Part(true, i); onClick { desk.pick(true, i); true } }) }
+            }) { for (i in g.rows.indices) Box(Modifier.at(0f, rows[i]).size(reach.toDp(), (rows[i + 1] - rows[i]).toDp()).semantics { contentDescription = "${i + 1}째 줄 고르기"; selected = line == true && area != null && i in area.r0..area.r1; onClick { desk.pick(true, i); true } }) }
         val on = Light.onAccent
         Box(Modifier.at(left, top).size(reach.toDp()).grab({ TableGrip.MOVE to 0 }) {}.semantics { contentDescription = "표 옮기기" }) {
             Box(Modifier.align(Alignment.BottomEnd).padding(end = 3.dp, bottom = 3.dp).size(24.dp).background(tint, RoundedCornerShape(8.dp)).drawBehind { for (a in 0..1) for (b in 0..2) drawCircle(on, 1.5.dp.toPx(), Offset(size.width / 2 + (a * 6 - 3).dp.toPx(), size.height / 2 + (b * 5 - 5).dp.toPx())) })
@@ -171,6 +179,10 @@ private fun BoxScope.TableFrame(desk: TableDesk, e: Element, g: Grid, scale: Pag
         if (edge > 0) {
             more("줄 더하기", x + w / 2 - 31.dp.toPx(), y + h + 5.dp.toPx(), 62.dp, 22.dp, 8.dp, 5.dp, TableGrip.ROWS, desk::addRow)
             more("칸 더하기", right, y + h / 2 - high.toPx() / 2, 22.dp, high, 5.dp, 8.dp, TableGrip.COLS, desk::addCol)
+            val wide = whole[0]?.size?.width?.toFloat() ?: Float.MAX_VALUE
+            Box(Modifier.at(minOf(x + w - 7.dp.toPx(), wide - 40.dp.toPx()), y + h - 7.dp.toPx()).size(44.dp).grab({ TableGrip.SIZE to 0 }) {}.semantics { contentDescription = "표 크기" }) {
+                Box(Modifier.padding(4.dp).size(32.dp).shadow(3.dp, CircleShape).background(tint, CircleShape), Alignment.Center) { Icon(Glyph.RESIZE, 21.dp, on, 2.2f) }
+            }
         }
     }
 }
@@ -190,48 +202,116 @@ private fun CellField(desk: TableDesk, e: Element, g: Grid, at: Grid.Spot, scale
     BasicTextField(value, { value = it; desk.typed(it.text) }, Modifier.offset { IntOffset(scale.screen(e.x + b.x).roundToInt(), scale.screen(e.y + b.y).roundToInt()) }
         .width(maxOf(dp(b.w), 90.dp)).heightIn(min = maxOf(dp(b.h), 30.dp)).background(Color.White).border(2.dp, tint).padding(horizontal = dp(6 * u), vertical = dp(3 * u))
         .focusRequester(focus).onFocusChanged { if (it.isFocused) had = true else if (had) desk.stopTyping() }.semantics { contentDescription = "칸에 글 쓰기" },
-        textStyle = TextStyle(PaperColors.ink, sp(CellType.SIZE * u), fontFamily = family, lineHeight = sp(CellType.STEP * u)), cursorBrush = SolidColor(tint),
+        textStyle = TextStyle(PaperColors.ink, sp(CellType.SIZE * u), fontFamily = family, lineHeight = sp(CellType.STEP * u), textAlign = listOf(TextAlign.Start, TextAlign.Center, TextAlign.End)[g.style(at.row, at.col).align]), cursorBrush = SolidColor(tint),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { keys?.hide(); desk.stopTyping() }),
-        decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } })
+        decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart, propagateMinConstraints = true) { inner() } })
 }
 
-private enum class TableSheet { LOOK, SAVE }
+private enum class TableSheet { LOOK, FILL, SAVE }
 
-/** 고른 표에서 할 일. 줄이나 칸을 골랐으면 그 줄과 칸의 일이다 */
+/** 알리는 말, 그리고 위쪽 도구 줄이 없는 곳에서는 표 줄까지 보인다. 표 줄은 [strip]일 때 아래에 뜬다 */
 @Composable
-internal fun TableBar(model: NotesModel, modifier: Modifier, tint: Color, soft: Color) {
+internal fun TableBar(model: NotesModel, modifier: Modifier, tint: Color, soft: Color, strip: Boolean) {
     val desk = model.tables; val p = LocalPalette.current
-    var open by remember { mutableStateOf<TableSheet?>(null) }
     val said = desk.said; LaunchedEffect(said) { if (said != null) { delay(3500); if (desk.said == said) desk.said = null } }
     val held = desk.on?.takeIf { !model.ink.lasso && !model.ink.shapes }?.let { desk.find(it) }
-    BackHandler(held != null && open == null) { if (desk.typing != null) desk.stopTyping() else if (desk.part != null) desk.part = null else desk.clear() }
-    if (said != null) Box(modifier.padding(horizontal = 12.dp).softCard().clip(RoundedCornerShape(16.dp)).background(Color(0xFF292E36)).padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) { T(said, 14.sp, color = Color.White) }
-    else if (held != null && desk.typing == null && desk.draft == null) Row(modifier.padding(horizontal = 10.dp).softCard().clip(RoundedCornerShape(16.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(16.dp)).height(50.dp).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val part = desk.part
-        @Composable
-        fun item(t: String, enabled: Boolean = true, go: () -> Unit) = Box(Modifier.height(48.dp).alpha(if (enabled) 1f else .35f).then(if (enabled) Modifier.tap(onClick = go) else Modifier.semantics { disabled() }).padding(horizontal = 9.dp), Alignment.Center) { T(t, 15.sp, color = tint, weight = FontWeight.Bold, lines = 1) }
-        if (part != null) {
-            val n = (if (part.row) held.g.rows else held.g.cols).size
-            T("${part.at + 1}째 ${if (part.row) "줄" else "칸"}", 14.sp, Modifier.padding(end = 4.dp), p.mut, lines = 1)
-            item(if (part.row) "위로" else "왼쪽", part.at > 0) { desk.shift(-1) }; item(if (part.row) "아래로" else "오른쪽", part.at < n - 1) { desk.shift(1) }; item("넣기") { desk.insert() }; item("지우기", n > 1) { desk.remove() }
-        } else { T("표", 14.sp, Modifier.padding(end = 4.dp), p.mut); item("꾸미기") { open = TableSheet.LOOK }; item("내 표로 저장") { open = TableSheet.SAVE }; item("지우기") { desk.delete() } }
+    BackHandler(held != null) { if (desk.typing != null) desk.stopTyping() else if (desk.area != null) desk.area = null else desk.clear() }
+    Column(modifier.padding(horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (said != null) Box(Modifier.softCard().clip(RoundedCornerShape(16.dp)).background(Color(0xFF292E36)).padding(horizontal = 16.dp, vertical = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }) { T(said, 14.sp, color = Color.White) }
+        if (strip && held != null && desk.draft == null && !desk.inked) Box(Modifier.padding(top = 8.dp).softCard().clip(RoundedCornerShape(16.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(16.dp))) { TableStrip(model, tint, soft, Modifier, p.sf) }
     }
-    if (held == null) { LaunchedEffect(Unit) { open = null }; return }
-    val look = held.g.look
-    if (open == TableSheet.LOOK) ShelfSheet("표 꾸미기", { open = null }) {
+}
+
+/** 고른 표의 도구. 펜 줄 자리에 나온다 */
+@Composable
+internal fun TableStrip(model: NotesModel, tint: Color, soft: Color, modifier: Modifier, ground: Color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
+    val desk = model.tables; val p = LocalPalette.current; val g = desk.find()?.g ?: return
+    var open by remember { mutableStateOf<TableSheet?>(null) }; var spot by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val area = desk.picked(g); val first = g.style(area?.r0 ?: 0, area?.c0 ?: 0); val many = area != null && !area.single
+    val merged = area != null && g.area(area.r0, area.c0).let { !it.single && it == area }; val line = desk.line
+    val what = when { area == null -> "표 전체"; line == true && area.r0 == area.r1 -> "${area.r0 + 1}째 줄"; line == false && area.c0 == area.c1 -> "${area.c0 + 1}째 칸"
+        many && !merged -> "${area.r1 - area.r0 + 1}줄 ${area.c1 - area.c0 + 1}칸"; else -> "${area.r0 + 1}줄 ${area.c0 + 1}칸" }
+    fun pop(s: TableSheet, at: androidx.compose.ui.geometry.Rect) { spot = at; open = if (open == s) null else s }
+    @Composable
+    fun item(icon: Glyph, label: String, on: Boolean? = null, enabled: Boolean = true, name: String = label, go: (androidx.compose.ui.geometry.Rect) -> Unit) = StripTap(icon, label, on = on, enabled = enabled, name = name, tint = tint, soft = soft, action = go)
+    val one = area != null && (if (line == true) area.r0 == area.r1 else if (line == false) area.c0 == area.c1 else false)
+    Strip(rememberStrip(), listOf<Pair<Any, @Composable () -> Unit>>(
+        "what" to { Column(Modifier.widthIn(min = 72.dp).padding(horizontal = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally) { T(what, 14.sp, color = tint, weight = FontWeight.Bold, lines = 1); T("고름", 11.sp, color = p.mut) }
+            item(Glyph.CLOSE, "닫기") { desk.clear() } },
+        "look" to { item(Glyph.TABLE_LOOK, "표 모양", open == TableSheet.LOOK) { pop(TableSheet.LOOK, it) } },
+        "cell" to {
+            item(Glyph.FILL, "칸 색", open == TableSheet.FILL) { pop(TableSheet.FILL, it) }
+            item(Glyph.BOLD, "굵게", first.bold) { val v = !first.bold; desk.style { it.copy(bold = v) } }
+            for ((i, x) in listOf(Glyph.ALIGN_LEFT to "왼쪽", Glyph.ALIGN_MID to "가운데", Glyph.ALIGN_RIGHT to "오른쪽").withIndex()) item(x.first, x.second, first.align == i) { desk.style { it.copy(align = i) } }
+        },
+        "size" to {
+            if (merged) item(Glyph.SPLIT, "나누기") { desk.split() } else item(Glyph.MERGE, "합치기", enabled = many) { desk.merge() }
+            item(Glyph.SAME_WIDE, "너비 같게") { desk.even(false) }; item(Glyph.SAME_HIGH, "높이 같게") { desk.even(true) }
+        },
+        "line" to {
+            item(Glyph.ROW_IN, "줄 넣기") { desk.insert(true) }; item(Glyph.COL_IN, "칸 넣기") { desk.insert(false) }
+            item(Glyph.ROW_OUT, "줄 지우기", enabled = desk.canRemove(g, true)) { desk.remove(true) }; item(Glyph.COL_OUT, "칸 지우기", enabled = desk.canRemove(g, false)) { desk.remove(false) }
+            // 줄이나 칸 하나를 골랐을 때만 자리를 옮긴다
+            if (one && line == true) { item(Glyph.UP, "위로", name = "줄 위로 옮기기", enabled = area!!.r0 > 0) { desk.shift(-1) }; item(Glyph.DOWN, "아래로", name = "줄 아래로 옮기기", enabled = area.r1 < g.rows.lastIndex) { desk.shift(1) } }
+            if (one && line == false) { item(Glyph.LEFT, "앞으로", name = "칸 앞으로 옮기기", enabled = area!!.c0 > 0) { desk.shift(-1) }; item(Glyph.RIGHT, "뒤로", name = "칸 뒤로 옮기기", enabled = area.c1 < g.cols.lastIndex) { desk.shift(1) } }
+        },
+        "whole" to { item(Glyph.SAVE, "내 표로 저장") { open = TableSheet.SAVE }; item(Glyph.TRASH, "표 지우기") { desk.delete() } },
+    ), modifier, tint = tint, ground = ground)
+    if (open == TableSheet.LOOK || open == TableSheet.FILL) androidx.compose.ui.window.Popup(remember(spot) { Below(spot) }, { open = null }, androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        if (open == TableSheet.LOOK) LookPanel(desk, g.look, tint, soft) else ToolCard(Modifier.width(320.dp)) {
+            T("칸 색: $what", 16.sp, Modifier.padding(start = 6.dp, top = 4.dp, bottom = 4.dp), weight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { CELL_FILL.forEachIndexed { i, c -> Swatch("칸 색 ${CELL_NAMES[i]}", if (i == 0) Color.White else Color(c), first.fill == i, tint, i == 0) { desk.style { it.copy(fill = i) } } } }
+        }
+    }
+    if (open == TableSheet.SAVE) SaveTable(desk, tint) { open = null }
+}
+
+/** 누른 단추 아래, 자리가 없으면 위에 둔다 */
+private class Below(val at: androidx.compose.ui.geometry.Rect) : androidx.compose.ui.window.PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) = IntOffset(
+        (at.center.x - popupContentSize.width / 2).roundToInt().coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)),
+        if (anchorBounds.bottom + popupContentSize.height <= windowSize.height) anchorBounds.bottom else maxOf(0, anchorBounds.top - popupContentSize.height))
+}
+
+@Composable
+private fun Swatch(label: String, color: Color, on: Boolean, tint: Color, none: Boolean = false, go: () -> Unit) = Box(Modifier.size(42.dp).selectable(on, role = Role.RadioButton, onClick = go).semantics { contentDescription = label }, Alignment.Center) {
+    if (on) Box(Modifier.size(34.dp).border(2.dp, tint, CircleShape))
+    Box(Modifier.size(26.dp).background(color, CircleShape).border(1.dp, Color.Black.copy(alpha = .16f), CircleShape).drawBehind { if (none) drawLine(Color(0xFFC23B3B), Offset(size.width * .2f, size.height * .8f), Offset(size.width * .8f, size.height * .2f), 1.6.dp.toPx()) })
+}
+
+/** 표 모양: 준비한 여섯과 직접 고르기 */
+@Composable
+private fun LookPanel(desk: TableDesk, look: GridLook, tint: Color, soft: Color) {
+    val p = LocalPalette.current
+    ToolCard(Modifier.width(336.dp)) {
+        T("표 모양", 16.sp, Modifier.padding(start = 6.dp, top = 4.dp, bottom = 6.dp), weight = FontWeight.Bold)
+        for (three in GridLook.ready.chunked(3)) Row(Modifier.fillMaxWidth()) { for ((name, x) in three) Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (look == x) soft else Color.Transparent).selectable(look == x, role = Role.RadioButton) { desk.dress(x) }.padding(8.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
+            Canvas(Modifier.fillMaxWidth().height(46.dp).background(Color.White)) {
+                val g = Grid.of("", 3, 3, size.width / 3, size.height / 3, x); val pen = CanvasPen(drawContext.canvas.nativeCanvas, android.graphics.Typeface.DEFAULT)
+                for (r in 0..2) g.fillAt(r, 0).let { if (it != 0) pen.fill(0f, g.top(r), g.width, g.rows[r].size, it) }
+                val c = TABLE_INK[x.ink]; val w = x.weight * density; for (i in 0..3) { pen.line(0f, g.top(i), g.width, g.top(i), w, c); if (!x.open) pen.line(g.left(i), 0f, g.left(i), g.height, w, c) }
+            }
+            T(name, 13.sp, Modifier.padding(top = 5.dp), if (look == x) tint else p.ink, if (look == x) FontWeight.Bold else FontWeight.Normal, 1)
+        } }
+        Line()
         @Composable
-        fun line(title: String, body: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { T(title, 15.sp, Modifier.width(60.dp)); Spacer(Modifier.weight(1f)); body() }
-        line("선 색") { TABLE_INK.forEachIndexed { i, c -> Box(Modifier.size(48.dp).selectable(look.ink == i, role = Role.RadioButton) { desk.look { it.copy(ink = i) } }.semantics { contentDescription = "선 색 ${i + 1}" }, Alignment.Center) { Box(Modifier.size(34.dp).border(if (look.ink == i) 2.dp else 0.dp, if (look.ink == i) tint else Color.Transparent, CircleShape), Alignment.Center) { Box(Modifier.size(24.dp).background(Color(c), CircleShape)) } } } }
+        fun line(title: String, body: @Composable RowScope.() -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) { T(title, 14.sp, Modifier.width(48.dp), p.mut); Spacer(Modifier.weight(1f)); body() }
+        line("선 색") { TABLE_INK.forEachIndexed { i, c -> Swatch("선 색 ${i + 1}", Color(c), look.ink == i, tint) { desk.look { it.copy(ink = i) } } } }
         @Composable
-        fun choice(t: String, on: Boolean, go: () -> Unit) = Box(Modifier.padding(start = 4.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) soft else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = go).padding(horizontal = 11.dp), Alignment.Center) { T(t, 15.sp, color = if (on) tint else p.ink, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
+        fun choice(t: String, on: Boolean, go: () -> Unit) = Box(Modifier.padding(start = 2.dp).height(40.dp).clip(RoundedCornerShape(12.dp)).background(if (on) soft else Color.Transparent).selectable(on, role = Role.RadioButton, onClick = go).padding(horizontal = 9.dp), Alignment.Center) { T(t, 14.sp, color = if (on) tint else p.ink, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
         line("굵기") { for ((v, t) in listOf(1f to "얇게", 1.8f to "보통", 3f to "굵게")) choice(t, look.weight == v) { desk.look { it.copy(weight = v) } } }
         line("바탕") { listOf("투명", "흰색", "노랑", "파랑", "초록").forEachIndexed { i, t -> choice(t, look.fill == i) { desk.look { it.copy(fill = i) } } } }
         Check("제목 줄", look.head, tint) { v -> desk.look { it.copy(head = v) } }
     }
-    if (open == TableSheet.SAVE) ShelfSheet("내 표로 저장", { open = null }) {
+}
+
+@Composable
+private fun SaveTable(desk: TableDesk, tint: Color, close: () -> Unit) {
+    val p = LocalPalette.current
+    ShelfSheet("내 표로 저장", close) {
         var name by remember { mutableStateOf("") }; var row by remember { mutableStateOf(true) }; var col by remember { mutableStateOf(true) }
         val focus = remember { FocusRequester() }; LaunchedEffect(Unit) { delay(250); runCatching { focus.requestFocus() } }
-        fun save() { if (name.isBlank()) { runCatching { focus.requestFocus() }; return }; desk.save(name.trim(), row, col); open = null }
+        fun save() { if (name.isBlank()) { runCatching { focus.requestFocus() }; return }; desk.save(name.trim(), row, col); close() }
         BasicTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focus).semantics { contentDescription = "표 이름" }, textStyle = TextStyle(p.ink, 16.sp), singleLine = true, cursorBrush = SolidColor(tint), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),
             decorationBox = { inner -> Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp), Alignment.CenterStart) { if (name.isEmpty()) T("표 이름", 16.sp, color = p.mut); inner() } })
         Check("첫 줄의 글 남기기", row, tint) { row = it }; Check("첫 칸의 글 남기기", col, tint) { col = it }

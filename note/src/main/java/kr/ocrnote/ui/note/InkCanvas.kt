@@ -552,7 +552,7 @@ internal class PageInk {
                                 continue
                             }
                         }
-                        // 손가락으로 고른 표를 끌면 옮기고, 톡 누르면 그 칸에 글을 친다
+                        // 고른 표를 손가락으로 훑으면 칸들을 고르고, 고른 칸을 다시 누르면 글을 친다
                         val dragged = table
                         if (dragged != null) {
                             val (id, from) = dragged
@@ -560,9 +560,9 @@ internal class PageInk {
                             if (c == null || pen != null || two.size > 1 || c.isConsumed && !c.pressed) { model.tables.drop(false); table = null }
                             else if (!c.pressed) {
                                 if (model.tables.draft != null) model.tables.drop(true)
-                                else if (!far) model.tables.tap(pageId, InkPoint(transform.points(c.position.x), transform.points(c.position.y)))
+                                else if (!far) model.tables.tap(pageId, InkPoint(transform.points(c.position.x), transform.points(c.position.y)), model.ink.text)
                                 table = null
-                            } else if (far || model.tables.draft != null) model.tables.drag(TableGrip.MOVE, 0, transform.points(c.position.x - from.x), transform.points(c.position.y - from.y))
+                            } else if (far) model.tables.sweep(InkPoint(transform.points(from.x), transform.points(from.y)), InkPoint(transform.points(c.position.x), transform.points(c.position.y)))
                             if (pen == null && two.size < 2) { event.changes.forEach { it.consume() }; continue }
                         }
                         if (writing != null && finger && event.changes.count { it.pressed } > 1) {

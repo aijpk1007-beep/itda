@@ -66,7 +66,7 @@ class NoteScreenTest {
         open(); shot("nt-home"); c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); shot("nt-edit"); assertTrue(notes.editingBook)
     }
 
-    private fun tap(label: String) { c.onNodeWithContentDescription(label).performClick(); settle() }
+    private fun tap(label: String) { c.onNodeWithContentDescription(label).press(); settle() }
     private fun edit() { open(); c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); settle() }
 
     @Test fun `도구 창들`() {

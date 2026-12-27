@@ -41,6 +41,8 @@ import kr.ocrnote.data.MarkStyle
 import kr.ocrnote.data.Strength
 import kr.ocrnote.data.Tint
 import kr.ocrnote.data.Note
+import kr.ocrnote.data.Document
+import kr.ocrnote.data.color
 import kr.ocrnote.data.Page
 import kr.ocrnote.data.Sheet
 import kr.ocrnote.pdf.cacheText
@@ -56,8 +58,8 @@ internal enum class MarkWay(val label: String) { FIT("줄 맞춤"), FREE("자유
 internal enum class MarkFilter(val label: String) { ALL("전체"), INK("형광펜"), MEMO("스티커메모"), CLIP("발췌") }
 enum class ReadMode { BOOK, BOTH }
 
-/** 고른 자리. [mark]가 있으면 이미 있는 표시를 고른 것이다 */
-internal data class Pick(val pageId: String, val boxes: List<PaperBox>, val text: String = "", val mark: String? = null, val from: Spot? = null, val to: Spot? = null, val box: Boolean = false)
+/** 고른 자리. [mark]가 있으면 이미 있는 표시를 고른 것이다. [seed]는 처음 누른 글자다 */
+internal data class Pick(val pageId: String, val boxes: List<PaperBox>, val text: String = "", val mark: String? = null, val from: Spot? = null, val to: Spot? = null, val box: Boolean = false, val seed: Spot? = null)
 
 /** 아래에서 올라오는 창 */
 internal sealed interface ReadSheet {
@@ -233,7 +235,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.openBook(id, page)
     }
 
-    private fun leaveBook() { book.cameFrom = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
+    private fun leaveBook() { leaveStops(false); book.cameFrom = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
 
     /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
     internal fun arrived() {
@@ -377,7 +379,48 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         }
         pick = null
     }
-    internal fun choose(m: Highlight) { pick = Pick(m.pageId, m.boxes, m.quote, m.id, box = m.style == MarkStyle.BOX) }
+    /** 칠한 곳을 고른다. 글을 칠한 것이면 양끝 손잡이가 다시 나온다 */
+    internal fun choose(m: Highlight) { val e = if (m.style == MarkStyle.BOX) null else texts[m.pageId]?.ends(m.boxes); pick = Pick(m.pageId, m.boxes, m.quote, m.id, e?.first, e?.second, m.style == MarkStyle.BOX) }
+    /** 칠한 글의 길이를 고친다 */
+    internal fun reshape(old: Highlight, p: Pick) {
+        val next = old.copy(area = p.boxes.encodeArea(), quote = p.text)
+        book.mark(old.pageId) { l -> l.mapNotNull { if (it.id == old.id) next else if (old.style == MarkStyle.FILL) it.under(next) else it } }
+        pick = p.copy(mark = old.id)
+    }
+    internal enum class Span(val label: String) { WORD("단어"), SENTENCE("문장"), PARAGRAPH("문단") }
+    internal fun span(p: Pick, kind: Span): Pick? {
+        val t = texts[p.pageId] ?: return null; val a = p.from ?: return null; val b = p.to ?: return null
+        val (s, e) = when (kind) { Span.WORD -> t.words(p.seed?.takeIf { it >= minOf(a, b) && it <= maxOf(a, b) } ?: minOf(a, b)); Span.SENTENCE -> t.sentence(a, b); Span.PARAGRAPH -> t.paragraph(a, b) }
+        return t.letters(s, e).let { p.copy(boxes = it.boxes, text = it.text, from = s, to = e) }
+    }
+    internal fun widen(kind: Span) { val p = pick ?: return; val next = span(p, kind) ?: return; val old = marked(p); if (old != null) reshape(old, next) else pick = next }
+
+    /** 표시 띠에서 갈 수 있는 자리: 칠한 곳, 메모, 발췌, 책갈피 */
+    internal class Stop(val id: String, val index: Int, val at: Float, val color: Int, val text: String, val box: PaperBox?)
+    internal fun stops(doc: Document): List<Stop> = doc.sheets.flatMapIndexed { i, s ->
+        val h = s.page.height
+        (s.marks.mapNotNull { m -> m.boxes.takeIf { it.isNotEmpty() }?.let { b -> Stop(m.id, i, (b[0].y / h).coerceIn(0f, 1f), m.color, m.quote.ifBlank { m.memo }.ifBlank { "그림에 붙인 메모" }, b.around()) } } +
+            clips[s.page.id].orEmpty().map { c -> Stop("clip/${c.destination}/${c.region.left}/${c.region.top}", i, c.region.top.coerceIn(0f, 1f), 0xFF7954A5.toInt(), "발췌", c.box(s.page)) } +
+            listOfNotNull(s.page.bookmark?.let { Stop("page/${s.page.id}", i, 0f, 0xFF7954A5.toInt(), it.ifBlank { "책갈피" }, null) })).sortedBy { it.at }
+    }
+    /** 지금 보고 있는 표시. 있으면 아래에 앞뒤 표시로 가는 단추가 나온다 */
+    internal var stopId by mutableStateOf<String?>(null)
+    internal fun visit(s: Stop) {
+        val page = book.document?.sheets?.getOrNull(s.index)?.page ?: return
+        if (stopId == null) bookId?.let { stopFrom = Goal(book.current, prefs.getFloat("$it.at", 0f).takeIf { f -> f > 0f }) }
+        pick = null; sheet = null; stopId = s.id
+        go(s.index, s.at - .35f, (s.box?.x ?: 0f) / page.width); flash = s.box?.let { Flash(page.id, it.x, it.y, it.w, it.h) }
+    }
+    /** 표시로 가기 전에 보던 자리 */
+    private var stopFrom: Goal? = null
+    internal fun leaveStops(back: Boolean) {
+        stopId = null; val g = stopFrom; stopFrom = null
+        if (back && g != null) { go(g.index, g.at); book.cameFrom = null; flash = null }
+    }
+    /** 손가락에 가린 글을 크게 보일 자리. 쪽과 그 안의 자리다 */
+    internal var lens by mutableStateOf<Pair<String, Offset>?>(null)
+    /** 길이를 고치는 중인 표시. 그동안은 [brushing]이 대신 보인다 */
+    internal var reshaping by mutableStateOf<String?>(null)
 
     internal fun bookmark(index: Int) {
         val page = book.document?.sheets?.getOrNull(index)?.page ?: return

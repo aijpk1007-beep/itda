@@ -67,12 +67,62 @@ class ReadText private constructor(val rows: List<List<PdfBox>>, private val sid
     }.trim()
 
     /** 두 자리 사이를 낱말 단위로 넓혀 고른다 */
-    fun pick(a: Spot, b: Spot): TextPick {
+    fun pick(a: Spot, b: Spot): TextPick = words(a, b).let { letters(it.first, it.second) }
+
+    /** 낱말의 첫 글자와 끝 글자까지 넓힌 두 자리 */
+    fun words(a: Spot, b: Spot = a): Pair<Spot, Spot> {
         val (start, end) = if (a <= b) a to b else b to a
         var s = start.cell; var e = end.cell
         val first = rows[start.row]; val last = rows[end.row]
         while (s > 0 && !blank(first, s) && !blank(first, s - 1) && !gap(first, s)) s--
         while (e < last.lastIndex && !blank(last, e) && !blank(last, e + 1) && !gap(last, e + 1)) e++
+        return Spot(start.row, s) to Spot(end.row, e)
+    }
+
+    /** 이 줄이 앞줄에서 이어지는 문단인가. 벌어졌거나, 들여 썼거나, 앞줄이 일찍 끝났으면 새 문단이다 */
+    private fun follows(r: Int): Boolean {
+        if (r < 1 || side.getOrNull(r) != side.getOrNull(r - 1)) return false
+        val a = bounds[r - 1]; val b = bounds[r]; val h = minOf(a.bottom - a.top, b.bottom - b.top); val tall = maxOf(a.bottom - a.top, b.bottom - b.top)
+        val gap = b.top - a.bottom
+        return gap > -h * .5f && gap < h * 1.1f && tall < h * 1.3f && kotlin.math.abs(b.left - a.left) < h * 1.2f && a.right > b.right - h * 3
+    }
+    fun paragraph(a: Spot, b: Spot = a): Pair<Spot, Spot> {
+        var f = minOf(a, b).row; var l = maxOf(a, b).row
+        while (follows(f)) f--
+        while (l < rows.lastIndex && follows(l + 1)) l++
+        return Spot(f, 0) to Spot(l, rows[l].lastIndex)
+    }
+    /** 마침표나 물음표로 끝나는 만큼. 문단을 넘지 않는다. 소수점과 번호의 점은 끝이 아니다 */
+    fun sentence(a: Spot, b: Spot = a): Pair<Spot, Spot> {
+        val from = minOf(a, b); val to = maxOf(a, b); val (start, end) = paragraph(from, to)
+        val all = (start.row..end.row).flatMap { r -> rows[r].indices.map { Spot(r, it) } }
+        fun stop(i: Int): Boolean {
+            val s = all[i]; val row = rows[s.row]; val t = row[s.cell].text.trim()
+            if (t.isEmpty() || t.last() !in ".?!。") return false
+            if (s.cell < row.lastIndex && !blank(row, s.cell + 1) && !gap(row, s.cell + 1)) return false
+            // "1." 처럼 앞이 번호뿐이면 문장이 끝난 것이 아니다
+            var k = s.cell - 1; while (k >= 0 && !blank(row, k) && !gap(row, k + 1)) k--
+            val head = (k + 1 until s.cell).joinToString("") { row[it].text } + t.dropLast(1)
+            return head.isEmpty() || !head.all { it.isDigit() }
+        }
+        var i = all.indexOf(from); var j = all.indexOf(to)
+        while (i > 0 && !stop(i - 1)) i--
+        while (i < j && blank(rows[all[i].row], all[i].cell)) i++
+        while (j < all.lastIndex && !stop(j)) j++
+        return all[i] to all[j]
+    }
+    /** 이미 칠한 자리에서 첫 글자와 끝 글자를 다시 찾는다. 글이 아닌 곳이면 없다 */
+    fun ends(boxes: List<PaperBox>): Pair<Spot, Spot>? {
+        val f = boxes.firstOrNull() ?: return null; val l = boxes.last(); val nudge = f.h * .1f
+        val a = Point(f.x + nudge, f.y + f.h / 2); val b = Point(l.x + l.w - nudge, l.y + l.h / 2)
+        if (!on(a) || !on(b)) return null
+        return near(a)?.let { s -> near(b)?.let { e -> if (s <= e) s to e else null } }
+    }
+
+    /** 두 자리 사이를 글자 그대로 고른다 */
+    fun letters(a: Spot, b: Spot): TextPick {
+        val (start, end) = if (a <= b) a to b else b to a
+        val s = start.cell; val e = end.cell
         val parts = (start.row..end.row).map { r -> Triple(r, if (r == start.row) s else 0, if (r == end.row) e else rows[r].lastIndex) }
         return TextPick(parts.map { (r, f, t) -> line(r, f, t) }, parts.map { (r, f, t) -> text(r, f, t) }.filter { it.isNotEmpty() }.joinToString(" "))
     }

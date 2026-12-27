@@ -43,6 +43,31 @@ class GridTest {
         assertEquals(setOf("항목"), g.blank(true, false).texts.values.toSet()); assertEquals(2, g.blank(false, true).texts.size); assertEquals(0, g.blank(false, false).texts.size)
     }
 
+    private val old = "1\tk\t3\t1.8\t2\t1\n1:40.0,2:30.0\n1:60.0,2:60.0\n1/1\t항목"
+    @Test fun `예전 표를 그대로 읽고 새 모양은 예전 앱이 건너뛴다`() {
+        val a = Grid.decode(old)!!; assertEquals("항목", a.text(0, 0)); assertEquals(GridLook(3, 1.8f, 2, true), a.look); assertTrue(a.styles.isEmpty() && a.spans.isEmpty())
+        val b = a.style(Grid.Area(0, 0, 0, 1)) { it.copy(fill = 2, bold = true, align = 1) }.merge(Grid.Area(1, 0, 1, 1)).copy(look = a.look.copy(tone = 3, band = true, open = true))
+        assertEquals(b, Grid.decode(b.encode())); assertTrue(b.encode().split('\n').drop(3).filter { it.startsWith("=") }.let { l -> l.size == 3 && l.none { '\t' in it } })
+    }
+    @Test fun `합치면 글이 이어지고 나누면 풀린다`() {
+        val m = g.merge(Grid.Area(0, 0, 1, 1)); assertEquals("항목 역슬래시\\와\n줄", m.text(0, 0)); assertEquals("", m.text(1, 0)); assertEquals(PaperBox(0f, 0f, 120f, 60f), m.box(1, 1)); assertEquals(Grid.Spot(0, 0), m.cell(100f, 50f)); assertTrue(m.hidden(1, 1))
+        assertEquals(Grid.Area(0, 0, 2, 2), m.spread(Grid.Area(1, 1, 2, 2))); assertTrue(m.split(Grid.Area(0, 0, 0, 0)).spans.isEmpty())
+        // 가로지르는 곳에 넣거나 지우면 풀리고, 비켜난 곳이면 그대로다
+        assertTrue(m.addRow(1, 30f).spans.isEmpty()); assertEquals(1, m.addRow(2, 30f).spans.size); assertEquals(1, m.addRow(0, 30f).spans.size); assertTrue(m.drop(false, 1).spans.isEmpty()); assertEquals(1, m.drop(false, 2).spans.size); assertTrue(m.swap(true, 1, 2).spans.isEmpty())
+        assertEquals(1, g.merge(Grid.Area(0, 0, 0, 1)).swap(true, 0, 1).spans.size)
+    }
+    @Test fun `합친 칸의 글은 합친 너비로 줄을 바꾸고 맨 아랫줄만 커진다`() {
+        val m = Grid.of("k", 3, 3, 60f, 30f).write(0, 0, "가나다라마바사아자차카타파하".repeat(2)).merge(Grid.Area(0, 0, 1, 1)).grow(need())
+        assertEquals(30f, m.rows[0].size); assertEquals(need().height(m, 1), m.rows[1].size, .1f); assertTrue(m.rows[1].size > 30f); assertEquals(30f, m.rows[2].size)
+    }
+    @Test fun `표 전체를 끌면 줄과 칸이 함께 바뀌고 고르게 맞춘다`() {
+        val a = Grid.of("k", 2, 3, 60f, 30f).copy(cols = listOf(Track(1, 40f), Track(2, 60f), Track(3, 80f)))
+        a.sized(360f, 120f, 400f, 900f, need()).let { assertEquals(360f, it.width, .1f); assertEquals(120f, it.height, .1f); assertEquals(80f, it.cols[0].size, .1f) }
+        a.sized(9000f, 9000f, 400f, 500f, need()).let { assertEquals(400f, it.width, .1f); assertEquals(500f, it.height, .1f) }
+        a.sized(1f, 1f, 400f, 500f, need()).let { r -> assertTrue(r.cols.all { it.size >= 26f } && r.rows.all { it.size >= 26f }) }
+        assertEquals(1, a.even(false, 0..2, 400f, 900f, need()).cols.map { it.size }.distinct().size); a.even(false, 0..1, 400f, 900f, need()).let { assertEquals(50f, it.cols[0].size); assertEquals(80f, it.cols[2].size) }
+    }
+
     private val rnd = Random(7)
     private fun line(vararg p: Pair<Float, Float>, shake: Float = 2f) = p.toList().zipWithNext().flatMap { (a, b) -> (0..20).map { InkPoint(a.first + (b.first - a.first) * it / 20 + rnd.nextFloat() * shake, a.second + (b.second - a.second) * it / 20 + rnd.nextFloat() * shake) } }
     private val frame = line(50f to 50f, 290f to 53f, 288f to 170f, 52f to 168f, 50f to 52f)

@@ -16,6 +16,18 @@ class ReadTextTest {
         assertEquals(2, both.boxes.size)
         assertEquals(PaperBox(10f, 40f, 30f, 12f), both.boxes[1])
     }
+    private val prose = ReadText(listOf(row("저항은 0.17 옴이다. 전류는", 20f), row("절반이 된다. 끝에 가서는", 36f), row("다시 두 배가 된다.", 52f), row("1. 새 문단은 여기다.", 90f), row("둘째 줄이다.", 106f)))
+    private fun ReadText.say(p: Pair<Spot, Spot>) = letters(p.first, p.second).text
+    @Test fun `낱말과 문장과 문단을 고른다`() {
+        val at = prose.near(Point(175f, 26f))!! // 전류는
+        assertEquals("전류는", prose.say(prose.words(at))); assertEquals("전류는 절반이 된다.", prose.say(prose.sentence(at)))
+        assertEquals("저항은 0.17 옴이다.", prose.say(prose.sentence(Spot(0, 0)))); assertEquals(Spot(0, 0) to Spot(2, 10), prose.paragraph(at))
+        assertEquals("1. 새 문단은 여기다.", prose.say(prose.sentence(Spot(3, 4)))); assertEquals(3, prose.paragraph(Spot(4, 0)).first.row)
+    }
+    @Test fun `글자 하나씩 고르고 칠한 자리에서 양끝을 다시 찾는다`() {
+        val t = prose.letters(Spot(0, 1), Spot(1, 1)); assertEquals("항은 0.17 옴이다. 전류는 절반", t.text)
+        assertEquals(Spot(0, 1) to Spot(1, 1), prose.ends(t.boxes)); assertEquals(Spot(0, 1) to Spot(1, 1), prose.ends(decodeArea(t.boxes.encodeArea()))); assertNull(prose.ends(listOf(PaperBox(0f, 400f, 30f, 30f)))); assertNull(prose.ends(emptyList()))
+    }
     @Test fun knowsPictureFromText() { assertTrue(page.on(Point(30f, 26f))); assertFalse(page.on(Point(30f, 200f))); assertNull(ReadText(emptyList()).near(Point(0f, 0f))) }
     @Test fun knowsTheEdgeOfALine() {
         assertFalse(page.on(Point(0f, 26f))); assertTrue(page.beside(Point(0f, 26f))); assertTrue(page.beside(Point(30f, 36f)))

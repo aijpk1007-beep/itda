@@ -75,7 +75,8 @@ internal enum class BarTool(val label: String, val icon: kr.itda.ui.Glyph) {
     LAYER("층", kr.itda.ui.Glyph.LAYER), SHAPE("도형", kr.itda.ui.Glyph.SHAPE), PICTURE("사진", kr.itda.ui.Glyph.PICTURE),
     PIECE("문서 조각", kr.itda.ui.Glyph.CUT), PAGE("새 쪽", kr.itda.ui.Glyph.NEW_PAGE), PAGES("쪽 보기", kr.itda.ui.Glyph.PAGES), COVERS("가리개 모두", kr.itda.ui.Glyph.EYE), TABLE("표", kr.itda.ui.Glyph.TABLE)
 }
-internal const val MAX_TOOLS = 4
+/** 펜 줄에 늘 있어서 따로 꺼내지 않는 도구 */
+internal val FIXED_TOOLS = setOf(BarTool.LAYER, BarTool.TABLE, BarTool.SHAPE)
 
 /** 지우개가 지울 것. 하나씩 켜고 끈다 */
 internal enum class Erase(val label: String) {
@@ -91,7 +92,7 @@ internal enum class Erase(val label: String) {
 }
 
 /** 도구 줄에서 여는 작은 창 */
-internal enum class Popup { CASE, ADD, TABLE }
+internal enum class Popup { CASE, ADD, TABLE, HAND, ORDER }
 
 private fun pen(nib: Nib, color: Int, mm: Float) = MyPen(Brush(color = color, nib = nib).withMm(mm))
 private val ball = pen(Nib.BALL, kr.ocrnote.ui.PaperColors.palette[0], .5f)
@@ -174,6 +175,8 @@ internal class InkSettings(context: Context) {
     val pens get() = cases[caseAt].pens
     val pen get() = pens.getOrNull(penAt)
     var popup by mutableStateOf<Popup?>(null)
+    /** 꺼낼 도구를 고르는 창 */
+    var arranging by mutableStateOf(false)
     /** 도구를 숨기고 쪽만 크게 본다 */
     var full by mutableStateOf(false)
 
@@ -214,6 +217,9 @@ internal class InkSettings(context: Context) {
         if (!again && !wide) barOpen = false
     }
 
+    /** 길게 누르면 그 펜을 쥐고 바로 고치는 창을 연다 */
+    fun openPen(index: Int) { exitSpecial(); erasing = false; if (index >= 0) hold(index); panel = true }
+
     /** 필통에 없는 지금 펜을 누른다. 쓰던 중이면 고치는 창을 연다 */
     fun pressLoose(drawing: Boolean) {
         val open = panel
@@ -251,9 +257,11 @@ internal class InkSettings(context: Context) {
     fun dropCase() { if (cases.size > 1) { putCases(cases.filterIndexed { i, _ -> i != caseAt }, (caseAt - 1).coerceAtLeast(0), 0); hold(0) } }
 
     private var chosen by mutableStateOf(prefs.getString("barTools", null)?.split(',')?.mapNotNull { n -> BarTool.entries.find { it.name == n } })
-    /** 꺼내 둔 도구. 고르기 전에는 태블릿에만 층이 있다 */
-    fun tools(phone: Boolean) = chosen ?: if (phone) emptyList() else listOf(BarTool.LAYER, BarTool.TABLE)
-    fun putTools(next: List<BarTool>) { chosen = next.distinct().take(MAX_TOOLS); prefs.edit { putString("barTools", chosen!!.joinToString(",") { it.name }) } }
+    /** 쪽 묶음에 꺼내 둔 도구 */
+    val tools get() = chosen.orEmpty().filter { it !in FIXED_TOOLS }
+    var strip by mutableStateOf(prefs.getString("strip", null)?.split(',')?.mapNotNull { n -> StripPart.entries.find { it.name == n } }.orEmpty().let { it + (StripPart.entries - it.toSet()) }); private set
+    fun order(next: List<StripPart>) { strip = next; prefs.edit { putString("strip", next.joinToString(",") { it.name }) } }
+    fun putTools(next: List<BarTool>) { chosen = next.distinct(); prefs.edit { putString("barTools", chosen!!.joinToString(",") { it.name }) } }
     /** 도형 도구를 쥔다. 고르던 도형은 그대로다 */
     fun drawShapes() { val kind = shape; exitSpecial(); choose(InkTool.PEN); panel = false; erasing = false; shape = kind; shapes = true }
 

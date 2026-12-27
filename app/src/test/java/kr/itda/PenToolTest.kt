@@ -68,11 +68,11 @@ class PenToolTest {
 
     @Test fun `가리개 무늬를 고르고 띠와 네모로 붙인다`() {
         open(); shot("tp-all")
-        c.onNodeWithContentDescription("내 펜 6 가리개").performClick(); settle(); c.onNodeWithContentDescription("내 펜 6 가리개").performClick(); settle()
+        c.onNodeWithContentDescription("내 펜 6 가리개").press(); settle(); c.onNodeWithContentDescription("내 펜 6 가리개").press(); settle()
         c.onNodeWithContentDescription("무늬 꽃").performClick(); settle(); shot("tp-panel")
-        c.onNodeWithText("네모").performClick(); settle(); c.onNodeWithContentDescription("내 펜 6 가리개").performClick(); settle()
+        c.onNodeWithText("네모").performClick(); settle(); c.onNodeWithContentDescription("내 펜 6 가리개").press(); settle()
         val k = (line(1).top - line(0).top) / 48f; val o = line(0).topLeft - Offset(40f, 40f) * k
-        pen(listOf(60f to 360f, 200f to 400f, 330f to 460f).map { (x, y) -> o + Offset(x, y) * k })
+        pen(listOf(350f to 180f, 450f to 220f, 560f to 280f).map { (x, y) -> o + Offset(x, y) * k })
         val box = strokes().last(); assertEquals(Washi.FLOWER, box.points.cover); assertEquals(100f, box.width, 3f); assertEquals(7, strokes().size)
         // 콕 누르면 말려 올라가고 다시 누르면 덮인다
         fun tap(i: Int) = pen(listOf(o + Offset(250f, 54f + 48 * i) * k))
@@ -83,7 +83,7 @@ class PenToolTest {
 
     @Test fun `올가미로 고른 부분을 일정에 잇는다`() {
         val s = open(); val k = (line(1).top - line(0).top) / 48f; val o = line(0).topLeft - Offset(40f, 40f) * k
-        c.onNodeWithContentDescription("올가미").performClick(); settle()
+        c.onNodeWithContentDescription("올가미").press(); settle()
         pen(listOf(20f to 20f, 480f to 20f, 480f to 180f, 20f to 180f, 20f to 20f).map { (x, y) -> o + Offset(x, y) * k })
         c.onNodeWithText("잘라내기").assertIsDisplayed(); shot("tp-lasso"); c.onAllNodesWithText("잇기").onFirst().performClick(); settle(); shot("tp-tie")
         c.onNodeWithText("날짜").performClick(); settle(); c.onAllNodesWithText("오늘").onLast().performClick(); settle(); c.onAllNodesWithText("잇기").onLast().performClick(); settle()
@@ -100,8 +100,7 @@ class PenToolTest {
         shot("tp-row"); myPen(12).assertIsNotDisplayed()
         val row = myPen(2).fetchSemanticsNode().boundsInRoot
         c.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(Offset(row.right, row.center.y), Offset(row.right - 900f, row.center.y), 300) }; settle()
-        c.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(Offset(row.right, row.center.y), Offset(row.right - 900f, row.center.y), 300) }; settle()
-        shot("tp-row-end"); myPen(12).assertIsDisplayed().performClick(); settle()
+        shot("tp-row-end"); myPen(12).press(); settle()
 myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     }
 
@@ -219,19 +218,33 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         c.onNodeWithText("잘라내기").assertIsDisplayed(); shot("tp-lasso-tape"); text("잘라내기"); assertEquals(n - 1, strokes().size); assertFalse(strokes().any { it.id == Washi.PLAIN.name })
     }
 
-    private fun tap(label: String) { c.onNodeWithContentDescription(label).performClick(); settle() }
+    private fun tap(label: String) { c.onNodeWithContentDescription(label).press(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     private fun arrange(vararg names: String) { tap("더보기"); c.onNodeWithText("도구 줄 고치기").performScrollTo().performClick(); settle(); for (n in names) { c.onAllNodesWithText(n).onLast().performScrollTo().performClick(); settle() } }
     private fun back() { c.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle() }
 
     @Test fun `도구 줄을 고치고 가리개를 한 번에 걷는다`() {
-        // 층과 표가 처음부터 나와 있고 넷까지라서 표를 빼고 셋을 꺼낸다
-        open(); arrange("표", "가리개 모두", "새 쪽", "문서 조각"); shot("tp-tools")
-        text("사진"); c.onNodeWithText("넷까지 꺼낼 수 있어요", substring = true).assertExists()
+        // 층과 표는 늘 나와 있다. 밀어서 보는 줄이라 넷보다 많이 꺼낸다
+        open(); arrange("가리개 모두", "새 쪽", "문서 조각"); shot("tp-tools")
+        text("사진"); c.onNodeWithText("넷까지 꺼낼 수 있어요", substring = true).assertDoesNotExist()
         tap("가리개 모두 앞으로"); back(); shot("tp-bar")
-        val x = listOf("가리개 모두", "층", "새 쪽", "문서 조각").map { c.onNodeWithContentDescription(it).fetchSemanticsNode().boundsInRoot.left }; assertEquals(x.sorted(), x)
+        val x = listOf("가리개 모두", "새 쪽", "문서 조각", "사진").map { c.onNodeWithContentDescription(it).fetchSemanticsNode().positionInRoot.x }; assertEquals(x.sorted(), x)
         tap("가리개 모두"); c.onNodeWithText("가리개를 모두 걷었어요").assertExists(); shot("tp-peel"); tap("가리개 모두"); c.onNodeWithText("가리개로 모두 가렸어요").assertExists()
         tap("새 쪽"); assertEquals(2, notes.document!!.sheets.size)
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi") fun `펜 줄의 묶음으로 건너뛰고 순서를 바꾸고 접는다`() {
+        open(); if (c.onAllNodesWithContentDescription("펜으로 쓰기").fetchSemanticsNodes().isNotEmpty()) tap("펜으로 쓰기")
+        c.onNodeWithContentDescription("층").assertIsNotDisplayed(); tap("쪽 도구로"); c.onNodeWithContentDescription("층").assertIsDisplayed()
+        tap("내 펜 도구로"); myPen(1).assertIsDisplayed(); tap("글씨 돕기 도구로")
+        // 스마트선은 처음부터 켜져 있다. 누르면 꺼지고 다시 누르면 켜진다
+        fun smart() = c.activity.getSharedPreferences("ink", 0).all.toString()
+        val was = smart(); tap("스마트선"); val off = smart(); assertNotEquals(was, off); tap("스마트선"); assertNotEquals(off, smart())
+        c.onNodeWithContentDescription("스마트선").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); settle(); shot("tp-hand"); androidx.test.espresso.Espresso.pressBack(); settle()
+        tap("순서 바꾸기"); shot("tp-order"); tap("쪽 앞으로"); tap("쪽 앞으로"); tap("쪽 앞으로"); tap("쪽 앞으로"); androidx.test.espresso.Espresso.pressBack(); settle()
+        fun x(t: String) = c.onNodeWithContentDescription("$t 도구로").fetchSemanticsNode().positionInRoot.x
+        assertTrue(x("쪽") < x("내 펜")); assertTrue(x("내 펜") < x("색과 굵기")); shot("tp-ordered")
+        tap("펜 줄 접기"); c.onNodeWithContentDescription("쪽 도구로").assertDoesNotExist(); c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).performClick(); settle(); c.onNodeWithContentDescription("쪽 도구로").assertExists()
     }
 
     @Test fun `공책 위에 뜬 교재에서 조각을 가져온다`() {
@@ -256,7 +269,7 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     }
 
     @Test @Config(qualifiers = "ko-rKR-w390dp-h800dp-port-420dpi") fun `휴대폰은 교재를 골라 Viewer로 간다`() {
-        val s = open(); arrange("문서 조각", "가리개 모두", "층", "도형"); shot("tp-tools-phone"); back(); text("펜"); shot("tp-bar-phone"); c.onNodeWithContentDescription("문서 조각").performScrollTo(); tap("문서 조각"); shot("tp-pick-phone"); text("소방설비기사 문서")
+        val s = open(); arrange("문서 조각", "가리개 모두"); shot("tp-tools-phone"); back(); text("펜"); shot("tp-bar-phone"); c.onNodeWithContentDescription("문서 조각").performScrollTo(); tap("문서 조각"); shot("tp-pick-phone"); text("소방설비기사 문서")
         c.waitUntil(15000) { c.waitForIdle(); s.tab == 3 && notes.reader.isOpen && !notes.reader.busy }; settle(); assertEquals("book", notes.reader.bookId)
         text("노트"); c.waitUntil(15000) { c.waitForIdle(); s.tab == 2 && notes.editingBook && !notes.busy }; assertEquals("tape", notes.document!!.note.id)
     }

@@ -52,8 +52,12 @@ internal class HandHelp(private val prefs: SharedPreferences) {
     var solid by mutableStateOf(prefs.getBoolean("hand.solid", false)); private set
     var align by mutableStateOf(prefs.getBoolean("hand.align", false)); private set
     var even by mutableStateOf(Even.entries.find { it.name == prefs.getString("hand.even", null) } ?: Even.OFF); private set
+    /** 단추로 다시 켤 때 돌아갈 세기 */
+    private var lastEven = even.takeIf { it != Even.OFF } ?: Even.WEAK
+    fun flipEven() = set(even = if (even == Even.OFF) lastEven else Even.OFF)
     val on get() = guide || align || even != Even.OFF
     fun set(guide: Boolean = this.guide, color: Int = this.color, strong: Int = this.strong, solid: Boolean = this.solid, align: Boolean = this.align, even: Even = this.even) {
+        if (even != Even.OFF) lastEven = even
         this.guide = guide; this.color = color; this.strong = strong; this.solid = solid; this.align = align; this.even = even
         prefs.edit { putBoolean("hand.guide", guide).putInt("hand.color", color).putInt("hand.strong", strong).putBoolean("hand.solid", solid).putBoolean("hand.align", align).putString("hand.even", even.name) }
     }
@@ -65,7 +69,7 @@ internal val guideColors = listOf("파랑" to 0xff6aa5f0.toInt(), "회색" to 0x
 internal fun HandHelpRows(settings: InkSettings) {
     val h = settings.hand; var making by remember { mutableStateOf(false) }
     Line()
-    Toggle("안내선", "글씨를 따라 옅은 선이 보여요. 저장되지 않아요", h.guide) { h.set(guide = it) }
+    Toggle("스마트선", "글씨를 따라 옅은 선이 보여요. 저장되지 않아요", h.guide) { h.set(guide = it) }
     if (h.guide) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             for ((name, c) in guideColors) ColorDot("안내선 $name", Color(c), h.color == c, 20.dp) { h.set(color = c) }
@@ -79,7 +83,7 @@ internal fun HandHelpRows(settings: InkSettings) {
     }
     Toggle("줄 맞춤", "멈추면 줄에 놓여요. 되돌리기 한 번이면 원래대로", h.align) { h.set(align = it) }
     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { T("모양 다듬기", 14.sp); T("글자 크기를 조금 고르게 해요. 획은 새로 그리지 않아요", 12.sp, color = LocalPalette.current.mut) }
+        Column(Modifier.weight(1f)) { T("크기 고르게", 14.sp); T("글자 크기를 조금 고르게 해요. 획은 새로 그리지 않아요", 12.sp, color = LocalPalette.current.mut) }
     }
     Segments(Even.entries.map { it to it.label }, h.even, Modifier.fillMaxWidth().padding(vertical = 6.dp), fill = true) { h.set(even = it) }
 }

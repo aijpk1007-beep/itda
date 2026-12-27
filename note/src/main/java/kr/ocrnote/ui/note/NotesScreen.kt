@@ -362,7 +362,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val selection = model.picked.takeIf { lasso }
         val shapeId = model.ink.shapeId.takeIf { model.ink.shapes && model.ink.shapeMenu && !model.ink.shapePanel }
         if (model.ink.text) PenWordsChoices(model.penWords, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 72.dp))
-        TableBar(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp + (if (cover > 0.dp) cover - 40.dp else 0.dp)), LocalPalette.current.note, LocalPalette.current.noteB)
+        TableBar(model, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp + (if (cover > 0.dp) cover - 40.dp else 0.dp)), LocalPalette.current.note, LocalPalette.current.noteB, model.full)
         val taped = model.tapeMenu
         if (taped != null) LaunchedEffect(taped, doc) { if (doc.sheets.none { s -> s.page.id == taped.first && s.strokes.any { it.id == taped.second } }) model.tapeMenu = null }
         if (lasso && selection == null) {

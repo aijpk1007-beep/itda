@@ -47,7 +47,7 @@ class KnotTest {
     private fun waitFor(ok: () -> Boolean) = c.waitUntil(15000) { c.waitForIdle(); ok() }
     private fun read(s: CalState, page: String = "book-1") { c.runOnIdle { s.tab = 3; notes.reader.open("book", page) }; waitFor { notes.reader.isOpen && !notes.reader.busy }; settle(); settle() }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
-    private fun tap(label: String) { waitFor { c.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }; c.onAllNodesWithContentDescription(label).onLast().performClick(); settle() }
+    private fun tap(label: String) { waitFor { c.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty() }; c.onAllNodesWithContentDescription(label).onLast().press(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().let { runCatching { it.performScrollTo() }; it.performClick() }; settle() }
     private fun saved(id: String) = runBlocking(Dispatchers.IO) { notes.store.load(id) }
     private val part = Tie("p", "book", "book-1", 1, "소방설비기사 문서", true, 9, area = "28,120,304,62")

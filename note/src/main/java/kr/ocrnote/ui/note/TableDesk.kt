@@ -49,19 +49,23 @@ internal fun Sheet.regrid(e: Element, next: Grid, x: Float = e.x, y: Float = e.y
     return Regrid(Picked(ink.all, listOf(e)), Picked(after, listOf(e.with(next, x, y))), carry)
 }
 
-internal enum class TableGrip { MOVE, ROWS, COLS, COL, ROW }
+internal enum class TableGrip { MOVE, SIZE, ROWS, COLS, COL, ROW }
 
 /** 표를 만들고 고치는 일. 화면은 손짓만 넘긴다 */
 internal class TableDesk(private val model: NotesModel) {
     data class Spot(val pageId: String, val id: String)
-    data class Part(val row: Boolean, val at: Int)
     class Draft(val pageId: String, val grid: Grid, val element: Element, val carry: Map<String, Offset>)
     class Offer(val pageId: String, val found: DrawnTable, val ids: Set<String>)
     class Typing(val spot: Spot, val name: String, val start: Sheet, val from: Element)
     internal class Held(val sheet: Sheet, val e: Element, val g: Grid) { val page get() = sheet.page }
 
     var on by mutableStateOf<Spot?>(null); private set
-    var part by mutableStateOf<Part?>(null)
+    /** 고른 칸들. 없으면 표 전체다 */
+    var area by mutableStateOf<Grid.Area?>(null)
+    /** 줄로 골랐으면 참, 칸으로 골랐으면 거짓, 칸 몇 개면 null이다 */
+    var line by mutableStateOf<Boolean?>(null); private set
+    /** 펜으로 칸에 써서 고른 표다. 쓰는 동안에는 펜 줄을 그대로 둔다 */
+    var inked by mutableStateOf(false); private set
     var draft by mutableStateOf<Draft?>(null); private set
     var offer by mutableStateOf<Offer?>(null)
     var typing by mutableStateOf<Typing?>(null); private set
@@ -96,6 +100,7 @@ internal class TableDesk(private val model: NotesModel) {
     private fun commit(h: Held, next: Grid, x: Float = h.e.x, y: Float = h.e.y, record: Boolean = true, join: Boolean = false): Boolean {
         if (!free(h) || next == h.g && x == h.e.x && y == h.e.y) return false
         val r = h.sheet.regrid(h.e, next, x, y)
+        if (next.spans.size < h.g.spans.size && record) said = "합친 칸은 풀었어요"
         return model.swap(h.page.id, h.e.layerId, r.before, r.after, record, join)
     }
     private fun Held.grown(next: Grid, need: CellNeed) = next.grow(need, maxOf(g.height, tall())).also { if (it.height >= tall() - 1 && it.height > g.height) said = FULL }
@@ -109,14 +114,28 @@ internal class TableDesk(private val model: NotesModel) {
         val sheet = model.document?.sheets?.find { it.page.id == pageId } ?: return false
         val e = sheet.tableAt(at)
         if (e == null) { val was = on != null; clear(); return was && !write }
-        val same = on?.id == e.id
-        if (!same) choose(Spot(pageId, e.id))
-        if (same || write) { val g = e.table ?: return true; g.cell(at.x - e.x, at.y - e.y)?.let { type(g.name(it.row, it.col)) } }
+        val spot = Spot(pageId, e.id); val again = on == spot && !inked
+        choose(spot)
+        val g = e.table ?: return true; val c = g.cell(at.x - e.x, at.y - e.y) ?: return true; val one = g.area(c.row, c.col)
+        if (write || again && area == one && line == null) type(g.name(c.row, c.col)) else { area = one; line = null }
         return true
     }
-    fun choose(spot: Spot) { stopTyping(); if (on != spot) { on = spot; part = null } }
-    fun pick(row: Boolean, at: Int) { stopTyping(); val p = Part(row, at); part = if (part == p) null else p }
-    fun clear() { stopTyping(); drop(false); on = null; part = null }
+    fun choose(spot: Spot) { stopTyping(); inked = false; if (on != spot) { on = spot; area = null; line = null } }
+    /** 지금 표에서 고른 자리. 되돌려서 없어진 줄이나 칸은 고른 것이 아니다 */
+    fun picked(g: Grid) = area?.takeIf { it.r1 < g.rows.size && it.c1 < g.cols.size }?.let(g::spread)
+    fun pick(row: Boolean, at: Int, to: Int = at, toggle: Boolean = true) {
+        stopTyping(); inked = false; val g = find()?.g ?: return; val a = minOf(at, to); val b = maxOf(at, to)
+        val next = if (row) Grid.Area(a, 0, b, g.cols.lastIndex) else Grid.Area(0, a, g.rows.lastIndex, b)
+        if (toggle && area == next && line == row) { area = null; line = null } else { area = next; line = row }
+    }
+    /** 고른 표의 칸들을 손가락으로 훑는다 */
+    fun sweep(from: InkPoint, to: InkPoint) {
+        val h = find() ?: return; val g = h.g; inked = false
+        fun at(p: InkPoint) = g.cell((p.x - h.e.x).coerceIn(0f, g.width - .1f), (p.y - h.e.y).coerceIn(0f, g.height - .1f))
+        val a = at(from) ?: return; val b = at(to) ?: return
+        area = g.spread(g.area(a.row, a.col) + g.area(b.row, b.col)); line = null
+    }
+    fun clear() { stopTyping(); drop(false); on = null; area = null; line = null; inked = false }
 
     // ---- 끌기
 
@@ -125,13 +144,13 @@ internal class TableDesk(private val model: NotesModel) {
         val u = unit(h.page); val g = h.g; var x = h.e.x; var y = h.e.y
         val next = when (grip) {
             TableGrip.MOVE -> { x = (x + dx).coerceIn(EDGE * u, maxOf(EDGE * u, h.page.width - g.width - EDGE * u)); y = (y + dy).coerceIn(EDGE * u, maxOf(EDGE * u, h.page.height - g.height - 8 * u)); g }
+            TableGrip.SIZE -> g.sized(g.width + dx, g.height + dy, h.room(), h.tall(), need)
             TableGrip.ROWS -> g.rowsTo(g.rows.size + (dy / maxOf(26 * u, g.rows.last().size)).roundToInt(), h.tall(), need)
             TableGrip.COLS -> { val each = g.width / g.cols.size; val full = h.room() - g.width < each; val n = g.cols.size + (dx / if (full && dx > 0) 14 * u else each).roundToInt()
                 g.colsTo(n, h.room(), need).also { if (it.cols.size < n) said = FULL } }
             TableGrip.COL -> g.edge(i, dx, h.room(), need)
             TableGrip.ROW -> g.floor(i, dy, h.tall(), need)
         }
-        part = null
         val r = h.sheet.regrid(h.e, next, x, y)
         draft = Draft(h.page.id, next, r.after.elements.single(), r.carry)
     }
@@ -144,13 +163,27 @@ internal class TableDesk(private val model: NotesModel) {
 
     fun addRow() { stopTyping(); val h = find() ?: return; val n = h.g.rowsTo(h.g.rows.size + 1, h.tall(), h.need()); if (n.rows.size == h.g.rows.size) said = FULL else commit(h, n) }
     fun addCol() { stopTyping(); val h = find() ?: return; val need = h.need(); val n = h.g.addCol(h.g.cols.size, h.room(), need); if (n == null) said = FULL else commit(h, h.grown(n, need)) }
-    fun shift(by: Int) { val p = part ?: return; val h = find() ?: return; val to = p.at + by; if (to !in (if (p.row) h.g.rows else h.g.cols).indices) return; if (commit(h, h.g.swap(p.row, p.at, to))) part = p.copy(at = to) }
-    fun insert() {
-        val p = part ?: return; val h = find() ?: return; val need = h.need(); val u = unit(h.page)
-        val n = if (p.row) h.g.addRow(p.at + 1, ROW * u).takeIf { it.height <= h.tall() } else h.g.addCol(p.at + 1, h.room(), need)?.let { h.grown(it, need) }
-        if (n == null) said = FULL else if (commit(h, n)) part = p.copy(at = p.at + 1)
+    private fun Grid.Area.range(row: Boolean) = if (row) r0..r1 else c0..c1
+    /** 고른 줄 하나나 칸 하나를 옆으로 옮긴다 */
+    fun shift(by: Int) { stopTyping(); val row = line ?: return; val h = find() ?: return; val p = picked(h.g)?.range(row) ?: return; val to = p.first + by
+        if (p.first == p.last && to in (if (row) h.g.rows else h.g.cols).indices && commit(h, h.g.swap(row, p.first, to))) pick(row, to, toggle = false) }
+    /** 고른 자리 다음에, 고른 것이 없으면 끝에 넣는다 */
+    fun insert(row: Boolean) {
+        stopTyping(); val h = find() ?: return; val need = h.need(); val u = unit(h.page); val at = (picked(h.g)?.range(row)?.last ?: (if (row) h.g.rows else h.g.cols).lastIndex) + 1
+        val n = if (row) h.g.addRow(at, ROW * u).takeIf { it.height <= h.tall() } else h.g.addCol(at, h.room(), need)?.let { h.grown(it, need) }
+        if (n == null) said = FULL else if (commit(h, n)) pick(row, at, toggle = false)
     }
-    fun remove() { val p = part ?: return; val h = find() ?: return; if ((if (p.row) h.g.rows else h.g.cols).size > 1 && commit(h, h.g.drop(p.row, p.at))) part = null }
+    fun canRemove(g: Grid, row: Boolean) = picked(g)?.range(row)?.let { it.last - it.first + 1 < (if (row) g.rows else g.cols).size } == true
+    fun remove(row: Boolean) { stopTyping(); val h = find() ?: return; if (canRemove(h.g, row) && commit(h, h.g.drop(row, picked(h.g)!!.range(row)))) { area = null; line = null } }
+    private fun Grid.all() = Grid.Area(0, 0, rows.lastIndex, cols.lastIndex)
+    /** 고른 칸들의 모양을 바꾼다. 고른 것이 없으면 표 전체다 */
+    fun style(change: (CellStyle) -> CellStyle) { stopTyping(); val h = find() ?: return; commit(h, h.g.style(picked(h.g) ?: h.g.all(), change)) }
+    fun merge() { stopTyping(); val h = find() ?: return; val a = picked(h.g) ?: return; val need = h.need(); if (commit(h, h.grown(h.g.merge(a), need))) { area = a; line = null } }
+    fun split() { stopTyping(); val h = find() ?: return; val a = picked(h.g) ?: h.g.all(); val r = h.sheet.regrid(h.e, h.g.split(a)); model.swap(h.page.id, h.e.layerId, r.before, r.after, true, false) }
+    /** 둘 이상 고르면 고른 것끼리, 아니면 표 전체를 고르게 한다 */
+    fun even(row: Boolean) { stopTyping(); val h = find() ?: return; val a = picked(h.g)?.range(row)?.takeIf { it.last > it.first } ?: h.g.all().range(row); commit(h, h.g.even(row, a, h.room(), h.tall(), h.need())) }
+    /** 준비한 모양. 칸마다 고른 색은 걷고 굵기와 정렬은 남긴다 */
+    fun dress(look: GridLook) { stopTyping(); val h = find() ?: return; commit(h, h.g.style(h.g.all()) { it.copy(fill = -1) }.copy(look = look)) }
     fun look(change: (GridLook) -> GridLook) { val h = find() ?: return; commit(h, h.g.copy(look = change(h.g.look))) }
     fun delete() {
         stopTyping(); val h = find() ?: return; if (!free(h)) return
@@ -159,7 +192,7 @@ internal class TableDesk(private val model: NotesModel) {
 
     // ---- 칸의 글
 
-    private fun type(name: String) { stopTyping(); val s = on ?: return; val h = find() ?: return; if (!free(h)) return; part = null; typing = Typing(s, name, h.sheet, h.e) }
+    private fun type(name: String) { stopTyping(); val s = on ?: return; val h = find() ?: return; if (!free(h)) return; h.g.find(name)?.let { area = h.g.area(it.row, it.col); line = null }; typing = Typing(s, name, h.sheet, h.e) }
     fun typed(value: String) {
         val t = typing ?: return; val h = find(t.spot) ?: return; val at = h.g.find(t.name) ?: return
         commit(h, h.grown(h.g.write(at.row, at.col, value), h.need()), record = false)
@@ -197,7 +230,7 @@ internal class TableDesk(private val model: NotesModel) {
         val e = if (cell == null) null else sheet.elements.find { it.table?.key == cell.substringBefore('/') }
         if (e != null) {
             val spot = Spot(pageId, e.id); last = Last(spot, cell!!.substringAfter('/'), SystemClock.uptimeMillis()); offer = null
-            if (on != spot) { on = spot; part = null }
+            if (on != spot) { on = spot; area = null; line = null; inked = true }
             later?.cancel(); later = model.scope.launch { delay(700); find(spot)?.let { h -> commit(h, h.grown(h.g, h.need()), join = true) } }
             return
         }
@@ -224,7 +257,7 @@ internal class TableDesk(private val model: NotesModel) {
         val r = held.sheet.regrid(drawn, fit.grow(held.need(), maxOf(fit.height, held.tall(y))), x, y)
         val table = r.after.elements.single().copy(z = (used + inside).minOf { it.z })
         if (!model.swap(sheet.page.id, sheet.activeId, Picked(used + inside), Picked(r.after.strokes, listOf(table)))) return false
-        on = Spot(sheet.page.id, table.id); part = null; said = "표로 바꿨어요. 되돌리면 그린 선이 돌아와요"
+        choose(Spot(sheet.page.id, table.id)); said = "표로 바꿨어요. 되돌리면 그린 선이 돌아와요"
         return true
     }
 
@@ -248,7 +281,7 @@ internal class TableDesk(private val model: NotesModel) {
         val e = Element(layerId = sheet.activeId, z = sheet.nextZ(), type = BlockType.TABLE, x = x, y = y, w = g.width, h = g.height, textScale = u).with(g)
         val h = Held(sheet, e, g); val full = e.with(g.grow(h.need(), h.tall()))
         if (!model.swap(page.id, sheet.activeId, Picked(), Picked(elements = listOf(full)))) return
-        model.clearSelection(); on = Spot(page.id, full.id); part = null; offer = null
+        model.clearSelection(); choose(Spot(page.id, full.id)); offer = null
         bring = Flash(page.id, full.x, full.y, full.w, full.h)
     }
     val forms get() = model.tableForms

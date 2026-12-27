@@ -39,10 +39,11 @@ class ViewerScreenTest {
         return s
     }
     private fun settle() { repeat(12) { Thread.sleep(40); c.waitForIdle() } }
-    private fun waitFor(ok: () -> Boolean) = c.waitUntil(15000) { c.waitForIdle(); ok() }
+    /** 시험의 시계는 화면을 누를 때만 간다. 저장은 0.45초 뒤에 하므로 기다리는 동안 시계도 보낸다 */
+    private fun waitFor(ok: () -> Boolean) = c.waitUntil(15000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50)); c.waitForIdle(); ok() }
     private fun ready() { waitFor { notes.reader.isOpen && !notes.reader.busy }; settle(); settle() }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
-    private fun tap(label: String) { c.onNodeWithContentDescription(label).performClick(); settle() }
+    private fun tap(label: String) { c.onNodeWithContentDescription(label).press(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     /** 저장된 것을 본다 */
     private fun saved(id: String) = runBlocking(Dispatchers.IO) { notes.store.load(id) }
@@ -112,7 +113,7 @@ class ViewerScreenTest {
     @Test fun `형광펜은 긋는 모습 그대로 남는다`() {
         open(); tap("형광펜"); settle()
         val before = saved("book")!!.sheets[1].strokes.size
-        mouse(345, 60, 338, 250, up = false); val live = look(); shot("v-free-live"); lift()
+        mouse(345, 60, 338, 250, up = false); shot("v-free-live"); val live = look(); lift()
         waitFor { saved("book")!!.sheets[1].strokes.size == before + 1 }; settle(); val left = look(); shot("v-free-left")
         var far = 0; for (y in live.height / 8 until live.height * 3 / 4 step 3) for (x in 0 until live.width * 93 / 100 step 3) if (kotlin.math.abs(android.graphics.Color.red(live.getPixel(x, y)) - android.graphics.Color.red(left.getPixel(x, y))) > 24) far++
         assertTrue("달라진 점 $far", far < 12)
@@ -131,6 +132,39 @@ class ViewerScreenTest {
     @Test fun `줄 앞의 빈 곳에서 옆으로 그어도 그 줄을 칠한다`() {
         open(); tap("형광펜"); settle(); val n = marks().size
         mouse(18, 97, 140, 97); waitFor { marks().size == n + 1 }; assertEquals("이 관계를 옴의 법칙이라고", marks().last().quote)
+    }
+    /** 고른 글의 끝 손잡이에서 [dx]만큼 끈다 */
+    private fun grip(right: Float, bottom: Float, dx: Int) = drag(right.toInt(), bottom.toInt(), right.toInt() + dx, bottom.toInt())
+    @Test fun `꾹 누르면 낱말 하나만 골라지고 문장과 문단으로 늘린다`() {
+        open(); NoLens.shown = 0; val n = marks().size; hold(30, 97, 30, 97); assertEquals(n, marks().size); assertTrue(NoLens.shown > 0); shot("v-word")
+        c.onNodeWithText("단어").assertIsSelected(); text("문장"); shot("v-sentence"); c.onNodeWithText("문장").assertIsSelected(); text("문단"); shot("v-paragraph"); text("단어"); tap("형광펜 초록")
+        waitFor { marks().size == n + 1 }; assertEquals("이", marks().last().quote)
+    }
+    @Test fun `형광펜을 쥐고 꾹 누르면 바로 칠해지고 손잡이로 글자까지 고친다`() {
+        open(); tap("형광펜"); settle(); val n = marks().size
+        hold(30, 97, 60, 97); waitFor { marks().size == n + 1 }; settle(); shot("v-hold-paint")
+        val m = marks().last(); assertEquals("이 관계를", m.quote); val b = m.boxes.last(); val one = b.w / 5
+        grip(b.x + b.w, b.y + b.h, -one.toInt()); waitFor { marks().last().quote != m.quote }; settle(); shot("v-grip")
+        assertEquals("이 관계", marks().last().quote); assertEquals(m.id, marks().last().id); assertEquals(n + 1, marks().size)
+        // 되돌리면 길이만 돌아온다. 칠한 곳을 다시 누르면 손잡이가 돌아온다
+        tap("되돌리기"); waitFor { marks().last().quote == m.quote }
+    }
+    @Test fun `이미 칠한 곳을 누르면 손잡이가 다시 나온다`() {
+        open(); hold(30, 97, 60, 97); tap("형광펜 노랑"); waitFor { marks().size == 3 }; settle(); val m = marks().last(); val b = m.boxes.last()
+        c.onNodeWithTag("book-1").performTouchInput { click(at((b.x + 6).toInt(), (b.y + b.h / 2).toInt())) }; settle(); shot("v-again"); c.onNodeWithText("지우기").assertExists(); c.onNodeWithText("문장").assertExists()
+        grip(b.x + b.w, b.y + b.h, 60); waitFor { marks().last().quote.length > m.quote.length }; assertEquals(m.id, marks().last().id)
+    }
+    private fun strip(from: Float, to: Float = from, wait: Long = 0, up: Boolean = true) {
+        val n = c.onNodeWithContentDescription("쪽 위치"); n.performTouchInput { down(Offset(width * .3f, height * from)) }; if (wait > 0) { c.mainClock.advanceTimeBy(wait); c.waitForIdle() }
+        if (to != from) n.performTouchInput { for (i in 1..6) { advanceEventTime(20); moveTo(Offset(width * .3f, height * (from + (to - from) * i / 6))) } }; settle(); if (up) { n.performTouchInput { up() }; settle() }
+    }
+    @Test fun `표시 띠를 누르면 가까운 표시로 가고 끌면 목록에서 고른다`() {
+        open(); val d = saved("book")!!; val all = d.sheets.flatMapIndexed { i, s -> s.marks.map { (i + it.boxes[0].y / s.page.height) / d.sheets.size } }.sorted()
+        c.onNodeWithContentDescription("쪽 위치").assertWidthIsAtLeast(androidx.compose.ui.unit.Dp(44f))
+        // 책갈피 하나가 앞에 있어서 첫 형광펜은 두 번째다
+        strip(all[0] + .01f); shot("v-stop"); c.onNodeWithText("표시 2 / 4").assertExists(); tap("다음 표시"); c.onNodeWithText("표시 3 / 4").assertExists(); tap("다음 표시"); assertEquals(2, notes.reader.book(c)); tap("보던 곳으로 돌아가기"); assertEquals(1, notes.reader.book(c)); c.onNodeWithText("표시 ", substring = true).assertDoesNotExist()
+        strip(all[0], wait = 400, up = false); shot("v-stops"); c.onNodeWithContentDescription("쪽 위치").performTouchInput { moveTo(Offset(width * .3f, height * all[0] + 30f * density)) }; settle(); shot("v-stops2"); c.onNodeWithContentDescription("쪽 위치").performTouchInput { up() }; settle()
+        c.onNodeWithText("표시 3 / 4").assertExists(); tap("표시 넘겨 보기 끝내기"); c.onNodeWithText("표시 3 / 4").assertDoesNotExist(); c.onNodeWithContentDescription("목차와 쪽 보기").assertExists()
     }
     @Test fun `메모를 남긴다`() {
         open(); hold(30, 97, 60, 97); text("스티커"); c.onNodeWithContentDescription("이 부분에 남길 말").performTextInput("외울 것"); shot("v-memo"); text("저장")
@@ -234,7 +268,7 @@ class ViewerScreenTest {
     }
     @Test fun `쪽 손잡이로 훑고 돌아간다`() {
         open("book", "book-0"); val s = c.onNodeWithContentDescription("쪽 위치")
-        s.performTouchInput { down(Offset(width * .5f, height * .1f)); repeat(8) { advanceEventTime(16); moveTo(Offset(width * .5f, height * (.12f + .1f * it))) } }; c.mainClock.advanceTimeBy(200); settle(); settle(); shot("v-scrub"); assertEquals(0, notes.reader.book(c))
+        s.performTouchInput { down(Offset(width * .8f, height * .1f)); repeat(8) { advanceEventTime(16); moveTo(Offset(width * .8f, height * (.12f + .1f * it))) } }; c.mainClock.advanceTimeBy(200); settle(); settle(); shot("v-scrub"); assertEquals(0, notes.reader.book(c))
         s.performTouchInput { up() }; settle(); waitFor { notes.reader.book(c) == 3 }; shot("v-back"); c.onNodeWithText("1쪽으로 돌아가기").performClick(); settle(); waitFor { notes.reader.book(c) == 0 }
     }
     @Test fun `두 단을 한 단씩 읽는다`() {

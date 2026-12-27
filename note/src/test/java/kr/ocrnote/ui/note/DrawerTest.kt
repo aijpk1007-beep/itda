@@ -164,7 +164,7 @@ class DrawerTest {
         tap("사진 목록으로"); c.onNodeWithContentDescription("예시 1, 넣음").assertExists()
         // 네모로 오리고 끌어 놓는다
         tap("예시 1, 넣음"); text("네모"); val n = c.onNodeWithContentDescription("크게 본 예시 1").fetchSemanticsNode().boundsInRoot.center; pen(listOf(n - Offset(r, r), n + Offset(r, r))); assertEquals(4, drawer.cut!!.size)
-        pen(listOf(n, paper().fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.top + it.width * .5f) })); c.waitUntil(10000) { c.waitForIdle(); images.size == 2 }
+        pen(listOf(n, paper().fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.top + it.width * .36f) })); shot("d-second"); c.waitUntil(10000) { c.waitForIdle(); images.size == 2 }
     }
 
     @Test fun `잡아 내리면 닫히고 올리면 커진다`() {

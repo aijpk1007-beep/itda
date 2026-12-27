@@ -88,7 +88,7 @@ class PhotoTest {
         val s = Sample.state(); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes); BookSample.drawWithBox(notes)
         val d = kr.ocrnote.ui.photo.PhotoDrawer(Files()); c.setContent { ItdaTheme { App(s, notes, shelfDrawer = d) { s.now } } }; settle(); return s to d
     }
-    private fun tap(l: String) { c.onNodeWithContentDescription(l).performClick(); settle() }
+    private fun tap(l: String) { c.onNodeWithContentDescription(l).press(); settle() }
 
     @Test fun `서랍에서 일정에 여러 장을 넣고 되돌린다`() {
         val (s, d) = drawer(); c.runOnIdle { s.sheet = Sheet.Attach(Target("h")) }; settle(); val before = s.links.size

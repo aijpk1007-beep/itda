@@ -35,7 +35,7 @@ class TableTest {
     private fun settle() { repeat(8) { Thread.sleep(35); c.waitForIdle() } }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
     private fun until(f: () -> Boolean) = c.waitUntil(8000) { Thread.sleep(20); c.waitForIdle(); f() }
-    private fun tap(d: String) { c.onAllNodesWithContentDescription(d).onLast().performClick(); settle() }
+    private fun tap(d: String) { c.onAllNodesWithContentDescription(d).onLast().press(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     private fun open(dark: Boolean = false): CalState {
         val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = true)) }
@@ -69,15 +69,15 @@ class TableTest {
         fun y() = sheet().strokes.single().points.samples[0].y
         val x0 = x(); val y0 = y()
         // 칸을 옮기면 글씨도 간다. 되돌리면 함께 돌아온다
-        tap("2째 칸 고르기"); shot("tb-col"); text("오른쪽"); assertEquals(x0 + grid().cols[0].size, x(), 1f); assertEquals("${grid().key}/${grid().name(1, 2)}", sheet().strokes.single().cell)
+        tap("2째 칸 고르기"); shot("tb-col"); tap("칸 뒤로 옮기기"); assertEquals(x0 + grid().cols[0].size, x(), 1f); assertEquals("${grid().key}/${grid().name(1, 2)}", sheet().strokes.single().cell)
         tap("실행 취소"); assertEquals(x0, x(), .01f); tap("다시 실행"); tap("실행 취소")
-        tap("1째 줄 고르기"); shot("tb-row"); text("넣기"); assertEquals(5, grid().rows.size); assertTrue(y() > y0 + 30); text("지우기"); assertEquals(4, grid().rows.size); assertEquals(y0, y(), .01f)
+        tap("1째 줄 고르기"); shot("tb-row"); tap("줄 넣기"); assertEquals(5, grid().rows.size); assertTrue(y() > y0 + 30); tap("줄 지우기"); assertEquals(4, grid().rows.size); assertEquals(y0, y(), .01f)
         // ＋를 누르면 하나, 끌면 여럿, 밀어 넣으면 빈 것만 없어진다
         tap("줄 더하기"); assertEquals(5, grid().rows.size); drag("줄 더하기", 0f, 100f); assertTrue("${grid().rows.size}", grid().rows.size >= 7); drag("줄 더하기", 0f, -600f); assertEquals(2, grid().rows.size); assertEquals(1, sheet().strokes.size)
         tap("칸 더하기"); assertEquals(4, grid().cols.size); assertTrue(grid().width <= 460f)
         drag("칸 더하기", -500f, 0f); assertEquals(2, grid().cols.size)
         val old = table(); drag("표 옮기기", 20f, 60f); assertTrue(table().y > old.y + 40); assertEquals(1, sheet().strokes.count { it.cell != null }); shot("tb-moved")
-        text("지우기"); assertTrue(sheet().elements.none { it.type == BlockType.TABLE }); assertEquals(0, sheet().strokes.size); tap("실행 취소"); assertEquals(1, sheet().strokes.size); table()
+        tap("표 지우기"); assertTrue(sheet().elements.none { it.type == BlockType.TABLE }); assertEquals(0, sheet().strokes.size); tap("실행 취소"); assertEquals(1, sheet().strokes.size); table()
     }
 
     @Test fun `옆에 둔 쪽 목록에 공책 쪽과 필기가 보인다`() {
@@ -90,16 +90,36 @@ class TableTest {
 
     @Test fun `칸에 글을 치고 꾸미고 내 표로 둔다`() {
         open(); tap("펜으로 쓰기"); tap("넣기"); text("표"); pick(3, 3)
-        cell(0, 0).let { finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("항목"); shot("tb-type"); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle(); assertEquals("항목", grid().text(0, 0))
-        cell(1, 1).let { finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("칸보다 긴 글을 치면 줄이 커져야 한다 그리고 아래로 밀린다"); settle(); val h = grid().rows[1].size; assertTrue(h > 60)
+        cell(0, 0).let { finger(it.first, it.second); c.onNodeWithContentDescription("칸에 글 쓰기").assertDoesNotExist(); shot("tb-cell"); finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("항목"); shot("tb-type"); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle(); assertEquals("항목", grid().text(0, 0))
+        cell(1, 1).let { finger(it.first, it.second); finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("칸보다 긴 글을 치면 줄이 커져야 한다 그리고 아래로 밀린다"); settle(); val h = grid().rows[1].size; assertTrue(h > 60)
         // 바깥을 누르면 끝나고, 되돌리기 한 번에 다 돌아간다
         finger(230f, 700f); c.onNodeWithContentDescription("칸에 글 쓰기").assertDoesNotExist(); shot("tb-long"); assertTrue(table().text.contains("칸보다"))
         tap("실행 취소"); assertEquals("", grid().text(1, 1)); assertEquals("항목", grid().text(0, 0)); tap("다시 실행"); assertEquals(h, grid().rows[1].size, .1f)
-        cell(2, 2).let { finger(it.first, it.second) }; text("꾸미기"); tap("선 색 4"); text("보통"); text("노랑"); shot("tb-look"); grid().look.let { assertEquals(3, it.ink); assertEquals(1.8f, it.weight); assertEquals(2, it.fill) }
-        androidx.test.espresso.Espresso.pressBack(); settle(); c.onNodeWithText("표 꾸미기").assertDoesNotExist()
-        text("내 표로 저장"); c.onNodeWithContentDescription("표 이름").performTextInput("주간 점검표"); shot("tb-save"); text("저장"); settle(); shot("tb-styled")
-        tap("넣기"); text("표"); until { c.onAllNodesWithText("주간 점검표").fetchSemanticsNodes().isNotEmpty() }; shot("tb-mine"); tap("주간 점검표 내 표에서 지우기"); until { c.onAllNodesWithText("주간 점검표").fetchSemanticsNodes().isEmpty() }; text("되돌리기"); until { c.onAllNodesWithText("주간 점검표").fetchSemanticsNodes().isNotEmpty() }; text("주간 점검표")
+        cell(2, 2).let { finger(it.first, it.second) }; tap("표 모양"); shot("tb-looks"); text("초록 제목"); assertEquals(3, grid().look.tone); tap("선 색 4"); text("보통"); text("노랑"); shot("tb-look"); grid().look.let { assertEquals(3, it.ink); assertEquals(1.8f, it.weight); assertEquals(2, it.fill) }
+        androidx.test.espresso.Espresso.pressBack(); settle(); c.onNodeWithText("초록 제목").assertDoesNotExist()
+        tap("내 표로 저장"); c.onNodeWithContentDescription("표 이름").performTextInput("주간 점검표"); shot("tb-save"); text("저장"); settle(); shot("tb-styled")
+        tap("닫기"); tap("넣기"); text("표"); until { c.onAllNodesWithText("주간 점검표").fetchSemanticsNodes().isNotEmpty() }; shot("tb-mine"); tap("주간 점검표 내 표에서 지우기"); until { c.onAllNodesWithText("주간 점검표").fetchSemanticsNodes().isEmpty() }; text("되돌리기"); until { c.onAllNodesWithText("주간 점검표").fetchSemanticsNodes().isNotEmpty() }; text("주간 점검표")
         val two = sheet().elements.filter { it.type == BlockType.TABLE }.sortedBy { it.y }; assertEquals(2, two.size); val g = Grid.decode(two[1].grid!!)!!; assertEquals("항목", g.words()); assertEquals(3, g.look.ink); assertNotEquals(Grid.decode(two[0].grid!!)!!.key, g.key); shot("tb-two")
+    }
+
+    private fun sweep(r0: Int, c0: Int, r1: Int, c1: Int) { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(900)); val a = cell(r0, c0).let { at(it.first, it.second) }; val b = cell(r1, c1).let { at(it.first, it.second) }
+        c.onAllNodes(isRoot()).onFirst().performTouchInput { down(a); repeat(10) { moveTo(a + (b - a) * ((it + 1) / 10f)) }; up() }; settle() }
+    @Test fun `칸을 훑어 고르고 합치고 색과 정렬을 바꾸고 표 전체를 키운다`() {
+        open(); tap("펜으로 쓰기"); tap("넣기"); text("표"); pick(4, 3)
+        for ((r, w) in listOf(0 to "점검 항목", 1 to "차단기")) { cell(r, 0).let { finger(it.first, it.second); finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput(w); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle() }
+        check(3, 2); val x0 = sheet().strokes.single().points.samples[0].x
+        // 고른 칸을 훑으면 여러 칸이 골라지고 표는 제자리다
+        cell(1, 1).let { finger(it.first, it.second) }; val old = table(); sweep(1, 0, 2, 1); assertEquals(old.y, table().y, .01f); c.onNodeWithText("2줄 2칸").assertExists(); shot("tb-area")
+        tap("합치기"); assertEquals(Grid.Area(1, 0, 2, 1), grid().area(2, 1)); assertEquals("차단기", grid().text(1, 0)); tap("가운데"); tap("굵게"); tap("칸 색"); shot("tb-fill"); tap("칸 색 풀빛"); androidx.test.espresso.Espresso.pressBack(); settle(); shot("tb-merged")
+        grid().style(1, 0).let { assertEquals(3, it.fill); assertEquals(1, it.align); assertTrue(it.bold) }
+        // 표 전체를 끌면 줄과 칸이 함께 바뀌고 글씨가 따라간다. 되돌리기 한 번이다
+        val w = grid().width; val h = grid().height; drag("표 크기", -60f, 60f); assertTrue(grid().width < w - 20); assertTrue(grid().height > h + 30); assertTrue(sheet().strokes.single().points.samples[0].x < x0 - 5); shot("tb-sized")
+        tap("실행 취소"); assertEquals(w, grid().width, .1f); assertEquals(x0, sheet().strokes.single().points.samples[0].x, .1f)
+        // 합친 줄 다음에 넣으면 그대로고, 합친 칸 사이로 옮기면 풀고 알린다
+        tap("2째 줄 고르기"); tap("줄 넣기"); assertEquals(5, grid().rows.size); assertEquals(1, grid().spans.size); tap("실행 취소"); tap("3째 칸 고르기"); tap("칸 앞으로 옮기기"); assertTrue(grid().spans.isEmpty()); c.onNodeWithText("합친 칸은 풀었어요").assertExists()
+        tap("실행 취소"); tap("1째 줄 고르기"); tap("줄 넣기"); assertEquals(1, grid().spans.size); tap("실행 취소"); sweep(1, 0, 1, 1); tap("나누기"); assertTrue(grid().spans.isEmpty())
+        // 펜으로 다른 칸에 쓰면 펜 줄이 돌아온다
+        shot("tb-split"); c.mainClock.advanceTimeBy(1500); finger(230f, 480f); shot("tb-out"); c.onNodeWithContentDescription("표 모양").assertDoesNotExist(); check(0, 1); shot("tb-back"); c.onNodeWithContentDescription("지우개").assertExists(); c.onNodeWithContentDescription("표 모양").assertDoesNotExist()
     }
 
     private fun frame() { pen(60f to 80f, 380f to 82f, 378f to 260f, 61f to 258f, 60f to 81f, steps = 14); pen(166f to 78f, 167f to 262f, steps = 14); pen(272f to 80f, 271f to 259f, steps = 14); pen(58f to 140f, 381f to 141f, steps = 14) }
@@ -117,7 +137,7 @@ class TableTest {
 
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 어두운 화면에서 도구 줄로 만든다`() {
         open(true); tap("펜으로 쓰기"); tap("표"); pick(5, 5); shot("tb-tablet"); assertEquals(5, grid().rows.size); for (r in 1..3) check(r, 2)
-         assertEquals(3, sheet().strokes.count { it.cell != null }); tap("3째 칸 고르기"); shot("tb-tablet-col")
+         assertEquals(3, sheet().strokes.count { it.cell != null }); tap("3째 칸 고르기"); shot("tb-tablet-col"); tap("닫기")
         // 올가미로 둘러싸 베끼면 글씨까지 새 표가 된다
         val e = table(); tap("올가미"); val (l, t) = e.x - 12 to e.y - 12; val r = e.x + e.w + 10; val b = e.y + e.h + 12; pen(l to t, r to t, r to b, l to b, l to t, steps = 12)
         assertEquals(1, notes.pickedCount.first); assertEquals(3, notes.pickedCount.second)
@@ -127,7 +147,7 @@ class TableTest {
     @Test fun `문서에도 표를 놓는다`() {
         val s = open(); viewer = true; c.runOnIdle { s.tab = 3; notes.reader.open("book", "book-1") }; until { notes.reader.bookId == "book" && !notes.reader.busy }; settle()
         tap("표"); shot("tb-v-pick"); pick(3, 4); shot("tb-v"); table()
-        cell(1, 1).let { finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("정상"); settle(); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle(); assertEquals("정상", grid().text(1, 1))
+        cell(1, 1).let { finger(it.first, it.second); finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("정상"); settle(); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle(); assertEquals("정상", grid().text(1, 1))
         tap("펜"); check(2, 2); assertNotNull(sheet().strokes.last().cell); tap("이동"); shot("tb-v-done"); val y = table().y; drag("표 옮기기", 0f, 40f); assertNotEquals(y, table().y); tap("되돌리기"); assertEquals(y, table().y, .01f)
     }
 }

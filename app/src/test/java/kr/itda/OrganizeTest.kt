@@ -35,7 +35,7 @@ class OrganizeTest {
     private fun settle() { repeat(8) { Thread.sleep(30); c.waitForIdle() } }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
     private fun until(what: () -> Boolean) { c.waitUntil(15000) { c.waitForIdle(); what() }; settle() }
-    private fun tap(label: String) { c.onAllNodesWithContentDescription(label).onLast().performClick(); settle() }
+    private fun tap(label: String) { c.onAllNodesWithContentDescription(label).onLast().press(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     private fun has(label: String) = c.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isNotEmpty()
     private fun hasText(t: String, part: Boolean = false) = c.onAllNodesWithText(t, substring = part).fetchSemanticsNodes().isNotEmpty()

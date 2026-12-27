@@ -182,6 +182,8 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, root: NotesMod
                         ink.popup == Popup.CASE -> CasePanel(ink)
                         ink.popup == Popup.ADD -> AddPanel(model, root)
                         ink.popup == Popup.TABLE -> TablePick(model, null) { ink.closePanel() }
+                        ink.popup == Popup.HAND -> ToolCard(Modifier.widthIn(max = 380.dp)) { HandHelpRows(ink) }
+                        ink.popup == Popup.ORDER -> OrderPanel(ink) { ink.closePanel(); ink.arranging = true }
                         ink.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(ink) }
                         else -> {
                             val sheet = model.document?.sheets?.getOrNull(model.current)

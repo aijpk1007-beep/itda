@@ -398,18 +398,27 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             ok } == true })
     BoxWithConstraints(modifier.onGloballyPositioned { stage = it }) {
         ReadPages(r, doc, spread, !wide, hits, taps, top)
-        if (!r.full) PagePillRead(r, doc, wide, ready, Modifier.align(Alignment.BottomCenter))
+        val stops = if (r.stopId == null) emptyList() else r.stops(doc); val at = stops.indexOfFirst { it.id == r.stopId }
+        if (at >= 0) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).shadow(6.dp, RoundedCornerShape(16.dp)).background(p.sf).height(48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            BarTap(Glyph.LEFT, "이전 표시", enabled = at > 0, tint = p.view) { r.visit(stops[at - 1]) }
+            T("표시 ${at + 1} / ${stops.size}", 14.sp, Modifier.padding(horizontal = 6.dp), p.view, FontWeight.Bold, 1)
+            BarTap(Glyph.RIGHT, "다음 표시", enabled = at < stops.lastIndex, tint = p.view) { r.visit(stops[at + 1]) }
+            Box(Modifier.padding(horizontal = 2.dp).size(1.dp, 24.dp).background(p.ln))
+            Box(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).tap { r.leaveStops(true) }.semantics(mergeDescendants = true) { contentDescription = "보던 곳으로 돌아가기" }.padding(horizontal = 10.dp), Alignment.Center) { T("돌아가기", 14.sp, weight = FontWeight.Medium, lines = 1) }
+            BarTap(Glyph.CLOSE, "표시 넘겨 보기 끝내기") { r.leaveStops(false) }
+        }
+        else if (!r.full) PagePillRead(r, doc, wide, ready, Modifier.align(Alignment.BottomCenter))
         // 메뉴가 없을 때도 몇 쪽인지는 보인다
         else Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).height(40.dp).tap("목차와 쪽 보기") { r.sheet = ReadSheet.Contents }.padding(horizontal = 14.dp), Alignment.Center) {
             T("${r.book.current + 1} / ${doc.sheets.size}", 13.sp, Modifier.clip(RoundedCornerShape(10.dp)).background(p.sf.copy(alpha = .82f)).padding(horizontal = 9.dp, vertical = 2.dp), p.mut, FontWeight.Medium)
         }
-        BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
+        if (at < 0) BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
         if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
             if (r.tool == ReadTool.PEN) BrushPanel(r.root.ink, Modifier.widthIn(max = 420.dp)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
             }
         }
-        TableBar(r.book, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, p.viewB)
+        TableBar(r.book, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, p.viewB, true)
         if (r.tabling) {
             Box(Modifier.matchParentSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); r.tabling = false } })
             Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) { TablePick(r.book, r::middle) { r.tabling = false } }
@@ -494,6 +503,12 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
             }
         }) { r.colour(it) }
         var where by remember(pick) { mutableStateOf(false) }
+        if (pick.from != null) Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(11.dp)).background(p.s2)) {
+            for (kind in Reader.Span.entries) {
+                val on = remember(pick) { r.span(pick, kind)?.let { it.from == minOf(pick.from, pick.to!!) && it.to == maxOf(pick.from, pick.to) } == true }
+                Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.viewB else Color.Transparent).selectable(on, role = Role.RadioButton) { r.widen(kind) }, Alignment.Center) { T(kind.label, 14.sp, color = if (on) p.view else p.ink, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
+            }
+        }
         Row {
             @Composable
             fun act(t: String, on: Boolean = false, go: () -> Unit) = Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.noteB else Color.Transparent).clickable(role = Role.Button, onClick = go), Alignment.Center) {

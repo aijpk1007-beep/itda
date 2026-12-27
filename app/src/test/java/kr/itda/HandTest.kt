@@ -66,7 +66,7 @@ class HandTest {
     } }
     private fun paper(): (Float, Float) -> Offset { val b = c.onNodeWithTag(sheet().page.id).fetchSemanticsNode().boundsInRoot; val o = c.onNodeWithTag(sheet().page.id).fetchSemanticsNode().positionInRoot; val k = c.onNodeWithTag(sheet().page.id).fetchSemanticsNode().size.width / sheet().page.width; assertTrue(b.width > 0); return { x, y -> o + Offset(x, y) * k } }
     private fun sheet() = notes.document!!.sheets[0]
-    private fun lasso() { val at = paper(); c.onNodeWithContentDescription("올가미").performClick(); settle(); pen(listOf(at(40f, 76f), at(440f, 76f), at(440f, 250f), at(40f, 250f), at(40f, 76f))); settle() }
+    private fun lasso() { val at = paper(); c.onNodeWithContentDescription("올가미").press(); settle(); pen(listOf(at(40f, 76f), at(440f, 76f), at(440f, 250f), at(40f, 250f), at(40f, 76f))); settle() }
     private fun ready() { c.runOnIdle { notes.hand.agree() }; wait { notes.hand.pack == HandWork.Pack.READY } }
 
     @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi") fun `묻고 나서만 자료를 받고 전에 쓴 손글씨를 찾는다`() {
@@ -89,32 +89,32 @@ class HandTest {
     @Test fun `고른 손글씨를 후보에서 골라 글자로 바꾸고 되돌린다`() {
         open(); lasso(); assertEquals(25, notes.pickedCount.second); shot("hand-lasso"); c.onNodeWithText("더보기").performClick(); settle(); shot("hand-more"); c.onNodeWithText("글자로 바꾸기").performClick(); settle(); shot("hand-text-ask")
         c.onNodeWithText("받기").performClick(); wait { c.onAllNodesWithContentDescription("후보 설비 점검").fetchSemanticsNodes().isNotEmpty() }; shot("hand-text")
-        c.onNodeWithContentDescription("후보 설비 점검").performClick(); settle(); c.onNodeWithText("바꾸기").performClick(); settle(); shot("hand-text-done")
+        c.onNodeWithContentDescription("후보 설비 점검").press(); settle(); c.onNodeWithText("바꾸기").performClick(); settle(); shot("hand-text-done")
         assertEquals(listOf("draw"), sheet().strokes.map { it.id }); val e = sheet().elements.single(); assertEquals("설비 점검\n내일 회의", e.text); assertEquals(60f, e.x, 2f); assertTrue("${e.textScale}", e.textScale in .7f..1.4f)
-        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(25, sheet().strokes.size); assertTrue(sheet().elements.isEmpty())
+        c.onNodeWithContentDescription("실행 취소").press(); settle(); assertEquals(25, sheet().strokes.size); assertTrue(sheet().elements.isEmpty())
     }
 
     @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi") fun `휴대폰에서도 글자로 바꾸고 글씨를 정리한다`() {
-        open(); c.onNodeWithContentDescription("펜으로 쓰기").performClick(); settle(); c.onNodeWithContentDescription("전체 너비로").performClick(); repeat(3) { settle() }; val at = paper(); c.onNodeWithContentDescription("올가미").performClick(); settle(); pen(listOf(at(45f, 76f), at(190f, 76f), at(190f, 176f), at(45f, 176f), at(45f, 76f))); settle(); shot("hand-p-lasso")
+        open(); c.onNodeWithContentDescription("펜으로 쓰기").press(); settle(); c.onNodeWithContentDescription("전체 너비로").press(); repeat(3) { settle() }; val at = paper(); c.onNodeWithContentDescription("올가미").press(); settle(); pen(listOf(at(45f, 76f), at(190f, 76f), at(190f, 176f), at(45f, 176f), at(45f, 76f))); settle(); shot("hand-p-lasso")
         c.onNodeWithText("더보기").performClick(); settle(); c.onNodeWithText("글씨 정리").performClick(); settle(); shot("hand-p-tidy"); val was = sheet().strokes.associateBy { it.id }
         fun low(name: String) = sheet().strokes.first { it.id == name }.points.samples.maxOf { it.y }
         assertEquals(3f, low("a11") - low("a01"), .1f); c.onNodeWithText("크기도 고르게").performClick(); settle(); shot("hand-p-tidied")
         assertNotEquals(was, sheet().strokes.associateBy { it.id }); assertEquals(24, sheet().strokes.count { it.id != "draw" })
         assertTrue("${low("a01")} ${low("b01")}", listOf("a01", "b01").all { low(it) % 28f in 18f..28f })
-        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(was, sheet().strokes.associateBy { it.id })
+        c.onNodeWithContentDescription("실행 취소").press(); settle(); assertEquals(was, sheet().strokes.associateBy { it.id })
     }
 
     @Test fun `글로 쓸 때 S펜으로 쓰면 글자로 들어간다`() {
-        open(); val at = paper(); c.onNodeWithContentDescription("글로 쓰기").performClick(); settle(); shot("hand-type-off"); c.onNodeWithContentDescription("S펜으로 글자 쓰기").performClick(); settle(); shot("hand-type-ask")
+        open(); val at = paper(); c.onNodeWithContentDescription("글로 쓰기").press(); settle(); shot("hand-type-off"); c.onNodeWithContentDescription("S펜으로 글자 쓰기").press(); settle(); shot("hand-type-ask")
         c.onNodeWithText("받기").performClick(); wait { notes.hand.pack == HandWork.Pack.READY }; c.onNodeWithText("시작").performClick(); settle()
         val ink = sheet().strokes.size; ear.said = { listOf("오늘", "오눌") }
         fun write(x: Float, y: Float) { for (s in word("", "w", 2, x, y)) pen(s.points.samples.map { at(it.x, it.y) }) }
         write(60f, 300f); shot("hand-type-ink"); wait { sheet().elements.any { it.text == "오늘" } }; shot("hand-type"); assertEquals(ink, sheet().strokes.size); assertTrue(notes.writing)
-        c.onNodeWithContentDescription("후보 오눌").performClick(); settle(); assertEquals("오눌", sheet().elements.single().text)
+        c.onNodeWithContentDescription("후보 오눌").press(); settle(); assertEquals("오눌", sheet().elements.single().text)
         // 바로 붙여 쓰면 붙고, 떨어져 쓰면 띄운다
         ear.said = { listOf("은") }; write(112f, 300f); wait { sheet().elements.single().text.endsWith("은") }; assertEquals("오눌은", sheet().elements.single().text)
         ear.said = { listOf("비번") }; write(230f, 300f); wait { sheet().elements.single().text.endsWith("비번") }; assertEquals("오눌은 비번", sheet().elements.single().text)
         // 끄면 예전처럼 펜으로 바뀐다
-        c.onNodeWithContentDescription("S펜으로 글자 쓰기").performClick(); settle(); write(60f, 400f); settle(); assertFalse(notes.writing); assertTrue(sheet().strokes.size > ink)
+        c.onNodeWithContentDescription("S펜으로 글자 쓰기").press(); settle(); shot("hand-type-end"); write(60f, 350f); settle(); shot("hand-type-pen"); assertFalse(notes.writing); assertTrue(sheet().strokes.size > ink)
     }
 }
