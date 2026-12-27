@@ -158,58 +158,13 @@ class BoardPen internal constructor(internal val model: NotesModel) {
 
     /** 펜 줄. 노트와 같은 펜, 색, 도구이고 노트에서 바꾼 것이 여기에도 그대로다 */
     @Composable
-    fun Bar(modifier: Modifier = Modifier) {
-        val p = LocalPalette.current; val set = model.ink; val phone = LocalConfiguration.current.screenWidthDp < 600; val strip = rememberStrip(); val hand = set.hand
-        val drawing = !set.erasing && !set.shapes && !set.lasso
-        fun leave() { model.clearSelection(); set.exitSpecial() }
-        val parts = set.strip.filter { it != StripPart.PAGE }
-        @Composable
-        fun part(k: StripPart) { when (k) {
-            StripPart.PENS -> { CaseTap(set, phone); Pens(model, true, drawing, false) }
-            StripPart.INK -> { QuickColors(set, true); if (!set.laser) QuickWidths(set, true) }
-            StripPart.EDIT -> {
-                StripTap(Glyph.ERASER, "지우개", on = set.erasing) { at -> val again = set.erasing; val open = set.panel; leave(); set.anchor = at; set.erasing = true; set.panel = again && !open }
-                StripTap(Glyph.LASSO, "올가미", on = set.lasso) { val on = set.lasso; leave(); set.erasing = false; set.lasso = !on }
-                StripTap(Glyph.SHAPE, "도형", on = set.shapes) { at -> val open = set.shapePanel; leave(); set.drawShapes(); set.anchor = at; set.shapePanel = !open }
-            }
-            StripPart.HELP -> {
-                val more = { at: androidx.compose.ui.geometry.Rect -> val open = set.popup != Popup.HAND; set.closePanel(); set.anchor = at; set.popup = if (open) Popup.HAND else null }
-                StripTap(Glyph.SMART, "스마트선", on = hand.guide, long = more) { hand.set(guide = !hand.guide) }
-                StripTap(Glyph.LINE_UP, "줄 맞춤", on = hand.align, long = more) { hand.set(align = !hand.align) }
-                StripTap(Glyph.EVEN, "크기 고르게", on = hand.even != Even.OFF, long = more) { hand.flipEven() }
-            }
-            StripPart.PAGE -> {}
-        } }
-        Column(modifier.softCard(18.dp).background(p.sf, RoundedCornerShape(18.dp)).border(1.dp, p.ln, RoundedCornerShape(18.dp)).pointerInput(Unit) { detectTapGestures {} }.padding(horizontal = 6.dp, vertical = 5.dp)) {
-            StripJumps(strip, parts.map { it to it.label }, high = 30.dp)
-            Strip(strip, parts.map { k -> (k as Any) to @Composable { part(k) } }, Modifier.fillMaxWidth(), 58.dp, ground = p.sf)
-        }
-    }
+    fun Bar(modifier: Modifier = Modifier) = PenStrip(model, modifier)
 
     /** 펜 줄에서 연 창과 에어 커맨드 */
     @Composable
     fun Panels() {
-        val set = model.ink; var from by remember { mutableStateOf(Offset.Zero) }
-        Box(Modifier.fillMaxSize().onGloballyPositioned { from = it.positionInRoot() }) {
-            if (!idle && (set.panel || set.shapePanel || set.popup == Popup.CASE || set.popup == Popup.HAND)) {
-                Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { set.closePanel() } })
-                val a = set.anchor.translate(-from)
-                Box(Modifier.layout { m, limits ->
-                    val room = maxOf(a.top.roundToInt(), limits.maxHeight - a.bottom.roundToInt()).takeIf { it >= 320.dp.roundToPx() } ?: limits.maxHeight
-                    val panel = m.measure(limits.copy(minWidth = 0, minHeight = 0, maxHeight = minOf(room, limits.maxHeight)))
-                    val (x, y) = panelPosition(a.center.x.roundToInt(), a.top.roundToInt(), a.bottom.roundToInt(), limits.maxWidth, limits.maxHeight, panel.width, panel.height)
-                    layout(limits.maxWidth, limits.maxHeight) { panel.place(x, y) }
-                }.pointerInput(Unit) { detectTapGestures {} }) {
-                    when {
-                        set.popup == Popup.CASE -> CasePanel(set)
-                        set.popup == Popup.HAND -> ToolCard(Modifier.widthIn(max = 380.dp)) { HandHelpRows(set) }
-                        set.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(set) }
-                        else -> BrushPanel(set, Modifier, Emptying("쓴 것", if (model.canEmpty(page.id, false)) ({ set.closePanel(); empty(); Unit }) else null, null))
-                    }
-                }
-            }
-            QuickMenu(model)
-        }
+        val set = model.ink
+        PenPanels(model, !idle, Emptying("쓴 것", if (model.canEmpty(page.id, false)) ({ set.closePanel(); empty(); Unit }) else null, null))
         // 손을 고른 채 에어 커맨드에서 펜을 고르면 바로 쓸 수 있게 펜으로 바뀐다
         LaunchedEffect(Unit) { var first = true; snapshotFlow { listOf(set.penAt, set.brush, set.laser) }.collect { if (!first && idle) chosen(); first = false } }
     }

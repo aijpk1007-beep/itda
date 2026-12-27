@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>it:da 사용 설명서</title>
+<meta name="claude:search" content="it:da(잇다) 앱의 모든 기능을 화면 그림과 번호로 설명하는 한국어 사용 설명서. Home, Calendar, Note, Viewer, 이음 다섯 탭과 잇기, 찾기, 설정, 백업을 차례로 다룬다. 탭마다 색이 다르고 위의 줄에서 장으로 건너뛴다. 매뉴얼, 도움말, 가이드.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffffa,#1b1e26);--ink:light-dark(#20242e,#eceef3);--mut:light-dark(#5c6373,#a4abba);--ln:light-dark(#dfe3ea,#343947);--home:light-dark(#3f59a8,#a9bcf5);--homeB:light-dark(#e6ebfa,#262e47);--cal:light-dark(#2b6b4f,#8fd6b4);--calB:light-dark(#dff1e7,#1f3a2f);--note:light-dark(#8b4d1f,#f0b98d);--noteB:light-dark(#fae9da,#42301f);--view:light-dark(#6b459c,#cdb2f0);--viewB:light-dark(#efe6fa,#352a4a);--tie:light-dark(#1f6c7d,#86d0de);--tieB:light-dark(#daeff3,#1c3a42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:70px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.home{--c:var(--home);--b:var(--homeB)}.cal{--c:var(--cal);--b:var(--calB)}.note{--c:var(--note);--b:var(--noteB)}.view{--c:var(--view);--b:var(--viewB)}.tie{--c:var(--tie);--b:var(--tieB)}
+a{color:inherit}img{display:block;max-width:100%;height:auto}h1,h2,h3,h4,p,ul,ol,figure{margin:0;padding:0}
+.top{padding:clamp(28px,5vw,60px) max(5vw,16px) 0;max-width:1400px;margin:auto}
+h1{font-size:clamp(34px,6vw,52px);line-height:1.1;font-weight:700}
+.top>p{max-width:36em;margin-top:14px;color:var(--mut)}
+.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:30px calc(-1*max(5vw,16px)) 0}
+.five a{background:var(--b);text-decoration:none;padding:18px 14px 0;overflow:hidden;height:clamp(250px,38vw,440px);display:flex;flex-direction:column}
+.five b{color:var(--c);font-size:clamp(15px,2vw,22px);line-height:1.2}.five span{font-size:clamp(13px,1.3vw,15px);margin:2px 0 14px}
+.five img{border-radius:12px 12px 0 0;width:100%}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ln);display:flex;overflow-x:auto;padding:0 max(5vw,16px)}
+nav a{flex:none;text-decoration:none;padding:14px 12px;font-weight:500;font-size:15px;color:var(--c,var(--ink))}
+.toc{list-style:none;max-width:1240px;margin:auto;padding:34px max(5vw,16px);columns:2;column-gap:48px}
+.toc li{break-inside:avoid;padding:10px 0 16px}.toc li>a{font-weight:700;font-size:19px;color:var(--c);text-decoration:none}
+.toc span{display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:4px}.toc span a{font-size:15px;padding:4px 0;text-underline-offset:4px;text-decoration-color:var(--ln)}
+section>header{background:var(--b);padding:clamp(30px,5vw,60px) max(5vw,calc((100vw - 1240px)/2 + 40px),16px)}
+h2{font-size:clamp(30px,5vw,46px);line-height:1.1;color:var(--c)}section>header p{margin-top:10px;max-width:38em}
+article{max-width:1240px;margin:auto;padding:clamp(30px,4.5vw,56px) max(3vw,16px);border-bottom:1px solid var(--ln);display:grid;gap:26px 48px}
+article.side{grid-template-columns:minmax(0,1fr) minmax(0,auto)}article:last-of-type{border:0}
+h3{font-size:25px;line-height:1.25}.lead{margin-top:6px;color:var(--mut)}
+.steps{list-style:none;margin-top:18px;max-width:40em}.steps li{padding:9px 0 9px 22px;position:relative}.steps li::before{content:"";position:absolute;left:2px;top:20px;width:8px;height:8px;border-radius:3px;background:var(--c)}
+.steps b,.tips b{color:var(--c)}
+.tips{margin-top:18px;background:var(--b);border-radius:16px;padding:16px 20px;max-width:40em}.tips h4{font-size:15px;color:var(--c)}.tips p{font-size:16px;margin-top:6px}
+.figs{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+figure.tall{width:300px}.side .figs{justify-content:flex-end}.side figure.tall:only-child{width:330px}figure.wide{width:100%;max-width:980px}
+.shot{position:relative;border:1px solid var(--ln);border-radius:20px;overflow:hidden}.wide .shot{border-radius:14px}
+.shot i{position:absolute;transform:translate(10%,10%);font:700 13px/22px system-ui;width:22px;height:22px;text-align:center;border-radius:50%;background:#d6264c;color:#fff;box-shadow:0 0 0 2.5px #fff}
+figcaption{margin-top:10px;font-size:15px}figcaption ol{padding:0;list-style:none;counter-reset:n;margin-top:4px}
+figcaption li{counter-increment:n;position:relative;padding:3px 0 3px 28px}figcaption li::before{content:counter(n);position:absolute;left:0;top:5px;font:700 12px/20px system-ui;width:20px;height:20px;border-radius:50%;text-align:center;background:#d6264c;color:#fff}
+.wide figcaption ol{display:flex;flex-wrap:wrap;gap:2px 22px}
+.ask,.no,.nots{max-width:1240px;margin:auto;padding:26px max(3vw,16px) 0}.ask{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 48px}.ask h3{font-size:19px}.ask p{margin-top:6px}
+.nots{padding-top:8px;padding-bottom:60px;padding-left:calc(max(3vw,16px) + 20px)}.nots li{padding:3px 0}
+@media(max-width:900px){article.side{grid-template-columns:minmax(0,1fr)}.side .figs{justify-content:flex-start}}
+@media(max-width:700px){body{font-size:16px}.toc{columns:1}.ask{grid-template-columns:minmax(0,1fr)}.five{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.five a{flex:0 0 42%;height:300px;scroll-snap-align:start}figure.tall,.side figure.tall:only-child{width:min(100%,300px)}.figs{flex-direction:column}.shot i{width:20px;height:20px;font-size:12px;line-height:20px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style></head><body>
+<div class="top"><h1>it:da 사용 설명서</h1><p>앱의 모든 기능을 실제 화면으로 설명합니다. 0.1.30을 기준으로 썼고, 화면 속 일정과 문서는 모두 예시입니다.</p><div class="five">{{FIVE}}</div></div>
+<nav aria-label="장">{{NAV}}</nav>
+<ul class="toc">{{TOC}}</ul>
+{{BODY}}
+</body></html>

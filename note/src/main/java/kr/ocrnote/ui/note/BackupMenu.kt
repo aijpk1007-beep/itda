@@ -214,7 +214,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
                         }
                         BackupPage.LAST -> {
                             Muted("이 작업은 되돌릴 수 없습니다.")
-                            SmallAction("모두 삭제하고 복원") { restore(true) }
+                            SmallAction("모두 지우고 복원") { restore(true) }
                         }
                         else -> Muted(state.message)
                     }

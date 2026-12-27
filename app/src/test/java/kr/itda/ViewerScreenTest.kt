@@ -103,6 +103,33 @@ class ViewerScreenTest {
         hold(30, 405, 190, 405); waitFor { marks().size == 3 }; assertEquals(19, marks().last().tint)
         tap("지우개"); tap("펜"); tap("펜"); shot("v-pen")
     }
+    @Test fun `문서에서도 노트의 펜을 모두 쓴다`() = penAll("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 문서에서도 노트의 펜을 모두 쓴다`() = penAll("t")
+    private fun pen(vararg p: Pair<Int, Int>) { val b = c.onNodeWithTag("book-1").fetchSemanticsNode(); val z = b.size.width / 360f; val l = p.toList(); val pts = l.zipWithNext().flatMap { (a, e) -> (0 until 6).map { Offset(a.first + (e.first - a.first) * it / 6f, a.second + (e.second - a.second) * it / 6f) } } + Offset(l.last().first.toFloat(), l.last().second.toFloat())
+        c.runOnIdle { val t = android.os.SystemClock.uptimeMillis(); val who = android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS }
+            for (i in 0..pts.size) { val q = b.positionInRoot + pts[minOf(i, pts.lastIndex)] * z
+                val e = android.view.MotionEvent.obtain(t, t + i * 8L, if (i == 0) android.view.MotionEvent.ACTION_DOWN else if (i == pts.size) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_MOVE, 1, arrayOf(who), arrayOf(android.view.MotionEvent.PointerCoords().apply { x = q.x; y = q.y; pressure = .6f }), 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
+                c.activity.window.decorView.dispatchTouchEvent(e); e.recycle() } }; settle() }
+    private fun penAll(k: String) {
+        open(); tap("펜"); shot("v-$k-strip"); for (t in listOf("올가미", "도형", "스마트선")) c.onAllNodesWithContentDescription(t).onFirst().assertExists()
+        fun strokes() = saved("book")!!.sheets[1].strokes.size
+        val n = strokes(); pen(40 to 78, 110 to 84); waitFor { strokes() == n + 1 }
+        // 둘러서 고르고 묻지 않고 지운 뒤 되돌린다
+        c.onAllNodesWithContentDescription("올가미").onFirst().performScrollTo().press(); settle(); shot("v-$k-lasso")
+        pen(25 to 60, 80 to 60, 130 to 62, 132 to 100, 80 to 102, 25 to 100, 25 to 62); shot("v-$k-lassoed")
+        c.onAllNodesWithText("지우기").onLast().performClick(); waitFor { strokes() == n }; shot("v-$k-gone"); c.onAllNodesWithText("되돌리기").onFirst().performClick(); waitFor { strokes() == n + 1 }
+        // 펜을 다시 누르면 줄이 접힌다
+        tap("펜"); c.onAllNodesWithContentDescription("스마트선").assertCountEquals(0)
+        // 지우개를 두 번 누르면 노트와 같은 설정과 비우기가 나온다
+        tap("지우개"); tap("지우개"); shot("v-$k-eraser"); c.onNodeWithContentDescription("이 쪽 비우기").performScrollTo().press(); waitFor { strokes() == 0 }
+    }
+    @Test fun `여러 쪽을 골라 비운다`() {
+        open(); tap("목차와 쪽 보기"); text("쪽"); text("여러 쪽 비우기"); text("쓴 쪽 모두"); shot("v-pages-empty"); text("쓴 것 비우기"); waitFor { saved("book")!!.sheets.all { it.strokes.isEmpty() && it.marks.isEmpty() } }
+        c.onAllNodesWithText("되돌리기").onFirst().performClick(); waitFor { marks().size == 2 }
+    }
+    @Test fun `스티커메모는 손글씨로 길게 쓴다`() {
+        open(); hold(30, 97, 140, 97); text("스티커"); val long = "회로 시험 전에 다시 보기. ".repeat(20).trim(); c.onNodeWithContentDescription("이 부분에 남길 말").performTextInput(long); shot("v-sticker"); text("저장"); waitFor { marks().any { it.memo == long } }
+    }
     private fun look(): android.graphics.Bitmap { c.waitForIdle(); val v = c.activity.window.decorView; return android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888).also { b -> c.runOnUiThread { v.draw(android.graphics.Canvas(b)) } } }
     /** 색을 고르는 창이 닫힌 채로 형광펜을 쥔다 */
     private fun mouse(x: Int, y: Int, x2: Int, y2: Int, up: Boolean = true) {

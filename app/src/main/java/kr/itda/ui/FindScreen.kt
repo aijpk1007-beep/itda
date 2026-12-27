@@ -131,11 +131,17 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
                 if (f.word.isNotEmpty()) IconTap(Glyph.CLOSE, "찾을 말 지우기", size = 17.dp, box = 44.dp, color = p.mut) { f.clear(); focus.requestFocus() }
             }
         }
+        // 이름이나 담은 자료, 판의 글이 맞는 프로젝트
+        val ieum = kr.itda.ui.ieum.LocalIeum.current; val key = word.filterNot { it.isWhitespace() }.lowercase()
+        val found = remember(key, ieum?.all) { if (key.isEmpty() || ieum == null) emptyList() else ieum.live.filter { x -> (listOf(x.name) + x.desk.items.map { it.name } + x.desk.folders.map { it.name } + x.things.values.map { it.text }).any { key in it.filterNot { c -> c.isWhitespace() }.lowercase() } }.take(4) }
+        if (found.isNotEmpty() && ieum != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp)) {
+            for (x in found) Row(Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.tabsB[4]).tap { keep(); focusing.clearFocus(); s.find = null; s.sheet = null; s.tab = 4; ieum.open(x.id) }.semantics(mergeDescendants = true) { contentDescription = "프로젝트 ${x.name}" }.padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.BRANCH, 18.dp, p.tabs[4]); T(x.name, 15.sp, Modifier.widthIn(max = 220.dp), p.tabs[4], FontWeight.Bold, 1) }
+        }
         if (word.isEmpty()) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp)) {
             if (recent.isNotEmpty()) T("최근 찾은 말", 13.sp, Modifier.padding(bottom = 4.dp), p.mut)
             for (x in recent) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap { f.word = x; focusing.clearFocus() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Icon(Glyph.CLOCK, 18.dp, p.mut); T(x, 16.sp, Modifier.weight(1f), lines = 1) }
             if (recent.isEmpty()) T("띄어쓰기는 가리지 않고, ㅂㅊ처럼 첫소리로도 찾아요. '작년 12월 점검'처럼 때를 함께 적어도 돼요.", 14.sp, color = p.mut, height = 1.55.em)
-        } else if (f.rows.isEmpty()) { if (f.asked == word) Column(Modifier.fillMaxWidth().padding(20.dp, 60.dp, 20.dp, 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        } else if (f.rows.isEmpty()) { if (f.asked == word && found.isEmpty()) Column(Modifier.fillMaxWidth().padding(20.dp, 60.dp, 20.dp, 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
             T("$word, 찾은 것이 없어요", 18.sp, weight = FontWeight.Bold, align = TextAlign.Center)
             HandHint(books.model.hand, Modifier.widthIn(max = 420.dp), firm = true)
             T("한 번도 열지 않은 문서는 이름으로만 찾아요.", 14.sp, Modifier.widthIn(max = 320.dp), p.mut, align = TextAlign.Center, height = 1.55.em)

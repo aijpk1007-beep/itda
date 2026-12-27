@@ -317,8 +317,14 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
     // ---- 도구
 
+    /** 펜을 쥔 동안 펜 줄을 펴 둔다 */
+    internal var strip by mutableStateOf(true)
     internal fun take(next: ReadTool, keep: Boolean = false) {
-        panel = tool == next && (next == ReadTool.PEN || next == ReadTool.HIGHLIGHT) && !panel
+        // 펜을 다시 누르면 펜 줄을 접고 편다. 형광펜과 지우개는 설정 창이다
+        if (next == ReadTool.PEN) strip = tool != next || !strip
+        panel = tool == next && (next == ReadTool.ERASER || next == ReadTool.HIGHLIGHT) && !panel
+        if (tool == ReadTool.PEN && next != tool) { if (root.ink.lasso || root.ink.shapes) book.clearSelection(); root.ink.exitSpecial(); root.ink.closePanel() }
+        root.ink.viewer = next == ReadTool.PEN
         if (next != tool && !keep) pick = null
         if (next == ReadTool.PEN) { root.ink.exitSpecial(); root.ink.erasing = false; root.ink.text = false; if (root.ink.brush.tool != kr.ocrnote.data.InkTool.PEN) root.ink.choose(kr.ocrnote.data.InkTool.PEN); root.ink.panel = false }
         tool = next

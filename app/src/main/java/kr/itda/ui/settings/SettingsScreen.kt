@@ -117,6 +117,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("이음판에서 쓴 메모", "메모장 Home") { One("이음판에서 쓴 메모") { Segments(listOf(false to "이음판에만", true to "Home에도 보이기"), t.memoHome, Modifier.fillMaxWidth(), true) { tie(t.copy(memoHome = it)) } } },
             SettingItem("넣기 자리", "가져오기 패널 왼쪽 오른쪽") { One("넣기 자리 (태블릿)") { Segments(listOf(true to "왼쪽", false to "오른쪽"), t.left, Modifier.fillMaxWidth(), true) { tie(t.copy(left = it)) } } },
             SettingItem("인터넷", "브라우저 웹") { Flip("인터넷", t.web, "여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트와 일정은 나가지 않아요") { tie(t.copy(web = it)) } },
+            SettingItem("브라우저", "인터넷 네이버 크롬 삼성 앱 안") { One("브라우저") { Segments(kr.itda.data.WebIn.entries.map { it to it.label }, t.browser, Modifier.fillMaxWidth(), true) { tie(t.copy(browser = it)) } } },
             SettingItem("이음을 열면", "처음 화면 판 마인드맵") { One("이음을 열면") { Segments(listOf(false to "판", true to "마인드맵"), t.mapFirst, Modifier.fillMaxWidth(), true) { tie(t.copy(mapFirst = it)) } } },
             SettingItem("주제가 여러 개면", "마인드맵 하나로") { One("주제가 여러 개면") { Segments(listOf(true to "주제마다 따로", false to "하나로 모으기"), t.apart, Modifier.fillMaxWidth(), true) { tie(t.copy(apart = it)) } } },
             SettingItem("휴대폰은 전체 크기로 열기", "확대") { Flip("휴대폰은 전체 크기로 열기", t.fit) { tie(t.copy(fit = it)) } },

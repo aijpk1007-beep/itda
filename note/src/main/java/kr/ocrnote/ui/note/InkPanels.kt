@@ -72,7 +72,7 @@ internal fun LayerPanel(sheet: Sheet, model: NotesModel, input: PanelInput, clos
             if (it == current) it.copy(name = name) else it
         }))
     }
-    if (delete) ConfirmDelete("이 층과 내용을 삭제할까요?", { delete = false }) {
+    if (delete) ConfirmDelete("이 층과 내용을 지울까요?", { delete = false }) {
         delete = false
         model.layers(sheet.removeLayer(current.id, merge = false))
     }
@@ -118,7 +118,7 @@ internal fun LayerPanel(sheet: Sheet, model: NotesModel, input: PanelInput, clos
                 SmallAction("아래 층과 합치기", current.position > 0) {
                     model.layers(sheet.removeLayer(current.id, merge = true))
                 }
-                SmallAction("삭제", layers.size > 1) { delete = true }
+                SmallAction("지우기", layers.size > 1) { delete = true }
             }
         }
     }

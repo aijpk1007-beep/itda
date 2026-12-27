@@ -182,7 +182,7 @@ fun EditField(value: String, hint: String, enabled: Boolean, singleLine: Boolean
 @Composable
 fun SmallAction(label: String, enabled: Boolean = true, action: () -> Unit) {
     TextButton(onClick = action, enabled = enabled) {
-        Text(label, color = if (label == "삭제" || label == "전부 바꾸기") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, color = if (label == "지우기" || label == "전부 바꾸기") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -191,7 +191,7 @@ fun ConfirmDelete(message: String, cancel: () -> Unit, confirm: () -> Unit) {
     GuardedAlert(
         onDismissRequest = cancel,
         title = { SectionTitle(message) },
-        confirmButton = { SmallAction("삭제", action = confirm) },
+        confirmButton = { SmallAction("지우기", action = confirm) },
         dismissButton = { SmallAction("취소", action = cancel) },
     )
 }
@@ -305,16 +305,16 @@ val EraserIcon: ImageVector by lazy {
 }
 
 @Composable
-fun RowScope.SelectionAction(icon: ImageVector, label: String, enabled: Boolean = true, action: () -> Unit) {
+fun RowScope.SelectionAction(icon: kr.itda.ui.Glyph, label: String, enabled: Boolean = true, action: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val tint = when {
         !enabled -> colors.onSurface.copy(alpha = .38f)
-        label == "삭제" -> colors.error
+        label == "지우기" -> colors.error
         else -> colors.onSurface
     }
     Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable(enabled = enabled, onClick = action)
         .padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, Modifier.size(20.dp), tint)
+        kr.itda.ui.Icon(icon, 20.dp, tint)
         Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
     }

@@ -145,7 +145,7 @@ class DrawerTest {
     }
 
     @Test fun `펜으로 둘러 엮고 하나를 끌면 모두 따라온다`() {
-        open(w = 0f); openDrawer(); val a = cell(1); val z = cell(6)
+        open(w = 0f); openDrawer(); val a = cell(1); val z = cell(5)
         val g = 6f; pen(listOf(a.topLeft - Offset(g, g), Offset(z.right + g, a.top - g), z.bottomRight + Offset(g, g), Offset(a.left - g, z.bottom + g), a.topLeft - Offset(g, g)))
         assertEquals(4, drawer.picks.size); assertNull(drawer.carry); shot("d-rope")
         val to = paper().fetchSemanticsNode().boundsInRoot.let { Offset(it.center.x, it.top + it.width * .4f) }

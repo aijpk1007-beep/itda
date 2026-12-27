@@ -56,12 +56,13 @@ internal fun PageBrowser(doc: Document, model: NotesModel, dismiss: () -> Unit) 
     var naming by remember { mutableStateOf<Int?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var blank by remember { mutableStateOf(false) }
+    var picks by remember { mutableStateOf<Set<String>?>(null) }
     val at = model.current.coerceIn(doc.sheets.indices)
     val page = doc.sheets[at].page
     val free = !model.busy && page.retryFrom == null
     fun jump(i: Int) { model.scrollTo = i; dismiss() }
     naming?.let { i -> NameDialog("내 목차", doc.sheets[i].page.bookmark.orEmpty(), { naming = null }) { if (it.isNotBlank()) model.bookmark(i, it); naming = null } }
-    if (deleting) ConfirmDelete("${at + 1}쪽과 이 쪽의 필기를 삭제할까요?", { deleting = false }) { model.deletePage(page.id); deleting = false }
+    if (deleting) ConfirmDelete("${at + 1}쪽과 이 쪽의 필기를 지울까요?", { deleting = false }) { model.deletePage(page.id); deleting = false }
     if (blank) BlankDialog(model, at, { blank = false }) { jump(at + 1) }
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = p.bg) {
         Column(popupGuard(dismiss, sheet = true).heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .9f).dp).padding(horizontal = 16.dp)) {
@@ -89,9 +90,10 @@ internal fun PageBrowser(doc: Document, model: NotesModel, dismiss: () -> Unit) 
                     }
                 }
             } else {
-                PageGrid(doc, model, at, if (big) 210.dp else 104.dp, Modifier.weight(1f, false), ::jump) { model.addPage(); dismiss() }
-                T("${at + 1}쪽", 13.sp, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp), p.mut)
-                Row(Modifier.fillMaxWidth()) {
+                PageGrid(doc, model, at, if (big) 210.dp else 104.dp, Modifier.weight(1f, false), { i -> val on = picks; if (on == null) jump(i) else { val id = doc.sheets[i].page.id; picks = if (id in on) on - id else on + id } }, picks) { model.addPage(); dismiss() }
+                EmptyBar(doc, model, picks) { picks = it }
+                if (picks == null) T("${at + 1}쪽", 13.sp, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 4.dp), p.mut)
+                if (picks == null) Row(Modifier.fillMaxWidth()) {
                     Tile(Glyph.LEFT, "앞으로", Modifier.weight(1f), !model.busy && at > 0) { model.movePage(at, at - 1) }
                     Tile(Glyph.RIGHT, "뒤로", Modifier.weight(1f), !model.busy && at < doc.sheets.lastIndex) { model.movePage(at, at + 1) }
                     Tile(Glyph.COPY, "복제", Modifier.weight(1f), free) { model.copyPage(at) }
@@ -99,7 +101,7 @@ internal fun PageBrowser(doc: Document, model: NotesModel, dismiss: () -> Unit) 
                     Tile(Glyph.TRASH, "지우기", Modifier.weight(1f), !model.busy && doc.sheets.size > 1) { deleting = true }
                 }
                 // PDF 쪽과 세트 종이는 바탕을 바꾸지 않는다
-                if (page.pdfId == null && page.paper != Paper.SET) {
+                if (picks == null && page.pdfId == null && page.paper != Paper.SET) {
                     T("속지", 13.sp, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp), p.mut)
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
                         Paper.entries.filter { it != Paper.SET }.sortedBy { listOf(Paper.LINED, Paper.BLANK, Paper.GRID, Paper.DOT, Paper.CORNELL, Paper.DAY).indexOf(it).let { i -> if (i < 0) 99 else i } }.forEach { paper ->
@@ -121,7 +123,7 @@ private fun Entry(text: String, go: () -> Unit) = Box(Modifier.fillMaxWidth().he
 
 /** 쪽 그림. 길게 눌러 끌면 순서가 바뀐다 */
 @Composable
-private fun PageGrid(doc: Document, model: NotesModel, at: Int, cell: androidx.compose.ui.unit.Dp, modifier: Modifier, jump: (Int) -> Unit, add: () -> Unit) {
+private fun PageGrid(doc: Document, model: NotesModel, at: Int, cell: androidx.compose.ui.unit.Dp, modifier: Modifier, jump: (Int) -> Unit, picks: Set<String>? = null, add: () -> Unit) {
     val p = LocalPalette.current
     val grid = rememberLazyGridState(at)
     var source by remember { mutableStateOf<Int?>(null) }
@@ -151,11 +153,12 @@ private fun PageGrid(doc: Document, model: NotesModel, at: Int, cell: androidx.c
                     // 넓은 쪽은 폭에, 긴 쪽은 높이에 맞춰 전체가 보인다
                     PaperSheet(sheet, model, minOf(maxWidth, maxHeight * (sheet.page.width / sheet.page.height)), preview = true)
                     if (on || held) Box(Modifier.matchParentSize().border(2.5.dp, p.note, card))
+                    if (picks != null) PagePicked(sheet.page.id in picks, p.note)
                 }
                 T(if (i == source) "옮기는 중" else "${i + 1}", 12.sp, Modifier.padding(top = 4.dp).semantics { contentDescription = "${i + 1}쪽" }, if (on) p.note else p.mut, if (on) FontWeight.Bold else FontWeight.Normal)
             }
         }
-        item(key = "new") {
+        if (picks == null) item(key = "new") {
             Column(Modifier.fillMaxWidth().aspectRatio(.77f).drawBehind {
                 drawRoundRect(p.mut, cornerRadius = CornerRadius(5.dp.toPx()), style = Outline(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))))
             }.tap(onClick = add), Arrangement.Center, Alignment.CenterHorizontally) { Icon(Glyph.ADD, 24.dp, p.mut); T("새 쪽", 13.sp, color = p.mut) }

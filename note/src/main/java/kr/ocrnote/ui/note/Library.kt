@@ -159,7 +159,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
         Action.NAME -> NameDialog("이름 바꾸기", note.plainTitle, cancel) { update(note.copy(title = withEmoji(note.emoji, it))) }
         Action.EMOJI -> ShelfSheet("", cancel) { EmojiPicker(note.emoji) { update(note.copy(title = withEmoji(it, note.title))) } }
         Action.TAG -> BookTags(model, note.tagNames, cancel) { update(note.copy(tagNames = it)) }
-        Action.DELETE -> ConfirmDelete((if (note.trashed) "노트와 사진을 영구 삭제할까요?" else "휴지통으로 옮길까요?") + places(outside, listOf(note)) +
+        Action.DELETE -> ConfirmDelete((if (note.trashed) "노트와 사진을 완전히 지울까요?" else "휴지통으로 옮길까요?") + places(outside, listOf(note)) +
             (if (books > 0) "\n노트 ${books}권에 발췌한 조각이 있어요. 붙인 그림은 남아요." else ""), cancel) {
             if (note.trashed) model.delete(note.id) else model.update(note.copy(trashed = true))
             cancel()
@@ -172,7 +172,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
             }
             if (note.trashed) {
                 WideRow("복원", Glyph.UNDO) { update(note.copy(trashed = false)) }
-                WideRow("영구 삭제", Glyph.TRASH) { action = Action.DELETE }
+                WideRow("완전히 지우기", Glyph.TRASH) { action = Action.DELETE }
             } else {
                 Group("", Triple(Glyph.FACE, "이모지") { action = Action.EMOJI }, Triple(Glyph.PICTURE, "표지") { action = Action.COVER },
                     Triple(Glyph.PEN, "이름") { action = Action.NAME }, Triple(Glyph.FOLDER, "폴더") { action = Action.MOVE },

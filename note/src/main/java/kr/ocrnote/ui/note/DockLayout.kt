@@ -168,7 +168,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, root: NotesMod
                 }) { CarriedBar(settings, few || settings.folded) }
             }
             val ink = model.ink
-            if (ink.panel || ink.shapePanel || ink.popup != null) {
+            if (!ink.viewer && (ink.panel || ink.shapePanel || ink.popup != null)) {
                 val anchor = ink.anchor.translate(-drag.origin)
                 Box(Modifier.layout { measurable, limits ->
                     // 도구 줄을 덮지 않게 남은 높이 안에서 넘겨 본다. 남은 자리가 너무 좁으면 화면을 다 쓴다

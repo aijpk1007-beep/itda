@@ -169,7 +169,7 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
                 if (!row.alive) Muted("원본 없음 — 원래 노트나 쪽이 지워졌습니다.")
                 ReviewChoice(model, row.excerpt.id) { target = null }
                 SmallAction("태그 고르기") { retag = row.excerpt.id; target = null }
-                SmallAction("삭제") { deleting = row.excerpt.id; target = null }
+                SmallAction("지우기") { deleting = row.excerpt.id; target = null }
             }
         }, confirmButton = { SmallAction("닫기") { target = null } })
     }
@@ -184,7 +184,7 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
         }
     }
     deleting?.let { id ->
-        ConfirmDelete("발췌를 삭제할까요? 원래 노트는 그대로 둡니다.", { deleting = null }) {
+        ConfirmDelete("발췌를 지울까요? 원래 노트는 그대로 둡니다.", { deleting = null }) {
             deleting = null
             model.excerptAction { it.deleteExcerpt(id) }
         }

@@ -464,6 +464,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
                 IconTap(Glyph.FIND, "찾기", box = 44.dp) { s.startFinding() }
                 IconTap(Glyph.GEAR, "보기 설정", box = 44.dp) { s.settingsOpen = !s.settingsOpen }
             }
+            if (tab == 4 && (wide || !project) && !(open && !wide)) IconTap(Glyph.FIND, "찾기", box = 44.dp) { s.startFinding() }
             if (project && !(open && !wide)) {
                 if (!ie.quiet) kr.itda.ui.Pair2(listOf(true to "책상", false to "판"), ie.deskOn, p.tabs[4], Modifier.padding(end = 4.dp)) { ie.turnDesk(it) }
                 if (ie.deskOn) { IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { s.sheet = Sheet.IeumMenu(ie.id!!) }; return@MainBar }
@@ -504,7 +505,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         var sheet by remember { mutableStateOf(s.sheet) }
         s.sheet?.let { sheet = it }
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
-        NoticeBar(s)
+        NoticeBar(s, desking)
         OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.FolderSaveHost(notes) }
         }
     } }

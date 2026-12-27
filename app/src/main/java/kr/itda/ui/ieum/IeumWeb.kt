@@ -67,20 +67,31 @@ fun webAddress(text: String): String? {
 }
 /** 웹 화면이 갈 수 있는 곳. 다른 앱을 여는 주소와 기기 안의 파일은 막는다 */
 fun webAllowed(url: String?) = url != null && url.startsWith("https://", true)
+/** 쓰던 브라우저에서 연다. 그 앱이 없으면 휴대폰이 정한 브라우저에서 연다. 아무것도 없으면 false */
+fun openOutside(c: android.content.Context, url: String, app: String?): Boolean {
+    fun go(to: String?) = runCatching { c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)).setPackage(to).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    return webAllowed(url) && (app != null && go(app) || go(null))
+}
 fun webHost(url: String) = Uri.parse(url).host.orEmpty().removePrefix("www.").removePrefix("m.")
 
 /** 인터넷. [kr.itda.data.TiePrefs.web]을 켜기 전에는 웹 화면을 만들지도 않는다 */
 @Composable
 fun IeumWeb(i: IeumState, wide: Boolean) {
-    val p = LocalPalette.current; val s = i.s
+    val p = LocalPalette.current; val s = i.s; val place = s.prefs.ties.browser
+    if (place != kr.itda.data.WebIn.APP) { var word by remember { mutableStateOf("") }; val c = LocalContext.current
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) { Find(word, "찾을 말이나 주소", Modifier.weight(1f), { webAddress(word)?.let { if (!openOutside(c, it, place.app)) s.notice = kr.itda.ui.cal.Notice("브라우저를 열지 못했어요") } }) { word = it } }
+            WebPlaces(i); T("찾기를 누르면 ${place.label}에서 열려요. 마음에 드는 쪽에서 공유를 누르고 it:da를 고르면 ‘모은 것’에 들어와요.", 14.sp, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), p.mut) }
+        return }
     if (!s.prefs.ties.web) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
         T("인터넷을 켤까요", 20.sp, weight = FontWeight.Bold)
         T("여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트, 일정, 이음판의 내용은 나가지 않아요.", 15.sp, Modifier.padding(vertical = 12.dp))
         Go(Glyph.WEB, "켜기") { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))) }
+        WebPlaces(i)
         T("켜지 않아도 돼요. 쓰던 브라우저에서 공유를 누르고 it:da를 고르면 ‘모은 것’에 들어와요.", 14.sp, Modifier.padding(top = 14.dp), p.mut)
     }; return }
     var word by remember { mutableStateOf(i.url?.let { if ("search.naver.com" in it) "" else webHost(it) }.orEmpty()) }; var view by remember { mutableStateOf<WebView?>(null) }; var url by remember { mutableStateOf(i.url) }; var title by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }; var bad by remember { mutableStateOf<String?>(null) }; var cut by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf<Rect?>(null) }; val scope = rememberCoroutineScope(); val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }; var bad by remember { mutableStateOf<String?>(null) }; var cut by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf<Rect?>(null) }; var free by remember { mutableStateOf(false) }; var loop by remember { mutableStateOf(emptyList<Offset>()) }; val scope = rememberCoroutineScope(); val context = LocalContext.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun go(t: String) { val a = webAddress(t) ?: return; focus.clearFocus(); bad = null; url = a; i.url = a; view?.loadUrl(a) }
     fun thing(kind: ThingKind) = Thing.web(i.newId(), url!!, title.ifBlank { webHost(url!!) }, webHost(url!!)).copy(kind = kind)
@@ -91,10 +102,10 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
             Find(word, "찾을 말이나 주소", Modifier.weight(1f), { go(word) }) { word = it }
             if (url != null) IconTap(Glyph.LOOP, "새로 고침", size = 18.dp, box = 42.dp) { bad = null; view?.reload() }
         }
-        if (url == null) Column(Modifier.padding(horizontal = 18.dp)) { Say("찾는 말은 네이버로 나가요. 주소를 적으면 그 사이트로 바로 가요."); Say("쓰던 브라우저에서 공유를 누르고 it:da를 골라도 ‘모은 것’에 들어와요.") }
+        if (url == null) Column(Modifier.padding(horizontal = 18.dp)) { WebPlaces(i); Say("찾는 말은 네이버로 나가요. 주소를 적으면 그 사이트로 바로 가요."); Say("쓰던 브라우저에서 공유를 누르고 it:da를 골라도 ‘모은 것’에 들어와요.") }
         else Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            if (cut) { T("가져올 곳을 네모로 그리세요", 13.sp, Modifier.weight(1f), p.mut, lines = 1); Quiet("그만") { cut = false; sel = null }
-                Go(null, "조각 놓기", enabled = sel != null) { val v = view; val r = sel; if (v != null && r != null) { val t = thing(ThingKind.CLIP).copy(ratio = r.width / r.height); val b = shoot(v, r); cut = false; sel = null
+            if (cut) { kr.itda.ui.Segments(listOf(false to "네모", true to "올가미"), free, Modifier.weight(1f)) { free = it; sel = null; loop = emptyList() }; Quiet("그만") { cut = false; sel = null; loop = emptyList() }
+                Go(null, "조각 놓기", enabled = sel != null) { val v = view; val r = sel; if (v != null && r != null) { val t = thing(ThingKind.CLIP).copy(ratio = r.width / r.height); val b = shoot(v, r, if (free) loop else emptyList()); cut = false; sel = null; loop = emptyList()
                     scope.launch { val ok = b != null && withContext(Dispatchers.IO) { runCatching { val f = t.file(context); f.parentFile?.mkdirs(); val part = File(f.path + ".part"); part.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }; part.renameTo(f) }.getOrDefault(false) }; b?.recycle(); if (ok) i.place(listOf(t)) else s.notice = kr.itda.ui.cal.Notice("조각을 가져오지 못했어요") } } } }
             else { Quiet("주소", soft = true) { i.place(listOf(thing(ThingKind.WEB))) }
                 Quiet("고른 글", soft = true) { view?.evaluateJavascript("window.getSelection().toString()") { j -> val t = runCatching { org.json.JSONTokener(j).nextValue() as? String }.getOrNull()?.trim().orEmpty().take(1500); if (t.isEmpty()) s.notice = kr.itda.ui.cal.Notice("화면의 글을 꾹 눌러 고른 뒤 눌러 주세요") else i.place(listOf(thing(ThingKind.QUOTE).copy(text = t))) } }
@@ -104,15 +115,21 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
             // 다른 탭에 가 있는 동안에는 웹 화면을 돌리지 않는다
             if (url != null && s.tab == 4) Browser({ view = it; it?.loadUrl(url!!) }, { u, t -> if (webAllowed(u)) { url = u; i.url = u; word = if ("search.naver.com" in u!!) word else webHost(u) }; if (t != null) title = t }, { busy = it }) { bad = it }
             if (bad != null) Box(Modifier.fillMaxSize().background(p.bg).padding(24.dp), Alignment.TopCenter) { T(bad!!, 15.sp, color = p.mut) }
-            if (cut) Box(Modifier.fillMaxSize().semantics { contentDescription = "오려 올 화면" }.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val o = d.position; sel = null
-                while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; c.consume(); val t = Offset(c.position.x.coerceIn(0f, size.width.toFloat()), c.position.y.coerceIn(0f, size.height.toFloat())); sel = Rect(minOf(o.x, t.x), minOf(o.y, t.y), maxOf(o.x, t.x), maxOf(o.y, t.y)).takeIf { it.width > 40 && it.height > 40 }; if (!c.pressed) break } } }
-                .drawBehind { drawRect(p.ink.copy(alpha = .12f)); sel?.let { drawRect(p.tabs[4].copy(alpha = .16f), it.topLeft, it.size); drawRect(p.tabs[4], it.topLeft, it.size, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } })
+            if (cut) Box(Modifier.fillMaxSize().semantics { contentDescription = "오려 올 화면" }.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val o = d.position; sel = null; loop = listOf(o)
+                while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; c.consume(); val t = Offset(c.position.x.coerceIn(0f, size.width.toFloat()), c.position.y.coerceIn(0f, size.height.toFloat())); if (free) loop = loop + t; sel = (if (free) Rect(loop.minOf { it.x }, loop.minOf { it.y }, loop.maxOf { it.x }, loop.maxOf { it.y }) else Rect(minOf(o.x, t.x), minOf(o.y, t.y), maxOf(o.x, t.x), maxOf(o.y, t.y))).takeIf { it.width > 40 && it.height > 40 }; if (!c.pressed) break } } }
+                .drawBehind { drawRect(p.ink.copy(alpha = .12f)); if (free) { if (loop.size > 1) { val l = androidx.compose.ui.graphics.Path().apply { moveTo(loop[0].x, loop[0].y); loop.drop(1).forEach { lineTo(it.x, it.y) }; if (sel != null) close() }; drawPath(l, p.tabs[4].copy(alpha = .16f)); drawPath(l, p.tabs[4], style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } } else sel?.let { drawRect(p.tabs[4].copy(alpha = .16f), it.topLeft, it.size); drawRect(p.tabs[4], it.topLeft, it.size, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } })
         }
     }
 }
-/** 보이는 화면에서 고른 곳만 그림으로 뜬다 */
-private fun shoot(v: WebView, r: Rect): Bitmap? = runCatching {
-    val b = Bitmap.createBitmap(r.width.toInt(), r.height.toInt(), Bitmap.Config.RGB_565); val c = Page(b); c.drawColor(-1); c.translate(-r.left - v.scrollX, -r.top - v.scrollY); v.draw(c); b
+/** 인터넷을 어디서 열지 */
+@Composable
+private fun WebPlaces(i: IeumState) = Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) { val t = i.s.prefs.ties
+    T("어디서 열까요", 13.sp, Modifier.padding(start = 4.dp, bottom = 4.dp), LocalPalette.current.mut)
+    kr.itda.ui.Segments(kr.itda.data.WebIn.entries.map { it to it.label }, t.browser, Modifier.fillMaxWidth(), true) { i.s.set(i.s.prefs.copy(ties = t.copy(browser = it))) } }
+
+/** 보이는 화면에서 고른 곳만 그림으로 뜬다. 올가미로 둘렀으면 그 밖은 희게 둔다 */
+private fun shoot(v: WebView, r: Rect, loop: List<Offset> = emptyList()): Bitmap? = runCatching {
+    val b = Bitmap.createBitmap(r.width.toInt(), r.height.toInt(), Bitmap.Config.RGB_565); val c = Page(b); c.drawColor(-1); if (loop.size > 2) c.clipPath(android.graphics.Path().apply { moveTo(loop[0].x - r.left, loop[0].y - r.top); loop.drop(1).forEach { lineTo(it.x - r.left, it.y - r.top) }; close() }); c.translate(-r.left - v.scrollX, -r.top - v.scrollY); v.draw(c); b
 }.getOrNull()
 
 @SuppressLint("SetJavaScriptEnabled")

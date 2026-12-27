@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kr.itda.ui.Glyph
+import kr.itda.ui.HandText
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
 import kr.itda.ui.LocalPalette
@@ -117,18 +118,19 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
                 if (lines.isEmpty()) item { T("이 PDF에는 목차가 없어요." + if (marks.isEmpty()) " 쪽 오른쪽 위의 책갈피를 누르면 여기에 모여요." else "", 14.sp, Modifier.padding(horizontal = 4.dp, vertical = 14.dp), p.mut) }
             }
         }
-        ReadTab.PAGES -> LazyVerticalGrid(GridCells.Adaptive(if (side) 120.dp else 140.dp), body, rememberLazyGridState(at.coerceAtLeast(0)), PaddingValues(horizontal = 3.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ReadTab.PAGES -> { var picks by remember { mutableStateOf<Set<String>?>(null) }; EmptyBar(doc, r.book, picks) { picks = it }
+            LazyVerticalGrid(GridCells.Adaptive(if (side) 120.dp else 140.dp), body, rememberLazyGridState(at.coerceAtLeast(0)), PaddingValues(horizontal = 3.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(doc.sheets.size, { doc.sheets[it].page.id }) { i ->
                 val s = doc.sheets[i]; val on = i == at; val shape = RoundedCornerShape(4.dp)
-                Column(Modifier.tap("${i + 1}쪽으로") { go(i) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().border(if (on) 3.dp else 1.dp, if (on) p.view else p.ln, shape).padding(if (on) 3.dp else 1.dp).clipToBounds()) { PaperSheet(s, r.book, maxWidth, preview = true) }
+                Column(Modifier.tap("${i + 1}쪽으로") { val l = picks; if (l == null) go(i) else picks = if (s.page.id in l) l - s.page.id else l + s.page.id }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().border(if (on) 3.dp else 1.dp, if (on) p.view else p.ln, shape).padding(if (on) 3.dp else 1.dp).clipToBounds()) { PaperSheet(s, r.book, maxWidth, preview = true); picks?.let { PagePicked(s.page.id in it, p.view) } }
                     Row(Modifier.padding(top = 5.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
                         T("${i + 1}", 13.sp, color = if (on) p.view else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal)
                         if (s.page.bookmark != null) Box(Modifier.size(8.dp).background(Ribbon, CircleShape).semantics { contentDescription = "책갈피" })
                     }
                 }
             }
-        }
+        } }
         ReadTab.MARKS -> {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), Arrangement.spacedBy(6.dp)) { for (f in MarkFilter.entries) Chip(f.label, r.filter == f, if (side) p.s2 else null) { r.filter = f } }
             // 쪽 안에서는 위에 있는 것부터
@@ -146,7 +148,7 @@ private fun ContentsBody(r: Reader, doc: Document, hits: List<Hit>, seeking: Boo
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).under().tap { go(i, y / page.height - .3f); if (x is kr.ocrnote.data.Highlight) r.choose(x) else if (x is Clip) x.box(page).let { b -> r.flash = Flash(page.id, b.x, b.y, b.w, b.h) } }.padding(horizontal = 6.dp, vertical = 7.dp), Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.width(5.dp).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(if (x is kr.ocrnote.data.Highlight) Color(x.color) else Ribbon))
                             if (x is kr.ocrnote.data.Highlight) Column(Modifier.weight(1f).heightIn(min = 34.dp), Arrangement.Center) {
-                                T(x.quote.ifBlank { "그림" }, 15.sp, lines = 4); if (x.memo.isNotEmpty()) T(x.memo, 14.sp, color = p.note, lines = 4)
+                                T(x.quote.ifBlank { "그림" }, 15.sp, lines = 4); if (x.memo.isNotEmpty()) HandText(x.memo, 18.sp, color = p.slipMut, lines = 4)
                             } else if (x is Clip) Column(Modifier.weight(1f)) { ClipPicture(r, x, page.id); T("${x.noteTitle} 노트에 붙임", 14.sp, color = p.mut, lines = 1) }
                         }
                     }
@@ -271,8 +273,8 @@ internal fun MemoSheet(r: Reader, pick: Pick) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     T("스티커메모", 20.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold)
     if (pick.text.isNotBlank()) T(pick.text, 14.sp, Modifier.padding(start = 4.dp, bottom = 10.dp), p.mut, lines = 2)
-    BasicTextField(text, { text = it.take(200) }, Modifier.fillMaxWidth().heightIn(min = 110.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).padding(14.dp).focusRequester(focus).semantics { contentDescription = "이 부분에 남길 말" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.view)) { inner ->
-        Box { if (text.isEmpty()) T("이 부분에 남길 말", 16.sp, color = p.mut); inner() }
+    BasicTextField(text, { text = it.take(2000) }, Modifier.fillMaxWidth().heightIn(min = 130.dp, max = 320.dp).clip(RoundedCornerShape(14.dp)).background(p.slip).padding(14.dp).focusRequester(focus).semantics { contentDescription = "이 부분에 남길 말" }, textStyle = TextStyle(p.ink, 21.sp, fontFamily = kr.itda.ui.Hand), cursorBrush = SolidColor(p.view)) { inner ->
+        Box { if (text.isEmpty()) kr.itda.ui.HandText("이 부분에 남길 말", 21.sp, color = p.slipMut); inner() }
     }
     Box(Modifier.padding(vertical = 14.dp).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(14.dp)).background(p.view).tap { r.note(pick, text); r.sheet = null }, Alignment.Center) { T("저장", 16.sp, color = p.onAccent, weight = FontWeight.Bold) }
     val outside = LocalOutside.current; val old = r.marked(pick)

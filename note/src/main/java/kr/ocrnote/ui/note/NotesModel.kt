@@ -1089,7 +1089,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             if (sheets.isNotEmpty()) export.open("excerpts", false, Document(Note(id = "excerpts", title = "발췌 모음"), sheets))
         }
 
-    fun delete(id: String) = perform("노트를 삭제할 수 없습니다.") {
+    fun delete(id: String) = perform("노트를 지울 수 없습니다.") {
         withContext(Dispatchers.IO) { store.delete(id) }
         withContext(renderer.worker) { renderer.release() }
         histories.remove(id)

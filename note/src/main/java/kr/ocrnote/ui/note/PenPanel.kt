@@ -227,7 +227,7 @@ internal fun emptying(model: NotesModel, pageId: String?): Emptying? {
 }
 
 @Composable
-private fun EraserPanel(settings: InkSettings, modifier: Modifier, empty: Emptying?) {
+internal fun EraserPanel(settings: InkSettings, modifier: Modifier, empty: Emptying?) {
     val p = LocalPalette.current
     ToolCard(modifier.widthIn(max = 380.dp)) {
         Segments(listOf(true to "획 전체 지우기", false to "부분 지우기"), settings.whole, Modifier.fillMaxWidth(), fill = true) { settings.eraser(all = it) }

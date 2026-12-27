@@ -288,7 +288,7 @@ fun ScanScreen(pickPdf: Boolean = false, onPicked: () -> Unit = {}, onClose: () 
                         thumbnail?.let { Image(it.asImageBitmap(), "${index + 1}쪽", Modifier.fillMaxSize()) }
                     }
                     TextButton(enabled = idle, onClick = { model.remove(file) }) {
-                        Text("${index + 1}쪽 삭제")
+                        Text("${index + 1}쪽 지우기")
                     }
                 }
             }

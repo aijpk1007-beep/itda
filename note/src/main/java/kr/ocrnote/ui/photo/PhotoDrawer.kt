@@ -337,7 +337,7 @@ private fun Shelf(d: PhotoDrawer, to: DrawerPlace, side: DrawerSide, system: () 
     if (d.photos == null) return
     if (l.isEmpty()) return Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) { T("보일 사진이 없어요", 15.sp, color = p.mut); TextTap("휴대폰 사진 창 쓰기", onClick = system) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val cols = if (side == DrawerSide.BOTTOM) maxOf(4, (maxWidth / 112.dp).toInt()) else 3
+        val cols = if (side == DrawerSide.BOTTOM) maxOf(3, (maxWidth / 132.dp).toInt()) else 2
         val gap = 7.dp; val pad = if (side == DrawerSide.BOTTOM) 14.dp else 10.dp; val rail = 20.dp
         val cell = (maxWidth - pad - rail - gap * (cols - 1)) / cols
         val step = with(density) { (cell + gap).toPx() }; val one = with(density) { cell.toPx() }; val left = with(density) { pad.toPx() }; val top = with(density) { 4.dp.toPx() }

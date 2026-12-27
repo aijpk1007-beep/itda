@@ -271,7 +271,7 @@ internal fun PlaybackBar(model: NotesModel) {
                                 else MaterialTheme.colorScheme.onSurface)
                     }
                     SmallAction("이름", !live) { renaming = recording }
-                    SmallAction("삭제", !live) { removing = recording }
+                    SmallAction("지우기", !live) { removing = recording }
                 }
             }
         }

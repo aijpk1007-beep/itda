@@ -124,10 +124,10 @@ private fun Months(s: CalState, modifier: Modifier, content: @Composable (YearMo
 
 /** 화면 위에 잠깐 뜨는 말. 되돌릴 수 있으면 단추가 붙는다 */
 @Composable
-fun BoxScope.NoticeBar(s: CalState) {
+fun BoxScope.NoticeBar(s: CalState, /** 위쪽에 단추가 많은 화면에서는 아래에 띄운다 */ low: Boolean = false) {
     var last by remember { mutableStateOf<Notice?>(null) }
     s.notice?.let { last = it }
-    AnimatedVisibility(s.notice != null, Modifier.align(Alignment.TopCenter).padding(top = 68.dp, start = 16.dp, end = 16.dp), fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 2 }, fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 2 }) {
+    AnimatedVisibility(s.notice != null, Modifier.align(if (low) Alignment.BottomCenter else Alignment.TopCenter).padding(top = 68.dp, start = 16.dp, end = 16.dp, bottom = if (low) 92.dp else 0.dp), fadeIn(tween(200)) + slideInVertically(tween(200)) { -it / 2 }, fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it / 2 }) {
         val n = last ?: return@AnimatedVisibility
         Row(Modifier.shadow(8.dp, RoundedCornerShape(12.dp)).background(Color(0xFF292E36)).padding(start = 16.dp, end = if (n.undo != null || n.go != null) 4.dp else 16.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             T(n.text, 14.sp, Modifier.widthIn(max = 260.dp).padding(vertical = 8.dp), Color.White)

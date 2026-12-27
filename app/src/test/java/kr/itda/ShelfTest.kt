@@ -53,7 +53,7 @@ class ShelfTest {
         tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
         c.runOnIdle { s.sheet = null }; settle(); tap("뒤로")
         // 휴지통으로 옮기고 되돌린다
-        tap("책장 더보기"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("삭제")
+        tap("책장 더보기"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("지우기")
         c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "1권을 휴지통으로 옮겼어요" && !notes.busy }; settle(); c.onNodeWithText("펌프 점검표").assertDoesNotExist()
         c.runOnIdle { s.notice!!.undo!!.invoke() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("펌프 점검표").fetchSemanticsNodes().isNotEmpty() }
     }

@@ -1,5 +1,9 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -203,8 +207,11 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (i.mapOn) IeumMap(i, wide)
             else if (wide) Row(Modifier.fillMaxSize()) {
-                val side = @Composable { if (i.panel != null) IeumPanel(i, true, Modifier.width(368.dp).fillMaxHeight(), photos); if (i.panel != null) Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)) }
-                if (o.left) side(); Box(Modifier.weight(1f)) { IeumBoard(i, true, photos = photos); SideEffect { i.camera().cover = 0f } }; if (!o.left && i.panel != null) { Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); IeumPanel(i, true, Modifier.width(368.dp).fillMaxHeight(), photos) }
+                // 경계를 끌면 폭이 바뀐다. 다음에 열 때도 그 폭이다
+                var room by remember { mutableFloatStateOf(o.room.toFloat()) }; val most = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * .62f; val now = room.coerceIn(300f, maxOf(300f, most)).dp; val density = LocalDensity.current.density
+                val edge = @Composable { Box(Modifier.width(14.dp).fillMaxHeight().background(p.bg).draggable(rememberDraggableState { d -> room = (room.coerceIn(300f, most) + d / density * if (o.left) 1 else -1).coerceIn(300f, most) }, Orientation.Horizontal, onDragStopped = { i.s.set(i.s.prefs.copy(ties = i.s.prefs.ties.copy(room = room.roundToInt()))) }).semantics { contentDescription = "넣기 폭 바꾸기" }, Alignment.Center) { Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); Box(Modifier.size(5.dp, 44.dp).clip(RoundedCornerShape(3.dp)).background(p.mut.copy(alpha = .5f))) } }
+                val side = @Composable { if (i.panel != null) { IeumPanel(i, true, Modifier.width(now).fillMaxHeight(), photos); edge() } }
+                if (o.left) side(); Box(Modifier.weight(1f)) { IeumBoard(i, true, photos = photos); SideEffect { i.camera().cover = 0f } }; if (!o.left && i.panel != null) { edge(); IeumPanel(i, true, Modifier.width(now).fillMaxHeight(), photos) }
             } else BoxWithConstraints {
                 val high = if (i.panel == null) 0.dp else maxHeight * if (i.tall) .9f else .56f; val px = with(LocalDensity.current) { high.toPx() }
                 IeumBoard(i, false, photos = photos); SideEffect { i.camera().cover = px }

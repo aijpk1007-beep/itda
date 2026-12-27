@@ -324,7 +324,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("새 노트로 더하기").assertIsDisplayed()
         ui.onNodeWithText("전부 바꾸기").performClick()
         ui.onNodeWithText("계속").performClick()
-        ui.onNodeWithText("모두 삭제하고 복원").assertExists()
+        ui.onNodeWithText("모두 지우고 복원").assertExists()
         show(BackupPage.DONE, "노트를 복원했습니다.")
     }
 
@@ -1776,6 +1776,14 @@ class ScreenPhotoTest {
         ui.runOnIdle { check(model.selected != null) }
         photos("editor", note.title)
         val photo = ui.onNode(hasContentDescription("사진") and !hasClickAction())
+        // 고른 사진 위에서는 사진의 크기가 바뀌고, 고르지 않았을 때 벌리면 쪽이 커진다
+        // 이 사진은 이미 쪽 너비에 꽉 차서, 오므려 작아지는 것으로 본다
+        val wide = model.document!!.sheets[0].elements.first { it.id == model.selected }.w
+        photo.performTouchInput { pinch(centerLeft, center - androidx.compose.ui.geometry.Offset(40f, 0f), centerRight, center + androidx.compose.ui.geometry.Offset(40f, 0f)) }
+        ui.runOnIdle {
+            val now = model.document!!.sheets[0].elements.first { it.id == model.selected }.w
+            check(now < wide) { "$wide -> $now" }; check(model.zoom == 1f); model.replay(true); model.clearSelection()
+        }
         photo.performTouchInput { pinch(centerLeft, centerRight, topLeft, bottomRight) }
         ui.runOnIdle { check(model.zoom > 1f) }
         photos("zoom", note.title)
@@ -1790,9 +1798,9 @@ class ScreenPhotoTest {
         val before = ui.runOnIdle { picture() }
         photo.performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(0f, 80f)) }
         val moved = ui.runOnIdle { picture().also { check(it.y > before.y) } }
-        ui.onNodeWithContentDescription("실행 취소").press()
+        ui.onNodeWithContentDescription("되돌리기").press()
         ui.runOnIdle { check(picture() == before) }
-        ui.onNodeWithContentDescription("다시 실행").press()
+        ui.onNodeWithContentDescription("다시 하기").press()
         ui.runOnIdle { check(picture() == moved) }
         photo.performTouchInput { click() }
         photo.performTouchInput {
@@ -2081,7 +2089,7 @@ class ScreenPhotoTest {
             model.ink.lasso = true
             model.picked = LassoSelection(sheet.page.id, sheet.activeId, Picked(elements = listOf(label)))
         }
-        photos("$prefix-lasso", "삭제")
+        photos("$prefix-lasso", "지우기")
         check(ui.onNodeWithText(label.text).fetchSemanticsNode().boundsInRoot == before)
         ui.runOnIdle {
             model.clearSelection()
@@ -2118,7 +2126,7 @@ class ScreenPhotoTest {
             photos("$prefix-pages-2", "쪽 2")
             ui.runOnIdle { model.current = 0 }
             ui.onNodeWithText("지우기").performClick()
-            ui.onNodeWithText("삭제").performClick()
+            ui.onAllNodesWithText("지우기").onLast().performClick()
             ui.runOnIdle { check(model.document!!.sheets.single().page.id == sheet.page.id) }
             return
         }
@@ -2191,7 +2199,7 @@ class ScreenPhotoTest {
             val added = page().elements.last()
             check(added.text == "인식한 글" && added.y > image.y + image.h)
         }
-        ui.onNodeWithText("삭제").assertIsDisplayed().performClick()
+        ui.onNodeWithText("지우기").assertIsDisplayed().performClick()
         ui.runOnIdle {
             check(page().elements.size == 2)
             model.replay(true)
@@ -2247,11 +2255,11 @@ class ScreenPhotoTest {
         ui.mainClock.advanceTimeBy(600)
         ui.onNodeWithContentDescription("빠른 메뉴").assertDoesNotExist()
         ui.runOnIdle { check(strokes().size == 3 && !model.ink.erasing) }
-        click("실행 취소")
+        click("되돌리기")
         ui.runOnIdle { check(strokes().size == 5) }
-        click("다시 실행")
+        click("다시 하기")
         ui.runOnIdle { check(strokes().size == 3) }
-        click("실행 취소")
+        click("되돌리기")
         openPen(2)
         ui.onNodeWithContentDescription("펜 종류 붓펜").press()
         ui.runOnIdle { check(InkSettings(host.context).brush.nib == kr.ocrnote.core.note.Nib.BRUSH) }
@@ -2266,7 +2274,7 @@ class ScreenPhotoTest {
         closePanel()
         stylus(center)
         ui.runOnIdle { check(strokes().size == 7) }
-        click("실행 취소")
+        click("되돌리기")
         secondaryTool("층")
         click("층 추가")
         click("층 2 숨기기")
@@ -2293,7 +2301,7 @@ class ScreenPhotoTest {
         }
         stylus(center, button = true)
         ui.runOnIdle { check(strokes().size == 7 && strokes().count { it.layerId == base.activeId } == 5) }
-        click("실행 취소")
+        click("되돌리기")
         secondaryTool("층")
         click("층 3 아래로")
         ui.runOnIdle { check(model.document!!.sheets.single().layer.position == 1) }
@@ -2442,7 +2450,7 @@ class ScreenPhotoTest {
         val pageOrigin = origin()
         stylus(origin() + Offset(95f,160f))
         check(origin() == pageOrigin)
-        ui.onNodeWithText("삭제").assertIsDisplayed()
+        ui.onNodeWithText("지우기").assertIsDisplayed()
         fun closeShapeMenu() {
             ui.onNode(hasText("더보기") and hasClickAction()).performClick()
             choose("도형 메뉴 닫기")
@@ -2485,9 +2493,9 @@ class ScreenPhotoTest {
         val corner = origin() + Offset(0f, 230f)
         stylus(corner, corner + Offset(-40f,55f))
         ui.runOnIdle { check(current().elements.single().textScale > 1f) }
-        icon("실행 취소")
+        icon("되돌리기")
         ui.runOnIdle { check(current().elements.single() == moved) }
-        icon("다시 실행")
+        icon("다시 하기")
         val start = origin()
         stylusPath(listOf(Offset(-32f,-26f), Offset(257f,-25f), Offset(248f,200f),
             Offset(-20f,200f), Offset(-32f,-26f)).map { start + it })
@@ -2509,7 +2517,7 @@ class ScreenPhotoTest {
         choose("다른 층으로 옮기기")
         choose("정리")
         ui.runOnIdle { check(current().strokes.count { it.layerId == other.id } == 1) }
-        icon("실행 취소")
+        icon("되돌리기")
         ui.runOnIdle { check(current().elements.all { it.layerId == sheet.activeId }) }
         if (model.picked == null) icon("올가미 닫기") else { choose("더보기"); choose("올가미 닫기") }
         icon("더보기")

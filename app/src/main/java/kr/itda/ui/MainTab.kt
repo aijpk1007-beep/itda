@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import java.time.LocalDate
@@ -119,17 +120,18 @@ fun MainBar(tab: Int, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (B
             ) { V15Icon(i, today, if (i == tab) played else 0) }
             if (open && !wide) Text(name, Modifier.zIndex(2f).offset(8.dp + cell * i, 55.dp).width(cell), p.mut, 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
         }
+        var used by remember { mutableIntStateOf(0) }; val density = androidx.compose.ui.platform.LocalDensity.current
         if (!named) return@BoxWithConstraints
         val shown by animateFloatAsState(if (open && !wide) 0f else 1f, tween(if (open) 120 else 250, if (open) 0 else 160), label = "title")
         Row(
             Modifier.padding(start = shift + if (wide) 310.dp else 54.dp).height(64.dp).alpha(shown).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (title != null) T(title.first, 18.sp, Modifier.widthIn(max = if (wide) 420.dp else (this@BoxWithConstraints.maxWidth - 234.dp).coerceAtLeast(90.dp)).tap("이름 바꾸기", onClick = title.second).padding(vertical = 12.dp), weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1)
+            if (title != null) T(title.first, 18.sp, Modifier.widthIn(max = if (wide) 420.dp else (this@BoxWithConstraints.maxWidth - room - 54.dp - 14.dp - with(density) { used.toDp() }).coerceAtLeast(72.dp)).tap("이름 바꾸기", onClick = title.second).padding(vertical = 12.dp), weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1)
             else Text(TabNames[tab], color = p.ink, style = TextStyle(fontSize = 23.sp, fontStyle = if (tab == 4) FontStyle.Normal else FontStyle.Italic, letterSpacing = (-.6).sp), maxLines = 1)
-            if (!wide) Icon(Glyph.DOWN, 15.dp, p.mut)
+            if (!wide && title == null) Icon(Glyph.DOWN, 15.dp, p.mut)
         }
-        Row(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, content = tools)
+        Row(Modifier.align(Alignment.CenterEnd).onSizeChanged { used = it.width }.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, content = tools)
     }
 }
 

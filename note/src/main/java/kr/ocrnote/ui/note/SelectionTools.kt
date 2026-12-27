@@ -128,11 +128,8 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 720
     val loosely = @Composable { Toggle("일부만 걸린 것도 고르기", if (model.ink.lassoBox) "모서리에서 모서리로 끌어요. 지금 층에서만 골라요" else "둘러서 골라요. 지금 층에서만 골라요", model.ink.lassoLoose) { model.ink.useLasso(loose = it) } }
     LaunchedEffect(selection?.pageId) { option = null }
-    var deleting by remember { mutableStateOf(false) }
-    if (deleting) ConfirmDelete("선택한 항목을 삭제할까요?", { deleting = false }) {
-        deleting = false
-        model.replaceSelection(Picked())
-    }
+    // 묻지 않고 지우고 되돌리기를 보인다. 그림 하나를 지울 때와 같다
+    fun throwAway() { model.replaceSelection(Picked()); outside?.say?.invoke("지웠어요", null) { model.replay(true) } }
     fun toggle(value: SelectionOption) { option = if (option == value) null else value }
     var more by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
@@ -144,22 +141,22 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (items != null && sheet != null) {
-                    SelectionAction(Icons.Default.Palette, "색", ink.isNotEmpty()) { toggle(SelectionOption.COLOR) }
-                    SelectionAction(Icons.Default.LineWeight, "굵기", ink.any { it.tool != InkTool.TAPE }) { toggle(SelectionOption.WIDTH) }
-                    SelectionAction(Icons.Default.ContentCopy, "복사") { model.copyPicked(false) }
-                    SelectionAction(Icons.Default.ContentCut, "잘라내기") { model.copyPicked(true) }
-                    outside?.let { o -> SelectionAction(Icons.Default.Link, "잇기") {
+                    SelectionAction(kr.itda.ui.Glyph.COLOR, "색", ink.isNotEmpty()) { toggle(SelectionOption.COLOR) }
+                    SelectionAction(kr.itda.ui.Glyph.WEIGHT, "굵기", ink.any { it.tool != InkTool.TAPE }) { toggle(SelectionOption.WIDTH) }
+                    SelectionAction(kr.itda.ui.Glyph.COPY, "복사") { model.copyPicked(false) }
+                    SelectionAction(kr.itda.ui.Glyph.CUT, "잘라내기") { model.copyPicked(true) }
+                    outside?.let { o -> SelectionAction(kr.itda.ui.Glyph.TIE, "잇기") {
                         val doc = model.document ?: return@SelectionAction; val b = items.bounds
                         val book = sheet.page.pdfId != null
                         o.tie(listOf(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, book, listOf(b).encodeArea())), null)
                     } }
-                    outside?.board?.invoke()?.let { put -> SelectionAction(Icons.Default.Dashboard, "판에") {
+                    outside?.board?.invoke()?.let { put -> SelectionAction(kr.itda.ui.Glyph.BRANCH, "판에") {
                         val doc = model.document ?: return@SelectionAction
                         put(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, sheet.page.pdfId != null, listOf(items.bounds).encodeArea()), "")
                     } }
-                    SelectionAction(Icons.Default.Bookmark, "발췌") { model.startExcerpt(sheet.page.id, items) }
-                    SelectionAction(Icons.Default.Delete, "삭제") { deleting = true }
-                    SelectionAction(Icons.Default.MoreHoriz, "더보기") { more = true }
+                    SelectionAction(kr.itda.ui.Glyph.CLIP, "발췌") { model.startExcerpt(sheet.page.id, items) }
+                    SelectionAction(kr.itda.ui.Glyph.TRASH, "지우기") { throwAway() }
+                    SelectionAction(kr.itda.ui.Glyph.MORE, "더보기") { more = true }
                     Box {
                         GuardedMenu(more, { more = false }) {
                             DropdownMenuItem({ Text("글자로 바꾸기") }, { more = false; reading = true }, enabled = written)
@@ -234,23 +231,24 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
 
 @Composable
 internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier: Modifier) {
+    val outside = LocalOutside.current
     var layers by remember { mutableStateOf(false) }
     val text = e.type == BlockType.TEXT
     var more by remember { mutableStateOf(false) }
     Panel(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (text) {
-                SelectionAction(Icons.Default.Edit, "글 수정") { model.editing = NotesModel.TextEdit(e.id) }
-                SelectionAction(Icons.Default.ContentCut, "잘라내기") { model.replaceElement(sheet.page.id, e, null, cut = true) }
+                SelectionAction(kr.itda.ui.Glyph.PEN, "글 수정") { model.editing = NotesModel.TextEdit(e.id) }
+                SelectionAction(kr.itda.ui.Glyph.CUT, "잘라내기") { model.replaceElement(sheet.page.id, e, null, cut = true) }
             } else {
-                SelectionAction(Icons.Default.Crop, "자르기") { model.pictureAction(e, false) }
+                SelectionAction(kr.itda.ui.Glyph.CROP, "자르기") { model.pictureAction(e, false) }
                 val own by androidx.compose.runtime.produceState<Float?>(null, e.imagePath) { value = e.imagePath?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.ocrnote.data.imageRatio(model.store.image(it)) } } }
-                own?.let { r -> if (kotlin.math.abs(e.w / e.h / r - 1) > .03f) SelectionAction(Icons.Default.AspectRatio, "원래 비율로") { model.replaceElement(sheet.page.id, e, e.with(e.tilt.natural(r))) } }
-                SelectionAction(Icons.Default.TextFields, "글자 인식") { model.pictureAction(e, true) }
+                own?.let { r -> if (kotlin.math.abs(e.w / e.h / r - 1) > .03f) SelectionAction(kr.itda.ui.Glyph.RATIO, "원래 비율로") { model.replaceElement(sheet.page.id, e, e.with(e.tilt.natural(r))) } }
+                SelectionAction(kr.itda.ui.Glyph.READ, "글자 인식") { model.pictureAction(e, true) }
             }
-            SelectionAction(Icons.Default.ContentCopy, "복사") { model.duplicate(e.id) }
-            SelectionAction(Icons.Default.Delete, "삭제") { model.replaceElement(sheet.page.id, e, null) }
-            SelectionAction(Icons.Default.MoreHoriz, "더보기") { more = true }
+            SelectionAction(kr.itda.ui.Glyph.COPY, "복사") { model.duplicate(e.id) }
+            SelectionAction(kr.itda.ui.Glyph.TRASH, "지우기") { model.replaceElement(sheet.page.id, e, null); outside?.say?.invoke("지웠어요", null) { model.replay(true) } }
+            SelectionAction(kr.itda.ui.Glyph.MORE, "더보기") { more = true }
             Box {
                 GuardedMenu(more, { more = false }) {
                     DropdownMenuItem({ Text("발췌") }, {
@@ -292,22 +290,22 @@ internal fun ShapeMenu(model: NotesModel, sheet: Sheet, modifier: Modifier) {
     Panel(modifier) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SelectionAction(Icons.Default.Palette, "선 색") { toggle("선 색") }
-                if (points.closedShape) SelectionAction(Icons.Default.FormatColorFill, "채우기") { toggle("채우기") }
-                if (figure.kind == ShapeKind.ARROW) SelectionAction(Icons.AutoMirrored.Filled.ArrowForward, "화살촉") { toggle("화살촉") }
-                SelectionAction(Icons.Default.LineWeight, "굵기") { toggle("선 굵기") }
-                SelectionAction(Icons.Default.LineStyle, "선 모양") { toggle("선 모양") }
-                SelectionAction(Icons.Default.ContentCopy, "복제") {
+                SelectionAction(kr.itda.ui.Glyph.COLOR, "선 색") { toggle("선 색") }
+                if (points.closedShape) SelectionAction(kr.itda.ui.Glyph.FILL, "채우기") { toggle("채우기") }
+                if (figure.kind == ShapeKind.ARROW) SelectionAction(kr.itda.ui.Glyph.GO, "화살촉") { toggle("화살촉") }
+                SelectionAction(kr.itda.ui.Glyph.WEIGHT, "굵기") { toggle("선 굵기") }
+                SelectionAction(kr.itda.ui.Glyph.DASHES, "선 모양") { toggle("선 모양") }
+                SelectionAction(kr.itda.ui.Glyph.COPY, "복제") {
                     val shift = inkBounds(points.samples).paste(sheet.page.width,sheet.page.height)
                     val copy = line.copy(id = java.util.UUID.randomUUID().toString(),z = sheet.nextZ(),points = shift.apply(points))
                     model.commitInk(sheet.page.id,sheet.activeId,emptyList(),listOf(copy))
                     settings.shapeId = copy.id
                 }
-                SelectionAction(Icons.Default.Delete, "삭제") {
+                SelectionAction(kr.itda.ui.Glyph.TRASH, "지우기") {
                     model.commitInk(sheet.page.id,sheet.activeId,listOf(line),emptyList())
                     model.clearSelection()
                 }
-                SelectionAction(Icons.Default.MoreHoriz, "더보기") { more = true }
+                SelectionAction(kr.itda.ui.Glyph.MORE, "더보기") { more = true }
                 Box {
                     GuardedMenu(more, { more = false }) {
                         DropdownMenuItem({ Text("앞으로") }, {

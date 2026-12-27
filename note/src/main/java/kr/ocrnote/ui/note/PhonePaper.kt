@@ -93,9 +93,10 @@ internal fun BoxScope.PhonePaperLayer(model: NotesModel, pen: Boolean?, top: Dp 
         val row = lastRow(boxes(s), rule(s)); val f = frame(s.page.id); val k = f?.let { it.width / s.page.width }
         val y = if (row != null && f != null && k != null) (f.top + row.bottom * k).takeIf { it in 0f..size.height.toFloat() } else null
         val from = model.zoom; if (abs(from - to) < .005f) return
-        var was = from
-        if (ms == 0) paper.pinch?.invoke(Offset(0f, y ?: 0f), to / from, Offset.Zero)
-        else animate(0f, 1f, animationSpec = tween(ms, easing = FastOutSlowInEasing)) { v, _ -> val z = from * (to / from).pow(v); paper.pinch?.invoke(Offset(0f, y ?: 0f), z / was, Offset.Zero); was = z }
+        // 도구 줄에 가려진 곳이 아니라 보이는 맨 위를 붙잡는다
+        var was = from; val hold = y ?: with(density) { top.toPx() }
+        if (ms == 0) paper.pinch?.invoke(Offset(0f, hold), to / from, Offset.Zero)
+        else animate(0f, 1f, animationSpec = tween(ms, easing = FastOutSlowInEasing)) { v, _ -> val z = from * (to / from).pow(v); paper.pinch?.invoke(Offset(0f, hold), z / was, Offset.Zero); was = z }
         model.zoom = to; repeat(2) { withFrameNanos { } }
         // 쓰던 줄이 화면에 들어오게 한다
         val g = frame(s.page.id) ?: return; val n = g.width / s.page.width

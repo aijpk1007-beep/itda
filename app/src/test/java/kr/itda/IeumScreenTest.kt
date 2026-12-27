@@ -139,6 +139,16 @@ class IeumScreenTest {
         hit("주소"); assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.ref == "https://example.com/pump" })
     }
 
+    @Test fun `브라우저를 고르면 그 앱에서 열고 찾기에서 프로젝트가 나온다`() {
+        val s = open(); shot("ie-p-list2"); label("찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("설비 점검"); settle(); shot("ie-p-find"); c.onNodeWithContentDescription("프로젝트 전기설비 점검 준비").performClick(); settle(); assertEquals("i1", ie.id); assertNull(s.find)
+        c.runOnIdle { ie.turnDesk(false); ie.panel = Source.NET }; settle(); shot("ie-p-webs"); hit("네이버"); assertEquals(kr.itda.data.WebIn.NAVER, s.prefs.ties.browser); shot("ie-p-naver"); c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); settle()
+        val x = org.robolectric.Shadows.shadowOf(c.activity.application).nextStartedActivity; assertEquals("https://example.com/pump", x.dataString); assertEquals("com.nhn.android.search", x.`package`); assertFalse(s.prefs.ties.web)
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `넣기 폭을 끌어서 바꾼다`() {
+        val s = open(); c.runOnIdle { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))); ie.open("i1"); ie.panel = Source.NET }; settle(); val a = at("넣기 폭 바꾸기"); val d = ie.camera().density; val way = if (s.prefs.ties.left) 1 else -1
+        drag(a.center, a.center + Offset(200 * d * way, 0f)); assertEquals(568f, s.prefs.ties.room.toFloat(), 20f); shot("ie-t-roomy")
+    }
+
     private fun at(t: String) = c.onNodeWithContentDescription(t).fetchSemanticsNode().boundsInRoot
     private fun drag(a: Offset, b: Offset) { c.onRoot().performTouchInput { down(a); repeat(12) { moveTo(a + (b - a) * ((it + 1) / 12f), 16) }; advanceEventTime(300); up() }; settle() }
     private fun wide(ie: IeumState, x: String) = IeumDesk(ie.now!!.things, ie.sizes).size(ie.pan, x)

@@ -130,11 +130,15 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
         val x = a.localPositionOf(c, o).x / a.size.width
         if (x < .17f) { r.step(-1); true } else if (x > .83f) { r.step(1); true } else false } == true }
     BoxWithConstraints(Modifier.fillMaxSize().background(if (palette.dark) palette.s2 else Desk).clipToBounds().onGloballyPositioned { area = it }.palmGuard().pointerInput(Unit) {
+        // 두 손가락으로 두 번 톡 치면 너비에 맞춘다. 노트, 이음판과 같다
+        val twice = kr.ocrnote.core.note.TwoFingerTaps()
         awaitEachGesture {
-            awaitFirstDown(false, PointerEventPass.Initial)
-            var far = Offset.Zero; var grown = 1f
+            val first = awaitFirstDown(false, PointerEventPass.Initial)
+            var far = Offset.Zero; var grown = 1f; val starts = hashMapOf(first.id to first.position); var most = 1; var moved = first.isPen(); var last = first.uptimeMillis
             do {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                for (q in event.changes) if (q.isPen() || (q.position - starts.getOrPut(q.id) { q.position }).getDistance() > viewConfiguration.touchSlop) moved = true
+                most = maxOf(most, event.changes.count { it.pressed }); last = event.changes.maxOf { it.uptimeMillis }
                 val fingers = event.changes.filter { it.type == PointerType.Touch && it.pressed }
                 if (fingers.size >= 2 && event.changes.none { it.isPen() && it.pressed }) {
                     far += event.calculatePan(); grown *= event.calculateZoom()
@@ -142,6 +146,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                     event.changes.forEach { it.consume() }
                 }
             } while (event.changes.any { it.pressed })
+            if (twice.finished(first.uptimeMillis, last, most, moved) && !book.pinned && book.zoom > 1f) pinch?.invoke(starts.values.fold(Offset.Zero) { a, b -> a + b } / starts.size.toFloat(), 1f / book.zoom, Offset.Zero)
             // 손가락으로 쓰는 동안에는 두 손가락으로 넘긴다
             if (paged && !book.pinned && book.zoom <= 1.05f && r.root.ink.finger && r.tool != ReadTool.HAND && abs(grown - 1) < .12f && abs(far.x) > 90.dp.toPx() && abs(far.x) > abs(far.y)) { book.zoom = 1f; r.step(if (far.x < 0) 1 else -1) }
         }
@@ -177,7 +182,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                     val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1
                     book.zoom = next
                     across.dispatchRawDelta((across.value + center.x) * k - pan.x)
-                    list.dispatchRawDelta((list.firstVisibleItemScrollOffset + center.y - list.layoutInfo.beforeContentPadding) * k - pan.y)
+                    list.dispatchRawDelta((list.firstVisibleItemScrollOffset + maxOf(0f, center.y - list.layoutInfo.beforeContentPadding)) * k - pan.y)
                 }
             }
             LaunchedEffect(r.goal) {
@@ -339,7 +344,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
                 Box(Modifier.matchParentSize().tone(r.tone).background(PaperColors.sheet)) {
                     if (page.pdfId != null) PdfBackground(page, width, false, book, ink)
                     else Canvas(Modifier.matchParentSize()) { drawPaper(page.paper, page.paperColor, page.width, page.height, page.paperData) }
-                    ink.Content(this, book, r.reshaping?.let { x -> if (sheet.marks.any { it.id == x }) sheet.copy(marks = sheet.marks.filter { it.id != x }) else null } ?: sheet, scale, null, drawing) { e -> PaperElement(e, page, scale, book, true, ink) }
+                    ink.Content(this, book, r.reshaping?.let { x -> if (sheet.marks.any { it.id == x }) sheet.copy(marks = sheet.marks.filter { it.id != x }) else null } ?: sheet, scale, book.picked?.items?.takeIf { r.tool == ReadTool.PEN && book.ink.lasso && book.picked?.pageId == page.id }, drawing) { e -> PaperElement(e, page, scale, book, true, ink) }
                     if (live.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
                         // 떼면 남을 획을 그대로 그린다. 손을 뗄 때 모양이 바뀌지 않는다
                         scale(scale.pixelsPerPoint, pivot = Offset.Zero) { r.markStroke(sheet, live.toList()).trace().draw(drawContext.canvas.nativeCanvas, pens, matrix) }
@@ -422,10 +427,10 @@ private fun Modifier.lendInk(r: Reader) = pointerInput(r) {
         awaitFirstDown(false, PointerEventPass.Initial)
         val old = listOf(ink.erasing, ink.lasso, ink.shapes, ink.text, ink.laser)
         val erase = r.tool == ReadTool.ERASER
-        ink.erasing = erase; ink.lasso = false; ink.shapes = false; ink.text = false; if (erase) ink.laser = false
+        ink.erasing = erase; ink.text = false; if (erase) { ink.lasso = false; ink.shapes = false; ink.laser = false } else ink.viewer = true
         r.pick = null; r.panel = false
         do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed })
-        ink.erasing = old[0]; ink.lasso = old[1]; ink.shapes = old[2]; ink.text = old[3]; ink.laser = old[4]
+        ink.erasing = old[0]; ink.text = old[3]; if (erase) { ink.lasso = old[1]; ink.shapes = old[2]; ink.laser = old[4] }
     }
 }
 
@@ -533,6 +538,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             val free = r.root.ink.finger
             if (tool == ReadTool.ERASER || down.type == PointerType.Eraser) {
                 if (!direct && !free) return@awaitEachGesture
+                if (Erase.MARKER !in r.root.ink.erases) return@awaitEachGesture
                 fun rub(o: Offset) { under(at(o))?.let { m -> r.book.mark(id) { l -> l.filter { it.id != m.id } } } }
                 rub(down.position)
                 do { val e = awaitPointerEvent(); e.changes.find { it.id == down.id }?.let { rub(it.position) } } while (e.changes.any { it.pressed })

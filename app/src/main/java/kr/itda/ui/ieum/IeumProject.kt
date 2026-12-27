@@ -112,7 +112,7 @@ fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, viewer: @Composab
     DisposableEffect(i.id) { notes.worked = { w -> if (i.deskOn && i.now?.desk?.get(w.note) != null) i.did("‘${i.brief(w.title)}’에 ${w.what}", w.note, w.page, w.doc) }; onDispose { notes.worked = null } }
     val lead: @Composable () -> Unit = {
         val on = if (wide) side else i.files
-        Row(Modifier.padding(start = 6.dp, end = 4.dp).height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) p.tabsB[4] else p.s2).tap(if (on) "파일 접기" else "파일 펴기") { if (wide) side = !side else i.files = !i.files }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.SIDE, 20.dp, if (on) p.tabs[4] else p.ink); if (wide) T("파일", 14.sp, color = if (on) p.tabs[4] else p.ink, weight = FontWeight.Medium) }
+        Row(Modifier.padding(start = 6.dp, end = 4.dp).height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) p.tabsB[4] else p.s2).tap(if (on) "파일 접기" else "파일 펴기") { if (wide) side = !side else i.files = !i.files }.semantics { contentDescription = if (on) "파일 접기" else "파일 펴기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.SIDE, 20.dp, if (on) p.tabs[4] else p.ink); if (wide) T("파일", 14.sp, color = if (on) p.tabs[4] else p.ink, weight = FontWeight.Medium) }
     }
     val at = if (i.noteOnly) 2 else if (r.both) 1 else 0
     val views: @Composable () -> Unit = { Pair2(listOf(0 to "문서", 1 to "나란히", 2 to "노트"), at, if (at == 2) p.note else p.view, Modifier.padding(horizontal = if (wide) 6.dp else 2.dp)) { v ->

@@ -423,6 +423,8 @@ internal class InkSettings(context: Context) {
         prefs.edit { putBoolean("straighten", value) }
     }
 
+    /** 펜 줄을 마지막에 만진 곳이 문서다. 나란히 펴 둘 때 창이 한쪽에만 뜬다 */
+    var viewer by mutableStateOf(false)
     fun exitSpecial() {
         laser = false
         laserBoard.clear()

@@ -81,6 +81,9 @@ import kr.itda.ui.BottomSheet
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
+import kr.itda.ui.HandText
+import kr.ocrnote.core.note.inkBounds
+import kr.ocrnote.ui.softCard
 import kr.itda.ui.LocalBarOpen
 import kr.itda.ui.LocalBarRoom
 import kr.itda.ui.LocalPalette
@@ -256,6 +259,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
                     if (outside != null) Tying(r, doc, outside, Modifier.padding(start = 2.dp), true)
                 }
             }
+            if (r.tool == ReadTool.PEN && r.strip && !r.full) PenStrip(r.book, Modifier.fillMaxWidth().pointerInput(r) { awaitEachGesture { awaitFirstDown(false, androidx.compose.ui.input.pointer.PointerEventPass.Initial); r.root.ink.viewer = true } }, eraser = false, plain = true)
             FormBar(r, doc, books.orEmpty(), outside)
         }
         if (!both) {
@@ -416,7 +420,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
         }
         if (at < 0) BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
         if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
-            if (r.tool == ReadTool.PEN) BrushPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
+            if (r.tool == ReadTool.ERASER) EraserPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
             }
         }
@@ -425,6 +429,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             Box(Modifier.matchParentSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); r.tabling = false } })
             Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) { TablePick(r.book, r::middle) { r.tabling = false } }
         }
+        if (r.tool == ReadTool.PEN) { PenMenus(r, doc, { stage }, if (r.full) 0.dp else top); PenPanels(r.book, r.root.ink.viewer, null) }
         val pick = r.pick
         val page = pick?.let { x -> doc.sheets.find { it.page.id == x.pageId }?.page }
         if (pick != null && page != null && !r.picking && r.sheet == null && pick.boxes.isNotEmpty()) Box(Modifier.matchParentSize()) {
@@ -445,6 +450,28 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
                 }
             }) { PickCard(r, pick, target, recent, { attach(pick, it) }, pickNote, outside) }
         }
+    }
+}
+
+/** 문서에 쓴 획, 도형, 가리개를 고른 메뉴. 노트와 같은 것이다 */
+@Composable
+private fun PenMenus(r: Reader, doc: Document, stage: () -> LayoutCoordinates?, top: Dp) {
+    val model = r.book; val set = model.ink; val sheet = doc.sheets.getOrNull(model.current) ?: return
+    val selection = model.picked?.takeIf { set.lasso }; val shape = set.shapeId.takeIf { set.shapes && set.shapeMenu && !set.shapePanel }?.let { id -> sheet.strokes.find { it.id == id } }
+    val tape = model.tapeMenu?.let { (_, id) -> model.tapeShown?.takeIf { it.id == id } ?: sheet.strokes.find { it.id == id } }
+    val b = tape?.let { inkBounds(it.points.samples) } ?: shape?.let { inkBounds(it.points.samples) } ?: selection?.items?.bounds; val id = selection?.pageId ?: sheet.page.id
+    Box(Modifier.fillMaxSize()) {
+        if (b == null) { if (set.lasso) SelectionTools(model, Modifier.align(Alignment.TopCenter).padding(top = top + 6.dp, start = 8.dp, end = 8.dp).softCard()); return@Box }
+        val at = Modifier.layout { m, limits ->
+            r.moved; val card = m.measure(limits.copy(minWidth = 0, minHeight = 0)); val s = stage(); val f = r.frames[id]; val gap = 18.dp.roundToPx() + if (shape != null) 32.dp.roundToPx() else 0
+            layout(limits.maxWidth, limits.maxHeight) {
+                if (s == null || f == null || !s.isAttached || !f.isAttached) return@layout
+                val k = f.size.width / sheet.page.width; val a = s.localPositionOf(f, Offset(b.x * k, b.y * k)); val z = s.localPositionOf(f, Offset((b.x + b.w) * k, (b.y + b.h) * k)); val roof = top.roundToPx() + 8.dp.roundToPx()
+                val y = (minOf(a.y, z.y) - card.height - gap).roundToInt().let { if (it >= roof) it else (maxOf(a.y, z.y) + gap).roundToInt() }
+                card.place(((a.x + z.x) / 2 - card.width / 2).roundToInt().coerceIn(0, maxOf(0, limits.maxWidth - card.width)), y.coerceIn(roof, maxOf(roof, limits.maxHeight - card.height)))
+            }
+        }.widthIn(max = 344.dp).softCard()
+        if (tape != null) TapeTools(model, sheet, tape, at) else if (shape != null) ShapeMenu(model, sheet, at) else SelectionTools(model, at)
     }
 }
 
@@ -498,7 +525,7 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
     val old = r.marked(pick)
     if (pick.mark != null && old == null) return
     Column(Modifier.shadow(12.dp, RoundedCornerShape(18.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(18.dp)).hold().padding(6.dp)) {
-        old?.memo?.takeIf { it.isNotEmpty() }?.let { T(it, 15.sp, Modifier.padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 5.dp).heightIn(max = 140.dp).verticalScroll(rememberScrollState())) }
+        old?.memo?.takeIf { it.isNotEmpty() }?.let { HandText(it, 20.sp, Modifier.padding(start = 10.dp, end = 10.dp, top = 7.dp, bottom = 5.dp).heightIn(max = 140.dp).verticalScroll(rememberScrollState())) }
         if (!pick.box) Tints(old?.takeIf { it.style == MarkStyle.FILL }?.let { Tint.color(it.tint) }, r.ownTints, {
             Box(Modifier.size(46.dp, 48.dp).clip(RoundedCornerShape(12.dp)).background(if (old?.style == MarkStyle.LINE) p.viewB else Color.Transparent).tap { r.underline() }.semantics(mergeDescendants = true) { contentDescription = "밑줄" }, Alignment.Center) {
                 Box(Modifier.drawBehind { drawLine(p.sun, Offset(0f, size.height), Offset(size.width, size.height), 3.dp.toPx(), StrokeCap.Round) }.padding(horizontal = 2.dp)) { T("가", 16.sp, weight = FontWeight.Bold) }
@@ -566,7 +593,7 @@ private fun NotePane(r: Reader, modifier: Modifier, drag: Modifier, expand: (() 
     BoxWithConstraints(modifier.background(p.bg)) {
         val w = maxWidth.value.toInt(); val h = maxHeight.value.toInt()
         val small = remember(config, w, h) { Configuration(config).apply { screenWidthDp = w; screenHeightDp = h; smallestScreenWidthDp = minOf(w, h, 599); orientation = Configuration.ORIENTATION_PORTRAIT } }
-        CompositionLocalProvider(LocalConfiguration provides small, LocalPane provides PaneDoors(drag, expand, close, choose), LocalBarRoom provides 0.dp, LocalBarOpen provides false) { NotesScreen(r.root) }
+        CompositionLocalProvider(LocalConfiguration provides small, LocalPane provides PaneDoors(drag, expand, close, choose), LocalBarRoom provides 0.dp, LocalBarOpen provides false) { Box(Modifier.pointerInput(r) { awaitEachGesture { awaitFirstDown(false, androidx.compose.ui.input.pointer.PointerEventPass.Initial); r.root.ink.viewer = false } }) { NotesScreen(r.root) } }
     }
 }
 
