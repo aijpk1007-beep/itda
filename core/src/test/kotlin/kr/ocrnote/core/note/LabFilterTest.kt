@@ -35,6 +35,18 @@ class LabFilterTest {
         for(m in 1..5) assertSame(line,LabFilter.run(line,m,strength=0f))
         assertEquals(5,(1..5).map { LabFilter.run(line,it) }.distinct().size)
     }
+    @Test fun visibleShape() {
+        val raw=List(101){ InkPoint(it.toFloat(),sin(it*1.2f)*.85f,.5f,5) }
+        val out=PenShape.build(raw,.65f)
+        val ratio=out.sumOf { abs(it.y.toDouble()) }/raw.sumOf { abs(it.y.toDouble()) }
+        assertTrue(ratio<.7,"residual "+ratio)
+        assertTrue(out.last().radius<out[50].radius*.8f)
+        val angle=List(41){ InkPoint(min(it,20).toFloat(),max(it-20,0).toFloat(),.4f,4) }
+        val corner=PenShape.build(angle,1f)[20]
+        assertEquals(20f,corner.x)
+        assertEquals(0f,corner.y)
+        assertTrue(PenShape.build(List(20){raw.first()},1f).all { it.radius>0 && it.x.isFinite() })
+    }
     @Test fun pressure() {
         assertNull(LabFilter.range(List(25){line[1]}))
         val (a,b) = requireNotNull(LabFilter.range(line))

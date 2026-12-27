@@ -11,6 +11,7 @@ import kr.ocrnote.core.note.InkPoint
 import kr.ocrnote.core.note.InkPoints
 import kr.ocrnote.core.note.Nib
 import kr.ocrnote.core.note.LabFilter
+import kr.ocrnote.core.note.PenShape
 import kr.ocrnote.data.InkTool
 import kr.ocrnote.data.Stroke
 import kotlin.math.*
@@ -51,7 +52,7 @@ class PenLabActivity : Activity() {
             }
             root.addView(line)
         }
-        row("B 유로" to { pad.choose(1) }, "C 칼만" to { pad.choose(2) },
+        row("G 펜" to { pad.choose(7) }, "B 유로" to { pad.choose(1) }, "C 칼만" to { pad.choose(2) },
             "D 스플라인" to { pad.choose(3) }, "E 베지어" to { pad.choose(4) },
             "F 복합" to { pad.choose(5) })
         val bar=LinearLayout(this)
@@ -87,20 +88,20 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
     private class Line(val begin:Long) {
         val pts = ArrayList<InkPoint>()
         val times = ArrayList<Long>()
-        val paths = arrayOfNulls<Path>(7)
+        val paths = arrayOfNulls<Path>(8)
         var last = -1L
     }
     private val lines = ArrayList<Line>()
     private var active:Line? = null
     private var pointer = -1
-    private var mode = 1
+    private var mode = 7
     private var reverse = false
     private var selected = 0
     private var baseTime = 0L
     private var replay = -1L
     private var factor = 1f
     private var range:Pair<Float,Float>? = null
-    private val names=listOf("A  기존 볼펜","B  One Euro","C  Kalman","D  Catmull-Rom","E  Bézier","F  One Euro + Bézier","필압 만년필")
+    private val names=listOf("A  기존 볼펜","B  One Euro","C  Kalman","D  Catmull-Rom","E  Bézier","F  One Euro + Bézier","필압 만년필","G  정돈 · 가변 굵기")
     private var level=65
     fun adjust(value:Int) {
         level=value
@@ -208,6 +209,28 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
     private fun outline(l:Line,n:Int,count:Int,save:Boolean):Path {
         if(save) l.paths[n]?.let { return it }
         val src=l.pts.subList(0,count)
+        if(n==7 && level>0) {
+            val nodes=PenShape.build(src,level/100f)
+            val result=Path()
+            nodes.forEachIndexed { i,p ->
+                result.addCircle(p.x,p.y,p.radius,Path.Direction.CW)
+                if(i>0) {
+                    val a=nodes[i-1]
+                    val len=hypot(p.x-a.x,p.y-a.y)
+                    if(len>.001f) {
+                        val nx=(a.y-p.y)/len
+                        val ny=(p.x-a.x)/len
+                        result.moveTo(a.x-nx*a.radius,a.y-ny*a.radius)
+                        result.lineTo(p.x-nx*p.radius,p.y-ny*p.radius)
+                        result.lineTo(p.x+nx*p.radius,p.y+ny*p.radius)
+                        result.lineTo(a.x+nx*a.radius,a.y+ny*a.radius)
+                        result.close()
+                    }
+                }
+            }
+            if(save) l.paths[n]=result
+            return result
+        }
         val points=LabFilter.run(src,n,range?.first ?: 0f, range?.second ?: 1f,level/100f)
         val stroke=Stroke(layerId="lab",z=0,tool=InkTool.PEN,color=Color.BLACK,width=2.15f,
             points=InkPoints(points,nib=if(n==6) Nib.FOUNTAIN else Nib.BALL,smoothing=20))
