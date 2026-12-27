@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <application android:label="it:da Pen Lab" tools:replace="android:label">
+        <activity android:name="kr.itda.MainActivity" tools:node="remove"/>
+        <activity android:name="kr.itda.widget.SmallActivity" tools:node="remove"/>
+        <activity android:name="kr.itda.widget.WidgetSettings" tools:node="remove"/>
+        <activity android:name="kr.itda.widget.Tap" tools:node="remove"/>
+        <receiver tools:node="removeAll"/>
+        <activity android:name="kr.ocrnote.PenLabActivity" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
