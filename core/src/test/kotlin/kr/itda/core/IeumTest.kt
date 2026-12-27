@@ -95,4 +95,45 @@ class IeumTest {
         val m = MindMap(desk.sketch(pan)!!.tree); val all = desk.chart(m) { _, _ -> 120f }; assertEquals(m.tree.all().size, all.leaves.size)
         val c = desk.chart(m.copy(folded = setOf("g"))) { _, _ -> 120f }; assertEquals(3, c.at.getValue("g").hidden); assertNull(c.at["a"]); assertTrue(c.h <= all.h)
     }
+
+    @Test fun `크기와 펜 획과 책상도 적었다가 읽으면 그대로다`() {
+        val i = Ieum("a", "소방기사", listOf(Thing.day("2026-08-25"), Thing("m", ThingKind.MEMO, "이 판에만\t있는 메모"), Thing("w", ThingKind.INK, ink = listOf(listOf(0f, 0f, 5f, 6f)), lines = listOf(InkLine("s1", 1.5f, 2f, "PEN|abc=="), InkLine("s2", 3f, 4f, "x")))).associateBy { it.id },
+            listOf(Pan("판 1", mapOf("m" to Pt(1f, 2f), "w" to Pt(3f, 4f), "date:2026-08-25" to Pt(9f, 9f)), dims = mapOf("m" to Dim(300f, 200f, 1.5f)))),
+            desk = DeskOf(listOf(DeskFolder("f", "1과목"), DeskFolder("g", "안", "f")), listOf(DeskItem("n", false, "정리", "g", 5), DeskItem("d", true, "교재")), listOf(Did(7, "정리에서 썼어요", "n", "p1")), mapOf("m" to "f"), true, "d", "n"))
+        assertEquals(i, Ieum.read("a", "소방기사", i.body()))
+        assertTrue(i["m"]!!.own); assertFalse(i["m"]!!.live)
+    }
+    @Test fun `모르는 줄이 있어도 읽는다`() {
+        val i = Ieum.read("a", "b", "v\t9\nt\tx\tNEWKIND\tz\nt\ty\tTEXT\t글\nQQ\t1\np\t판\ns\ty\t1\t2\nz\ty\tNaN\t3\t1\nk\t없음\ts\t1\t2\tq\nF\tf\t폴더\t없는폴더\nI\tn\t0\t노트\t없는폴더\t1")
+        assertEquals(setOf("y"), i.things.keys); assertTrue(i.pans[0].dims.isEmpty()); assertEquals(null, i.desk.folders[0].parent); assertEquals(null, i.desk.items[0].folder)
+    }
+    @Test fun `폴더를 없애면 안의 것은 한 칸 위로 간다`() {
+        val d = DeskOf(listOf(DeskFolder("a", "A"), DeskFolder("b", "B", "a"), DeskFolder("c", "C", "b")), listOf(DeskItem("n", false, "노트", "b")), put = mapOf("m" to "b"))
+        assertEquals(setOf("a", "b", "c"), d.under("a")); assertEquals(d, d.move("a", "c"))
+        val e = d.dropFolder("b"); assertEquals("a", e.items[0].folder); assertEquals("a", e.put["m"]); assertEquals("a", e.folders.last().parent)
+        assertEquals(null, e.dropFolder("a").items[0].folder)
+    }
+    @Test fun `같은 일을 이어서 하면 한 줄이다`() {
+        val d = DeskOf().did(Did(0, "썼어요", "n")).did(Did(60_000, "썼어요", "n")); assertEquals(1, d.log.size); assertEquals(60_000L, d.log[0].at)
+        assertEquals(2, d.did(Did(60_000 + 31 * 60_000, "썼어요", "n")).log.size); assertEquals(DeskOf.MAX_LOG, (0..900).fold(d) { a, k -> a.did(Did(k.toLong(), "$k")) }.log.size)
+    }
+    @Test fun `바꾼 크기는 자리 셈과 가지런히에 쓰인다`() {
+        val t = listOf("a", "b", "c").associateWith { Thing(it, ThingKind.TEXT, it) }; val p = Pan("", mapOf("a" to Pt(0f, 0f), "b" to Pt(5f, 5f), "c" to Pt(9f, 9f)), listOf("a" to "b", "a" to "c"), dims = mapOf("b" to Dim(400f, 300f)))
+        val d = IeumDesk(t) { 100f to 40f }; assertEquals(400f, d.room(p, "b")!!.w); assertEquals("b", d.hit(p.copy(spots = p.spots - "c"), Pt(350f, 250f)))
+        val q = d.tidy(p); assertEquals(p.dims, q.dims); val r = listOf("a", "b", "c").map { d.room(q, it)!! }; for (i in 0..2) for (j in 0 until i) assertFalse(r[i].near(r[j], 0f))
+        assertTrue(p.without("b").dims.isEmpty()); assertEquals(setOf("z"), p.renamed("b", "z").dims.keys)
+    }
+
+    @Test fun `모서리는 같은 비율로, 옆은 한쪽으로만 늘고 묶음은 함께 커진다`() {
+        val things = listOf("a", "b", "c").associateWith { Thing(it, ThingKind.PHOTO) } + ("g" to Thing("g", ThingKind.GROUP)); val d = IeumDesk(things) { 100f to 50f }
+        val p = Pan("판", mapOf("a" to Pt(0f, 0f), "b" to Pt(200f, 0f), "c" to Pt(0f, 300f)), groups = mapOf("g" to listOf("a", "b")))
+        assertEquals(Dim(200f, 100f, 2f), d.resized(p, "a", 200f, 70f, true).dims["a"]); assertEquals(Dim(200f, 50f, 1f), d.resized(p, "a", 200f, 50f, false).dims["a"])
+        val g = d.grown(p, "g", 2f); assertEquals(Pt(400f, 0f), g.spots["b"]); assertEquals(Pt(0f, 300f), g.spots["c"]); assertEquals(Dim(200f, 100f, 2f), g.dims["b"]); assertEquals(null, g.dims["c"])
+        val s = d.snap(p, setOf("c"), 197f, 0f, 6f); assertEquals(200f, s.dx); assertEquals(200f, s.x); assertEquals(null, s.y)
+    }
+    @Test fun `폭을 줄이면 글이 다 보이게 높이가 늘어난다`() {
+        val z = object : (Thing) -> Pair<Float, Float>, Folds { override fun invoke(t: Thing) = 200f to 50f; override fun tall(t: Thing, w: Float) = 10000f / w }
+        val d = IeumDesk(mapOf("a" to Thing("a", ThingKind.MEMO, "글")), z); val p = d.resized(Pan("판", mapOf("a" to Pt(0f, 0f))), "a", 100f, 50f, false); assertEquals(100f to 100f, d.size(p, "a"))
+        val q = d.resized(p, "a", 200f, 200f, true); assertEquals(200f to 200f, d.size(q, "a")); assertEquals(2f, q.dims["a"]!!.k)
+    }
 }

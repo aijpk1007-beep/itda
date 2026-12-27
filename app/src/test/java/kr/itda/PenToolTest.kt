@@ -78,7 +78,7 @@ class PenToolTest {
         fun tap(i: Int) = pen(listOf(o + Offset(250f, 54f + 48 * i) * k))
         pen(listOf(o + Offset(450f, 80f) * k)); assertEquals(7, strokes().size)
         tap(2); tap(4); shot("tp-open"); tap(2); shot("tp-shut"); assertEquals(7, strokes().size)
-        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(6, strokes().size)
+        c.onNodeWithContentDescription("되돌리기").performClick(); settle(); assertEquals(6, strokes().size)
     }
 
     @Test fun `올가미로 고른 부분을 일정에 잇는다`() {
@@ -163,8 +163,8 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         root.performTouchInput { val x = width * .5f; down(Offset(x, height * .85f)); repeat(14) { moveTo(Offset(x, height * (.85f - .045f * (it + 1)))) } }; c.mainClock.advanceTimeBy(400); shot("new-pull"); val held = top(0); assertTrue("$held $still", held < still - 100)
         root.performTouchInput { up() }; settle(); assertEquals(2, pages()); shot("new-added"); assertEquals(held, top(0), 2f)
         // 비어 있어도 당길 때마다 하나씩 는다. 되돌리기 한 번에 하나씩 빠진다
-        repeat(8) { if (pages() < 3) drag(.85f, .2f) }; assertEquals(3, pages()); shot("new-page"); c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(2, pages())
-        c.onNodeWithContentDescription("실행 취소").performClick(); settle(); assertEquals(1, pages())
+        repeat(8) { if (pages() < 3) drag(.85f, .2f) }; assertEquals(3, pages()); shot("new-page"); c.onNodeWithContentDescription("되돌리기").performClick(); settle(); assertEquals(2, pages())
+        c.onNodeWithContentDescription("되돌리기").performClick(); settle(); assertEquals(1, pages())
     }
 
     @Test fun `태블릿에서는 모든 펜이 한 줄에 보인다`() {
@@ -180,14 +180,14 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         open(); val at = paper()
         fun rub(y: Float) = pen((0..6).map { at(200f + it * 6, y) })
         tap("지우개"); rub(54f); assertEquals(5, strokes().size)
-        tap("실행 취소"); assertEquals(6, strokes().size)
+        tap("되돌리기"); assertEquals(6, strokes().size)
         tap("지우개"); shot("tp-eraser"); tap("가리개 지우기"); tap("지운 뒤 펜으로"); tap("지우개"); rub(54f); assertEquals(6, strokes().size)
         tap("지우개"); tap("가리개 지우기"); tap("지우개"); rub(54f); assertEquals(5, strokes().size)
         // 펜으로 돌아왔으니 지우개를 한 번 누르면 창 없이 지우개만 쥔다
         tap("지우개"); c.onNodeWithText("지울 것").assertDoesNotExist()
         // 걷어 둔 가리개는 지우개에 걸리지 않는다
         tap("내 펜 6 가리개"); paper().let { now -> pen(listOf(now(245f, 54f + 48 * 2))) }; tap("지우개"); rub(54f + 48 * 2); assertEquals(5, strokes().size)
-        tap("지우개"); text("이 쪽 가리개 모두 지우기"); assertEquals(0, strokes().size); tap("실행 취소"); assertEquals(5, strokes().size)
+        tap("지우개"); tap("이 쪽 비우기"); assertEquals(0, strokes().size); tap("되돌리기"); assertEquals(5, strokes().size)
     }
 
     @Test fun `부분 지우개는 문지른 만큼만 뜯고 덮인 답은 남긴다`() {

@@ -163,7 +163,7 @@ class NoteScreenTest {
         val s = open(); fresh(s); assertTrue(notes.writing); assertTrue(notes.isSaved)
         keys("# 점검 준비\n1. 도면 확인\n공구 챙기기\n\n[]사진 찍기\n")
         assertEquals("점검 준비\n1. 도면 확인\n2. 공구 챙기기\n☐ 사진 찍기\n☐ ", body!!.text); shot("w-type")
-        tap("실행 취소"); assertTrue(body?.text.orEmpty().length < 30); tap("다시 실행"); assertTrue(body!!.text.startsWith("점검 준비"))
+        tap("되돌리기"); assertTrue(body?.text.orEmpty().length < 30); tap("다시 하기"); assertTrue(body!!.text.startsWith("점검 준비"))
         tap("글꼴과 색"); shot("w-letters"); tap("글꼴과 색")
     }
 
@@ -207,7 +207,7 @@ class NoteScreenTest {
         field.performTextReplacement(all); settle(); settle()
         val pages = notes.document!!.sheets; assertTrue(pages.size > 1)
         assertEquals(all, pages.mapNotNull { notes.bodyOf(it)?.text }.joinToString("\n")); shot("w-spill")
-        tap("실행 취소"); assertEquals(1, notes.document!!.sheets.size); tap("다시 실행"); assertEquals(all, notes.document!!.sheets.mapNotNull { notes.bodyOf(it)?.text }.joinToString("\n"))
+        tap("되돌리기"); assertEquals(1, notes.document!!.sheets.size); tap("다시 하기"); assertEquals(all, notes.document!!.sheets.mapNotNull { notes.bodyOf(it)?.text }.joinToString("\n"))
     }
 
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 옆줄과 글쓰기`() {

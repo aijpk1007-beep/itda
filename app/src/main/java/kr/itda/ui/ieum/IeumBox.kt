@@ -60,8 +60,8 @@ fun ColumnScope.TieWaySheet(i: IeumState, at: TieAt) { Title("이음을 어떻�
 
 /** 이은 것을 줄로 보인다. 할 일은 여기서 바로 끝낸다 */
 @Composable
-fun TieBox(i: IeumState, l: Linked, at: TieAt, modifier: Modifier = Modifier) {
-    val p = LocalPalette.current; val s = i.s; val all = s.prefs.ties.whole(at)
+fun TieBox(i: IeumState, l: Linked, at: TieAt, modifier: Modifier = Modifier, whole: Boolean = false) {
+    val p = LocalPalette.current; val s = i.s; val all = whole || s.prefs.ties.whole(at)
     val rows = (if (all) l.all else if (at == TieAt.CAL) l.all.filter { it.kind == ThingKind.TODO } else l.near).filter { it.kind != ThingKind.GROUP && it.kind != ThingKind.INK && !i.lost(it) }; val shape = RoundedCornerShape(14.dp)
     Column(modifier.fillMaxWidth().clip(shape).background(p.sf).border(1.dp, p.tabs[4].copy(alpha = .35f), shape).padding(start = 12.dp, end = 4.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { Icon(Glyph.BRANCH, 17.dp, p.tabs[4]); T(l.ieum.name, 14.sp, Modifier.weight(1f).tap("이음 열기") { i.jump(l) }.padding(vertical = 10.dp), p.tabs[4], FontWeight.Bold, 1); IconTap(Glyph.MORE, "이음 보기 고르기", size = 17.dp, box = 40.dp) { s.sheet = Sheet.TieLook(at) } }
@@ -125,8 +125,9 @@ fun EventBoxes(s: CalState, event: String) {
 /** 하루 칸에 모아 보는 이음 */
 @Composable
 fun DayBoxes(s: CalState, d: java.time.LocalDate) {
-    val i = LocalIeum.current ?: return; if (s.prefs.ties.cal != TieWay.SIDE) return; val l = s.on(d).flatMap { i.ofEvent(it.id) }; if (l.isEmpty()) return
-    Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { l.forEach { TieBox(i, it, TieAt.CAL) } }
+    // 날짜 카드에 이은 것은 언제나, 일정에 이은 것은 옆에 보기일 때 보인다
+    val i = LocalIeum.current ?: return; if (s.prefs.ties.cal == TieWay.OFF) return; val days = i.ofDate(d); val l = if (s.prefs.ties.cal == TieWay.SIDE) s.on(d).flatMap { i.ofEvent(it.id) } else emptyList(); if (l.isEmpty() && days.isEmpty()) return
+    Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { days.forEach { TieBox(i, it, TieAt.CAL, whole = true) }; l.forEach { TieBox(i, it, TieAt.CAL) } }
 }
 /** Home에서 하던 이음으로 바로 간다 */
 @Composable

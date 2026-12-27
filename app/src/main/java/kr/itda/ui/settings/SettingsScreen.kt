@@ -113,8 +113,9 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
         SetTab.NOTE -> noteSettings(notes) + look(i, TieAt.NOTE)
         SetTab.VIEW -> readSettings(notes) + look(i, TieAt.VIEW)
         SetTab.TIE -> listOf(
-            SettingItem("새 판을 열 때", "가져오기 빈 판") { One("새 판을 열 때") { Segments(listOf(true to "가져오기도 함께", false to "빈 판만"), t.panel, Modifier.fillMaxWidth(), true) { tie(t.copy(panel = it)) } } },
-            SettingItem("가져오기 자리", "패널 왼쪽 오른쪽") { One("가져오기 자리 (태블릿)") { Segments(listOf(true to "왼쪽", false to "오른쪽"), t.left, Modifier.fillMaxWidth(), true) { tie(t.copy(left = it)) } } },
+            SettingItem("새 판을 열 때", "넣기 가져오기 빈 판") { One("새 판을 열 때") { Segments(listOf(true to "넣기도 함께", false to "빈 판만"), t.panel, Modifier.fillMaxWidth(), true) { tie(t.copy(panel = it)) } } },
+            SettingItem("이음판에서 쓴 메모", "메모장 Home") { One("이음판에서 쓴 메모") { Segments(listOf(false to "이음판에만", true to "Home에도 보이기"), t.memoHome, Modifier.fillMaxWidth(), true) { tie(t.copy(memoHome = it)) } } },
+            SettingItem("넣기 자리", "가져오기 패널 왼쪽 오른쪽") { One("넣기 자리 (태블릿)") { Segments(listOf(true to "왼쪽", false to "오른쪽"), t.left, Modifier.fillMaxWidth(), true) { tie(t.copy(left = it)) } } },
             SettingItem("인터넷", "브라우저 웹") { Flip("인터넷", t.web, "여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트와 일정은 나가지 않아요") { tie(t.copy(web = it)) } },
             SettingItem("이음을 열면", "처음 화면 판 마인드맵") { One("이음을 열면") { Segments(listOf(false to "판", true to "마인드맵"), t.mapFirst, Modifier.fillMaxWidth(), true) { tie(t.copy(mapFirst = it)) } } },
             SettingItem("주제가 여러 개면", "마인드맵 하나로") { One("주제가 여러 개면") { Segments(listOf(true to "주제마다 따로", false to "하나로 모으기"), t.apart, Modifier.fillMaxWidth(), true) { tie(t.copy(apart = it)) } } },

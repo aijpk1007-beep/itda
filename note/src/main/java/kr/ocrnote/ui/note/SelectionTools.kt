@@ -34,6 +34,9 @@ import kr.ocrnote.data.InkTool
 import kr.ocrnote.data.Element
 import kr.ocrnote.data.BlockType
 import kr.ocrnote.data.Sheet
+import kr.ocrnote.data.with
+import kr.ocrnote.data.tilt
+import androidx.compose.runtime.getValue
 import kr.ocrnote.ui.*
 
 internal fun ShapeKind.label() = when (this) {
@@ -150,6 +153,10 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                         val book = sheet.page.pdfId != null
                         o.tie(listOf(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, book, listOf(b).encodeArea())), null)
                     } }
+                    outside?.board?.invoke()?.let { put -> SelectionAction(Icons.Default.Dashboard, "판에") {
+                        val doc = model.document ?: return@SelectionAction
+                        put(Material(doc.note.id, sheet.page.id, sheet.page.position, doc.note.displayTitle, sheet.page.pdfId != null, listOf(items.bounds).encodeArea()), "")
+                    } }
                     SelectionAction(Icons.Default.Bookmark, "발췌") { model.startExcerpt(sheet.page.id, items) }
                     SelectionAction(Icons.Default.Delete, "삭제") { deleting = true }
                     SelectionAction(Icons.Default.MoreHoriz, "더보기") { more = true }
@@ -237,6 +244,8 @@ internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier:
                 SelectionAction(Icons.Default.ContentCut, "잘라내기") { model.replaceElement(sheet.page.id, e, null, cut = true) }
             } else {
                 SelectionAction(Icons.Default.Crop, "자르기") { model.pictureAction(e, false) }
+                val own by androidx.compose.runtime.produceState<Float?>(null, e.imagePath) { value = e.imagePath?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.ocrnote.data.imageRatio(model.store.image(it)) } } }
+                own?.let { r -> if (kotlin.math.abs(e.w / e.h / r - 1) > .03f) SelectionAction(Icons.Default.AspectRatio, "원래 비율로") { model.replaceElement(sheet.page.id, e, e.with(e.tilt.natural(r))) } }
                 SelectionAction(Icons.Default.TextFields, "글자 인식") { model.pictureAction(e, true) }
             }
             SelectionAction(Icons.Default.ContentCopy, "복사") { model.duplicate(e.id) }

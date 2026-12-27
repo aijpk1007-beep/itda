@@ -152,6 +152,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }
         androidx.lifecycle.ViewModelProvider(children, factory)["reader", NotesModel::class.java]
     }
+    private val boardModel = lazy {
+        val factory = androidx.lifecycle.viewmodel.viewModelFactory { initializer { NotesModel(getApplication(), SavedStateHandle(), db, this@NotesModel) } }
+        BoardPen(androidx.lifecycle.ViewModelProvider(children, factory)["board", NotesModel::class.java])
+    }
     /** Viewer. 펜과 저장소는 함께 쓰고, 연 교재는 따로다 */
     val reader: Reader by lazy { Reader(this, readerModel.value) }
     /** 교재 옆에서 함께 쓰는 공책일 때만 이어 적을 곳을 묻는다 */
@@ -489,7 +493,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
     internal val export = NoteExport(app, viewModelScope, store, state)
     var document by mutableStateOf<Document?>(null)
-        private set
+        internal set
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -881,7 +885,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }
     }
 
-    private fun perform(message: String, action: suspend () -> Unit) {
+    internal fun perform(message: String, action: suspend () -> Unit) {
         if (busy) return
         busy = true
         error = null
@@ -1091,7 +1095,15 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         histories.remove(id)
     }
 
+    /** 이음판의 펜. 노트에 저장하지 않고 판에 알린다 */
+    internal var board: BoardPen? = null
+    val boardPen: BoardPen by boardModel
+    /** 노트나 문서에서 무엇을 했는지 듣는다. 프로젝트의 책상이 쓴다 */
+    var worked: ((Work) -> Unit)? = null
+
     private fun change(next: Document) {
+        board?.let { b -> val was = document ?: return; document = next; return b.wrote(was, next) }
+        (parent ?: this).worked?.let { tell -> document?.work(next)?.let(tell) }
         document = next.copy(note = next.note.copy(updatedAt = System.currentTimeMillis()))
         timer?.cancel()
         timer = viewModelScope.launch {
@@ -1195,18 +1207,23 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         replaceSheet(doc, edit.apply(sheet, false))
     }
 
-    /** 한 쪽의 가리개를 모두 지우고 지운 수를 돌려준다. 층이 달라도 한 번에 되돌린다 */
-    internal fun clearTapes(pageId: String): Int {
-        val doc = document ?: return 0
-        val sheet = doc.sheets.find { it.page.id == pageId } ?: return 0
-        val gone = sheet.tapes().filter { sheet.page.retryFrom == null || it.layerId == sheet.activeId }
-        if (busy || gone.isEmpty()) return 0
-        val edit = Edit.Ink(pageId, sheet.activeId, gone, emptyList())
-        history.record(edit)
-        for (tape in gone) openedTapes.remove(tape.id)
-        tapeMenu = null
-        replaceSheet(doc, edit.apply(sheet, false))
-        return gone.size
+    /** 쪽을 비우면 지워질 것. [all]이 아니면 지우개에서 고른 종류의 획만이다 */
+    private fun Sheet.emptied(all: Boolean): Picked = Picked(strokes.filter { (all || Erase.of(it.tool) in ink.erases) && (page.retryFrom == null || it.layerId == activeId) }, if (all && page.retryFrom == null) elements else emptyList())
+    private fun Sheet.unmarked(all: Boolean) = if (all || Erase.MARKER in ink.erases) emptyList() else marks
+    internal fun canEmpty(pageId: String?, all: Boolean): Boolean = document?.sheets?.find { it.page.id == pageId }?.let { !it.emptied(all).empty || it.unmarked(all).size < it.marks.size } == true
+    /** 쪽을 비운다. 여러 쪽이어도 되돌리기는 쪽마다 한 번이다. 종이는 그대로 둔다. 비운 쪽의 수를 돌려준다 */
+    internal fun emptyPages(ids: Collection<String>, all: Boolean = false): Int {
+        if (busy || importing != null || document == null || locked) return 0
+        clearSelection(); tapeMenu = null; var n = 0
+        for (id in ids) {
+            val doc = document ?: break; val sheet = doc.sheets.find { it.page.id == id } ?: continue
+            val gone = sheet.emptied(all); val marks = sheet.unmarked(all); if (gone.empty && marks.size == sheet.marks.size) continue
+            val parts = listOfNotNull(if (gone.empty) null else Edit.Group(id, sheet.activeId, gone, Picked(), sheet.activeId), if (marks.size == sheet.marks.size) null else Edit.Marks(id, sheet.activeId, sheet.marks, marks))
+            val edit = if (parts.size == 1) parts[0] else Edit.Both(parts[0], parts[1])
+            history.record(edit); for (s in gone.strokes) openedTapes.remove(s.id)
+            replaceSheet(doc, edit.apply(sheet, false)); n++
+        }
+        return n
     }
 
     internal fun retry(hide: Set<String>) {
@@ -1301,7 +1318,9 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         replaceSheet(doc, edit.apply(sheet, false))
     }
 
+    internal fun canReplay(undo: Boolean) = board?.can?.invoke(undo) ?: if (undo) history.canUndo else history.canRedo
     internal fun replay(undo: Boolean) {
+        board?.let { clearSelection(); it.replay(undo); return }
         tables.stopTyping(); tables.offer = null
         val kept = tables.on
         val doc = document ?: return
@@ -1562,6 +1581,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     private suspend fun persist(discardEmpty: Boolean = false) = writes.withLock {
+        if (board != null) return@withLock
         val current = document ?: return@withLock
         if (discardEmpty || current !== saved) {
             withContext(Dispatchers.IO) { store.save(current, discardEmpty, saved) }

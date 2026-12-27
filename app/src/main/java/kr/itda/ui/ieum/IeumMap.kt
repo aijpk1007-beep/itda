@@ -132,7 +132,7 @@ private fun LeafCard(i: IeumState, cam: Camera, n: IeumDesk.Leaf, t: Thing, labe
         .semantics(mergeDescendants = true) { contentDescription = "가지 " + if (hide) "가림" else i.title(t); selected = sel; onClick { pick(); true } }.padding(horizontal = 13.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         val ink = if (n.top) p.onAccent else p.ink
         if (hide) T("?", 17.sp, color = p.mut, weight = FontWeight.Bold)
-        else if (label != null || t.kind == ThingKind.INK) InkPicture(label ?: t, if (n.top) p.onAccent else p.home, Modifier.fillMaxSize().padding(vertical = 6.dp), true)
+        else if (label != null || t.kind == ThingKind.INK) InkPicture(label ?: t, if (n.top) p.onAccent else p.home, Modifier.fillMaxSize().padding(vertical = 6.dp), true, n.top)
         else { val done = i.done(t); if (t.kind != ThingKind.MEMO) glyph(t, done)?.let { Icon(it, 17.dp, if (n.top) ink else tint(t)) }
             if (t.kind == ThingKind.MEMO) HandText(i.brief(i.title(t), 24), 22.sp, color = if (n.top) p.ink else p.ink, lines = 1)
             else T(i.brief(i.title(t).ifBlank { "이름 없음" }, 26), if (n.top) 17.sp else 15.sp, color = if (done) p.mut else ink, weight = if (n.top) FontWeight.Bold else FontWeight.Normal, lines = 1, strike = done) }

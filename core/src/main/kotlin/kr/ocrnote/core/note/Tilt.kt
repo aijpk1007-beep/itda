@@ -56,6 +56,21 @@ data class Tilt(val box: PaperBox, val angle: Float = 0f) {
 
     fun scale(s: Float, to: InkPoint = center) = copy(box = PaperBox(to.x - box.w * s / 2, to.y - box.h * s / 2, box.w * s, box.h * s))
 
+    /** 옆 막대로 한쪽으로만 늘이고 줄인다. [side]는 위, 오른쪽, 아래, 왼쪽이고 맞은편은 그 자리다 */
+    fun stretch(side: Int, dx: Float, dy: Float, width: Float, height: Float): Tilt {
+        val a = Math.toRadians(-angle.toDouble()); val c = cos(a).toFloat(); val s = sin(a).toFloat(); val x = dx * c - dy * s; val y = dx * s + dy * c
+        val by = when (side) { 0 -> -y; 1 -> x; 2 -> y; else -> -x }; val wide = side % 2 == 1; val now = if (wide) box.w else box.h
+        // 똑바른 그림은 쪽 끝에서 멈춘다
+        val most = if (angle != 0f) maxOf(now, maxOf(width, height)) else maxOf(now, when (side) { 0 -> box.y + box.h; 1 -> width - box.x; 2 -> height - box.y; else -> box.x + box.w })
+        val d = (now + by).coerceIn(minOf(now, 12f), most) - now
+        val part = when (side) { 0 -> box.copy(y = box.y - d, h = box.h + d); 1 -> box.copy(w = box.w + d); 2 -> box.copy(h = box.h + d); else -> box.copy(x = box.x - d, w = box.w + d) }
+        return keep(part)
+    }
+    /** 옆 막대가 놓이는 네 곳. 위, 오른쪽, 아래, 왼쪽 */
+    fun sides() = listOf(InkPoint(center.x, box.y), InkPoint(box.x + box.w, center.y), InkPoint(center.x, box.y + box.h), InkPoint(box.x, center.y)).map(::out)
+    /** 원래 비율로. 가운데와 넓이는 그대로 둔다 */
+    fun natural(ratio: Float): Tilt { val w = kotlin.math.sqrt(box.w * box.h * ratio); val h = w / ratio; return copy(box = PaperBox(center.x - w / 2, center.y - h / 2, w, h)) }
+
     /** 똑바른 그림은 쪽 안에 두고, 돌린 그림은 가운데가 쪽 안에 있으면 된다 */
     fun move(dx: Float, dy: Float, width: Float, height: Float): Tilt {
         if (angle == 0f) return copy(box = box.move(dx, dy, width, height))
@@ -90,18 +105,24 @@ fun notch(raw: Float): Notch {
 fun bearing(a: InkPoint, b: InkPoint) = Math.toDegrees(kotlin.math.atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())).toFloat()
 
 const val TURN = 4
+/** 옆 막대. 위, 오른쪽, 아래, 왼쪽 차례다 */
+const val SIDE = 5
+/** 옆 막대를 두는 가장 작은 변(dp) */
+const val SIDE_LEAST = 70f
 /** 손잡이 사이의 거리(dp) */
 const val KNOB_GAP = 34f
 
-/** 고른 그림에서 잡은 곳. 모서리 0–3, 돌리기 [TURN], 안쪽 -1 */
+/** 고른 그림에서 잡은 곳. 모서리 0–3, 돌리기 [TURN], 옆 막대 [SIDE]부터, 안쪽 -1 */
 fun Tilt.grip(point: InkPoint, scale: PageScale, density: Float, width: Float, height: Float): Int? {
     val reach = scale.points(24f * density); val knob = knob(scale.points(KNOB_GAP * density), width, height)
     val far = corners().map { hypot(it.x - point.x, it.y - point.y) }
     val near = far.indices.minBy { far[it] }
+    val side = sides().withIndex().filter { (i, _) -> (if (i % 2 == 0) box.w else box.h) > scale.points(SIDE_LEAST * density) }.minByOrNull { (_, p) -> hypot(p.x - point.x, p.y - point.y) }?.takeIf { (_, p) -> hypot(p.x - point.x, p.y - point.y) <= scale.points(18f * density) }
     val turn = hypot(knob.x - point.x, knob.y - point.y)
     return when {
         turn <= reach * .9f && turn < far[near] -> TURN
         far[near] <= reach -> near
+        side != null -> SIDE + side.index
         contains(point) -> -1
         else -> null
     }

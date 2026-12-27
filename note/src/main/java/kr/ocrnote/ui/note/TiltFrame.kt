@@ -45,6 +45,8 @@ internal fun BoxScope.TiltFrame(t: Tilt, page: Page, scale: PageScale, turning: 
             drawLine(c, Offset(mid.x, 0f), Offset(mid.x, size.height), 1.2.dp.toPx(), pathEffect = dash)
         }
         drawPath(Path().apply { moveTo(l[0].x, l[0].y); l.drop(1).forEach { lineTo(it.x, it.y) }; close() }, c, style = Outline(1.6.dp.toPx()))
+        for ((i, s) in t.sides().withIndex()) { val a = l[i]; val b = l[(i + 1) % 4]; if ((a - b).getDistance() <= kr.ocrnote.core.note.SIDE_LEAST.dp.toPx()) continue
+            val m = at(s); val d = (b - a) / (a - b).getDistance() * 11.dp.toPx(); drawLine(c, m - d, m + d, 9.dp.toPx(), StrokeCap.Round); drawLine(PaperColors.sheet, m - d, m + d, 5.dp.toPx(), StrokeCap.Round) }
         for (q in l) { drawCircle(c, 7.dp.toPx(), q); drawCircle(PaperColors.sheet, 5.dp.toPx(), q) }
         // 돌리는 손잡이
         val k = at(t.knob(scale.points(KNOB_GAP.dp.toPx()), page.width, page.height)); val r = 13.dp.toPx()

@@ -160,8 +160,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
 
     @Composable
     fun history() {
-        BarTap(Glyph.UNDO, "실행 취소", enabled = enabled && model.history.canUndo) { model.replay(true) }
-        BarTap(Glyph.REDO, "다시 실행", enabled = enabled && model.history.canRedo) { model.replay(false) }
+        BarTap(Glyph.UNDO, "되돌리기", enabled = enabled && model.history.canUndo) { model.replay(true) }
+        BarTap(Glyph.REDO, "다시 하기", enabled = enabled && model.history.canRedo) { model.replay(false) }
     }
 
     val outside = LocalOutside.current
@@ -198,7 +198,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         TieLabel(outside.tied(doc.note.id, sheet.page.id), modifier, if (low) 32.dp else 44.dp, quick?.first) { if (enabled) { ink.closePanel(); if (quick != null) quick.second() else outside.tie(root.materials(), root.cutting()) } }
     }
 
-    val pane = LocalPane.current
+    val pane = LocalPane.current; val desk = LocalDesk.current
     val header: @Composable () -> Unit = if (pane != null) ({
         Row(Modifier.fillMaxWidth().height(48.dp).background(if (p.dark) Color(0xff343b46) else Color(0xffe4e8ef)).then(pane.drag).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).height(48.dp).tap("다른 노트 고르기", onClick = pane.choose), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
@@ -213,8 +213,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
         Row(Modifier.fillMaxWidth().height(64.dp).padding(start = room, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             // 휴대폰에서 메인탭을 펼치면 그 자리를 비운다
             if (LocalBarOpen.current) return@Row
-            if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("뒤로", p.note, p.noteB, enabled = enabled, onClick = root::close)
-            Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = if (phone && single) 0.dp else 4.dp)) {
+            if (desk != null) desk.lead() else if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("뒤로", p.note, p.noteB, enabled = enabled, onClick = root::close)
+            if (desk != null && phone) { desk.views(); Spacer(Modifier.weight(1f)) } else Column(Modifier.weight(1f).clickable(enabled, "이름 바꾸기") { model.selected = null; rename = true }.padding(vertical = if (phone && single) 0.dp else 4.dp)) {
                 T(doc.note.displayTitle, 16.sp, weight = FontWeight.Bold, lines = 1)
                 val low = phone && single && outside != null
                 Row(Modifier.padding(top = if (low) 2.dp else 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -223,10 +223,10 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 }
             }
             RecordingBadge()
-            if (phone) history() else { if (!single) sides(Modifier.padding(horizontal = 6.dp)) else Spacer(Modifier.width(6.dp)); tieLabel(Modifier.widthIn(max = 220.dp)); if (roomy && !isBook && !root.paired && outside != null) BarTap(Glyph.SIDE, "옆줄", on = rail) { rail(!rail) } }
+            if (phone) history() else { if (desk != null) desk.views() else if (!single) sides(Modifier.padding(horizontal = 6.dp)) else Spacer(Modifier.width(6.dp)); tieLabel(Modifier.widthIn(max = 220.dp)); if (roomy && !isBook && !root.paired && outside != null) BarTap(Glyph.SIDE, "옆줄", on = rail) { rail(!rail) } }
             BarTap(Glyph.MORE, "더보기") { ink.closePanel(); more = true }
         }
-        if (phone && !(single && outside != null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); tieLabel(Modifier.widthIn(max = 150.dp)) }
+        if (phone && desk == null && !(single && outside != null)) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { sides(Modifier.weight(1f)); tieLabel(Modifier.widthIn(max = 150.dp)) }
         if (!phone && root.opened.size > 1) BookTabs(root)
     })
 
@@ -239,13 +239,9 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             ink.closePanel(); ink.anchor = addAt; ink.popup = if (open) Popup.ADD else null
         }
     }
-    var caseAt by remember { mutableStateOf(Rect.Zero) }
     var eraserAt by remember { mutableStateOf(Rect.Zero) }
     val case: @Composable () -> Unit = {
-        BarTap(Glyph.CASE, "필통", Modifier.anchors { caseAt = it }, ink.popup == Popup.CASE, enabled, if (phone) 36.dp else 40.dp) {
-            val open = ink.popup != Popup.CASE
-            ink.closePanel(); ink.anchor = caseAt; ink.popup = if (open) Popup.CASE else null
-        }
+        CaseTap(ink, phone, enabled)
     }
     @Composable
     fun tool(t: BarTool) {
@@ -475,9 +471,19 @@ private fun PenRow(model: NotesModel, enabled: Boolean, drawing: Boolean, vertic
     else Row(row.horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) { Pens(model, enabled, drawing, false) }
 }
 
+/** 필통. 다른 필통으로 바꾼다 */
+@Composable
+internal fun CaseTap(ink: InkSettings, phone: Boolean, enabled: Boolean = true) {
+    var at by remember { mutableStateOf(Rect.Zero) }
+    BarTap(Glyph.CASE, "필통", Modifier.anchors { at = it }, ink.popup == Popup.CASE, enabled, if (phone) 36.dp else 40.dp) {
+        val open = ink.popup != Popup.CASE
+        ink.closePanel(); ink.anchor = at; ink.popup = if (open) Popup.CASE else null
+    }
+}
+
 /** 펜들. 길게 누르면 바로 고치는 창이 열린다 */
 @Composable
-private fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical: Boolean) {
+internal fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical: Boolean) {
     val ink = model.ink
     val focus = LocalFocusManager.current
     val width = if (LocalConfiguration.current.screenWidthDp < 600) 37.dp else 44.dp
@@ -510,7 +516,7 @@ private fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical
 
 /** 바로 바꾸는 굵기. 길게 누르면 지금 굵기를 담는다 */
 @Composable
-private fun QuickWidths(ink: InkSettings, enabled: Boolean) {
+internal fun QuickWidths(ink: InkSettings, enabled: Boolean) {
     val p = LocalPalette.current; val b = ink.brush; val kind = b.kind
     ink.presets(kind).forEachIndexed { i, mm ->
         val on = kotlin.math.abs(mm - b.mm) < .001f
@@ -523,7 +529,7 @@ private fun QuickWidths(ink: InkSettings, enabled: Boolean) {
 }
 
 @Composable
-private fun QuickColors(ink: InkSettings, enabled: Boolean, vertical: Boolean = false) {
+internal fun QuickColors(ink: InkSettings, enabled: Boolean, vertical: Boolean = false) {
     var edit by remember { mutableStateOf<Int?>(null) }
     @Composable
     fun dots() {

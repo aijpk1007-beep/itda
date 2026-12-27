@@ -15,8 +15,13 @@ import androidx.compose.ui.unit.IntSize
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
+import kr.itda.core.DeskItem
+import kr.itda.core.DeskOf
+import kr.itda.core.Did
+import kr.itda.core.Dim
 import kr.itda.core.Ieum
 import kr.itda.core.IeumDesk
+import kr.itda.core.InkLine
 import kr.itda.core.Memo
 import kr.itda.core.MemoText
 import kr.itda.core.MindMap
@@ -32,11 +37,14 @@ import kr.itda.core.Twig
 import kr.itda.core.clock
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Notice
+import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.Target
+import kr.ocrnote.ui.note.BoardPen
 
-enum class Hand(val label: String) { MOVE("옮기기"), LINK("잇기"), PEN("펜"), ERASE("지우개") }
+/** 판에서 쥔 것. S펜도 이것을 따른다 */
+enum class Hand(val label: String) { MOVE("손"), PEN("펜") }
 /** 가져올 곳 */
-enum class Source(val label: String) { CAL("Calendar"), NOTE("Note"), VIEW("Viewer"), PHOTO("사진"), NET("인터넷"), WRITE("쓰기"), BOX("모은 것") }
+enum class Source(val label: String) { CAL("달력"), WRITE("메모"), PHOTO("사진"), NOTE("노트"), VIEW("문서"), NET("인터넷"), BOX("모은 것") }
 
 /** 판을 보는 자리. 화면의 점 = 판의 점 x [unit] + ([x], [y]) */
 @Stable
@@ -96,8 +104,24 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     var mapOn by mutableStateOf(false)
     var hand by mutableStateOf(Hand.MOVE)
     var sel by mutableStateOf<String?>(null)
-    /** 잇기에서 먼저 고른 카드 */
-    var from by mutableStateOf<String?>(null)
+    /** 고른 이음 선 */
+    var cord by mutableStateOf<Pair<String, String>?>(null)
+    /** 색을 고르는 카드 */
+    var coloring by mutableStateOf<String?>(null)
+    /** 묶을 날을 고르는 카드 */
+    var tying by mutableStateOf<String?>(null)
+    /** 크기를 바꾸는 동안 보이는 모습. 손을 떼면 저장한다 */
+    var trial by mutableStateOf<Ieum?>(null)
+    /** 책상을 보고 있다. 아니면 판이다 */
+    var deskOn by mutableStateOf(false)
+    /** 책상에서 노트만 본다. 아니면 문서나 나란히다 */
+    var noteOnly by mutableStateOf(false)
+    /** PDF를 고르는 창을 연다. 책상이 준다 */
+    var importPdf: () -> Unit = {}
+    /** 휴대폰에서 파일을 펼쳤다 */
+    var files by mutableStateOf(false)
+    /** 노트의 펜. 앱이 준다 */
+    var pen by mutableStateOf<BoardPen?>(null)
     /** 단추를 모두 숨기고 보기만 한다 */
     var quiet by mutableStateOf(false)
     var panel by mutableStateOf<Source?>(null)
@@ -125,16 +149,21 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     private val cams = HashMap<String, Camera>()
     fun camera(): Camera = cams.getOrPut("$id|${if (mapOn) "map" else page}") { Camera() }
     private val past = HashMap<String, ArrayDeque<Ieum>>()
+    private val ahead = HashMap<String, ArrayDeque<Ieum>>()
     private var steps by mutableIntStateOf(0)
     val canUndo: Boolean get() { steps; return past[id]?.isNotEmpty() == true }
+    val canRedo: Boolean get() { steps; return ahead[id]?.isNotEmpty() == true }
 
     fun open(i: String, flash: Set<String> = emptySet()) {
         val x = all.firstOrNull { it.id == i } ?: return
         if (id != i) { id = i; page = 0; cams.keys.removeAll { it.startsWith("$i|") } }
         if (flash.isNotEmpty()) x.pans.indexOfFirst { p -> flash.any { it in p } }.let { if (it >= 0) page = it }
         calm(); panel = null; mapOn = flash.isEmpty() && s.prefs.ties.mapFirst && x.map != null; this.flash = flash
+        // 책상을 쓴 적이 없고 판에 놓인 것이 있으면 예전 이음판이다. 판부터 보인다
+        deskOn = flash.isEmpty() && if (x.desk.empty) x.pans.all { it.empty } && x.map == null else !x.desk.board
+        noteOnly = x.desk.doc == null && x.desk.note != null
     }
-    private fun calm() { sel = null; from = null; hand = Hand.MOVE; pick = emptyList(); quiet = false; pre = null; spreading = null; naming = null; tall = false; shown = null; onlyUnsure = false }
+    private fun calm() { sel = null; cord = null; coloring = null; tying = null; trial = null; hand = Hand.MOVE; pick = emptyList(); quiet = false; pre = null; spreading = null; naming = null; files = false; tall = false; shown = null; onlyUnsure = false }
     fun close() { id = null; panel = null; calm() }
     fun turn(p: Int) { page = p; calm() }
     fun look(map: Boolean) { mapOn = map; calm(); if (map) panel = null }
@@ -142,15 +171,17 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun back(): Boolean {
         when {
             photo != null -> photo = null
-            naming != null -> naming = null
+            naming != null -> unname()
+            files -> files = false
             pre != null -> pre = null
             spreading != null -> spreading = null
             quiet -> quiet = false
             pick.isNotEmpty() -> pick = emptyList()
             panel == Source.NET && webBack?.invoke() == true -> {}
-            panel != null -> { panel = null; tall = false }
-            sel != null -> sel = null
-            from != null || hand != Hand.MOVE -> { from = null; hand = Hand.MOVE }
+            panel != null -> { panel = null; tall = false; tying = null }
+            coloring != null -> coloring = null
+            sel != null || cord != null -> { sel = null; cord = null }
+            hand != Hand.MOVE -> hand = Hand.MOVE
             shown != null -> { shown = null; onlyUnsure = false }
             id != null -> close()
             else -> return false
@@ -159,19 +190,38 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     }
 
     /** 이음에서 나가기 전에 닫을 것이 열려 있다 */
-    val layered: Boolean get() = photo != null || naming != null || pre != null || spreading != null || quiet || pick.isNotEmpty() || panel != null || sel != null || from != null || hand != Hand.MOVE || shown != null
+    val layered: Boolean get() = photo != null || naming != null || files || pre != null || spreading != null || quiet || pick.isNotEmpty() || panel != null || sel != null || cord != null || hand != Hand.MOVE || shown != null
 
     // ---- 고치기와 되돌리기
     private fun put(l: List<Ieum>, gone: List<String> = emptyList()) { val ids = l.mapTo(HashSet()) { it.id } + gone; if (Ieum.BOX in ids) box = l.first { it.id == Ieum.BOX }; all = all.filter { it.id !in ids } + l.filter { it.id != Ieum.BOX }; save(l, gone) }
     private fun stamp() = System.currentTimeMillis()
     fun edit(say: String? = null, f: (Ieum) -> Ieum) {
         val was = now ?: return; val new = f(was).swept(); if (new == was) return
-        past.getOrPut(was.id) { ArrayDeque() }.let { it += was; if (it.size > 60) it.removeFirst() }; steps++
+        past.getOrPut(was.id) { ArrayDeque() }.let { it += was; if (it.size > 100) it.removeFirst() }; ahead.remove(was.id); steps++
         put(listOf(new.copy(touched = stamp())))
         if (say != null) s.notice = Notice(say) { undo() }
     }
-    fun undo() { val l = past[id]; val was = l?.removeLastOrNull(); steps++; if (was == null) { s.notice = Notice("되돌릴 것이 없어요"); return }; sel = null; put(listOf(was.copy(touched = stamp()))); if (page > was.pans.lastIndex) page = 0; if (was.map == null) { list = false; shown = null } }
+    fun undo() = step(past, ahead, "되돌릴 것이 없어요")
+    fun redo() = step(ahead, past, "다시 할 것이 없어요")
+    private fun step(from: HashMap<String, ArrayDeque<Ieum>>, to: HashMap<String, ArrayDeque<Ieum>>, none: String) {
+        val cur = now ?: return; val was = from[cur.id]?.removeLastOrNull(); steps++; if (was == null) { s.notice = Notice(none); return }
+        to.getOrPut(cur.id) { ArrayDeque() } += cur; sel = null; cord = null; put(listOf(was.copy(desk = cur.desk, touched = stamp()))); if (page > was.pans.lastIndex) page = 0; if (was.map == null) { list = false; shown = null }
+    }
     private fun editPan(say: String? = null, f: (Pan, IeumDesk) -> Pan) = edit(say) { i -> i.pan(page) { f(it, IeumDesk(i.things, sizes)) } }
+    /** 책상의 것은 판의 되돌리기에 넣지 않는다. 알림의 되돌리기로 바로 앞만 되돌린다 */
+    fun desk(say: String? = null, f: (DeskOf) -> DeskOf) {
+        val was = now ?: return; val new = f(was.desk); if (new == was.desk) return
+        put(listOf(was.copy(desk = new, touched = stamp())))
+        if (say != null) s.notice = Notice(say) { all.firstOrNull { it.id == was.id }?.let { put(listOf(it.copy(desk = was.desk.copy(log = it.desk.log)))) } }
+    }
+    fun did(text: String, ref: String? = null, page: String? = null, doc: Boolean = false) = desk { it.did(Did(stamp(), text, ref, page, doc)) }
+    /** 책상과 판을 오간다. 다음에 열 때도 그대로다 */
+    fun turnDesk(on: Boolean) { if (deskOn == on) return; deskOn = on; calm(); panel = null; mapOn = false; desk { it.copy(board = !on) } }
+    /** 노트나 문서를 이 프로젝트에 담고 편다. 원본은 Note와 Viewer에 그대로 있다 */
+    fun take(ref: String, doc: Boolean, name: String) = desk { d ->
+        val x = d.with(DeskItem(ref, doc, name, d[ref]?.folder, stamp())); val y = if (doc) x.copy(doc = ref) else x.copy(note = ref)
+        if (d[ref] == null) y.did(Did(stamp(), if (doc) "문서를 담음" else "노트를 담음", ref, null, doc)) else y
+    }
     fun newId() = UUID.randomUUID().toString().take(12)
 
     // ---- 이음 목록
@@ -181,9 +231,11 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         val t = stamp(); return Ieum(UUID.randomUUID().toString(), called, made = t).also { put(listOf(it)) }
     }
     /** 새 판을 연다. [src]가 있으면 그곳부터 펴 준다 */
-    fun start(src: Source? = null) { val x = make(); open(x.id); mapOn = false; panel = src ?: Source.CAL.takeIf { s.prefs.ties.panel }; if (panel == Source.CAL) day = s.today }
+    fun start(src: Source? = null) { val x = make(); open(x.id); deskOn = false; mapOn = false; desk { it.copy(board = true) }; panel = src ?: Source.CAL.takeIf { s.prefs.ties.panel }; if (panel == Source.CAL) day = s.today }
+    /** 빈 프로젝트를 책상에서 시작한다 */
+    fun project() { val x = make("새 프로젝트"); open(x.id); deskOn = true; noteOnly = false; s.sheet = Sheet.IeumName(x.id) }
     /** 일정과 거기에 이은 것으로 새 이음을 만든다 */
-    fun fromEvent(id: String, name: String) { val x = make(name.ifBlank { null }); open(x.id); mapOn = false; place(listOf(Thing.of(ThingKind.EVENT, id, name)), ties = true) }
+    fun fromEvent(id: String, name: String) { val x = make(name.ifBlank { null }); open(x.id); deskOn = false; mapOn = false; place(listOf(Thing.of(ThingKind.EVENT, id, name)), ties = true) }
     fun rename(i: String, name: String) { val x = all.firstOrNull { it.id == i } ?: return; if (name.isNotBlank() && name != x.name) put(listOf(x.copy(name = name.trim()))) }
     fun pin(i: String) { all.firstOrNull { it.id == i }?.let { put(listOf(it.copy(pinned = !it.pinned))) } }
     fun copy(i: String) { val x = all.firstOrNull { it.id == i } ?: return; val t = stamp(); put(listOf(x.copy(id = UUID.randomUUID().toString(), name = "${x.name} 복사본", pinned = false, made = t, touched = t))); s.notice = Notice("복제했어요") }
@@ -206,9 +258,10 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun place(l: List<Thing>, at: Pt? = null, group: String? = null, ties: Boolean = pan.empty) {
         val i = now ?: return; if (l.isEmpty()) return
         val new = l.distinctBy { it.id }.filter { it.id !in pan.spots }
-        pick = emptyList(); sel = null
+        // 가져온 뒤에는 언제나 손이다. 바로 옮기고 이을 수 있다
+        pick = emptyList(); sel = null; hand = Hand.MOVE
         if (new.isEmpty()) { flash = l.mapTo(HashSet()) { it.id }; showFlash(); s.notice = Notice("이미 판에 있어요. 반짝이는 카드예요"); return }
-        val view = camera().view(); val g = if (group != null && new.size > 1) Thing(newId(), ThingKind.GROUP, group, color = pan.groups.size % IeumDesk.HUES) else null
+        val view = camera().view(); val g = if (group != null && new.size > 1) Thing(newId(), ThingKind.GROUP, group, color = pan.groups.size % IeumDesk.FIRST) else null
         var tied: String? = null; val lit = new.mapTo(LinkedHashSet()) { it.id }
         edit { x0 ->
             var x = new.fold(x0) { a, t -> a.with(t) }; if (g != null) x = x.with(g)
@@ -221,6 +274,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
             x.pan(page) { p }
         }
         flash = lit; showFlash()
+        did(if (lit.size > 1) "판에 ${lit.size}개 놓음" else "판에 ‘${brief(title(l.first()).ifBlank { l.first().from.ifBlank { "카드" } })}’ 놓음")
         val name = tied?.let { i.things[it] ?: now?.things?.get(it) }
         s.notice = Notice(when { name != null -> "‘${brief(title(name))}’에 이어서 놓았어요"; g != null -> "${new.size}개를 묶어서 놓았어요"; lit.size > 1 -> "${lit.size}개를 놓았어요"; else -> "판에 놓았어요" }) { undo() }
     }
@@ -239,7 +293,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         val x = all.firstOrNull { it.id == i } ?: return; val p = x.pans.first(); val new = l.filter { it.id !in p.spots }
         val y = new.fold(x) { a, t -> a.with(t) }; val d = IeumDesk(y.things, sizes); val r = d.whole(p)
         if (new.isNotEmpty()) {
-            past.getOrPut(i) { ArrayDeque() } += x; steps++
+            past.getOrPut(i) { ArrayDeque() } += x; ahead.remove(i); steps++
             put(listOf(y.pan(0) { d.put(p, new.map { it.id }, null, r?.let { Room(it.x - 20, it.y - 40, maxOf(it.w + 40, 620f), it.h + 400) } ?: Room(0f, 0f, 700f, 900f)).pan }.copy(touched = stamp())))
         }
         val ids = l.mapTo(HashSet()) { it.id }
@@ -263,49 +317,132 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     }
     private fun d_label(g: String) = now?.things?.get(g)?.label
     fun moving(id: String): List<String> = pan.groups[id]?.let { l -> l + listOfNotNull(d_label(id)?.takeIf { it in pan.spots }) } ?: listOf(id)
-    fun link(a: String, b: String) { val was = pan.lines.size; editPan { p, _ -> p.line(a, b) }; from = null; if (pan.lines.size < was) s.notice = Notice("이은 것을 풀었어요") { undo() } }
+    fun link(a: String, b: String) { val was = pan.lines.size; editPan { p, _ -> p.line(a, b) }; cord = null; if (pan.lines.size < was) s.notice = Notice("이은 것을 풀었어요") { undo() } }
     fun off(x: String) { sel = null; if (x in pan.groups) editPan("묶음을 풀었어요. 카드는 그대로 있어요") { p, _ -> p.without(x) } else editPan("판에서만 뺐어요. 원래 자료는 그대로 있어요") { p, _ -> p.without(x) } }
     fun mid(x: String) { sel = null; editPan("이 카드가 이 주제의 가운데가 돼요") { p, _ -> val near = p.reachOf(x); p.copy(mids = p.mids.filter { it !in near } + x) } }
-    fun hue(x: String) = edit { i -> i.with(i.things.getValue(x).let { it.copy(color = (it.color + 1) % IeumDesk.HUES) }) }
+    /** 묶음의 색이나 손글씨의 색을 바꾼다 */
+    fun paint(x: String, c: kr.itda.core.EventColor) { coloring = null; edit { i -> val t = i.things.getValue(x); i.with(if (t.kind == ThingKind.GROUP) t.copy(color = IeumDesk.FIRST + c.ordinal) else { val v = (0xFF000000L or c.deep).toInt(); val o = i.pans[page].spots[x] ?: Pt(0f, 0f); strokes(t, o).let { l -> t.copy(color = v, lines = l.map { InkLine(it.id, it.x - o.x, it.y - o.y, BoardPen.painted(it.data, v)) }) } }) } }
     fun tidy() { sel = null; editPan("이은 것끼리 모아 줄을 맞췄어요") { p, d -> d.tidy(p) }; now?.let { camera().fit(IeumDesk(it.things, sizes).whole(pan), 60f, 90f) } }
     /** 글을 고친다. 메모와 할 일은 원본이 바뀐다 */
     fun name(x: String, text: String) {
-        val t = now?.things?.get(x) ?: return; naming = null; val v = text.trim(); if (v.isEmpty()) return
-        when (t.kind) { ThingKind.MEMO -> s.saveMemo(t.ref!!, v); ThingKind.TODO -> s.todo(t.ref)?.let { s.saveTodo(it.copy(name = v)) }; else -> {} }
+        val t = now?.things?.get(x) ?: return; val v = text.trim(); if (v.isEmpty() && t.kind != ThingKind.PHOTO) return unname(); naming = null
+        // 새 메모를 처음 쓴 것이면 설정대로 Home에도 보인다
+        if (t.own && t.text.isBlank() && s.prefs.ties.memoHome) { val m = s.addMemo(v); edit { i -> i.with(t.copy(text = v)) }; become(x, Thing.of(ThingKind.MEMO, m.id, m.title)); return }
+        when (t.kind) { ThingKind.MEMO -> if (!t.own) s.saveMemo(t.ref!!, v); ThingKind.TODO -> s.todo(t.ref)?.let { s.saveTodo(it.copy(name = v)) }; else -> {} }
         edit { i -> i.with(t.copy(text = v, label = null)).let { y -> val l = t.label; if (l == null) y else y.copy(pans = y.pans.map { p -> p.without(l) }) } }
     }
     fun check(t: Thing) { s.todo(t.ref)?.let(s::finish) }
-    /** 쓴 글씨. 카드를 둘 넘게 둘러 그으면 묶음이 되고, 이름 없는 묶음 위쪽에 쓰면 그 이름이 된다 */
-    fun wrote(line: List<Pt>, together: String?): String? {
-        val i = now ?: return null; val d = IeumDesk(i.things, sizes); if (line.size < 2) return null
-        val cards = pan.spots.keys.filter { i[it]?.kind != ThingKind.INK }
-        val inside = if (closed(line)) cards.filter { d.room(pan, it)!!.mid.within(line) } else emptyList()
-        if (inside.size > 1) {
-            val g = Thing(newId(), ThingKind.GROUP, color = pan.groups.size % IeumDesk.HUES)
-            edit { x -> x.with(g).pan(page) { p -> p.copy(groups = p.groups.mapValues { (_, l) -> l - inside.toSet() } + (g.id to inside)).tidy() } }
-            s.notice = Notice("${inside.size}개를 묶었어요. 위쪽에 이름을 쓸 수 있어요") { undo() }; return null
+    /** 판 위의 획 하나. 자리는 판의 치수다 */
+    private class Mark(val id: String, val x: Float, val y: Float, val data: String, val path: List<Float>, val color: Int)
+    private fun strokes(t: Thing, o: Pt): List<Mark> = if (t.lines.size == t.ink.size) t.lines.mapIndexed { n, l -> Mark(l.id, o.x + l.dx, o.y + l.dy, l.data, t.ink[n].mapIndexed { k, v -> v + if (k % 2 == 0) o.x else o.y }, t.color) }
+        else t.ink.mapIndexedNotNull { n, l -> BoardPen.old("${t.id}-$n", l.mapIndexed { k, v -> v + if (k % 2 == 0) o.x else o.y }, OLD_INK)?.let { Mark(it.id, it.x, it.y, it.data, it.path, it.color) } }
+    /** 판에 쓴 모든 획. 노트의 펜에 넘긴다 */
+    fun inkOf(i: Ieum, p: Pan): List<BoardPen.Line> = p.spots.entries.flatMap { (k, o) -> i[k]?.takeIf { it.kind == ThingKind.INK }?.let { strokes(it, o) }.orEmpty() }.map { BoardPen.Line(it.id, it.x, it.y, it.data, FloatArray(0), it.path, it.color) }
+    fun strokeIds(x: String): List<String> = now?.get(x)?.let { t -> if (t.kind != ThingKind.INK) emptyList() else if (t.lines.size == t.ink.size) t.lines.map { it.id } else t.ink.indices.map { "$x-$it" } }.orEmpty()
+    private fun inked(id: String, was: Thing?, l: List<Mark>): Pair<Thing, Pt> {
+        val x = l.minOf { m -> m.path.filterIndexed { k, _ -> k % 2 == 0 }.min() }; val y = l.minOf { m -> m.path.filterIndexed { k, _ -> k % 2 == 1 }.min() }
+        return (was ?: Thing(id, ThingKind.INK)).copy(color = l[0].color, ink = l.map { m -> m.path.mapIndexed { k, v -> round(v - if (k % 2 == 0) x else y) } }, lines = l.map { InkLine(it.id, it.x - x, it.y - y, it.data) }) to Pt(x, y)
+    }
+    private var chunk: String? = null; private var chunkAt = 0L
+    /**
+     * 노트의 펜으로 쓰거나 지웠다. 잇달아 가까이 쓴 획은 한 덩어리가 되어 함께 움직인다.
+     * 카드를 둘 넘게 둘러 그으면 묶음이 되고, 이름 없는 묶음 위쪽에 쓰면 그 이름이 된다.
+     */
+    fun wrote(gone: Set<String>, added: List<BoardPen.Line>) {
+        val i = now ?: return; val d = IeumDesk(i.things, sizes); val home = HashMap<String, String>(); val all = HashMap<String, MutableList<Mark>>()
+        pan.spots.forEach { (k, o) -> i[k]?.takeIf { it.kind == ThingKind.INK }?.let { t -> all[k] = strokes(t, o).toMutableList().also { l -> l.forEach { home[it.id] = k } } } }
+        val one = added.singleOrNull()?.takeIf { gone.isEmpty() && it.id !in home }
+        if (one != null && pen?.shaping != true && surround(one.path.chunked(2).map { Pt(it[0], it[1]) }, d)) return
+        val touched = LinkedHashSet<String>(); val from = LinkedHashSet<String>(); var fresh: String? = null
+        gone.forEach { g -> home[g]?.let { h -> all.getValue(h).removeAll { it.id == g }; touched += h; from += h } }
+        for (a in added) {
+            val m = Mark(a.id, a.x, a.y, a.data, a.path, a.color); val h = home[a.id]
+            if (h != null) { all.getValue(h).let { l -> l[l.indexOfFirst { it.id == a.id }] = m }; touched += h; continue }
+            val b = a.box; fun close(k: String, by: Float) = room(d, k)?.near(Room(b[0], b[1], b[2] - b[0], b[3] - b[1]), by) == true
+            // 지우개로 나뉜 조각은 있던 덩어리에 남는다
+            val to = from.firstOrNull { close(it, 4f) } ?: from.firstOrNull() ?: chunk?.takeIf { it in all && stamp() - chunkAt < 3500 && close(it, 46f) } ?: fresh ?: newId().also { fresh = it }
+            all.getOrPut(to) { mutableListOf() } += m; touched += to; if (from.isEmpty()) { chunk = to; chunkAt = stamp() }
         }
-        val old = together?.let { t -> pan.spots[t]?.let { s -> i[t]?.let { s to it } } }
-        val lines = (old?.let { (s, t) -> t.ink.map { l -> l.chunked(2).map { Pt(it[0] + s.x, it[1] + s.y) } } } ?: emptyList()) + listOf(line)
-        val x = lines.minOf { l -> l.minOf { it.x } }; val y = lines.minOf { l -> l.minOf { it.y } }
-        val t = Thing(old?.second?.id ?: newId(), ThingKind.INK, ink = lines.map { l -> l.flatMap { listOf(round(it.x - x), round(it.y - y)) } })
-        val g = if (old == null) pan.groups.keys.firstOrNull { k -> i[k].let { it != null && it.text.isBlank() && it.label == null } && d.room(pan, k)!!.let { r -> line.first().let { it.x in r.x - 10..r.right + 10 && it.y in r.y - 30..r.y + 60 } } } else null
-        edit { a -> (if (g != null) a.with(a.things.getValue(g).copy(label = t.id)) else a).with(t).pan(page) { p -> p.copy(spots = p.spots + (t.id to Pt(x, y))) } }
-        return t.id
+        if (touched.isEmpty()) return
+        val named = fresh?.let { _ -> val q = added.first(); pan.groups.keys.firstOrNull { k -> i[k].let { it != null && it.text.isBlank() && it.label == null } && d.room(pan, k)!!.let { r -> q.x in r.x - 10..r.right + 10 && q.y in r.y - 30..r.y + 60 } } }
+        edit { x -> var y = x
+            for (k in touched) { val l = all[k].orEmpty()
+                y = if (l.isEmpty()) y.copy(things = y.things.mapValues { (_, t) -> if (t.label == k) t.copy(label = null) else t }).pan(page) { it.without(k) }
+                else { val (t, o) = inked(k, x[k], l); y.with(t).pan(page) { p -> p.copy(spots = p.spots + (k to o)) } } }
+            if (named != null) y.with(y.things.getValue(named).copy(label = fresh)) else y }
+    }
+    private fun room(d: IeumDesk, k: String) = d.room(pan, k)
+    /** 카드를 둘 넘게 둘러 그었으면 묶는다 */
+    private fun surround(line: List<Pt>, d: IeumDesk): Boolean {
+        if (line.size < 2 || !closed(line)) return false; val i = now ?: return false
+        val inside = pan.spots.keys.filter { i[it]?.kind != ThingKind.INK && d.room(pan, it)!!.mid.within(line) }; if (inside.size < 2) return false
+        val g = Thing(newId(), ThingKind.GROUP, color = pan.groups.size % IeumDesk.FIRST)
+        edit { x -> x.with(g).pan(page) { p -> p.copy(groups = p.groups.mapValues { (_, l) -> l - inside.toSet() } + (g.id to inside)).tidy() } }
+        s.notice = Notice("${inside.size}개를 묶었어요. 위쪽에 이름을 쓸 수 있어요") { undo() }; return true
     }
     private fun round(v: Float) = (v * 10).toInt() / 10f
     private fun closed(l: List<Pt>): Boolean { var len = 0f; for (k in 1 until l.size) len += dist(l[k - 1], l[k]); return len > 260 && dist(l.first(), l.last()) < len * .22f }
-    /** 지우개가 지나간 자리의 글씨와 선을 지운다 */
+    /** 이 자리에 있는 것. 손글씨의 빈 곳은 뒤의 카드에 양보한다 */
+    fun hit(d: IeumDesk, at: Pt): String? {
+        val h = d.hit(pan, at) ?: return null; val i = now ?: return h; if (i[h]?.kind != ThingKind.INK) return h; val s0 = pan.spots.getValue(h)
+        if (i[h]!!.ink.any { l -> (0 until l.size - 1 step 2).any { dist(Pt(l[it] + s0.x, l[it + 1] + s0.y), at) < 16 } }) return h
+        return pan.spots.keys.reversed().firstOrNull { i[it]?.kind != ThingKind.INK && d.room(pan, it)?.has(at) == true } ?: h
+    }
+    /** 이 자리를 지나는 이음 선 */
+    fun cordAt(d: IeumDesk, at: Pt, reach: Float): Pair<String, String>? = pan.lines.firstOrNull { (a, b) -> val u = d.room(pan, a)?.mid; val v = d.room(pan, b)?.mid; u != null && v != null && (0..60).any { dist(curve(u, v, it / 60f), at) < reach } }
+    /** 지우개가 지나간 자리의 선과 묶음을 지운다. 글씨는 노트의 지우개가 지운다 */
     fun rub(at: Pt) {
         val i = now ?: return; val p = pan; val d = IeumDesk(i.things, sizes)
-        val ink = p.spots.entries.firstOrNull { (k, s) -> i[k]?.takeIf { it.kind == ThingKind.INK }?.ink?.any { l -> var hit = false; for (n in 0 until l.size - 1 step 2) if (dist(Pt(l[n] + s.x, l[n + 1] + s.y), at) < 14) { hit = true; break }; hit } == true }?.key
-        if (ink != null) { edit { x -> x.copy(things = x.things.mapValues { (_, t) -> if (t.label == ink) t.copy(label = null) else t }).pan(page) { it.without(ink) } }; return }
         if (d.hit(p, at).let { it != null && it in p.spots }) return
-        val line = p.lines.firstOrNull { (a, b) -> val u = d.room(p, a)?.mid; val v = d.room(p, b)?.mid; u != null && v != null && (0..40).any { dist(curve(u, v, it / 40f), at) < 12 } }
+        val line = cordAt(d, at, 12f)
         if (line != null) { edit { x -> x.pan(page) { it.copy(lines = it.lines - line) } }; return }
         // 묶음은 테두리를 지우면 풀린다
         p.groups.keys.firstOrNull { g -> d.room(p, g)!!.let { it.has(at, 8f) && !it.has(at, -8f) } }?.let { g -> edit { x -> x.pan(page) { it.without(g) } } }
     }
+
+    // ---- 크기
+    /** [side]는 끄는 곳이다. 모서리(C)는 모두 같은 배수로, 옆(L, R, T, B)은 한쪽으로만 바뀐다. 저장하지 않고 모습만 돌려준다 */
+    fun sized(i: Ieum, x: String, side: Char, dx: Float, dy: Float): Ieum {
+        val p = i.pans[page]; val d = IeumDesk(i.things, sizes); val r = d.room(p, x) ?: return i; val t = i[x] ?: return i
+        val k = maxOf((r.w + dx) / r.w, (r.h + dy) / r.h).coerceIn(.2f, 8f)
+        if (t.kind == ThingKind.GROUP) { val l = p.groups[x].orEmpty(); val m = k.coerceIn(.35f, 4f); val q = d.grown(p, x, m); var y = i.pan(page) { q }; l.forEach { c -> if (i[c]?.kind == ThingKind.INK) y = y.with(scaled(i[c]!!, p.spots.getValue(c), m)) }; return y }
+        if (t.kind == ThingKind.INK) return if (side == 'C') i.with(scaled(t, p.spots.getValue(x), k)) else i
+        if (side == 'C') return i.pan(page) { d.resized(p, x, r.w * k, r.h * k, true) }
+        val q = when (side) { 'R' -> d.resized(p, x, r.w + dx, r.h, false); 'L' -> d.resized(p, x, r.w - dx, r.h, false); 'B' -> d.resized(p, x, r.w, r.h + dy, false); else -> d.resized(p, x, r.w, r.h - dy, false) }
+        val (w, h) = d.size(q, x); val o = p.spots.getValue(x)
+        return i.pan(page) { q.copy(spots = q.spots + (x to Pt(if (side == 'L') o.x + r.w - w else o.x, if (side == 'T') o.y + r.h - h else o.y))) }
+    }
+    private fun scaled(t: Thing, o: Pt, k: Float): Thing {
+        val l = strokes(t, o).mapNotNull { m -> BoardPen.resized(m.id, m.x, m.y, m.data, o.x, o.y, k, k)?.let { Mark(m.id, it.x, it.y, it.data, it.path, it.color) } }; if (l.isEmpty()) return t
+        return t.copy(ink = l.map { m -> m.path.mapIndexed { n, v -> round(v - if (n % 2 == 0) o.x else o.y) } }, lines = l.map { InkLine(it.id, it.x - o.x, it.y - o.y, it.data) }, color = l[0].color)
+    }
+    fun settle(x: Ieum?) { trial = null; if (x != null) edit { x } }
+    /** 되돌릴 크기가 있는지. 비율만 다르면 비율을, 비율이 맞으면 크기를 되돌린다 */
+    fun natural(x: String): String? { val q = pan.dims[x] ?: return null; val t = now?.get(x) ?: return null; val (w, h) = sizes(t); return if (kotlin.math.abs(q.w / q.h - w / h) > .01f) "원래 비율로" else if (kotlin.math.abs(q.w - w) > .5f) "원래 크기로" else null }
+    fun restore1(x: String) { val t = now?.get(x) ?: return; val ratio = natural(x) == "원래 비율로"; val (w, h) = sizes(t); editPan { p, _ -> val q = p.dims[x] ?: return@editPan p; p.copy(dims = if (ratio) p.dims + (x to Dim(q.w, h * q.w / w, q.w / w)) else p.dims - x) } }
+
+    // ---- 날짜와 메모
+    /** 카드를 어느 날에 묶는다. 날짜 카드에 이으면 달력의 그날에도 보인다 */
+    fun tieDay(x: String, d: LocalDate) {
+        val i = now ?: return; val t = Thing.day(d.toString()); if (x !in pan) return; tying = null; panel = null; tall = false; val v = camera().view()
+        if (t.id in pan.spots) { if (pan.lines.none { it == x to t.id || it == t.id to x }) link(x, t.id) } else edit { y -> val z = y.with(t); z.pan(page) { p -> val desk = IeumDesk(z.things, sizes); desk.put(p, listOf(t.id), if (x in p.spots) desk.room(p, x)!!.mid else null, v).pan.let { q -> if (x in p.spots) q else q.line(x, t.id) } } }
+        if (i !== now) { flash = setOf(t.id); showFlash(); s.notice = Notice("${d.dayOfMonth}일에 묶었어요. 달력에도 보여요") { undo() } }
+    }
+    /** 날짜 카드에 이은 것 */
+    fun ofDate(d: LocalDate) = linked { it.kind == ThingKind.DATE && it.ref == d.toString() }
+    /** 새 메모를 놓고 바로 쓰게 한다. 비운 채 닫으면 사라진다 */
+    fun newMemo(at: Pt? = null) { val t = Thing(newId(), ThingKind.MEMO); if (camera().size.width == 0) { panel = null }; place(listOf(t), at); s.notice = null; flash = emptySet(); if (t.id in pan.spots) naming = t.id }
+    /** 이름을 고치다 닫았다. 아무것도 쓰지 않은 새 메모는 치운다 */
+    fun unname() { val x = naming; naming = null; val t = now?.get(x ?: return) ?: return; if (t.own && t.text.isBlank()) { edit { i -> i.pan(page) { it.without(t.id) } } } }
+    /** 이 판의 메모를 Home에도 보이거나, Home의 메모를 이 판에만 둔다 */
+    fun memoHome(x: String) {
+        val t = now?.get(x) ?: return
+        if (t.own) { val m = s.addMemo(t.text); val n = Thing.of(ThingKind.MEMO, m.id, m.title); become(x, n); s.notice = Notice("Home에도 보여요") { undo(); s.dropMemo(m, "") } }
+        else { val m = s.memo(t.ref) ?: return; val n = Thing(newId(), ThingKind.MEMO, title(t)); become(x, n); s.dropMemo(m, "이제 이음판에만 보여요"); val back = s.notice?.undo; s.notice = Notice("이제 이음판에만 보여요") { back?.invoke(); undo() } }
+    }
+    private fun become(x: String, t: Thing) { sel = null; edit { i -> i.with(t).let { y -> y.copy(pans = y.pans.map { it.renamed(x, t.id) }, map = y.map?.let { m -> m.copy(tree = m.tree.edit(x) { it.copy(it = t.id) }) }) } } }
+    /** 다른 곳에 이어 두지 않은 메모만 판으로 옮길 수 있다 */
+    fun loose(t: Thing) = t.kind == ThingKind.MEMO && !t.own && s.memo(t.ref)?.let { m -> s.free(m) && m.day == null && s.links.none { it.memoId == m.id } } == true
 
     // ---- 마인드맵
     private fun named(i: Ieum, l: Map<String, Thing>) = l + listOf(Twig.TOP to i.name, Twig.LOOSE to "자리 못 정한 것").filter { it.first !in l }.associate { (k, v) -> k to Thing(k, ThingKind.TEXT, v) }
@@ -340,14 +477,14 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun settled() { val (i, x, e) = fromTwig ?: return; if (s.writing) return; fromTwig = null; val ev = s.event(e) ?: return; if (id == i && now?.map?.tree?.find(x) != null) swap(x, Thing.of(ThingKind.EVENT, e, ev.name), "일정을 만들어 가지에 이었어요") }
 
     // ---- 보이는 말
-    fun lost(t: Thing) = when (t.kind) { ThingKind.EVENT -> s.event(t.ref) == null; ThingKind.TODO -> s.todo(t.ref) == null; ThingKind.MEMO -> s.memo(t.ref) == null; ThingKind.WORK -> s.records.none { it.id == t.ref }; else -> false }
+    fun lost(t: Thing) = when (t.kind) { ThingKind.EVENT -> s.event(t.ref) == null; ThingKind.TODO -> s.todo(t.ref) == null; ThingKind.MEMO -> !t.own && s.memo(t.ref) == null; ThingKind.WORK -> s.records.none { it.id == t.ref }; else -> false }
     fun done(t: Thing) = t.kind == ThingKind.TODO && s.todo(t.ref)?.done != null
     fun title(t: Thing): String = when (t.kind) {
         ThingKind.EVENT -> s.event(t.ref)?.name; ThingKind.TODO -> s.todo(t.ref)?.name
         ThingKind.MEMO -> s.memo(t.ref)?.let { m -> MemoText.lines(m.text).joinToString("\n") { it.text }.trim() }
         ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.let { r -> r.name.ifBlank { r.kind.label } }
         ThingKind.PAGE -> if (t.pageId == null) t.text.ifBlank { t.from } else "${t.from} ${t.page + 1}쪽"
-        ThingKind.INK -> "손글씨"
+        ThingKind.INK -> "손글씨"; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { (if (it.year == s.today.year) "" else "${it.year}년 ") + "${it.monthValue}월 ${it.dayOfMonth}일" }
         else -> null
     } ?: t.text
     fun sub(t: Thing): String = if (lost(t)) "지운 자료" else when (t.kind) {
@@ -355,7 +492,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         ThingKind.TODO -> s.todo(t.ref)!!.day?.let(::short).orEmpty()
         ThingKind.WORK -> s.records.first { it.id == t.ref }.let { r -> short(r.day) + if (r.lastDay != r.day) "부터 ${short(r.lastDay)}" else "" }
         ThingKind.QUOTE -> if (t.web) t.from else "${t.from} ${t.page + 1}쪽"
-        ThingKind.WEB, ThingKind.CLIP -> t.from
+        ThingKind.WEB, ThingKind.CLIP -> t.from; ThingKind.DATE -> runCatching { LocalDate.parse(t.ref).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN) }.getOrDefault("")
         else -> ""
     }
     private fun short(d: LocalDate) = if (d == s.today) "오늘" else if (d.year == s.today.year) "${d.monthValue}월 ${d.dayOfMonth}일" else "${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일"
@@ -390,6 +527,9 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     /** 원본을 여는 곳. 앱이 정한다 */
     var goTo: (Thing) -> Unit = {}
 }
+
+/** 0.1.27까지 쓴 글씨의 색 */
+private const val OLD_INK = 0xFF4964A5.toInt()
 
 val LocalIeum = compositionLocalOf<IeumState?> { null }
 

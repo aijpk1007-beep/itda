@@ -174,12 +174,16 @@ private fun BoxScope.TableFrame(desk: TableDesk, e: Element, g: Grid, scale: Pag
             Box(Modifier.size(wide, high).background(tint, CircleShape), Alignment.Center) { Icon(Glyph.ADD, 14.dp, on, 2.4f) }
         }
         val edge = px(1f) // 쪽 좌표 하나
-        val right = minOf(x + w + 5.dp.toPx(), (whole[0]?.size?.width?.toFloat() ?: Float.MAX_VALUE) - 24.dp.toPx())
+        val right = minOf(x + w + 13.dp.toPx(), (whole[0]?.size?.width?.toFloat() ?: Float.MAX_VALUE) - 24.dp.toPx())
         val high = minOf(62.dp, maxOf(30.dp, h.toDp()))
         if (edge > 0) {
-            more("줄 더하기", x + w / 2 - 31.dp.toPx(), y + h + 5.dp.toPx(), 62.dp, 22.dp, 8.dp, 5.dp, TableGrip.ROWS, desk::addRow)
+            more("줄 더하기", x + w / 2 - 31.dp.toPx(), y + h + 13.dp.toPx(), 62.dp, 22.dp, 8.dp, 5.dp, TableGrip.ROWS, desk::addRow)
             more("칸 더하기", right, y + h / 2 - high.toPx() / 2, 22.dp, high, 5.dp, 8.dp, TableGrip.COLS, desk::addCol)
             val wide = whole[0]?.size?.width?.toFloat() ?: Float.MAX_VALUE
+            // 옆 막대는 너비만, 아래 막대는 높이만 바꾼다
+            @Composable fun bar(label: String, l: Float, t: Float, tall: Boolean, grip: TableGrip) { val s = if (tall) androidx.compose.ui.unit.DpSize(9.dp, 26.dp) else androidx.compose.ui.unit.DpSize(26.dp, 9.dp)
+                Box(Modifier.at(l - (if (tall) 14 else 22).dp.toPx(), t - (if (tall) 22 else 14).dp.toPx()).size(if (tall) 26.dp else 44.dp, if (tall) 44.dp else 26.dp).grab({ grip to 0 }) {}.semantics { contentDescription = label }) { Box(Modifier.at(((if (tall) 14 else 22) - s.width.value / 2).dp.toPx(), ((if (tall) 22 else 14) - s.height.value / 2).dp.toPx()).size(s).background(PaperColors.sheet, CircleShape).border(2.dp, tint, CircleShape)) } }
+            bar("표 너비", minOf(x + w, wide - 14.dp.toPx()), y + h / 2, true, TableGrip.WIDE); bar("표 높이", x + w / 2, y + h, false, TableGrip.TALL)
             Box(Modifier.at(minOf(x + w - 7.dp.toPx(), wide - 40.dp.toPx()), y + h - 7.dp.toPx()).size(44.dp).grab({ TableGrip.SIZE to 0 }) {}.semantics { contentDescription = "표 크기" }) {
                 Box(Modifier.padding(4.dp).size(32.dp).shadow(3.dp, CircleShape).background(tint, CircleShape), Alignment.Center) { Icon(Glyph.RESIZE, 21.dp, on, 2.2f) }
             }

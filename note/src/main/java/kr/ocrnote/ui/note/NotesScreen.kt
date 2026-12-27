@@ -118,7 +118,8 @@ internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
     else Image(
         photo.asImageBitmap(), "사진",
         Modifier.fillMaxSize(),
-        contentScale = ContentScale.Fit,
+        // 옆으로만 늘린 그림도 칸을 채운다
+        contentScale = ContentScale.FillBounds,
     )
 }
 

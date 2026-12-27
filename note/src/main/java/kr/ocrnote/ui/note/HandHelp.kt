@@ -206,8 +206,8 @@ internal fun BoxScope.GuideLines(guide: Guide, settings: InkSettings, sheet: She
     val color = Color(if (h.color == 0) settings.brush.color else h.color)
     Canvas(Modifier.matchParentSize()) {
         val a = guide.alpha.value * listOf(.45f, .7f, 1f)[h.strong]; if (a <= 0f) return@Canvas
-        val from = scale.screen((guide.left0 - guide.size * 1.2f).coerceAtLeast(0f)); val to = scale.screen((guide.right0 + guide.size * 5).coerceAtMost(sheet.page.width)); val fade = scale.screen(guide.size * 2)
-        if (guide.y < sheet.page.height) guideLine(from, to, scale.screen(guide.y), fade, color, a, h.solid)
+        val from = scale.sx((guide.left0 - guide.size * 1.2f).coerceAtLeast(0f)); val to = scale.sx((guide.right0 + guide.size * 5).coerceAtMost(sheet.page.width)); val fade = scale.screen(guide.size * 2)
+        if (guide.y < sheet.page.height) guideLine(from, to, scale.sy(guide.y), fade, color, a, h.solid)
     }
 }
 

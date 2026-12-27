@@ -86,7 +86,7 @@ internal fun BoxScope.LaserOverlay(board: LaserBoard, pageId: String, scale: Pag
             val points = trail.visible(now)
             if (points.isEmpty()) continue
             val all = trail.points
-            fun at(p: LaserPoint) = Offset(scale.screen(p.x), scale.screen(p.y))
+            fun at(p: LaserPoint) = Offset(scale.sx(p.x), scale.sy(p.y))
             fun color(p: LaserPoint) = Color(trail.colorAt(all.indexOf(p).coerceAtLeast(0)))
             if (trail.shape == LaserShape.DOT || points.size == 1) {
                 val p = points.last()

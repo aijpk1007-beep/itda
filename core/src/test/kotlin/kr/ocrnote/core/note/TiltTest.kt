@@ -5,6 +5,12 @@ import org.junit.jupiter.api.Test
 import kotlin.math.hypot
 
 class TiltTest {
+    @Test fun `옆 막대는 한쪽으로만 바뀌고 맞은편은 그 자리다`() {
+        val t = Tilt(PaperBox(50f, 50f, 100f, 60f)); val r = t.stretch(1, 40f, 9f, 500f, 700f); assertEquals(140f, r.box.w, .01f); assertEquals(60f, r.box.h, .01f); assertEquals(50f, r.box.x, .01f)
+        assertEquals(450f, t.stretch(1, 9999f, 0f, 500f, 700f).box.w, .01f); assertEquals(12f, t.stretch(3, 9999f, 0f, 500f, 700f).box.w, .01f)
+        val a = t.copy(angle = 90f); val b = a.stretch(1, 0f, 40f, 500f, 700f); assertEquals(140f, b.box.w, .01f); assertEquals(a.sides()[3].y, b.sides()[3].y, .01f)
+        val n = r.natural(100f / 60f); assertEquals(100f / 60f, n.box.w / n.box.h, .001f); assertEquals(r.center.x, n.center.x, .01f)
+    }
     private val box = PaperBox(100f, 200f, 120f, 60f)
     private fun near(a: InkPoint, b: InkPoint) = assertTrue(hypot(a.x - b.x, a.y - b.y) < .1f, "$a $b")
 

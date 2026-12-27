@@ -4,6 +4,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -209,13 +210,24 @@ private var androidx.compose.ui.semantics.SemanticsPropertyReceiver.selected: Bo
     set(value) { this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = value }
 
 @Composable
-internal fun BrushPanel(settings: InkSettings, modifier: Modifier, clearTapes: (() -> Unit)? = null) = when {
-    settings.erasing -> EraserPanel(settings, modifier, clearTapes)
+internal fun BrushPanel(settings: InkSettings, modifier: Modifier, empty: Emptying? = null) = when {
+    settings.erasing -> EraserPanel(settings, modifier, empty)
     else -> PenPanel(settings, modifier)
 }
 
+/** 지우개 창의 비우기. [kinds]는 고른 종류만, [all]은 사진과 표까지다. 지울 것이 없으면 null이다 */
+internal class Emptying(val name: String, val kinds: (() -> Unit)?, val all: (() -> Unit)?)
+/** 이 쪽을 비우고 되돌릴 수 있게 알린다 */
 @Composable
-private fun EraserPanel(settings: InkSettings, modifier: Modifier, clearTapes: (() -> Unit)?) {
+internal fun emptying(model: NotesModel, pageId: String?): Emptying? {
+    if (pageId == null) return null
+    val outside = LocalOutside.current
+    fun go(all: Boolean): (() -> Unit)? = if (!model.canEmpty(pageId, all)) null else ({ model.ink.closePanel(); if (model.emptyPages(listOf(pageId), all) > 0) outside?.say?.invoke("이 쪽을 비웠어요", null) { model.replay(true) } })
+    return Emptying("이 쪽", go(false), go(true))
+}
+
+@Composable
+private fun EraserPanel(settings: InkSettings, modifier: Modifier, empty: Emptying?) {
     val p = LocalPalette.current
     ToolCard(modifier.widthIn(max = 380.dp)) {
         Segments(listOf(true to "획 전체 지우기", false to "부분 지우기"), settings.whole, Modifier.fillMaxWidth(), fill = true) { settings.eraser(all = it) }
@@ -237,7 +249,14 @@ private fun EraserPanel(settings: InkSettings, modifier: Modifier, clearTapes: (
             }
         }
         T("가리개로 덮인 글씨는 지워지지 않아요", 12.sp, Modifier.padding(4.dp), p.mut)
-        if (clearTapes != null) TextTap("이 쪽 가리개 모두 지우기", Modifier.fillMaxWidth(), Glyph.TRASH, color = p.sun, action = clearTapes)
+        if (empty != null) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            // 고른 종류만 비운다. 다 골랐으면 모두다
+            val what = if (settings.erases.size == Erase.entries.size) "" else settings.erases.joinToString(", ") { it.label } + "만"
+            Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.sunB).alpha(if (empty.kinds == null) .4f else 1f).clickable(empty.kinds != null, role = Role.Button) { empty.kinds?.invoke() }.semantics(mergeDescendants = true) { contentDescription = "${empty.name} 비우기" }, Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                Icon(Glyph.TRASH, 18.dp, p.sun); T("${empty.name} 비우기", 14.sp, color = p.sun, weight = FontWeight.Bold, lines = 1); if (what.isNotEmpty()) T(what, 12.sp, color = p.sun, lines = 1)
+            }
+            if (empty.all != null) Box(Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).tap(onClick = empty.all).padding(horizontal = 10.dp), Alignment.Center) { T("사진과 표까지 모두", 13.sp, color = p.mut, lines = 1) }
+        }
         Toggle("지운 뒤 펜으로", "한 번 지우면 쓰던 펜으로 돌아가요", settings.backToPen) { settings.backAfterErase(it) }
         T("펜을 바꾸지 않고 지우기", 13.sp, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp), weight = FontWeight.Bold)
         Toggle("문질러 지우기", "글씨 위를 여러 번 문지르면 지워져요", settings.scrub, settings::useScrub)

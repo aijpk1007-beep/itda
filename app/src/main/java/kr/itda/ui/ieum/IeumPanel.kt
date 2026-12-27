@@ -102,8 +102,8 @@ import kr.ocrnote.ui.note.sentences
 @Composable
 fun SourceIcon(x: Source, size: androidx.compose.ui.unit.Dp, on: Boolean = false) {
     val p = LocalPalette.current; val shape = RoundedCornerShape(11.dp)
-    val (c, b, g) = when (x) { Source.CAL -> Triple(p.cal, p.calB, null); Source.NOTE -> Triple(p.note, p.noteB, null); Source.VIEW -> Triple(p.view, p.viewB, null); Source.PHOTO -> Triple(p.home, p.homeB, Glyph.PICTURE); Source.NET -> Triple(p.tabs[4], p.tabsB[4], Glyph.WEB); Source.WRITE -> Triple(p.note, p.noteB, Glyph.PEN); Source.BOX -> Triple(p.sun, p.sunB, Glyph.TRAY) }
-    Box(Modifier.size(size).clip(shape).background(b).then(if (on) Modifier.border(2.dp, c, shape) else Modifier).padding(if (g == null) 5.dp else 0.dp), Alignment.Center) { if (g == null) TabIcon(x.ordinal + 1) else Icon(g, size * .56f, c) }
+    val (c, b, g) = when (x) { Source.CAL -> Triple(p.cal, p.calB, null); Source.NOTE -> Triple(p.note, p.noteB, null); Source.VIEW -> Triple(p.view, p.viewB, null); Source.PHOTO -> Triple(p.home, p.homeB, Glyph.PICTURE); Source.NET -> Triple(p.tabs[4], p.tabsB[4], Glyph.WEB); Source.WRITE -> Triple(p.slipMut, p.slip, Glyph.MEMO); Source.BOX -> Triple(p.sun, p.sunB, Glyph.TRAY) }
+    Box(Modifier.size(size).clip(shape).background(b).then(if (on) Modifier.border(2.dp, c, shape) else Modifier).padding(if (g == null) 5.dp else 0.dp), Alignment.Center) { if (g == null) TabIcon(when (x) { Source.CAL -> 1; Source.NOTE -> 2; else -> 3 }) else Icon(g, size * .56f, c) }
 }
 
 /** 누르면 [tap], 꾹 누르거나 [aside]면 옆으로 끌면 판으로 가져간다 */
@@ -139,13 +139,13 @@ fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Uni
     val p = LocalPalette.current; val src = i.panel ?: return; val swipe = remember { floatArrayOf(0f) }
     fun to(x: Source) { i.pick = emptyList(); if (x == Source.PHOTO) photos() else i.panel = x }
     @Composable fun rail() = Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f)) { Source.entries.forEach { x -> Column(Modifier.weight(1f).tap { to(x) }.semantics { selected = x == src }.padding(vertical = 3.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { SourceIcon(x, 38.dp, x == src); T(if (x == Source.CAL && !wide) "일정" else x.label, 11.5.sp, weight = if (x == src) FontWeight.Bold else FontWeight.Normal, color = if (x == src) p.ink else p.mut, lines = 1, tight = true) } } }
-        IconTap(Glyph.CLOSE, "가져오기 닫기", size = 18.dp, box = 40.dp) { i.panel = null; i.tall = false; i.pick = emptyList() }
+        Row(Modifier.weight(1f)) { Source.entries.filter { it != Source.BOX || i.waiting.isNotEmpty() || src == Source.BOX }.forEach { x -> Column(Modifier.weight(1f).tap { to(x) }.semantics { selected = x == src }.padding(vertical = 3.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { SourceIcon(x, 38.dp, x == src); T(x.label, 11.5.sp, weight = if (x == src) FontWeight.Bold else FontWeight.Normal, color = if (x == src) p.ink else p.mut, lines = 1, tight = true) } } }
+        IconTap(Glyph.CLOSE, "넣기 닫기", size = 18.dp, box = 40.dp) { i.panel = null; i.tying = null; i.tall = false; i.pick = emptyList() }
     }
     Column(modifier.background(p.bg).hold()) {
         if (!wide) Box(Modifier.fillMaxWidth().height(24.dp).draggable(rememberDraggableState { swipe[0] += it }, Orientation.Vertical, onDragStarted = { swipe[0] = 0f }, onDragStopped = { if (swipe[0] < -30) i.tall = true else if (swipe[0] > 30) { if (i.tall) i.tall = false else i.panel = null } }).tap(if (i.tall) "패널 줄이기" else "패널 키우기") { i.tall = !i.tall }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
         else { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) }
-        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal") { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> IeumWeb(i, wide); Source.WRITE -> Scrolled("write") { Write(i) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
+        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal") { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> IeumWeb(i, wide); Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
         if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
             if (i.pick.size > 1) Quiet("묶어서 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
@@ -186,8 +186,8 @@ private fun ColumnScope.Days(i: IeumState, wide: Boolean) {
             Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(3.dp)) { repeat(l.size.coerceAtMost(3)) { Box(Modifier.size(4.dp).clip(CircleShape).background(p.cal)) } }
         } }
     } } }
-    val l = i.ofDay(i.day)
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("${i.day.monthValue}월 ${i.day.dayOfMonth}일", 16.sp, Modifier.weight(1f).padding(start = 4.dp), weight = FontWeight.Bold); if (l.size > 1) Quiet("하루 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(l, group = "${i.day.monthValue}월 ${i.day.dayOfMonth}일") } }
+    val l = i.ofDay(i.day); if (i.tying != null) Say("‘${i.brief(i.now?.get(i.tying!!)?.let(i::title).orEmpty().ifBlank { "사진" })}’ 카드를 묶을 날을 고르세요")
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("${i.day.dayOfMonth}일 ${i.day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN)}", 16.sp, Modifier.weight(1f).padding(start = 4.dp), weight = FontWeight.Bold); val tie = i.tying; if (tie != null) { Go(null, "이날에 묶기") { i.tieDay(tie, i.day) }; return@Row }; Quiet("날짜 놓기", soft = true) { i.place(listOf(Thing.day(i.day.toString()))) }; Box(Modifier.width(6.dp)); if (l.size > 1) Quiet("하루 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(l, group = "${i.day.monthValue}월 ${i.day.dayOfMonth}일") } }
     if (l.isEmpty()) Say("이날은 일정도 할 일도 없어요") else l.forEach { ThingRow(i, it, wide) }
 }
 
@@ -271,16 +271,22 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
 }
 
 @Composable
-private fun ColumnScope.Write(i: IeumState) {
-    val p = LocalPalette.current; var kind by rememberSaveable { mutableStateOf(ThingKind.MEMO) }; var text by rememberSaveable { mutableStateOf("") }; val memo = kind == ThingKind.MEMO
-    Segments(listOf(ThingKind.MEMO to "메모", ThingKind.TODO to "할 일", ThingKind.TEXT to "제목"), kind, Modifier.padding(vertical = 8.dp)) { kind = it }
-    Box(Modifier.fillMaxWidth().heightIn(min = 104.dp).clip(RoundedCornerShape(14.dp)).background(if (memo) p.slip else p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(14.dp)) {
-        if (text.isEmpty()) T(when (kind) { ThingKind.MEMO -> "메모를 쓰세요"; ThingKind.TODO -> "할 일을 쓰세요"; else -> "가지나 묶음의 제목" }, 16.sp, color = p.mut)
-        BasicTextField(text, { text = if (memo) it else it.replace("\n", " ") }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = if (memo) TextStyle(p.ink, 25.sp, fontFamily = kr.itda.ui.Hand) else TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))
+private fun ColumnScope.Write(i: IeumState, wide: Boolean) {
+    val p = LocalPalette.current; var kind by rememberSaveable { mutableStateOf(ThingKind.TODO) }; var text by rememberSaveable { mutableStateOf("") }
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 82.dp).clip(RoundedCornerShape(14.dp)).background(p.slip).tap { i.newMemo() }, Alignment.Center) { HandText("＋ 새 메모", 23.sp) }
+    Say(if (i.s.prefs.ties.memoHome) "여기서 쓴 메모는 Home에도 보여요" else "여기서 쓴 메모는 이 판에만 있어요. 설정이나 ⋯에서 바꿀 수 있어요")
+    val l = i.s.memos.filter { i.s.free(it) && it.text.isNotBlank() }.sortedByDescending { it.order }
+    if (l.isNotEmpty()) { T("쓰던 메모", 15.sp, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp), weight = FontWeight.Bold); l.take(40).forEach { ThingRow(i, Thing.of(ThingKind.MEMO, it.id, it.title), wide) } }
+    T("할 일과 제목", 15.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp), weight = FontWeight.Bold)
+    Segments(listOf(ThingKind.TODO to "할 일", ThingKind.TEXT to "제목"), kind, Modifier.padding(vertical = 6.dp)) { kind = it }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(14.dp)) {
+            if (text.isEmpty()) T(if (kind == ThingKind.TODO) "할 일을 쓰세요" else "가지나 묶음의 제목", 16.sp, color = p.mut)
+            BasicTextField(text, { text = it.replace("\n", " ") }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))
+        }
+        Go(null, "놓기", enabled = text.isNotBlank()) { i.place(listOf(i.written(kind, text.trim()))); text = "" }
     }
-    Go(null, "놓기", Modifier.fillMaxWidth().padding(top = 10.dp), text.isNotBlank()) { i.place(listOf(i.written(kind, text.trim()))); text = "" }
-    if (kind != ThingKind.TEXT) Say(if (memo) "여기서 쓴 메모는 Home에도 보여요" else "여기서 만든 할 일은 Home에도 보여요")
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 54.dp).tap { i.panel = null; i.hand = Hand.PEN }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Icon(Glyph.PEN, 20.dp, p.note); T("판에 펜으로 바로 쓰기", 15.sp, weight = FontWeight.Medium) }
+    if (kind == ThingKind.TODO) Say("여기서 만든 할 일은 Home에도 보여요")
 }
 /** 새로 쓴 메모와 할 일은 앱의 메모와 할 일이 된다 */
 fun IeumState.written(kind: ThingKind, text: String): Thing = when (kind) {

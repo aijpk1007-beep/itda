@@ -4,13 +4,40 @@ package kr.itda.core
 class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) {
     private fun kind(id: String) = things[id]?.kind
     fun size(id: String): Pair<Float, Float> = things[id]?.let(size) ?: (0f to 0f)
+    /** 손으로 바꾼 크기가 있으면 그것 */
+    fun size(p: Pan, id: String): Pair<Float, Float> = p.dims[id]?.takeIf { kind(id) != ThingKind.INK }?.let { it.w to maxOf(it.h, tall(id, it.w, it.k)) } ?: size(id)
+    private fun tall(id: String, w: Float, k: Float) = (size as? Folds)?.let { f -> things[id]?.let { f.tall(it, w / k) * k } } ?: 0f
+
+    // ---- 크기와 줄 맞추기
+    /** 카드의 크기를 바꾼다. [w]와 [h]는 새 크기이고, [whole]이면 안의 글과 그림까지 같은 배수로 커진다 */
+    fun resized(p: Pan, id: String, w: Float, h: Float, whole: Boolean): Pan {
+        if (id !in p.spots || kind(id) == ThingKind.INK) return p; val (w0, h0) = size(p, id); val was = p.dims[id]?.k ?: 1f
+        if (whole) { val s = maxOf(w / w0, h / h0); val k = (was * s).coerceIn(.35f, 5f); val m = k / was; return p.copy(dims = p.dims + (id to Dim(w0 * m, h0 * m, k))) }
+        val nw = w.coerceIn(60f * was, 1600f); return p.copy(dims = p.dims + (id to Dim(nw, maxOf(h.coerceAtMost(2400f), tall(id, nw, was), 30f * was), was)))
+    }
+    /** 묶음의 크기를 [k]배로 바꾼다. 든 카드와 그 사이가 함께 커지고 왼쪽 위는 그대로다. 글씨의 크기는 앱이 따로 바꾼다 */
+    fun grown(p: Pan, g: String, k: Float): Pan {
+        val l = p.groups[g].orEmpty().filter { it in p.spots }; if (l.isEmpty()) return p; val s = k.coerceIn(.35f, 4f)
+        val x = l.minOf { p.spots.getValue(it).x }; val y = l.minOf { p.spots.getValue(it).y }
+        return p.copy(spots = p.spots.mapValues { (i, v) -> if (i in l) Pt(x + (v.x - x) * s, y + (v.y - y) * s) else v }, dims = p.dims + l.filter { kind(it) != ThingKind.INK }.associateWith { i -> val (w, h) = size(p, i); Dim(w * s, h * s, (p.dims[i]?.k ?: 1f) * s) })
+    }
+    /** 옮기던 것이 다른 카드와 줄이 맞는 자리. [x]와 [y]는 그때 그을 안내선이다 */
+    class Snap(val dx: Float, val dy: Float, val x: Float? = null, val y: Float? = null)
+    fun snap(p: Pan, ids: Set<String>, dx: Float, dy: Float, reach: Float): Snap {
+        val l = ids.mapNotNull { room(p, it) }; if (l.isEmpty()) return Snap(dx, dy)
+        val x0 = l.minOf { it.x }; val x1 = l.maxOf { it.right }; val y0 = l.minOf { it.y }; val y1 = l.maxOf { it.bottom }
+        val near = p.spots.keys.filter { it !in ids && kind(it) != ThingKind.INK }.mapNotNull { room(p, it) }
+        fun best(mine: List<Float>, theirs: List<List<Float>>): Pair<Float, Float>? { var b: Pair<Float, Float>? = null; for (t in theirs) for (i in mine.indices) { val d = t[i] - mine[i]; if (kotlin.math.abs(d) <= reach && (b == null || kotlin.math.abs(d) < kotlin.math.abs(b!!.first))) b = d to t[i] }; return b }
+        val sx = best(listOf(x0 + dx, (x0 + x1) / 2 + dx, x1 + dx), near.map { listOf(it.x, it.mid.x, it.right) }); val sy = best(listOf(y0 + dy, (y0 + y1) / 2 + dy, y1 + dy), near.map { listOf(it.y, it.mid.y, it.bottom) })
+        return Snap(dx + (sx?.first ?: 0f), dy + (sy?.first ?: 0f), sx?.second, sy?.second)
+    }
     private fun labels(p: Pan) = p.groups.keys.mapNotNull { g -> things[g]?.label?.takeIf { it in p.spots }?.let { g to it } }.toMap()
     /** 카드나 묶음의 둘레 */
     fun room(p: Pan, id: String): Room? {
-        p.spots[id]?.let { s -> val (w, h) = size(id); return Room(s.x, s.y, w, h) }
-        val l = p.groups[id].orEmpty().mapNotNull { m -> p.spots[m]?.let { s -> val (w, h) = size(m); Room(s.x, s.y, w, h) } }; if (l.isEmpty()) return null
+        p.spots[id]?.let { s -> val (w, h) = size(p, id); return Room(s.x, s.y, w, h) }
+        val l = p.groups[id].orEmpty().mapNotNull { m -> p.spots[m]?.let { s -> val (w, h) = size(p, m); Room(s.x, s.y, w, h) } }; if (l.isEmpty()) return null
         var x = l.minOf { it.x } - 18; var y = l.minOf { it.y } - 50; var r = l.maxOf { it.right } + 18; var b = l.maxOf { it.bottom } + 18
-        val name = things[id]?.label?.let { n -> p.spots[n]?.let { s -> val (w, h) = size(n); Room(s.x, s.y, w, h) } }
+        val name = things[id]?.label?.let { n -> p.spots[n]?.let { s -> val (w, h) = size(p, n); Room(s.x, s.y, w, h) } }
         if (name != null) { x = minOf(x, name.x - 16); y = minOf(y, name.y - 8); r = maxOf(r, name.right + 14); b = maxOf(b, name.bottom + 12) } else r = maxOf(r, x + size(id).first + 40)
         return Room(x, y, r - x, b - y)
     }
@@ -29,7 +56,7 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
         val new = ids.distinct().filter { it !in p.spots }; if (new.isEmpty()) return Put(p, emptyList(), null)
         val g = group?.takeIf { new.size > 1 }; val hit = at?.let { hit(p, it) }; val tie = hit?.takeIf { it in p.spots }; val into = hit?.takeIf { it in p.groups }
         val n = if (new.size > 3 && view.w > 460) 2 else 1; val tall = FloatArray(n); val wide = FloatArray(n)
-        val cell = new.map { id -> val (w, h) = size(id); val c = tall.indices.minBy { tall[it] }; val y = tall[c]; tall[c] += h + 16; wide[c] = maxOf(wide[c], w); c to y }
+        val cell = new.map { id -> val (w, h) = size(p, id); val c = tall.indices.minBy { tall[it] }; val y = tall[c]; tall[c] += h + 16; wide[c] = maxOf(wide[c], w); c to y }
         val px = if (g != null) 18f else 0f; val py = if (g != null) 54f else 0f
         val w = wide.sum() + 16 * (n - 1) + px * 2; val h = tall.max() - 16 + py + if (g != null) 18f else 0f
         val taken = (p.spots.keys + p.groups.keys).mapNotNull { room(p, it) }
@@ -183,16 +210,16 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
                 node.kids.forEach { k -> if (has(k.it)) return@forEach; val t = col(k, x0 + z.first + 80, y); tie(node.it, k.it); y += t.second }
                 if (mine) put(node.it, x0, maxOf(y0, minOf(y0 + 240, (y0 + y) / 2 - 40))) }
         }
-        return Spread(Pan(p.name, spots, lines, groups, mids).tidy(), placed.distinct(), things + turned)
+        return Spread(Pan(p.name, spots, lines, groups, mids, p.dims).tidy(), placed.distinct(), things + turned)
     }
 
     /** 이은 것끼리 모아 줄을 맞춘다 */
     fun tidy(p: Pan): Pan {
         val s = sketch(p) ?: return p
-        val all = things + listOf(Twig.TOP, Twig.LOOSE).associateWith { Thing(it, ThingKind.TEXT) }; val d = IeumDesk(all, size)
+        val all = things + listOf(Twig.TOP, Twig.LOOSE).associateWith { Thing(it, ThingKind.TEXT) }; val d = IeumDesk(all) { t -> p.dims[t.id]?.takeIf { t.kind != ThingKind.INK }?.let { it.w to it.h } ?: size(t) }
         val made = d.spread(Pan(p.name, mids = p.mids), s.tree.copy(kids = s.tree.kids.filter { it.it != Twig.LOOSE }), 40f, 40f, true).pan
         var x = 50f; var y = (d.whole(made)?.bottom ?: 0f) + 50; val spots = LinkedHashMap(made.spots); var tall = 0f
-        p.spots.keys.filter { it !in spots }.forEach { c -> val (w, h) = size(c); if (x + w > 1100) { x = 50f; y += tall + 24; tall = 0f }; spots[c] = Pt(x, y); x += w + 24; tall = maxOf(tall, h) }
+        p.spots.keys.filter { it !in spots }.forEach { c -> val (w, h) = size(p, c); if (x + w > 1100) { x = 50f; y += tall + 24; tall = 0f }; spots[c] = Pt(x, y); x += w + 24; tall = maxOf(tall, h) }
         // 선과 묶음은 사람이 정한 그대로 둔다
         return p.copy(spots = spots).tidy()
     }
@@ -210,7 +237,7 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
             val xs = FloatArray(c.size + 1); xs[0] = 22f; for (i in c.indices) xs[i + 1] = xs[i] + c[i] + 52; right = maxOf(right, xs[c.size])
             fun put(n: Twig, d: Int, hue: Int, up: String?): Float {
                 val kids = if (n.it in m.folded) emptyList() else n.kids
-                val at = if (kids.isEmpty()) { val v = y; y += ROW; v } else { val ys = kids.mapIndexed { i, k -> put(k, d + 1, if (d == 0) (i + ti) % HUES else hue, n.it) }; (ys.first() + ys.last()) / 2 }
+                val at = if (kids.isEmpty()) { val v = y; y += ROW; v } else { val ys = kids.mapIndexed { i, k -> put(k, d + 1, if (d == 0) (i + ti) % FIRST else hue, n.it) }; (ys.first() + ys.last()) / 2 }
                 out += Leaf(n, n.it, xs[d], at, ws.getValue(n.it), hue, d == 0 && n.it != Twig.LOOSE, up, if (n.it in m.folded) n.all().size - 1 else 0); return at
             }
             put(t, 0, -1, null); if (trees.size > 1) y += 30
@@ -218,5 +245,5 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
         return Chart(out, right + 10, y + 10)
     }
 
-    companion object { const val ROW = 56f; const val HUES = 5; const val LEAF = 44f }
+    companion object { const val ROW = 56f; /** 앞의 다섯은 처음부터 있던 색이고 나머지는 달력과 같은 파스텔이다 */ const val HUES = 17; const val LEAF = 44f; const val FIRST = 5 }
 }

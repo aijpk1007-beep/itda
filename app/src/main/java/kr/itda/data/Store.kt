@@ -244,6 +244,7 @@ data class TiePrefs(
     /** 새 판을 열면 가져오기도 함께 연다 */ val panel: Boolean = true, val left: Boolean = false,
     /** 앱 안 브라우저. 사용자가 켜기 전에는 인터넷에 닿지 않는다 */ val web: Boolean = false,
     val mapFirst: Boolean = false, val apart: Boolean = true, /** 휴대폰은 처음에 전체가 보인다 */ val fit: Boolean = true,
+    /** 이음판에서 쓴 메모를 Home에도 보인다 */ val memoHome: Boolean = false,
 )
 
 /** 캘린더 보기 설정 */
@@ -309,7 +310,7 @@ data class ViewPrefs(
                 TiePrefs().let { d ->
                     fun way(k: String, x: TieWay) = getString(k, null)?.let { n -> TieWay.entries.firstOrNull { it.name == n } } ?: x
                     TiePrefs(way("tieCal", d.cal), getBoolean("tieCalAll", d.calAll), way("tieNote", d.note), getBoolean("tieNoteAll", d.noteAll), way("tieView", d.view), getBoolean("tieViewAll", d.viewAll),
-                        getBoolean("iePanel", d.panel), getBoolean("ieLeft", d.left), getBoolean("ieWeb", d.web), getBoolean("ieMap", d.mapFirst), getBoolean("ieApart", d.apart), getBoolean("ieFit", d.fit))
+                        getBoolean("iePanel", d.panel), getBoolean("ieLeft", d.left), getBoolean("ieWeb", d.web), getBoolean("ieMap", d.mapFirst), getBoolean("ieApart", d.apart), getBoolean("ieFit", d.fit), getBoolean("ieMemoHome", d.memoHome))
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
@@ -324,7 +325,7 @@ data class ViewPrefs(
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
-            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieFit", t.fit) }
+            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieFit", t.fit); putBoolean("ieMemoHome", t.memoHome) }
         putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name })
     }.apply()
 }

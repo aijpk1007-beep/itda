@@ -144,6 +144,11 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.Work -> kr.itda.ui.cal.WorkSheet(s, x)
         is Sheet.TripEnd -> kr.itda.ui.cal.TripEnd(s, x.id)
         is Sheet.Into -> LocalIeum.current?.let { IntoSheet(it, x.things) }
+        is Sheet.DeskAdd -> LocalIeum.current?.let { DeskAddSheet(it, x.folder) }
+        is Sheet.DeskRow -> LocalIeum.current?.let { DeskRowSheet(it, x.ref) }
+        is Sheet.DeskFolderMenu -> LocalIeum.current?.let { DeskFolderSheet(it, x.id) }
+        is Sheet.DeskName -> LocalIeum.current?.let { DeskNameSheet(it, x.ref, x.folder, x.into) }
+        is Sheet.DeskPick -> LocalIeum.current?.let { DeskPickSheet(it, x.doc) }
         is Sheet.IeumMenu -> LocalIeum.current?.let { IeumMenuSheet(it, x.id) }
         is Sheet.IeumName -> LocalIeum.current?.let { IeumNameSheet(it, x.id) }
         Sheet.IeumTrash -> LocalIeum.current?.let { IeumTrashSheet(it) }

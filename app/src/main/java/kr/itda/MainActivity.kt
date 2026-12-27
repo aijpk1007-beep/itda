@@ -109,6 +109,9 @@ import kr.itda.ui.cal.BookFinder
 import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.picture
+import kr.ocrnote.ui.note.both
+import kr.ocrnote.ui.note.displayTitle
+import kr.itda.ui.ieum.spread
 import kr.ocrnote.ui.note.rememberPhotoPick
 import kr.ocrnote.ui.photo.DrawerHost
 import kr.ocrnote.ui.photo.DrawerPlace
@@ -266,18 +269,29 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         }
         if (was != 0 && s.tab == 0) arrived[0] = clockNow()
     }
-    fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
+    // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
+    val shelf by notes.books.seen(null)
+    fun shelfName(id: String) = shelf?.firstOrNull { it.id == id }?.displayTitle.orEmpty()
+    /** 프로젝트를 보고 있으면 노트와 문서를 그 책상에서 편다 */
+    val project = tab == 4 && ie.id != null
+    fun toNotes(event: String? = null, note: String? = null, go: () -> Unit) { if (s.tab == 4 && ie.id != null) { s.sheet = null; ie.turnDesk(true); if (ie.now?.desk?.doc == null || !notes.reader.both) ie.noteOnly = true; go(); return }
+        s.sheet = null; s.watching = if (event != null && note != null) event to note else null; s.tab = 2; go() }
     /** 교재는 Viewer에서 연다. 닫으면 온 곳으로 돌아간다 */
     fun toViewer(note: String, page: String? = null, area: String? = null, event: String? = null) {
+        if (s.tab == 4 && ie.id != null) { s.sheet = null; ie.spread(notes, note, true, shelfName(note), page, area); return }
         s.tab = 3
         s.sheet = null; s.timeline = false; if (event != null) s.reading = event to note
         notes.reader.open(note, page, area)
     }
     val editing = tab == 2 && notes.editingBook
     val viewing = tab == 3 && !notes.reader.home
+    /** 책상에 편 것. 펴 둔 동안 Note와 Viewer 탭의 같은 화면은 그리지 않는다 */
+    val desking = project && ie.deskOn
+    val deskNote = desking && notes.editingBook; val deskDoc = desking && !notes.reader.home
     // 같은 교재를 Note와 Viewer에서 번갈아 고쳐도 나중 것이 앞의 것을 덮지 않는다
     var before by remember { mutableIntStateOf(tab) }
-    LaunchedEffect(tab) { val was = before; before = tab; if (was == 3 && tab != 3) notes.reader.leaveScreen() else if (tab == 3) notes.reader.arriveScreen() }
+    val at = if (tab == 3 || desking) 3 else tab
+    LaunchedEffect(at) { val was = before; before = at; if (was == 3 && at != 3) notes.reader.leaveScreen() else if (at == 3) notes.reader.arriveScreen() }
     var wasEditing by remember { mutableStateOf(false) }
     LaunchedEffect(notes.editingBook) { if (wasEditing && !notes.editingBook) { s.watching = null; s.finder = null; s.side = null; s.written = null }; wasEditing = notes.editingBook }
     LaunchedEffect(notes) { delay(700); notes.warm() }
@@ -286,8 +300,6 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     val texts by notes.textbooks.seen(emptyList())
     val doors = remember(s, notes, texts) { NoteDoors({ if (it in texts) toViewer(it) else toNotes { notes.openBook(it) } }, { e, n -> if (n in texts) toViewer(n, event = e) else toNotes(e, n) { notes.openBook(n) } }, { toNotes { notes.quickNote() } }, { toNotes { notes.creating = true } }, { s.tab = 2 }) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    // 일정 쪽에서 보는 서재와, 공책에서 일정 쪽으로 나가는 문
-    val shelf by notes.books.seen(null)
     val words by notes.firstWords.seen(emptyMap())
     val books = remember(shelf, texts, words, s) {
         val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
@@ -331,6 +343,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             today = { s.booksToday().map { x -> kr.ocrnote.ui.note.TodayBook(x.noteId, x.pageId, x.title, s.event(x.eventId)?.let { e -> if (e.allDay) e.name else "${kr.itda.core.clock(e.start)} ${e.name}" } ?: "오늘 날짜에 이음") { toViewer(x.noteId, x.pageId, x.area, x.eventId) } } },
             leave = { leave() },
             find = { s.startFinding() },
+            board = { if (s.tab == 4 && ie.id != null) { m, text -> val pl = m.tie().place; ie.place(listOf(if (text.isEmpty()) kr.itda.core.Thing.page(pl) else kr.itda.core.Thing.quote(text, pl)), ties = false); s.notice = kr.itda.ui.cal.Notice("판에 놓았어요", "판 보기" to { ie.turnDesk(false) }) { ie.undo() } } else null },
             knots = { n -> s.knots(n).size },
             list = { n, text -> s.sheet = Sheet.Knots(n, text) },
             quick = { l ->
@@ -388,7 +401,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         ie.goTo = { t -> when (t.kind) {
             kr.itda.core.ThingKind.EVENT -> if (s.event(t.ref) != null) s.sheet = Sheet.Card(t.ref!!)
             kr.itda.core.ThingKind.TODO -> s.todo(t.ref)?.let { s.sheet = Sheet.TodoEdit(it.id) }
-            kr.itda.core.ThingKind.MEMO -> s.memo(t.ref)?.let { s.sheet = Sheet.MemoEdit(it.id) }
+            kr.itda.core.ThingKind.MEMO -> if (t.own) ie.naming = t.id else s.memo(t.ref)?.let { s.sheet = Sheet.MemoEdit(it.id) }
+            kr.itda.core.ThingKind.DATE -> runCatching { LocalDate.parse(t.ref) }.getOrNull()?.let { s.sheet = null; s.tab = 1; s.openDay(it, true) }
             kr.itda.core.ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.let { s.sheet = Sheet.Work(it.day) }
             kr.itda.core.ThingKind.PHOTO, kr.itda.core.ThingKind.CLIP -> ie.photo = t
             else -> if (t.web) { val u = t.ref; s.sheet = null; s.tab = 4; if (ie.id == null) ie.live.firstOrNull { it.holds(t.id) }?.let { ie.open(it.id) }; ie.url = u; ie.mapOn = false; ie.sel = null; ie.panel = kr.itda.ui.ieum.Source.NET } else t.place?.let { books.open(it.tie()) }
@@ -396,12 +410,12 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     }
     val photos: (kr.itda.ui.cal.Target, Boolean) -> Unit = { t, scan -> if (scan) { photoFor = t.eventId?.let { "e$it" } ?: "d${t.day!!.toEpochDay()}"; pick.scan() } else gallery(t) }
     // 부분을 이으면 그 그림도 저장한다. 원본이 없어져도 이음에 남는다. 공책은 고친 뒤 닫으면 새로 뜬다
-    LaunchedEffect(s.links, shelf, editing || viewing) {
+    LaunchedEffect(s.links, shelf, editing || viewing || desking) {
         val all = shelf?.associateBy { it.id } ?: return@LaunchedEffect
         for (x in s.links.filter { it.area != null }.distinctBy { Triple(it.noteId, it.pageId, it.area) }) {
             val note = all[x.noteId]?.takeIf { !it.trashed } ?: continue
             val f = x.picture(context); val has = withContext(Dispatchers.IO) { f.lastModified() }
-            if (has == 0L || has < note.updatedAt && !editing && !viewing) notes.savePart(x.noteId, x.pageId!!, x.area!!, f)
+            if (has == 0L || has < note.updatedAt && !editing && !viewing && !desking) notes.savePart(x.noteId, x.pageId!!, x.area!!, f)
         }
     }
     LaunchedEffect(s.opening, books) { val x = s.opening ?: return@LaunchedEffect; if (books.all != null) { s.opening = null; books.open(x.tie()) } }
@@ -431,26 +445,33 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val wide = maxWidth >= 600.dp
         CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides canBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !wide) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
-        Box(Modifier.padding(top = if (editing || viewing) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !wide) Modifier.pointerInput(Unit) {
+        val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)
+        Box(Modifier.padding(top = if (editing || viewing || whole) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !wide) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
             // 다녀온 탭은 살려 둔다. 쓰거나 읽는 화면은 떠나면 닫는다
             val been = remember { mutableStateListOf<Int>() }
             LaunchedEffect(tab) { if (tab !in been) been += tab }
-            for (i in 0..4) if (i == tab || i in been && !(i == 2 && notes.editingBook) && !(i == 3 && !notes.reader.home)) key(i) { kr.itda.ui.Kept(i == tab) { when (i) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 302.dp else 52.dp) + backRoom else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; 4 -> kr.itda.ui.ieum.IeumScreen(ie) { shoot() }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 302.dp else 52.dp) + backRoom, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } } } }
+            for (i in 0..4) if (i == tab || i in been && !(i == 2 && notes.editingBook) && !(i == 3 && !notes.reader.home)) key(i) { kr.itda.ui.Kept(i == tab) { when (i) { 0 -> HomeScreen(s, notes, doors); 1 -> CalendarScreen(s); 2 -> CompositionLocalProvider(LocalBarRoom provides if (editing) (if (wide) 302.dp else 52.dp) + backRoom else 0.dp, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { NotesScreen(notes) } }; 4 -> if (project && ie.deskOn) kr.itda.ui.ieum.DeskScreen(ie, notes, wide, { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } }) { OcrNoteTheme(p.dark) { NotesScreen(notes) } } else kr.itda.ui.ieum.IeumScreen(ie, notes.boardPen) { shoot() }; else -> CompositionLocalProvider(LocalBarRoom provides (if (wide) 302.dp else 52.dp) + backRoom, LocalBarOpen provides (open && !wide)) { OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.ViewerScreen(notes.reader, wide) } } } } }
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (canBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
+        if (!(whole || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (canBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
             if (tab == 0 && !(open && !wide)) { IconTap(Glyph.FIND, "찾기") { s.startFinding() }; IconTap(Glyph.ADD, "추가", size = 24.dp) { s.sheet = Sheet.Add(s.home) }; IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.ALL } }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
                 IconTap(Glyph.FIND, "찾기", box = 44.dp) { s.startFinding() }
                 IconTap(Glyph.GEAR, "보기 설정", box = 44.dp) { s.settingsOpen = !s.settingsOpen }
             }
-            if (tab == 4 && ie.id != null && ie.canUndo && !(open && !wide)) IconTap(Glyph.UNDO, "되돌리기", size = 20.dp, box = 44.dp) { ie.undo() }
-            if (tab == 2 && !editing || tab == 3 && !viewing || tab == 4) { if (!(open && !wide)) IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.entries[tab + 1] } }
+            if (project && !(open && !wide)) {
+                if (!ie.quiet) kr.itda.ui.Pair2(listOf(true to "책상", false to "판"), ie.deskOn, p.tabs[4], Modifier.padding(end = 4.dp)) { ie.turnDesk(it) }
+                if (ie.deskOn) { IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { s.sheet = Sheet.IeumMenu(ie.id!!) }; return@MainBar }
+                if (wide || ie.canUndo) IconTap(Glyph.UNDO, "되돌리기", size = 20.dp, box = 44.dp, color = if (ie.canUndo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canUndo) ie.undo() }
+                if (wide || ie.canRedo) IconTap(Glyph.REDO, "다시 하기", size = 20.dp, box = 44.dp, color = if (ie.canRedo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canRedo) ie.redo() }
+                IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { s.sheet = Sheet.IeumMenu(ie.id!!) }
+            }
+            if (tab == 2 && !editing || tab == 3 && !viewing || tab == 4 && ie.id == null) { if (!(open && !wide)) IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.entries[tab + 1] } }
         }
         if (editing || viewing && !notes.reader.full) kr.itda.ui.ieum.PageTies(ie, (if (viewing) notes.reader.bookId else notes.document?.note?.id).orEmpty(), if (viewing) notes.reader.here else notes.here, if (viewing) kr.itda.ui.ieum.TieAt.VIEW else kr.itda.ui.ieum.TieAt.NOTE, wide, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = if (wide) 14.dp else 84.dp))
         if (tab < 2) s.board?.let { id -> key(id) { kr.itda.ui.cal.BoardView(s, id, wide) } }

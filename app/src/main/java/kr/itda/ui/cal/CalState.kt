@@ -116,6 +116,13 @@ sealed interface Sheet {
     data class IeumMenu(val id: String) : Sheet
     data class IeumName(val id: String) : Sheet
     data object IeumTrash : Sheet
+    /** 책상: 새로 만들기, 자료 한 줄의 ⋯, 폴더의 ⋯, 이름, 꺼내 올 것 고르기 */
+    data class DeskAdd(val folder: String? = null) : Sheet
+    data class DeskRow(val ref: String) : Sheet
+    data class DeskFolderMenu(val id: String) : Sheet
+    /** [ref]가 비면 새 폴더다 */
+    data class DeskName(val ref: String?, val folder: Boolean, val into: String? = null) : Sheet
+    data class DeskPick(val doc: Boolean) : Sheet
     /** 이음을 보이는 방식 고르기 */
     data class TieLook(val at: kr.itda.ui.ieum.TieAt) : Sheet
     /** 표시를 눌러 이은 것을 본다. [id]는 일정이나 공책이다 */

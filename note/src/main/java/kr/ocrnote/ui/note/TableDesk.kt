@@ -49,12 +49,19 @@ internal fun Sheet.regrid(e: Element, next: Grid, x: Float = e.x, y: Float = e.y
     return Regrid(Picked(ink.all, listOf(e)), Picked(after, listOf(e.with(next, x, y))), carry)
 }
 
-internal enum class TableGrip { MOVE, SIZE, ROWS, COLS, COL, ROW }
+/** 표를 [by]배로. 칸, 글, 안에 쓴 글씨가 함께 커지고 작아진다. 왼쪽 위는 그 자리다 */
+internal fun Sheet.scaled(e: Element, by: Float): Pair<Picked, Picked> {
+    val g = e.table ?: return Picked() to Picked(); val ink = inkIn(e, g).all; val t = SelectionTransform(e.x * (1 - by), e.y * (1 - by), by)
+    return Picked(ink, listOf(e)) to Picked(ink.map { it.copy(points = t.apply(it.points), width = it.width * by) }, listOf(e.copy(textScale = e.textScale * by).with(g.scale(by))))
+}
+
+/** SIZE는 표 전체를 같은 비율로, WIDE와 TALL은 글 크기를 두고 너비나 높이만 바꾼다 */
+internal enum class TableGrip { MOVE, SIZE, WIDE, TALL, ROWS, COLS, COL, ROW }
 
 /** 표를 만들고 고치는 일. 화면은 손짓만 넘긴다 */
 internal class TableDesk(private val model: NotesModel) {
     data class Spot(val pageId: String, val id: String)
-    class Draft(val pageId: String, val grid: Grid, val element: Element, val carry: Map<String, Offset>)
+    class Draft(val pageId: String, val grid: Grid, val element: Element, val carry: Map<String, Offset>, /** 크기가 바뀐 글씨 */ val ink: List<Stroke> = emptyList())
     class Offer(val pageId: String, val found: DrawnTable, val ids: Set<String>)
     class Typing(val spot: Spot, val name: String, val start: Sheet, val from: Element)
     internal class Held(val sheet: Sheet, val e: Element, val g: Grid) { val page get() = sheet.page }
@@ -98,6 +105,7 @@ internal class TableDesk(private val model: NotesModel) {
     }
     private fun free(h: Held) = !model.busy && model.importing == null && (h.page.retryFrom == null || h.e.layerId == h.sheet.activeId)
     private fun commit(h: Held, next: Grid, x: Float = h.e.x, y: Float = h.e.y, record: Boolean = true, join: Boolean = false): Boolean {
+        if (next.rows.size == h.g.rows.size && next.cols.size == h.g.cols.size && next.width != h.g.width || next.height != h.g.height && next.texts == h.g.texts && next.rows.size == h.g.rows.size) kept.edit().putFloat("w", next.width / next.cols.size / h.e.textScale).putFloat("h", next.height / next.rows.size / h.e.textScale).apply()
         if (!free(h) || next == h.g && x == h.e.x && y == h.e.y) return false
         val r = h.sheet.regrid(h.e, next, x, y)
         if (next.spans.size < h.g.spans.size && record) said = "합친 칸은 풀었어요"
@@ -144,7 +152,14 @@ internal class TableDesk(private val model: NotesModel) {
         val u = unit(h.page); val g = h.g; var x = h.e.x; var y = h.e.y
         val next = when (grip) {
             TableGrip.MOVE -> { x = (x + dx).coerceIn(EDGE * u, maxOf(EDGE * u, h.page.width - g.width - EDGE * u)); y = (y + dy).coerceIn(EDGE * u, maxOf(EDGE * u, h.page.height - g.height - 8 * u)); g }
-            TableGrip.SIZE -> g.sized(g.width + dx, g.height + dy, h.room(), h.tall(), need)
+            TableGrip.SIZE -> {
+                // 모서리는 대각선으로 재서 글과 글씨까지 함께 바꾼다
+                val least = maxOf(.4f * u / h.e.textScale, 10f / g.cols.minOf { it.size }.coerceAtLeast(10f)).coerceAtMost(1f); val most = maxOf(1f, minOf(h.room() / g.width, h.tall() / g.height))
+                val by = (1 + (dx * g.width + dy * g.height) / (g.width * g.width + g.height * g.height)).coerceIn(least, most)
+                val (_, after) = h.sheet.scaled(h.e, by); val e = after.elements.single(); draft = Draft(h.page.id, e.table!!, e, emptyMap(), after.strokes); return
+            }
+            TableGrip.WIDE -> g.sized(g.width + dx, g.height, h.room(), h.tall(), need)
+            TableGrip.TALL -> g.sized(g.width, g.height + dy, h.room(), h.tall(), need)
             TableGrip.ROWS -> g.rowsTo(g.rows.size + (dy / maxOf(26 * u, g.rows.last().size)).roundToInt(), h.tall(), need)
             TableGrip.COLS -> { val each = g.width / g.cols.size; val full = h.room() - g.width < each; val n = g.cols.size + (dx / if (full && dx > 0) 14 * u else each).roundToInt()
                 g.colsTo(n, h.room(), need).also { if (it.cols.size < n) said = FULL } }
@@ -156,7 +171,8 @@ internal class TableDesk(private val model: NotesModel) {
     }
     fun drop(keep: Boolean) {
         val d = draft; val h = held?.first; draft = null; held = null
-        if (keep && d != null && h != null) commit(h, d.grid, d.element.x, d.element.y)
+        if (keep && d != null && h != null && d.element.textScale != h.e.textScale) { if (free(h)) { val (a, b) = h.sheet.scaled(h.e, d.element.textScale / h.e.textScale); model.swap(h.page.id, h.e.layerId, a, b, true, false) } }
+        else if (keep && d != null && h != null) commit(h, d.grid, d.element.x, d.element.y)
     }
 
     // ---- 줄과 칸
@@ -263,9 +279,14 @@ internal class TableDesk(private val model: NotesModel) {
 
     // ---- 새 표
 
+    /** 처음 놓는 표의 한 칸. 마지막에 쓴 크기를 기억한다 */
+    private val kept by lazy { app.getSharedPreferences("table", android.content.Context.MODE_PRIVATE) }
     /** 지금 쪽에 표를 놓는다. 공책에서는 쓴 것 아래에, 자리가 없거나 PDF면 보던 곳에 놓는다 */
     fun add(rows: Int, cols: Int, middle: Float?) { val page = model.document?.sheets?.getOrNull(model.current)?.page ?: return; val u = unit(page)
-        put(Grid.of("", rows, cols, minOf(110f, (page.width / u - 2 * EDGE) / cols), ROW), middle) }
+        val all = page.width / u - 2 * EDGE
+        // 처음에는 쪽 너비의 절반쯤이다. 그다음부터는 지난번 칸 크기로 놓는다
+        val w = kept.getFloat("w", 0f).takeIf { it > 0 } ?: (all * .55f / cols).coerceIn(40f, 90f)
+        put(Grid.of("", rows, cols, minOf(w, all / cols), kept.getFloat("h", 0f).takeIf { it > 0 } ?: 30f), middle) }
     fun add(form: TableForm, middle: Float?) { Grid.decode(form.grid)?.let { put(it, middle) } }
     private fun put(small: Grid, middle: Float?) {
         val sheet = model.document?.sheets?.getOrNull(model.current) ?: return; val page = sheet.page

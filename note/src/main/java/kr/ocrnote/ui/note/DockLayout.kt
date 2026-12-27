@@ -187,7 +187,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, root: NotesMod
                         ink.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(ink) }
                         else -> {
                             val sheet = model.document?.sheets?.getOrNull(model.current)
-                            BrushPanel(ink, Modifier, clearTapes = if (sheet == null || sheet.tapes().isEmpty()) null else ({ ink.closePanel(); model.clearTapes(sheet.page.id); Unit }))
+                            BrushPanel(ink, Modifier, emptying(model, sheet?.page?.id))
                         }
                     }
                 }

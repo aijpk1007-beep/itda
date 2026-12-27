@@ -41,7 +41,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke as Outline
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.*
@@ -262,7 +262,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         if (time < lastTime || !pos.x.isFinite() || !pos.y.isFinite()) return
         val dt = if (lastTime == Long.MIN_VALUE) 0 else (time - lastTime).toInt()
         lastTime = time
-        val raw = InkPoint(scale.points(pos.x), scale.points(pos.y), pressure, dt, tilt.coerceIn(0f, 1.5707963f))
+        val raw = InkPoint(scale.x(pos.x), scale.y(pos.y), pressure, dt, tilt.coerceIn(0f, 1.5707963f))
         val previous = tip
         path.add(raw)
         if (selecting) {
@@ -312,7 +312,9 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         }
     }
 
+    var rubbed: ((InkPoint) -> Unit)? = null
     private fun rub(raw: InkPoint) {
+        rubbed?.invoke(raw)
         val previous = tip
         val current = changed ?: sheet.strokes
         var edits: MutableList<Stroke>? = null
@@ -442,6 +444,8 @@ internal class PageInk {
     private class Pressed(val pageId: String, val tapeId: String)
     private var pressed by mutableStateOf<Pressed?>(null)
     private var bufferOrigin = IntOffset.Zero
+    /** 종이의 (0, 0)에서 앞 버퍼의 왼쪽 위까지 */
+    private fun origin(s: PageScale) = if (s.ox == 0f && s.oy == 0f) bufferOrigin else bufferOrigin - Offset(s.ox, s.oy).round()
     private var surface: PenSurface? = null
     private var chisel: ChiselSurface? = null
     // Compose owns the page-local coordinates and pointer identity. The spy supplies only
@@ -514,6 +518,8 @@ internal class PageInk {
                         val canceled = canceledUpTime
                         canceledUpTime = null
                         val pen = event.changes.firstOrNull { it.isPen() && it.pressed }
+                        // 이음판에서 손을 골랐으면 S펜도 판을 옮긴다. 펜 단추나 펜 뒤쪽의 지우개만 받는다
+                        if (model.board?.idle == true && writing == null && !(pen != null && (pen.type == PointerType.Eraser || pen.changedToDownIgnoreConsumed() && axes?.sideButton == true && model.ink.penButton.erases))) continue
                         val finger = pen == null && event.changes.none { it.isPen() }
                         // 고른 그림에 두 손가락을 대면 쪽이 아니라 그림이 벌어지고 돈다
                         val two = event.changes.filter { it.pressed }
@@ -544,7 +550,7 @@ internal class PageInk {
                             val sheet = model.document?.sheets?.find { it.page.id == pageId }
                             val picture = sheet?.elements?.find { it.id == model.selected && it.type == BlockType.IMAGE && (sheet.page.retryFrom == null || it.layerId == sheet.activeId) }
                             val middle = (two[0].position + two[1].position) / 2f
-                            if (picture != null && picture.tilt.contains(InkPoint(transform.points(middle.x), transform.points(middle.y)), transform.points(32 * density))) {
+                            if (picture != null && picture.tilt.contains(InkPoint(transform.x(middle.x), transform.y(middle.y)), transform.points(32 * density))) {
                                 live = null; writing = null; moving = null; gesture = null; pressed = null
                                 twist = Twist(picture, two[0].id, two[1].id, two[0].position to two[1].position)
                                 model.twisting = true; turning = Notch(picture.angle, true)
@@ -560,9 +566,9 @@ internal class PageInk {
                             if (c == null || pen != null || two.size > 1 || c.isConsumed && !c.pressed) { model.tables.drop(false); table = null }
                             else if (!c.pressed) {
                                 if (model.tables.draft != null) model.tables.drop(true)
-                                else if (!far) model.tables.tap(pageId, InkPoint(transform.points(c.position.x), transform.points(c.position.y)), model.ink.text)
+                                else if (!far) model.tables.tap(pageId, InkPoint(transform.x(c.position.x), transform.y(c.position.y)), model.ink.text)
                                 table = null
-                            } else if (far) model.tables.sweep(InkPoint(transform.points(from.x), transform.points(from.y)), InkPoint(transform.points(c.position.x), transform.points(c.position.y)))
+                            } else if (far) model.tables.sweep(InkPoint(transform.x(from.x), transform.y(from.y)), InkPoint(transform.x(c.position.x), transform.y(c.position.y)))
                             if (pen == null && two.size < 2) { event.changes.forEach { it.consume() }; continue }
                         }
                         if (writing != null && finger && event.changes.count { it.pressed } > 1) {
@@ -582,8 +588,8 @@ internal class PageInk {
                                 val now = SystemClock.uptimeMillis()
                                 if (laserTrail == null && tip.pressed) laserTrail = board.begin(pageId, model.ink)
                                 laserTrail?.let { trail ->
-                                    if (tip.pressed) board.add(trail, transform.points(tip.position.x),
-                                        transform.points(tip.position.y), now)
+                                    if (tip.pressed) board.add(trail, transform.x(tip.position.x),
+                                        transform.y(tip.position.y), now)
                                     else { board.lift(trail, now); laserTrail = null }
                                 }
                                 event.changes.forEach { it.consume() }
@@ -597,7 +603,7 @@ internal class PageInk {
                         if (start != null && start.changedToDownIgnoreConsumed() && model.locked) {
                             // 필기 잠금: 가리개를 열고 바로가기로 가는 것만 된다
                             val sheet = model.document?.sheets?.find { it.page.id == pageId } ?: continue
-                            val point = InkPoint(transform.points(start.position.x), transform.points(start.position.y))
+                            val point = InkPoint(transform.x(start.position.x), transform.y(start.position.y))
                             writing = start.id; downTime = start.uptimeMillis; landed = start.position; strayed = 0f; live = null; moving = null; pressed = null
                             gesture = ElementGesture(start, sheet.page, null, null, false, false, density).also { g -> g.tape = sheet.tapes().lastOrNull { it.points.tapeHolds(it.width, point) } }
                             continue
@@ -613,7 +619,7 @@ internal class PageInk {
                             val typed = model.tables.typing != null
                             model.tables.touched()
                             if (start.type == PointerType.Touch && !(model.ink.finger && !model.player.open && !model.ink.text) && !model.ink.lasso && !model.ink.shapes && !guard.rejectFinger &&
-                                model.tables.holds(pageId, InkPoint(transform.points(start.position.x), transform.points(start.position.y)))) {
+                                model.tables.holds(pageId, InkPoint(transform.x(start.position.x), transform.y(start.position.y)))) {
                                 if (typed) focus.clearFocus()
                                 table = start.id to start.position; writing = null; gesture = null; live = null
                                 start.consume()
@@ -631,7 +637,7 @@ internal class PageInk {
                             // S펜으로 글자 쓰기를 켰으면 획을 모아 글자로 넣는다
                             if (model.ink.text && start.type == PointerType.Stylus && !sideButton && model.penWords.works && !model.busy && model.importing == null) {
                                 val sheet = model.document?.sheets?.find { it.page.id == pageId }
-                                if (sheet != null && model.writable(sheet)) { spelling = true; model.penWords.down(sheet.page, InkPoint(transform.points(start.position.x), transform.points(start.position.y)), start.uptimeMillis) }
+                                if (sheet != null && model.writable(sheet)) { spelling = true; model.penWords.down(sheet.page, InkPoint(transform.x(start.position.x), transform.y(start.position.y)), start.uptimeMillis) }
                                 start.consume(); continue
                             }
                             // 글로 쓰다가 S펜을 대면 펜으로 바뀐다. 그 획부터 바로 써진다
@@ -639,7 +645,7 @@ internal class PageInk {
                             val sheet = model.document?.sheets?.find { it.page.id == pageId }
                             if (sheet != null && !model.busy && model.importing == null) {
                                 val erase = model.ink.erasing || start.type == PointerType.Eraser || sideButton
-                                val point = InkPoint(transform.points(start.position.x), transform.points(start.position.y))
+                                val point = InkPoint(transform.x(start.position.x), transform.y(start.position.y))
                                 val draw = pen != null || (model.ink.finger && !model.player.open && !model.ink.text) || model.ink.lasso || model.ink.shapes
                                 if (!model.ink.lasso && !model.ink.shapes && !sideButton && start.type != PointerType.Eraser) {
                                     val visible = sheet.layers.filter { it.visible && (sheet.page.retryFrom == null || it.id == sheet.activeId) }
@@ -677,9 +683,9 @@ internal class PageInk {
                                         it.pageId == sheet.page.id && it.layerId == sheet.activeId }?.items
                                     val handle = selection?.bounds?.handle(point, transform.points(16.dp.toPx()))
                                     if (handle == null) model.picked = null
-                                    live = Session(sheet, model.ink, erase, selection, handle, surface, bufferOrigin, chisel).also {
+                                    live = Session(sheet, model.ink, erase, selection, handle, surface, origin(transform), chisel).also {
                                         it.rows = { textRows.values.flatten() }
-                                        it.shield(sheet, model)
+                                        it.shield(sheet, model); it.rubbed = model.board?.let { b -> b::rub }
                                         model.ink.barOpen = false
                                         it.selectShape(point,model.ink,transform.points(16.dp.toPx()))
                                         if (model.ink.shapeId == null) model.ink.shapeMenu = false
@@ -694,15 +700,15 @@ internal class PageInk {
                         strayed = maxOf(strayed, (change.position - landed).getDistance())
                         if (spelling) {
                             val words = model.penWords; event.changes.forEach { it.consume() }
-                            change.forEachMoveSample { _, past -> words.move(transform.points(past.position.x), transform.points(past.position.y), past.uptimeMillis) }
-                            if (change.pressed) words.move(transform.points(change.position.x), transform.points(change.position.y), change.uptimeMillis)
+                            change.forEachMoveSample { _, past -> words.move(transform.x(past.position.x), transform.y(past.position.y), past.uptimeMillis) }
+                            if (change.pressed) words.move(transform.x(change.position.x), transform.y(change.position.y), change.uptimeMillis)
                             else {
                                 spelling = false; writing = null
                                 if (canceled == change.uptimeMillis || hover?.closing == true) words.cancel()
                                 // 쓰던 중이 아닐 때 톡 찍으면 커서만 옮긴다
                                 else if (words.empty && isElementTap(strayed, change.uptimeMillis - downTime)) {
                                     words.cancel(); words.put = null
-                                    val at = InkPoint(transform.points(change.position.x), transform.points(change.position.y)); val body = model.document?.sheets?.find { it.page.id == pageId }?.let(model::bodyOf)
+                                    val at = InkPoint(transform.x(change.position.x), transform.y(change.position.y)); val body = model.document?.sheets?.find { it.page.id == pageId }?.let(model::bodyOf)
                                     model.write(pageId, body?.takeIf { it.box.containsPoint(at) }?.let { change.position - Offset(transform.screen(it.x), transform.screen(it.y)) })
                                 } else words.up()
                             }
@@ -717,7 +723,7 @@ internal class PageInk {
                         if (drawn != null && !drawn.erase && !interrupted && model.ink.penButton.erases &&
                             change.isPen() && change.uptimeMillis - downTime <= PEN_LATE_BUTTON_MS &&
                             axes?.let { it.sideButton && it.id == androidPenId && it.time == change.uptimeMillis } == true) {
-                            live = Session(drawn.sheet, model.ink, true, null, null, surface, bufferOrigin)
+                            live = Session(drawn.sheet, model.ink, true, null, null, surface, origin(transform))
                                 .also { it.shield(drawn.sheet, model); it.takeOver(drawn) }
                             gesture = null
                             model.picked = null
@@ -734,7 +740,7 @@ internal class PageInk {
                             if (model.player.open && !change.pressed && target == null && tape == null && sheetNow != null &&
                                 isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)) {
                                 // 재생 막대가 열려 있으면 획을 눌러 그 시점부터 듣는다.
-                                val point = InkPoint(transform.points(change.position.x), transform.points(change.position.y))
+                                val point = InkPoint(transform.x(change.position.x), transform.y(change.position.y))
                                 val hit = sheetNow.strokes.lastOrNull { line ->
                                     line.recordingId != null && line.tool != InkTool.TAPE &&
                                         sheetNow.layers.any { it.id == line.layerId && it.visible } &&
@@ -748,7 +754,7 @@ internal class PageInk {
                                 (change.isPen() || !guard.rejectFinger) &&
                                 isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)) {
                                 val doc = model.document
-                                val hit = doc?.shortcutAt(sheetNow, transform.points(change.position.x), transform.points(change.position.y))
+                                val hit = doc?.shortcutAt(sheetNow, transform.x(change.position.x), transform.y(change.position.y))
                                 if (hit != null) {
                                     live = null
                                     model.followShortcut(sheetNow, hit)
@@ -756,7 +762,7 @@ internal class PageInk {
                             }
                             if (!model.locked && !change.pressed && target == null && tape == null && !action.consume && !change.isPen() && !guard.rejectFinger && !action.wasSelected &&
                                 isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis) &&
-                                model.tables.tap(pageId, InkPoint(transform.points(change.position.x), transform.points(change.position.y)), model.ink.text)) {
+                                model.tables.tap(pageId, InkPoint(transform.x(change.position.x), transform.y(change.position.y)), model.ink.text)) {
                                 change.consume()
                                 live = null; writing = null; gesture = null
                                 continue
@@ -781,12 +787,13 @@ internal class PageInk {
                                     val tilt = target.tilt
                                     moving = target.with(when (action.handle) {
                                         TURN -> {
-                                            fun at(p: Offset) = InkPoint(transform.points(p.x), transform.points(p.y))
+                                            fun at(p: Offset) = InkPoint(transform.x(p.x), transform.y(p.y))
                                             if (turning == null) turning = Notch(target.angle, true)
                                             val n = notch(target.angle + bearing(tilt.center, at(change.position)) - bearing(tilt.center, at(action.down.position)))
                                             feel(n); tilt.copy(angle = n.angle)
                                         }
                                         -1 -> tilt.move(dx, dy, page.width, page.height)
+                                        in SIDE..SIDE + 3 -> tilt.stretch(action.handle - SIDE, dx, dy, page.width, page.height)
                                         else -> tilt.resize(action.handle, dx, dy, page.width, page.height)
                                     })
                                 } else {
@@ -800,7 +807,7 @@ internal class PageInk {
                                 live = null
                                 // 돌리는 손잡이를 톡 누르면 바로 선다
                                 if (action.handle == TURN && target != null) { model.replaceElement(pageId, target, target.copy(angle = 0f)); writing = null; gesture = null; continue }
-                                val box = target?.takeIf { it.type == BlockType.TEXT }?.let { e -> tickAt(e.text, textRows[e.id].orEmpty().flatten(), transform.points(change.position.x), transform.points(change.position.y)) }
+                                val box = target?.takeIf { it.type == BlockType.TEXT }?.let { e -> tickAt(e.text, textRows[e.id].orEmpty().flatten(), transform.x(change.position.x), transform.y(change.position.y)) }
                                 if (box != null) {
                                     // 네모를 누르면 글자판 없이 체크만 바뀐다
                                     model.type(target.id, kr.ocrnote.core.note.Typed(box, Formatting.read(target.formatting, target.text.length), model.editing?.takeIf { it.id == target.id }?.value?.selection?.end ?: 0, null))
@@ -915,8 +922,9 @@ internal class PageInk {
         val drag = moving
         val shaped = model.tapeShown
         val drafted = model.tables.draft?.takeIf { it.pageId == original.page.id }
-        val carry = drafted?.carry
+        val carry = drafted?.carry ?: model.board?.carried?.takeIf { it.isNotEmpty() }
         val sheet = when {
+            drafted != null && drafted.ink.isNotEmpty() -> { val by = drafted.ink.associateBy { it.id }; original.copy(strokes = original.strokes.map { by[it.id] ?: it }, elements = original.elements.map { if (it.id == drafted.element.id) drafted.element else it }) }
             drafted != null -> original.copy(elements = original.elements.map { if (it.id == drafted.element.id) drafted.element else it })
             drag != null -> original.copy(elements = original.elements.map { if (it.id == drag.id) drag else it })
             preview != null && picked != null -> original.replacePicked(picked, preview)
@@ -939,7 +947,7 @@ internal class PageInk {
         val dims = model.player.takeIf { it.open }?.let { player -> player::dims }
         val compare = model.comparing[sheet.page.id] == true
         if (sheet.marks.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
-            scale(scale.pixelsPerPoint, pivot = Offset.Zero) { drawContext.canvas.nativeCanvas.drawMarks(sheet.page, sheet.marks) }
+            onPaper(scale) { drawContext.canvas.nativeCanvas.drawMarks(sheet.page, sheet.marks) }
         }
         for (layer in sheet.layers.filter { it.visible || (compare && it.hiddenForRetry) }) key(layer.id) {
             Box(Modifier.matchParentSize().alpha(if (layer.hiddenForRetry) .42f else 1f)) {
@@ -979,7 +987,7 @@ internal class PageInk {
                     color = PaperColors.selection.toArgb()
                     strokeWidth = scale.points(2.dp.toPx())
                 }
-                scale(scale.pixelsPerPoint, pivot = Offset.Zero) {
+                onPaper(scale) {
                     drawContext.canvas.nativeCanvas.drawPath(cache.get(target).tape?.edge ?: cache.get(target).path, border)
                 }
             }
@@ -995,7 +1003,7 @@ internal class PageInk {
         if (picked != null || current?.selecting == true) Canvas(Modifier.matchParentSize()) {
             val color = PaperColors.selection
             val weight = scale.points(1.5.dp.toPx())
-            scale(scale.pixelsPerPoint, pivot = Offset.Zero) {
+            onPaper(scale) {
                 if (current?.selecting == true && current.handle == null && current.tip != null) {
                     drawContext.canvas.nativeCanvas.drawPath(current.loop, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         style = Paint.Style.STROKE
@@ -1019,7 +1027,7 @@ internal class PageInk {
         }?.let { line ->
             Canvas(Modifier.matchParentSize()) {
                 val points = line.points.editable()
-                val handles = points.grips(scale.points(32.dp.toPx())).map { Offset(scale.screen(it.x),scale.screen(it.y)) }
+                val handles = points.grips(scale.points(32.dp.toPx())).map { Offset(scale.sx(it.x),scale.sy(it.y)) }
                 val color = PaperColors.selection
                 if (handles.size == 5) {
                     for (i in 0..3) drawLine(color,handles[i],handles[(i+1)%4],1.dp.toPx(),
@@ -1048,10 +1056,14 @@ internal class PageInk {
         if (current?.erase == true) Canvas(Modifier.matchParentSize()) {
             val tip = current.tip ?: return@Canvas
             drawCircle(PaperColors.selection, scale.screen(current.radius),
-                Offset(scale.screen(tip.x), scale.screen(tip.y)), style = Outline(1.dp.toPx()))
+                Offset(scale.sx(tip.x), scale.sy(tip.y)), style = Outline(1.dp.toPx()))
         }
     }
 }
+
+/** 종이의 치수로 그린다 */
+internal inline fun androidx.compose.ui.graphics.drawscope.DrawScope.onPaper(s: PageScale, block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) =
+    withTransform({ if (s.ox != 0f || s.oy != 0f) translate(s.ox, s.oy); scale(s.pixelsPerPoint, s.pixelsPerPoint, Offset.Zero) }, block)
 
 @Composable
 private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: PenSurface?, chisel: ChiselSurface?,
@@ -1068,7 +1080,7 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
         Matrix().apply { setScale(transform.pixelsPerPoint, transform.pixelsPerPoint) }
     }
     if (lines.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
-        scale(transform.pixelsPerPoint, pivot = Offset.Zero) {
+        onPaper(transform) {
             for (line in lines) {
                 val canvas = drawContext.canvas.nativeCanvas
                 // 재생 중에는 아직 쓰지 않은 시점의 획을 흐리게 한다.
@@ -1088,7 +1100,7 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
         }
     }
     if (live != null && !live.frontBuffered && !live.editingShape) Canvas(Modifier.matchParentSize()) {
-        if (live.tip != null) scale(transform.pixelsPerPoint, pivot = Offset.Zero) {
+        if (live.tip != null) onPaper(transform) {
             for (trace in live.traces) trace.draw(drawContext.canvas.nativeCanvas, renderer, matrix)
             live.previewDrawn()
         }

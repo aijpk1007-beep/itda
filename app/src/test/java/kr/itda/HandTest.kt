@@ -91,7 +91,7 @@ class HandTest {
         c.onNodeWithText("받기").performClick(); wait { c.onAllNodesWithContentDescription("후보 설비 점검").fetchSemanticsNodes().isNotEmpty() }; shot("hand-text")
         c.onNodeWithContentDescription("후보 설비 점검").press(); settle(); c.onNodeWithText("바꾸기").performClick(); settle(); shot("hand-text-done")
         assertEquals(listOf("draw"), sheet().strokes.map { it.id }); val e = sheet().elements.single(); assertEquals("설비 점검\n내일 회의", e.text); assertEquals(60f, e.x, 2f); assertTrue("${e.textScale}", e.textScale in .7f..1.4f)
-        c.onNodeWithContentDescription("실행 취소").press(); settle(); assertEquals(25, sheet().strokes.size); assertTrue(sheet().elements.isEmpty())
+        c.onNodeWithContentDescription("되돌리기").press(); settle(); assertEquals(25, sheet().strokes.size); assertTrue(sheet().elements.isEmpty())
     }
 
     @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi") fun `휴대폰에서도 글자로 바꾸고 글씨를 정리한다`() {
@@ -101,7 +101,7 @@ class HandTest {
         assertEquals(3f, low("a11") - low("a01"), .1f); c.onNodeWithText("크기도 고르게").performClick(); settle(); shot("hand-p-tidied")
         assertNotEquals(was, sheet().strokes.associateBy { it.id }); assertEquals(24, sheet().strokes.count { it.id != "draw" })
         assertTrue("${low("a01")} ${low("b01")}", listOf("a01", "b01").all { low(it) % 28f in 18f..28f })
-        c.onNodeWithContentDescription("실행 취소").press(); settle(); assertEquals(was, sheet().strokes.associateBy { it.id })
+        c.onNodeWithContentDescription("되돌리기").press(); settle(); assertEquals(was, sheet().strokes.associateBy { it.id })
     }
 
     @Test fun `글로 쓸 때 S펜으로 쓰면 글자로 들어간다`() {

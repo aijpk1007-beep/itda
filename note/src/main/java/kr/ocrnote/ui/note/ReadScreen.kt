@@ -240,7 +240,8 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val config = LocalConfiguration.current
     val screen = config.screenWidthDp
     val flat = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val both = r.mode == ReadMode.BOTH && wide
+    val desk = LocalDesk.current
+    val both = r.mode == ReadMode.BOTH && (wide || desk != null)
     val side = wide && !both && (r.side ?: (screen >= 1280)) && !r.full
     val spread = wide && flat && !both && !r.window
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -251,7 +252,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
             ReadTools(r, wide, { say("가져갈 부분을 둘러싸세요") }) {
                 if (wide) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 24.dp).background(p.ln)); ReadTabs(r, shelf, doc, Modifier.weight(1f)) { r.sheet = ReadSheet.Books } }
                 else {
-                    Spacer(Modifier.weight(1f)); kr.itda.ui.Pair2(listOf(0 to "문서", 2 to "노트"), 0, p.view) { if (it == 2) toNote() }
+                    Spacer(Modifier.weight(1f)); if (desk == null) kr.itda.ui.Pair2(listOf(0 to "문서", 2 to "노트"), 0, p.view) { if (it == 2) toNote() }
                     if (outside != null) Tying(r, doc, outside, Modifier.padding(start = 2.dp), true)
                 }
             }
@@ -311,8 +312,9 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
     val page = doc.sheets[r.book.current.coerceIn(doc.sheets.indices)].page
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = LocalBarRoom.current, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (LocalBarOpen.current) return@Row
-        if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("문서 닫고 뒤로", p.view, p.viewB) { outside?.leave?.invoke() }
-        Column(Modifier.weight(1f)) {
+        val desk = LocalDesk.current
+        if (desk != null) desk.lead() else if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("문서 닫고 뒤로", p.view, p.viewB) { outside?.leave?.invoke() }
+        if (desk != null && !wide) { desk.views(); Spacer(Modifier.weight(1f)) } else Column(Modifier.weight(1f)) {
             Row(Modifier.tap("최근 문서") { r.sheet = ReadSheet.Books }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 T(doc.note.displayTitle, 16.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)
                 Icon(Glyph.DOWN, 13.dp, p.mut)
@@ -322,7 +324,7 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
             }
         }
         if (wide) {
-            kr.itda.ui.Pair2(listOf(0 to "문서", 1 to "나란히", 2 to "노트"), if (r.mode == ReadMode.BOTH) 1 else 0, p.view, Modifier.padding(horizontal = 6.dp)) {
+            if (desk != null) desk.views() else kr.itda.ui.Pair2(listOf(0 to "문서", 1 to "나란히", 2 to "노트"), if (r.mode == ReadMode.BOTH) 1 else 0, p.view, Modifier.padding(horizontal = 6.dp)) {
                 r.window = false
                 when (it) { 0 -> r.mode = ReadMode.BOOK; 1 -> ready { r.mode = ReadMode.BOTH; r.pick = null }; else -> note() }
             }
@@ -414,7 +416,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
         }
         if (at < 0) BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
         if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
-            if (r.tool == ReadTool.PEN) BrushPanel(r.root.ink, Modifier.widthIn(max = 420.dp)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
+            if (r.tool == ReadTool.PEN) BrushPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
             }
         }
@@ -515,6 +517,7 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
                 T(t, 14.sp, color = if (on) p.note else p.ink, weight = FontWeight.SemiBold, lines = 1)
             }
             act("노트에", where) { if (r.beside) attach(target) else where = !where }
+            outside?.board?.invoke()?.let { put -> act("판에") { r.material(pick)?.let { m -> put(m, if (pick.box) "" else pick.text.trim()) }; r.pick = null } }
             act("잇기") { r.material(pick)?.let { m -> r.pick = null; outside?.tie?.invoke(listOf(m), null) } }
             act(if (old?.memo?.isNotEmpty() == true) "메모 고치기" else "스티커") { r.sheet = ReadSheet.Memo(pick) }
             if (old != null) act("지우기") { if (r.unmark()) outside?.say?.invoke("표시를 지웠어요", null) { r.book.replay(true) } }

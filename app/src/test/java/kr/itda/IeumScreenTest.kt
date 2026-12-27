@@ -1,5 +1,8 @@
 package kr.itda
 
+import org.junit.Assert.assertEquals
+import androidx.compose.ui.test.click
+import kr.itda.ui.ieum.Hand
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -134,5 +137,51 @@ class IeumScreenTest {
         hit("켜기"); assertTrue(s.prefs.ties.web); c.onNodeWithContentDescription("찾을 말이나 주소").assertExists(); shot("ie-p-net2")
         c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); shot("ie-p-net3"); assertEquals("https://example.com/pump", ie.url)
         hit("주소"); assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.ref == "https://example.com/pump" })
+    }
+
+    private fun at(t: String) = c.onNodeWithContentDescription(t).fetchSemanticsNode().boundsInRoot
+    private fun drag(a: Offset, b: Offset) { c.onRoot().performTouchInput { down(a); repeat(12) { moveTo(a + (b - a) * ((it + 1) / 12f), 16) }; advanceEventTime(300); up() }; settle() }
+    private fun wide(ie: IeumState, x: String) = IeumDesk(ie.now!!.things, ie.sizes).size(ie.pan, x)
+
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `판이 손끝을 따라오고 크기를 바꾸고 점으로 잇는다`() {
+        open(); c.runOnIdle { ie.open("i1") }; settle(); val d = ie.camera().density
+        // 빈 곳을 밀면 1:1로 따라온다
+        val x0 = ie.camera().x; val r = at("이음판"); drag(Offset(r.right - 60 * d, r.top + 500 * d), Offset(r.right - 260 * d, r.top + 500 * d)); assertEquals(-200 * d, ie.camera().x - x0, 26 * d)
+        c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 90f, 1f); ie.sel = "w" }; settle(); shot("ie-t-grips"); val u = ie.camera().unit
+        val (w, h) = wide(ie, "w"); var b = at("카드 작업 전 안전 확인")
+        // 모서리는 같은 비율, 옆은 가로만
+        drag(b.bottomRight, b.bottomRight + Offset(w * u * .5f, h * u * .5f)); wide(ie, "w").let { (a, z) -> assertEquals(w * 1.5f, a, 4f); assertEquals(w / h, a / z, .05f) }; shot("ie-t-big"); assertEquals("원래 크기로", ie.natural("w"))
+        b = at("카드 작업 전 안전 확인"); drag(Offset(b.right, b.center.y), Offset(b.right + 80 * u, b.center.y)); wide(ie, "w").let { (a, z) -> assertEquals(w * 1.5f + 80, a, 4f); assertEquals(h * 1.5f, z, 2f) }; assertEquals("원래 비율로", ie.natural("w")); hit("원래 비율로"); wide(ie, "w").let { (a, z) -> assertEquals(w / h, a / z, .05f) }
+        c.runOnIdle { ie.undo(); ie.undo(); ie.undo() }; settle(); assertEquals(w, wide(ie, "w").first, .1f); assertTrue(ie.canRedo); c.runOnIdle { ie.redo() }; settle(); assertEquals(w * 1.5f, wide(ie, "w").first, 4f); c.runOnIdle { ie.undo() }; settle()
+        // 이음 점을 다른 카드까지 끈다
+        c.runOnIdle { ie.sel = "x" }; settle(); b = at("카드 11시까지 끝내기"); val n = ie.pan.lines.size; val to = at("카드 작업 전 안전 확인").center; drag(Offset(b.right + 30 * d, b.center.y), to); assertEquals(n + 1, ie.pan.lines.size); assertTrue("x" to "w" in ie.pan.lines)
+        // 선을 눌러 푼다
+        val desk = IeumDesk(ie.now!!.things, ie.sizes); val p = kr.itda.ui.ieum.curve(desk.room(ie.pan, "event:d")!!.mid, desk.room(ie.pan, "p")!!.mid, .5f); val o = ie.camera().on(p) + at("이음판").topLeft; c.runOnIdle { ie.sel = null; ie.cord = null }; settle(); c.onRoot().performTouchInput { click(o) }; settle(); assertNotNull(ie.cord); shot("ie-t-cord"); hit("이음 풀기"); assertEquals(n, ie.pan.lines.size)
+        // 묶음을 키우면 든 것이 함께 커진다
+        c.runOnIdle { ie.sel = "g1" }; settle(); b = at("묶음 챙길 것"); val t1 = wide(ie, "todo:t1").first; drag(b.bottomRight, b.bottomRight + Offset(b.width * .5f, b.height * .5f)); assertEquals(t1 * 1.5f, wide(ie, "todo:t1").first, t1 * .08f); shot("ie-t-group"); c.runOnIdle { ie.sel = "g1"; ie.coloring = "g1" }; shot("ie-t-color")
+    }
+
+    @Test fun `날짜에 묶으면 달력에도 보이고 메모는 판에만 있다`() {
+        val s = open(); c.runOnIdle { ie.open("i1"); ie.sel = "p" }; settle(); hit("날짜에 묶기"); assertEquals("p", ie.tying); shot("ie-p-tying"); hit("이날에 묶기"); val iso = "date:${s.today}"; assertTrue(iso in ie.pan); assertTrue(ie.pan.lines.any { it == "p" to iso || it == iso to "p" }); shot("ie-p-tied"); assertEquals(1, ie.ofDate(s.today).size)
+        c.runOnIdle { s.tab = 1; s.openDay(s.today, true) }; settle(); shot("ie-p-datecal"); c.onAllNodesWithText("전기설비 점검 준비").onFirst().assertExists()
+        // 새 메모는 이 판에만 있고 비우면 사라진다
+        val memos = s.memos.size; c.runOnIdle { s.dayOpen = false; s.tab = 4; ie.panel = Source.WRITE }; settle(); shot("ie-p-memos"); hit("＋ 새 메모"); val id = ie.naming!!; c.onNodeWithContentDescription("이름").performTextInput("절연장갑 확인"); hit("저장"); assertEquals("절연장갑 확인", ie.now!![id]!!.text); assertTrue(ie.now!![id]!!.own); assertEquals(memos, s.memos.size); assertEquals(id, Ieum.read("i1", "", ie.now!!.body()).things[id]!!.id)
+        c.runOnIdle { ie.sel = id }; settle(); shot("ie-p-memo"); c.onNodeWithText("Home에도").performScrollTo().performClick(); settle(); assertEquals(memos + 1, s.memos.size); assertFalse(id in ie.pan); val t = ie.now!!.things.values.first { ie.title(it) == "절연장갑 확인" }; assertTrue(ie.loose(t)); c.runOnIdle { ie.memoHome(t.id) }; settle(); assertEquals(memos, s.memos.size)
+        val n = ie.pan.spots.size; c.runOnIdle { ie.newMemo() }; settle(); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(n, ie.pan.spots.size)
+    }
+
+    @Test fun `휴대폰에서 노트의 펜으로 쓴다`() = ink("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 노트의 펜으로 쓴다`() = ink("t")
+    private fun ink(k: String) {
+        open(); c.runOnIdle { ie.open("i2") }; settle(); hit("펜"); assertEquals(Hand.PEN, ie.hand); c.runOnIdle { ie.pen!!.finger = true }; shot("ie-$k-pen"); val r = at("이음판"); val d = ie.camera().density
+        fun line(x: Float, y: Float) = drag(Offset(r.left + x * d, r.top + y * d), Offset(r.left + (x + 60) * d, r.top + (y + 6) * d))
+        val before = ie.pan.spots.size
+        line(60f, 260f); assertEquals(before + 1, ie.pan.spots.size); val t = ie.now!!.things.values.first { it.kind == ThingKind.INK }; assertEquals(1, t.lines.size); line(70f, 285f); assertEquals(before + 1, ie.pan.spots.size); assertEquals(2, ie.now!![t.id]!!.lines.size); shot("ie-$k-wrote")
+        c.runOnIdle { ie.undo() }; settle(); assertEquals(1, ie.now!![t.id]!!.lines.size); c.runOnIdle { ie.redo() }; settle(); assertEquals(2, ie.now!![t.id]!!.lines.size)
+        // 손으로 바꾸면 쓴 것이 한 덩어리로 움직이고 커진다
+        hit("손"); val p0 = ie.pan.spots.getValue(t.id); var b = at("카드 손글씨"); drag(b.center, b.center + Offset(0f, 60 * d)); assertTrue(ie.pan.spots.getValue(t.id).y > p0.y + 20); assertEquals(2, ie.now!![t.id]!!.lines.size); c.runOnIdle { ie.sel = t.id }; settle(); shot("ie-$k-inksel"); b = at("카드 손글씨"); val w0 = wide(ie, t.id).first
+        drag(b.bottomRight, b.bottomRight + Offset(b.width, b.height)); assertEquals(w0 * 2, wide(ie, t.id).first, w0 * .12f); shot("ie-$k-inkbig")
+        // 다시 읽어도 그대로다
+        val back = Ieum.read("i2", "", ie.now!!.body()); assertEquals(ie.now!![t.id], back[t.id])
     }
 }

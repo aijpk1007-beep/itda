@@ -7,7 +7,15 @@ const val LINE = 28f
 private const val INNER = PAGE_WIDTH - 2 * MARGIN
 private const val BODY = PAGE_HEIGHT - 2 * MARGIN
 
-data class PageScale(val pixelsPerPoint: Float) {
+/** [ox], [oy]는 종이의 왼쪽 위가 화면에 놓인 자리(px)다. 노트의 쪽은 0이고, 끝없는 이음판은 미는 만큼 바뀐다 */
+data class PageScale(val pixelsPerPoint: Float, val ox: Float = 0f, val oy: Float = 0f) {
+    /** 화면의 자리를 종이의 자리로 */
+    fun x(px: Float) = (px - ox) / pixelsPerPoint
+    fun y(px: Float) = (px - oy) / pixelsPerPoint
+    /** 종이의 자리를 화면의 자리로 */
+    fun sx(pt: Float) = pt * pixelsPerPoint + ox
+    fun sy(pt: Float) = pt * pixelsPerPoint + oy
+    // 아래 둘은 길이만 바꾼다
     fun screen(pt: Float) = pt * pixelsPerPoint
     fun points(px: Float) = px / pixelsPerPoint
 }

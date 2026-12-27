@@ -81,6 +81,8 @@ class Outside(
     val leave: () -> Unit = {},
     /** 일정과 노트와 문서를 한 번에 찾는 창 */
     val find: (() -> Unit)? = null,
+    /** 책상에서만: 고른 부분이나 글을 이 프로젝트의 판에 놓는다 */
+    val board: () -> ((Material, text: String) -> Unit)? = { null },
 )
 class TodayBook(val noteId: String, val pageId: String?, val title: String, val text: String, val go: () -> Unit)
 /** 쪽의 한 부분이 이어진 곳 */
