@@ -32,6 +32,7 @@ import kr.ocrnote.scan.recognizeRows
 import kr.ocrnote.scan.AndroidPages
 import kr.ocrnote.ui.*
 import java.io.File
+import kotlin.math.roundToInt
 
 @Composable
 internal fun bookPicker(model: NotesModel): () -> Unit {
@@ -64,12 +65,14 @@ private class SystemImages(file: File) : PdfImages {
 }
 
 private const val SMALL = 900
+/** 또렷한 그림을 둘 자리. 태블릿의 한 쪽이 27MB쯤이라 앞뒤 쪽까지 남도록 기기의 크기에 맞춘다 */
+private val ROOM = (Runtime.getRuntime().maxMemory() / 3).coerceIn(32L shl 20, 192L shl 20).toInt()
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class BookRenderer {
     private data class ImageKey(val source: File, val index: Int, val edge: Int)
 
-    private val images = object : LruCache<ImageKey, Bitmap>(32 shl 20) {
+    private val images = object : LruCache<ImageKey, Bitmap>(ROOM) {
         override fun sizeOf(key: ImageKey, value: Bitmap) = value.byteCount
     }
     /** 또렷한 그림은 몇 장이면 밀려난다. 다시 나온 쪽이 비어 보이지 않게 작은 것을 따로 둔다 */
@@ -94,6 +97,8 @@ internal class BookRenderer {
             file = source
         }
         return checkNotNull(renderer).render(index, edge).also { made ->
+            // 화면에 처음 보일 때 멈칫하지 않게 미리 올려 둔다
+            made.prepareToDraw()
             images.put(key, made)
             val at = source to index; val most = maxOf(made.width, made.height)
             if (small.get(at) == null && most > 0) small.put(at, if (most <= SMALL) made else Bitmap.createScaledBitmap(made, (made.width * SMALL / most).coerceAtLeast(1), (made.height * SMALL / most).coerceAtLeast(1), true))
@@ -118,6 +123,10 @@ internal class BookRenderer {
         }
         return checkNotNull(renderer).part(index, x, y, w, h, px)
     }
+
+    /** 앱이 뒤로 가면 자리를 비운다. 작은 것은 남겨 돌아왔을 때 바로 보인다 */
+    fun trim() = images.trimToSize(32 shl 20)
+    fun has(source: File, index: Int, edge: Int) = images.get(ImageKey(source, index, edge)) != null
 
     // 본문이나 이전 열 배치에서 이미 그린 쪽은 단일 PDF 작업 큐를 기다리지 않는다.
     fun cachedPreview(source: File, index: Int, edge: Int): Bitmap? {
@@ -145,7 +154,8 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
     val context = LocalContext.current.applicationContext
     val renderer = model.renderer
     val edge = with(LocalDensity.current) { (width * maxOf(1f, page.height / page.width)).roundToPx() }
-    val initial = if (preview) edge.coerceIn(128, 768) else (edge / model.zoom).toInt().coerceIn(256, 1920)
+    val wide = with(LocalDensity.current) { width.toPx() }
+    val initial = if (preview) edge.coerceIn(128, 768) else (edge / model.zoom).toInt().coerceIn(256, 1080)
     var bitmap by remember(page.id) { mutableStateOf(runCatching { renderer.ready(pdfFile(context.filesDir, page.pdfId!!), page.pdfPage!!) }.getOrNull()) }
     // 금방 나올 쪽에는 글을 비추지 않는다
     var slow by remember(page.id) { mutableStateOf(false) }
@@ -163,10 +173,24 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
             if (preview) bitmap = renderer.cachedPreview(source, index, initial) ?: render(initial)
             else if (bitmap == null) bitmap = render(initial)
             if (!preview) {
-                delay(220)
                 val target = edge.coerceIn(128, 3072)
-                if (bitmap?.let { maxOf(it.width, it.height) } != target)
-                    bitmap = render(target)
+                if (renderer.has(source, index, target)) bitmap = render(target)
+                else {
+                    // 빨리 넘기는 중인 쪽과 크기를 바꾸는 중에는 또렷하게 그리지 않는다
+                    delay(if (model.zoom > 1f) 220 else 90)
+                    if (bitmap?.let { maxOf(it.width, it.height) } != target) bitmap = render(target)
+                }
+                // 넘기면 바로 보이게 앞뒤 쪽을 미리 그려 둔다
+                if (model.zoom <= 1f) {
+                    delay(160)
+                    val all = model.document?.sheets.orEmpty(); val at = all.indexOfFirst { it.page.id == page.id }
+                    for (i in listOf(1, -1, 2)) {
+                        val next = all.getOrNull(at + i)?.page?.takeIf { at >= 0 && it.pdfId != null } ?: continue
+                        val file = pdfFile(context.filesDir, next.pdfId!!)
+                        val size = (wide * maxOf(1f, next.height / next.width)).roundToInt().coerceIn(128, 3072)
+                        if (!renderer.has(file, next.pdfPage!!, size)) runCatching { withContext(renderer.worker) { renderer.render(file, next.pdfPage!!, size) } }.onFailure { if (it is CancellationException) throw it }
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -127,9 +127,7 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val weeks = remember(month, s.prefs.mondayFirst) { monthWeeks(month, s.prefs.mondayFirst) }
-    val chips = remember(month, s.prefs.mondayFirst) { mutableStateMapOf<ChipKey, Pair<Event, Rect>>() }
-    val cells = remember(month, s.prefs.mondayFirst) { mutableStateMapOf<LocalDate, Rect>() }
-    var root by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val spots = remember(month, s.prefs.mondayFirst) { Spots() }
     var carry by remember { mutableStateOf<Carry?>(null) }
     /** 들었다 놓은 손가락이 칸을 누른 것으로 세지지 않게 한다 */
     var lifted by remember { mutableStateOf(false) }
@@ -137,13 +135,13 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
     LaunchedEffect(carry != null) { s.carrying = carry != null }
     DisposableEffect(Unit) { onDispose { s.carrying = false } }
 
-    fun place(c: LayoutCoordinates): Rect? = root?.takeIf { it.isAttached && c.isAttached }?.localBoundingBoxOf(c, false)
-    fun cellAt(o: Offset) = cells.entries.firstOrNull { it.value.contains(o) }?.key
+    fun cellAt(o: Offset) = spots.day(o)
+    val onPick = remember(s, wide) { { d: LocalDate -> if (lifted) lifted = false else s.pick(d, !wide) } }
 
     LaunchedEffect(month, s.day, s.band, view) {
         // 고른 주가 화면 안에 들어오게 한다
         withFrameNanos { }
-        val r = cells[s.day] ?: return@LaunchedEffect
+        val r = spots.of(s.day) ?: return@LaunchedEffect
         val extra = if (!wide && s.band) with(density) { 290.dp.toPx() } else 0f
         val target = when {
             r.top < scroll.value -> r.top
@@ -169,11 +167,11 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
 
     Box(Modifier.fillMaxSize().onSizeChanged { view = it.height.toFloat() }.verticalScroll(scroll)) {
         Column(
-            Modifier.fillMaxWidth().onGloballyPositioned { root = it }
+            Modifier.fillMaxWidth().onPlaced { spots.root = it }
                 .pointerInput(month) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { o ->
-                            val e = chips.values.lastOrNull { it.second.contains(o) }?.first
+                            val e = spots.event(o)
                             if (e != null) {
                                 lifted = true
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -186,16 +184,8 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
                 },
         ) {
             weeks.forEach { week ->
-                Week(s, month, week, wide, carry?.event?.id, carry?.to,
-                    onCell = { d, c -> place(c)?.let { cells[d] = it } },
-                    onChip = { e, d, c -> place(c)?.let { chips[ChipKey(e.id, d)] = e to it } },
-                    offChip = { e, d -> chips.remove(ChipKey(e.id, d)) },
-                    onPick = { d -> if (lifted) lifted = false else s.pick(d, !wide) })
-                if (!wide) AnimatedVisibility(s.band && s.day in week, enter = expandVertically(tween(300, easing = Ease)) + fadeIn(tween(220)), exit = shrinkVertically(tween(300, easing = Ease)) + fadeOut(tween(150))) {
-                    val d = remember { mutableStateOf(s.day) }
-                    if (s.day in week) d.value = s.day
-                    DayBand(s, d.value)
-                }
+                Week(s, month, week, wide, carry?.event?.id, carry?.to?.takeIf { it in week }, spots, onPick)
+                if (!wide) Under(s, week)
             }
             Spacer(Modifier.height(90.dp))
         }
@@ -207,11 +197,34 @@ fun MonthView(s: CalState, month: YearMonth, wide: Boolean) {
     }
 }
 
+/** 칸과 일정이 놓인 자리. 끌거나 넘길 때만 재고, 놓일 때마다 화면을 다시 만들지 않는다 */
+private class Spots {
+    var root: LayoutCoordinates? = null
+    private val cells = LinkedHashMap<LocalDate, LayoutCoordinates>()
+    private val chips = LinkedHashMap<ChipKey, Pair<Event, LayoutCoordinates>>()
+    private fun place(c: LayoutCoordinates?): Rect? = c?.let { root?.takeIf { r -> r.isAttached && it.isAttached }?.localBoundingBoxOf(it, false) }
+    fun cell(d: LocalDate, c: LayoutCoordinates) { cells[d] = c }
+    fun chip(e: Event, d: LocalDate, c: LayoutCoordinates) { chips[ChipKey(e.id, d)] = e to c }
+    fun off(e: Event, d: LocalDate) { chips.remove(ChipKey(e.id, d)) }
+    fun of(d: LocalDate) = place(cells[d])
+    fun day(o: Offset) = cells.entries.firstOrNull { place(it.value)?.contains(o) == true }?.key
+    fun event(o: Offset) = chips.values.lastOrNull { place(it.second)?.contains(o) == true }?.first
+}
+
+/** 고른 주 아래의 시간표. 다른 주를 골라도 이 주가 아니면 다시 만들지 않는다 */
 @Composable
-private fun Week(
-    s: CalState, month: YearMonth, week: List<LocalDate>, wide: Boolean, lifted: String?, drop: LocalDate?,
-    onCell: (LocalDate, LayoutCoordinates) -> Unit, onChip: (Event, LocalDate, LayoutCoordinates) -> Unit, offChip: (Event, LocalDate) -> Unit, onPick: (LocalDate) -> Unit,
-) {
+private fun Under(s: CalState, week: List<LocalDate>) {
+    val open by remember(s, week) { derivedStateOf { s.day.takeIf { s.band && it in week } } }
+    AnimatedVisibility(open != null, enter = expandVertically(tween(300, easing = Ease)) + fadeIn(tween(220)), exit = shrinkVertically(tween(300, easing = Ease)) + fadeOut(tween(150))) {
+        val d = remember { mutableStateOf(s.day) }
+        open?.let { d.value = it }
+        DayBand(s, d.value)
+    }
+}
+
+@Composable
+private fun Week(s: CalState, month: YearMonth, week: List<LocalDate>, wide: Boolean, lifted: String?, drop: LocalDate?, spots: Spots, onPick: (LocalDate) -> Unit) {
+    val picked by remember(s, week, wide) { derivedStateOf { s.day.takeIf { (wide || s.band) && it in week } } }
     val p = LocalPalette.current; val o = s.prefs
     val strips = remember(week, s.events, o.show) { bands(week, s.events) { it.multiDay && o.show.keeps(it) } }
     val rows = (strips.maxOfOrNull { it.row } ?: -1) + 1
@@ -220,59 +233,64 @@ private fun Week(
     Box(Modifier.fillMaxWidth().drawBehind { drawLine(p.cell, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
             week.forEachIndexed { i, d ->
-                val on = d == s.day && (wide || s.band)
-                val other = YearMonth.from(d) != month
-                val list = s.shown(d).filter { !it.multiDay && (o.past != Past.HIDE || !s.past(it)) }
-                val tied = s.ties(Target(day = d)).size
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().heightIn(min = if (wide) 106.dp else 92.dp).onGloballyPositioned { onCell(d, it) }
-                        .background(if (drop == d) p.calB else if (on) p.wd else if (other) p.away else Color.Transparent)
-                        .drawBehind { if (i < 6) drawLine(p.cell, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
-                        .tap { onPick(d) }
-                        .semantics(mergeDescendants = true) { contentDescription = "${dateText(d)} ${nameOf(d)}요일, 일정 ${list.size}개" + if (tied > 0) ", 이음 ${tied}개" else ""; selected = on }
-                        .padding(bottom = 4.dp),
-                ) {
-                    val w = s.work(d); val duty = w?.let(::cellText).orEmpty()
-                    Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .6f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (!bar && duty.isNotEmpty() && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
-                            T(if (wide || tied < 2 && duty.length < 4) duty else if (w!!.duty) duty.take(1) + "★" else duty.take(1), 12.sp, color = p.tone(w), lines = 1, tight = true)
-                        Spacer(Modifier.weight(1f))
-                        if (tied > 0) { Icon(Glyph.TIE, 12.dp, p.mut); if (tied > 1) T("$tied", 12.sp, color = p.mut, lines = 1, tight = true) }
-                        val now = d == s.today
-                        Box(Modifier.widthIn(min = 23.dp).height(21.dp).clip(RoundedCornerShape(6.dp)).background(if (now) p.cal else Color.Transparent).padding(horizontal = 2.dp), Alignment.Center) {
-                            T(if (d.dayOfMonth == 1) "${d.monthValue}/1" else "${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now || d.dayOfMonth == 1) FontWeight.Bold else FontWeight.Medium, lines = 1)
-                        }
-                    }
-                    if (bar) w?.badge(o.tints).let { b ->
-                        Box(Modifier.fillMaxWidth().height(19.dp).alpha(if (other) .6f else 1f).padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(4.dp)).background(if (b == null) Color.Transparent else p.soft(b.color)), Alignment.Center) {
-                            if (b != null) T((if (o.pictures) b.picture else "") + b.text, 12.sp, lines = 1, tight = true)
-                        }
-                    }
-                    Spacer(Modifier.height((rows * 20).dp))
-                    Column(Modifier.fillMaxWidth().weight(1f).alpha(if (other) .52f else 1f)) {
-                    list.forEach { e ->
-                        androidx.compose.runtime.DisposableEffect(e, d) { onDispose { offChip(e, d) } }
-                        Chip(e, s, wide, Modifier.onGloballyPositioned { onChip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
-                    }
-                    if (o.show != Show.DUTY) s.todosOn(d).forEach { TodoChip(it, wide, if (o.pastel) p.soft(Tints.of(Tints.TODO, o.tints)) else null) }
-                    if (o.show != Show.EVENTS) w?.records.orEmpty().filter { it.line }.forEach { r -> Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(p.s2).padding(horizontal = 4.dp, vertical = 2.dp)) { T(r.title, 12.sp, color = p.ink, lines = 1) } }
-                    if (o.memos) s.memosOn(d).let { l ->
-                        if (l.isNotEmpty()) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
-                        l.forEach { HandText(it.title, 14.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 1.dp).background(p.slip).padding(horizontal = 3.dp), p.note, 1) }
-                    }
-                    }
-                }
+                Day(s, month, d, i, wide, d == picked, drop == d, lifted, rows, bar, spots, onPick)
             }
         }
         strips.forEach { b ->
             Row(Modifier.fillMaxWidth().padding(top = (head + b.row * 20).dp)) {
                 if (b.from > 0) Spacer(Modifier.weight(b.from.toFloat()))
-                androidx.compose.runtime.DisposableEffect(b.event, week) { onDispose { offChip(b.event, week[0]) } }
-                Box(Modifier.weight((b.to - b.from + 1).toFloat()).padding(horizontal = 2.dp).height(18.dp).onGloballyPositioned { onChip(b.event, week[0], it) }.alpha(if (lifted == b.event.id) .3f else if ((b.from..b.to).all { YearMonth.from(week[it]) != month }) .52f else 1f).clip(RoundedCornerShape(3.dp)).background(p.of(b.event)).padding(horizontal = 3.dp), Alignment.Center) {
+                androidx.compose.runtime.DisposableEffect(b.event, week) { onDispose { spots.off(b.event, week[0]) } }
+                Box(Modifier.weight((b.to - b.from + 1).toFloat()).padding(horizontal = 2.dp).height(18.dp).onPlaced { spots.chip(b.event, week[0], it) }.alpha(if (lifted == b.event.id) .3f else if ((b.from..b.to).all { YearMonth.from(week[it]) != month }) .52f else 1f).clip(RoundedCornerShape(3.dp)).background(p.of(b.event)).padding(horizontal = 3.dp), Alignment.Center) {
                     T(b.event.name, 12.sp, color = p.bg, lines = 1)
                 }
                 if (b.to < 6) Spacer(Modifier.weight((6 - b.to).toFloat()))
             }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.Day(s: CalState, month: YearMonth, d: LocalDate, i: Int, wide: Boolean, on: Boolean, drop: Boolean, lifted: String?, rows: Int, bar: Boolean, spots: Spots, onPick: (LocalDate) -> Unit) {
+    val p = LocalPalette.current; val o = s.prefs
+    val other = YearMonth.from(d) != month
+    val list = s.shown(d).filter { !it.multiDay && (o.past != Past.HIDE || !s.past(it)) }
+    val tied = s.ties(Target(day = d)).size
+    Column(
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (wide) 106.dp else 92.dp).onPlaced { spots.cell(d, it) }
+            .background(if (drop) p.calB else if (on) p.wd else if (other) p.away else Color.Transparent)
+            .drawBehind { if (i < 6) drawLine(p.cell, Offset(size.width, 0f), Offset(size.width, size.height), 1.dp.toPx()) }
+            .tap { onPick(d) }
+            .semantics(mergeDescendants = true) { contentDescription = "${dateText(d)} ${nameOf(d)}요일, 일정 ${list.size}개" + if (tied > 0) ", 이음 ${tied}개" else ""; selected = on }
+            .padding(bottom = 4.dp),
+    ) {
+        val w = s.work(d); val duty = w?.let(::cellText).orEmpty()
+        Row(Modifier.fillMaxWidth().height(27.dp).alpha(if (other) .6f else 1f).padding(start = if (wide) 5.dp else 3.dp, end = 1.dp, top = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!bar && duty.isNotEmpty() && o.show != Show.EVENTS && (o.dutyText || o.show == Show.DUTY))
+                T(if (wide || tied < 2 && duty.length < 4) duty else if (w!!.duty) duty.take(1) + "★" else duty.take(1), 12.sp, color = p.tone(w), lines = 1, tight = true)
+            Spacer(Modifier.weight(1f))
+            if (tied > 0) { Icon(Glyph.TIE, 12.dp, p.mut); if (tied > 1) T("$tied", 12.sp, color = p.mut, lines = 1, tight = true) }
+            val now = d == s.today
+            Box(Modifier.widthIn(min = 23.dp).height(21.dp).clip(RoundedCornerShape(6.dp)).background(if (now) p.cal else Color.Transparent).padding(horizontal = 2.dp), Alignment.Center) {
+                T(if (d.dayOfMonth == 1) "${d.monthValue}/1" else "${d.dayOfMonth}", 14.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now || d.dayOfMonth == 1) FontWeight.Bold else FontWeight.Medium, lines = 1)
+            }
+        }
+        if (bar) w?.badge(o.tints).let { b ->
+            Box(Modifier.fillMaxWidth().height(19.dp).alpha(if (other) .6f else 1f).padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(4.dp)).background(if (b == null) Color.Transparent else p.soft(b.color)), Alignment.Center) {
+                if (b != null) T((if (o.pictures) b.picture else "") + b.text, 12.sp, lines = 1, tight = true)
+            }
+        }
+        Spacer(Modifier.height((rows * 20).dp))
+        Column(Modifier.fillMaxWidth().weight(1f).alpha(if (other) .52f else 1f)) {
+        list.forEach { e ->
+            androidx.compose.runtime.DisposableEffect(e, d) { onDispose { spots.off(e, d) } }
+            Chip(e, s, wide, Modifier.onPlaced { spots.chip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
+        }
+        if (o.show != Show.DUTY) s.todosOn(d).forEach { TodoChip(it, wide, if (o.pastel) p.soft(Tints.of(Tints.TODO, o.tints)) else null) }
+        if (o.show != Show.EVENTS) w?.records.orEmpty().filter { it.line }.forEach { r -> Box(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).clip(RoundedCornerShape(3.dp)).background(p.s2).padding(horizontal = 4.dp, vertical = 2.dp)) { T(r.title, 12.sp, color = p.ink, lines = 1) } }
+        if (o.memos) s.memosOn(d).let { l ->
+            if (l.isNotEmpty()) Spacer(Modifier.weight(1f).heightIn(min = 2.dp))
+            l.forEach { HandText(it.title, 14.sp, Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 1.dp).background(p.slip).padding(horizontal = 3.dp), p.note, 1) }
+        }
         }
     }
 }

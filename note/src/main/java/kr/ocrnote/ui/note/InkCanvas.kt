@@ -935,7 +935,7 @@ internal class PageInk {
             surface?.reconcile(visible)
             if (Build.VERSION.SDK_INT >= 29) chisel?.reconcile(visible.keys)
         }
-        if (interactive) GuideWork(guide, model, original.page.id, current != null)
+        if (interactive) GuideWork(guide, model, original.page.id, current != null) { current?.takeIf { !it.erase && !it.selecting && it.brush.tool == InkTool.PEN }?.samples?.firstOrNull() }
         val dims = model.player.takeIf { it.open }?.let { player -> player::dims }
         val compare = model.comparing[sheet.page.id] == true
         if (sheet.marks.isNotEmpty()) Canvas(Modifier.matchParentSize()) {

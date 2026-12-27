@@ -859,6 +859,12 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }
     }
 
+    private val memory = object : android.content.ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) { if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) renderer.trim() }
+        override fun onConfigurationChanged(c: android.content.res.Configuration) {}
+        @Deprecated("") override fun onLowMemory() = renderer.trim()
+    }
+    init { app.registerComponentCallbacks(memory) }
     init {
         state.get<String>("noteId")?.let { open(it) }
         if (parent == null) viewModelScope.launch(Dispatchers.IO) {
@@ -1614,6 +1620,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     override fun onCleared() {
+        getApplication<Application>().unregisterComponentCallbacks(memory)
         player.release()
         children.clear()
         val partnerCleanup = if (partnerModel.isInitialized()) partner.cleanup else null

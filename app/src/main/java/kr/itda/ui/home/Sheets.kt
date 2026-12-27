@@ -310,9 +310,10 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
     val hub = Tie.of(m); val n = s.count(hub)
     if (n > 1) Next("이은 곳 $n", Glyph.TIE) { store(); s.sheet = Sheet.Knot(hub) }
     Next(if (n == 0) "잇기" else "다른 곳에 잇기", if (n > 1) Glyph.ADD else Glyph.TIE) { store(); s.sheet = Sheet.Place(m.id, n > 0) }
+    if (n > 0) Next(if (n > 1) "이은 ${n}곳에서 모두 떼기" else "여기서 떼기", Glyph.CLOSE) { store(); s.sheet = null; s.untieAll(hub) }
     Next("새 일정으로 만들기") { store(); s.memo(m.id)?.let { s.eventFrom(it, false) } }
     LocalBooks.current?.let { b -> Next("메모 노트에 옮기기") { store(); s.memo(m.id)?.let { x -> b.model.keepMemo(MemoText.toScreen(x.text)) { undo -> s.moved(x, undo) } } } }
-    Wide("다 했어요, 떼기", Glyph.OK, false, Modifier.padding(top = 10.dp), true) { s.memo(m.id)?.let { s.dropMemo(it) } }
+    Wide(if (n > 1) "메모 지우기 (이은 ${n}곳에서도 없어져요)" else "메모 지우기", Glyph.TRASH, false, Modifier.padding(top = 10.dp)) { s.memo(m.id)?.let { s.dropMemo(it) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

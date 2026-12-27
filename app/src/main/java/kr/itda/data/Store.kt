@@ -16,6 +16,7 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kr.itda.core.Board
 import kr.itda.core.Event
 import kr.itda.core.EventColor
@@ -101,10 +102,16 @@ fun WorkRecord.row() = RecordRow(id, kind.name, day.toEpochDay(), lastDay.toEpoc
 
 fun Event.row() = EventRow(id, name, day.toEpochDay(), lastDay.toEpochDay(), start, end, allDay, color.name, reminder.name, dday, series, note, kr.itda.core.Flow.encode(steps))
 
+class Whole(val events: List<EventRow>, val memos: List<MemoRow>, val ties: List<TieRow>, val boards: List<BoardRow>, val todos: List<TodoRow>, val records: List<RecordRow>)
+
 @Dao
 interface EventDao {
     @Query("SELECT * FROM event ORDER BY day, start")
     fun all(): Flow<List<EventRow>>
+
+    /** 화면에 보이는 것을 한꺼번에 읽는다 */
+    @Transaction
+    suspend fun whole() = Whole(all().first(), memos().first(), ties().first(), boards().first(), todos().first(), records().first())
 
     @Query("SELECT * FROM event WHERE reminder != 'NONE' AND day >= :from")
     fun reminders(from: Long): List<EventRow>
@@ -241,6 +248,14 @@ data class ViewPrefs(
 
     companion object {
         private fun file(c: Context) = c.getSharedPreferences("view", Context.MODE_PRIVATE)
+        /** 백업에 넣을 설정. 이 기기에서 보던 쪽과 안내 횟수는 뺀다 */
+        fun dump(c: Context) = org.json.JSONObject().apply { file(c).all.filterKeys { it !in HERE }.forEach { (k, v) -> put(k, v) } }
+        fun fill(c: Context, x: org.json.JSONObject) {
+            val e = file(c).edit(); file(c).all.keys.filter { it !in HERE }.forEach(e::remove)
+            x.keys().forEach { k -> if (k !in HERE) when (val v = x.get(k)) { is Boolean -> e.putBoolean(k, v); is Int -> if (k == "duty") e.putLong(k, v.toLong()) else e.putInt(k, v); is Long -> e.putLong(k, v); is String -> e.putString(k, v) } }
+            check(e.commit())
+        }
+        private val HERE = setOf("homeNotes", "homeTies", "tieHints")
         fun load(c: Context): ViewPrefs = file(c).run {
             ViewPrefs(
                 Show.entries.getOrElse(getInt("show", 0)) { Show.ALL }, getInt("lines", 2), getBoolean("solid", false),

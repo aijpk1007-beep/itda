@@ -39,7 +39,7 @@ private const val selection = """WITH RECURSIVE options AS (SELECT ? AS root, ? 
  folders AS (SELECT folderId AS id FROM Note WHERE id IN chosen UNION SELECT shelfId FROM Note WHERE id IN chosen
   UNION SELECT f.parentId FROM Folder f JOIN folders k ON f.id=k.id) """
 
-private fun Cursor.row() = JSONObject().also { row ->
+fun Cursor.row() = JSONObject().also { row ->
     columnNames.forEachIndexed { i, key ->
         row.put(key, when (getType(i)) {
             Cursor.FIELD_TYPE_NULL -> JSONObject.NULL
@@ -56,7 +56,7 @@ private fun imagePath(path: String): String {
     return path
 }
 
-fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, tick: () -> Unit = {}) {
+fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, extra: BackupExtra? = BackupExtra.installed.takeIf { scope.note == null }, tick: () -> Unit = {}) {
     ZipOutputStream(output.buffered()).use { zip ->
         zip.setLevel(1)
         runInTransaction {
@@ -66,7 +66,8 @@ fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, ti
                 ((SELECT root FROM options) IS NULL OR id IN target) AND id NOT IN (SELECT snapshotId FROM Excerpt)""", args)
                 .use { it.moveToFirst(); it.getInt(0) }
             require(scope.note == null || count > 0)
-            zip.header(BackupInfo(System.currentTimeMillis(), count))
+            // 노트만 든 파일은 예전 앱도 열 수 있게 9로 적는다
+            zip.header(BackupInfo(System.currentTimeMillis(), count, if (extra != null) 10 else 9))
             val files = linkedSetOf<String>()
             zip.part("rows.jsonl") { stream ->
                 val writer = stream.bufferedWriter()
@@ -100,14 +101,15 @@ fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, ti
             for (path in files) zip.part(path) { out ->
                 File(root, path).inputStream().use { it.transferBackup(out, tick) }
             }
-            zip.part("end") { DataOutputStream(it).writeInt(files.size) }
+            val more = extra?.save(zip, tick) ?: 0
+            zip.part("end") { DataOutputStream(it).writeInt(files.size + more) }
         }
     }
 }
 
 private fun SupportSQLiteDatabase.columns(table: String) = query("SELECT * FROM $table LIMIT 0").use { it.columnNames }
 
-fun NoteDatabase.restore(root: File, source: File, replace: Boolean, tick: () -> Unit = {}) {
+fun NoteDatabase.restore(root: File, source: File, replace: Boolean, extra: BackupExtra? = BackupExtra.installed, tick: () -> Unit = {}) {
     val created = mutableListOf<File>()
     val obsolete = mutableSetOf<File>()
     var committed = false
@@ -217,8 +219,9 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, tick: () ->
                     extract(path, destination)
                     if (zip.getEntry("$path.original") != null) extract("$path.original", "$destination.original")
                 }
-                require(copied == total)
                 tick()
+                // 맨 끝에 한다. 여기서 실패하면 노트도 함께 되돌아간다
+                require(copied + (if (info.version >= 10) checkNotNull(extra).load(zip, replace, tick) else 0) == total)
             }
             committed = true
         }

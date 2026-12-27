@@ -71,10 +71,13 @@ import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
+import kr.itda.data.CalendarBackup
 import kr.itda.data.Reminders
+import kr.itda.data.Saver
+import kr.itda.data.Whole
+import kr.itda.ui.cal.Change
 import kr.itda.data.Store
 import kr.itda.data.ViewPrefs
 import kr.itda.data.row
@@ -139,27 +142,31 @@ import kr.itda.ui.tap
 
 class CalModel(app: Application) : AndroidViewModel(app) {
     private val dao = Store.get(app).events()
-    /** 바꾼 순서대로 저장한다 */
-    private val order = Mutex()
-    private var writing = 0
-    val state: CalState = CalState(ViewPrefs.load(app), LocalDateTime.now(), { it.save(app); viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) } }) { c ->
-        writing++
-        viewModelScope.launch {
-            order.withLock { withContext(Dispatchers.IO) { dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone, c.boards.map { it.row() }, c.todos.map { it.row() }, c.todosGone, c.records.map { it.row() }, c.recordsGone); Reminders.refresh(app) } }
-            writing--
+    private val saver: Saver<Change> = Saver(viewModelScope, failed = { state.notice = kr.itda.ui.cal.Notice("저장하지 못했어요. 저장 공간이 넉넉한지 봐 주세요", go = "다시 저장" to { retry() }) }, reload = { val w = dao.whole(); { show(w) } }) { c ->
+        withContext(Dispatchers.IO) {
+            dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone, c.boards.map { it.row() }, c.todos.map { it.row() }, c.todosGone, c.records.map { it.row() }, c.recordsGone)
+            // 저장은 끝났다. 알림이나 위젯이 잘못돼도 저장하지 못한 것으로 보지 않는다
+            runCatching { Reminders.refresh(app) }
         }
+    }
+    val state: CalState = CalState(ViewPrefs.load(app), LocalDateTime.now(), { it.save(app); viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) } }) { saver.save(it) }
+    /** 저장하지 못한 것이 있으면 다시 저장한다 */
+    fun retry() = saver.retry()
+    private fun show(w: Whole) {
+        state.events = w.events.map { it.event() }; state.memos = w.memos.map { it.memo() }; state.links = w.ties.map { it.tie() }
+        state.boards = w.boards.map { it.board() }; state.records = w.records.mapNotNull { it.record() }; state.todos = w.todos.map { it.todo() }; state.roll()
     }
 
     init {
-        viewModelScope.launch {
-            // 저장하는 중에는 화면에 먼저 보인 것을 덮어쓰지 않는다
-            dao.all().collect { rows -> if (writing == 0) state.events = rows.map { it.event() } }
-        }
-        viewModelScope.launch { dao.memos().collect { rows -> if (writing == 0) state.memos = rows.map { it.memo() } } }
-        viewModelScope.launch { dao.ties().collect { rows -> if (writing == 0) state.links = rows.map { it.tie() } } }
-        viewModelScope.launch { withContext(Dispatchers.IO) { dao.sweepBoards() }; dao.boards().collect { rows -> if (writing == 0) state.boards = rows.map { it.board() } } }
-        viewModelScope.launch { dao.records().collect { rows -> if (writing == 0) state.records = rows.mapNotNull { it.record() } } }
-        viewModelScope.launch { dao.todos().collect { rows -> if (writing == 0) { state.todos = rows.map { it.todo() }; state.roll() } } }
+        // 저장하는 중에는 화면에 먼저 보인 것을 덮어쓰지 않고, 끝난 뒤에 다시 읽는다
+        viewModelScope.launch { dao.all().collect { rows -> saver.seen { state.events = rows.map { it.event() } } } }
+        viewModelScope.launch { dao.memos().collect { rows -> saver.seen { state.memos = rows.map { it.memo() } } } }
+        viewModelScope.launch { dao.ties().collect { rows -> saver.seen { state.links = rows.map { it.tie() } } } }
+        viewModelScope.launch { withContext(Dispatchers.IO) { dao.sweepBoards() }; dao.boards().collect { rows -> saver.seen { state.boards = rows.map { it.board() } } } }
+        viewModelScope.launch { dao.records().collect { rows -> saver.seen { state.records = rows.mapNotNull { it.record() } } } }
+        viewModelScope.launch { dao.todos().collect { rows -> saver.seen { state.todos = rows.map { it.todo() }; state.roll() } } }
+        // 백업을 되돌리면 설정도 새로 읽고, 되돌리기 전의 "되돌리기" 단추는 없앤다
+        viewModelScope.launch { CalendarBackup.restored.drop(1).collect { state.renewed(ViewPrefs.load(app)); withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } } } }
         viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) }
         viewModelScope.launch(Dispatchers.IO) { kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet()) }
     }
@@ -191,7 +198,7 @@ class MainActivity : ComponentActivity() {
         if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes) } }
         else if (left != 0L && !s.writing) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
     }
-    override fun onStop() { super.onStop(); kr.itda.ui.spot(model.state, notes)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
+    override fun onStop() { super.onStop(); model.retry(); kr.itda.ui.spot(model.state, notes)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
     override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openDay(intent) }

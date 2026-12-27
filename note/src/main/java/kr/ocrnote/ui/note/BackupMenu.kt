@@ -38,6 +38,8 @@ internal class BackupState {
     var job: Job? = null
     var staged: File? = null
     var incoming = false
+    /** 일정과 이음도 들어 있는 백업인지 */
+    var whole = false
 
     fun close() {
         staged?.delete()
@@ -85,18 +87,19 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
         checkNotNull(resolver.openInputStream(uri)).use { input ->
             file.outputStream().use { input.transferBackup(it, tick) }
         }
-        val info = ZipFile(file).use { it.preview() }
+        val (info, more) = ZipFile(file).use { it.preview() to BackupExtra.installed?.describe(it).orEmpty() }
+        state.whole = more.isNotEmpty()
         val date = DateFormat.getDateTimeInstance().format(Date(info.date))
         return@runTask {
-            state.message = "노트 ${info.count}권\n$date"
+            state.message = "노트 ${info.count}권\n${if (more.isEmpty()) "" else "$more\n"}$date"
             state.page = BackupPage.PREVIEW
         }
     }
     fun restore(replace: Boolean) = runTask("복원 중") { tick ->
-        model.db.restore(app.filesDir, checkNotNull(state.staged), replace, tick)
+        model.db.restore(app.filesDir, checkNotNull(state.staged), replace, tick = tick)
         return@runTask {
             if (replace) model.enter(null)
-            done("노트를 복원했습니다.")
+            done(if (state.whole) "노트와 일정을 복원했습니다." else "노트를 복원했습니다.")
         }
     }
     val open = rememberLauncherForActivityResult(OpenDocument()) { it?.let(::preview) }
@@ -104,7 +107,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
         if (uri != null) runTask("백업 중") { tick ->
             try {
                 checkNotNull(resolver.openOutputStream(uri, "wt")).use {
-                    model.db.backup(app.filesDir, state.scope, it, tick)
+                    model.db.backup(app.filesDir, state.scope, it, tick = tick)
                 }
             } catch (e: Exception) {
                 runCatching { android.provider.DocumentsContract.deleteDocument(resolver, uri) }
@@ -140,7 +143,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
             folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000 }?.forEach { it.delete() }
             val file = File.createTempFile("Book", ".ocrnote", folder)
             try {
-                model.db.backup(app.filesDir, BackupScope(id), file.outputStream(), tick)
+                model.db.backup(app.filesDir, BackupScope(id), file.outputStream(), tick = tick)
             } catch (e: Exception) {
                 file.delete()
                 throw e
@@ -171,6 +174,7 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
                         BackupPage.MENU -> {
                             if (editing) SmallAction("이 노트 백업") { save(BackupScope(books.single().id)) }
                             else {
+                                Muted("전체 백업과 자동 백업에는 노트, 문서와 함께 일정, 할 일, 메모, 복무, 이음도 들어갑니다.")
                                 SmallAction("전체 백업") { save(BackupScope()) }
                                 for (next in listOf(BackupPage.NOTE, BackupPage.GROUP, BackupPage.AUTO))
                                     SmallAction(next.label) { state.page = next }
@@ -201,11 +205,11 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
                         BackupPage.PREVIEW -> {
                             Muted(state.message)
                             Spacer(Modifier.height(16.dp))
-                            PrimaryButton("새 노트로 더하기", Modifier.widthIn(max = 240.dp)) { restore(false) }
+                            PrimaryButton(if (state.whole) "지금 것에 더하기" else "새 노트로 더하기", Modifier.widthIn(max = 240.dp)) { restore(false) }
                             if (!state.incoming) SmallAction("전부 바꾸기") { state.page = BackupPage.FIRST }
                         }
                         BackupPage.FIRST -> {
-                            Muted("기존 노트와 발췌를 모두 지우고 이 백업만 남길까요?")
+                            Muted(if (state.whole) "지금 있는 노트와 발췌, 일정, 할 일, 메모, 이음을 모두 지우고 이 백업만 남길까요?" else "기존 노트와 발췌를 모두 지우고 이 백업만 남길까요? 일정과 이음은 이 백업에 없어서 그대로 둡니다.")
                             SmallAction("계속") { state.page = BackupPage.LAST }
                         }
                         BackupPage.LAST -> {

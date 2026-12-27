@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -103,51 +105,78 @@ internal class Wrote(val pageId: String, val strokeId: String)
 
 /** 한 쪽에서 지금 쓰는 줄 */
 internal class Guide {
-    var row by mutableStateOf<WrittenRow?>(null)
+    lateinit var scope: CoroutineScope
     var last by mutableStateOf<String?>(null)
-    /** 이 줄의 안내선 높이. 줄이 이어지는 동안 바뀌지 않는다 */
+    /** 안내선이 놓인 자리. 줄이 이어지는 동안 높이가 바뀌지 않는다 */
     var y by mutableFloatStateOf(0f); private set
+    var left0 by mutableFloatStateOf(0f); private set
+    var right0 by mutableFloatStateOf(0f); private set
+    var size by mutableFloatStateOf(0f); private set
     private var line = emptySet<String>()
-    fun hold(r: WrittenRow) {
-        if (r.ids.none { it in line }) { val under = r.floor + r.size * .14f; y = r.rule?.takeIf { it >= r.floor - r.size * .06f && it - under < r.size * .4f } ?: under; line = emptySet() }
-        line = line + r.ids
+    /** 글자가 하나뿐이라 높이가 아직 바뀔 수 있다 */
+    private var rough = true
+    /** 펜이 막 닿았다. 줄 있는 종이면 획을 다 긋기 전에 그 줄을 밝힌다 */
+    fun begin(at: InkPoint, rules: List<Float>) {
+        if (alpha.value > 0f && at.y in y - size * 2f..y + size * .7f) return show()
+        val gap = if (rules.size > 1) rules[1] - rules[0] else 0f
+        val rule = if (gap > 0f) Handwriting.under(rules, at.y, gap) else null
+        if (rule == null) return off()
+        y = rule; size = gap * .6f; left0 = at.x; right0 = at.x; line = emptySet(); rough = true; last = null; show()
+    }
+    fun hold(r: WrittenRow, one: Boolean) {
+        val same = r.ids.any { it in line }
+        if (!same || rough) {
+            val under = r.floor + r.size * .14f; val to = r.rule?.takeIf { it >= r.floor - r.size * .06f && it - under < r.size * .4f || one } ?: under
+            y = if (same && one) maxOf(y, to) else to
+            if (!same) line = emptySet()
+        }
+        rough = one; line = line + r.ids; left0 = r.left; right0 = r.right; size = r.size
     }
     val alpha = Animatable(0f)
+    private var fade: Job? = null; private var shown = false
+    /** 획을 긋는 동안에도 끊기지 않게 여기서 따로 움직인다 */
+    fun show() { if (shown) return; shown = true; fade?.cancel(); fade = scope.launch { alpha.animateTo(1f, tween(110)) } }
+    fun hide() { if (!shown) return; shown = false; fade?.cancel(); fade = scope.launch { alpha.animateTo(0f, tween(700)) } }
+    fun off() { shown = false; fade?.cancel(); fade = scope.launch { alpha.snapTo(0f) } }
     /** 맞추는 동안 획이 원래 자리에서 미끄러져 온다. 1이면 원래 자리다 */
     var glide by mutableStateOf(emptyMap<String, Float>()); var left by mutableFloatStateOf(0f)
     /** 이미 맞춘 획과 그 줄의 높이. 되돌린 글씨를 다시 옮기지 않는다 */
     val done = HashMap<String, Float>()
     fun shift(id: String) = glide[id]?.let { it * left } ?: 0f
 
-    fun find(sheet: Sheet, id: String): WrittenRow? {
+    /** 뒤의 값이 참이면 글자가 하나뿐이라 안내선만 보인다 */
+    fun find(sheet: Sheet, id: String): Pair<WrittenRow, Boolean>? {
         val at = sheet.strokes.filter { it.layerId == sheet.activeId && it.tool == InkTool.PEN && it.points.samples.isNotEmpty() }.sortedBy { it.z }
         val end = at.indexOfLast { it.id == id }; if (end < 0) return null
         val boxes = at.subList(maxOf(0, end - 240), end + 1).map { it.inkBox() }
         val rules = sheet.page.ruleLines()
-        val found = Handwriting.row(boxes, rules) ?: return null
-        return found.ids.firstNotNullOfOrNull { done[it] }?.let { Handwriting.row(boxes, rules, it) } ?: found
+        val found = Handwriting.row(boxes, rules) ?: return Handwriting.first(boxes, rules)?.let { it to true }
+        return (found.ids.firstNotNullOfOrNull { done[it] }?.let { Handwriting.row(boxes, rules, it) } ?: found) to false
     }
 }
 
-/** 쓰는 줄을 따라가며 선을 보이고, 손을 멈추면 켜 둔 것을 맞춘다. [writing]이면 펜이 닿아 있다 */
+/** 쓰는 줄을 따라가며 선을 보이고, 손을 멈추면 켜 둔 것을 맞춘다. [from]은 지금 긋는 획의 첫 점이고 펜이 떨어져 있으면 null이다 */
 @Composable
-internal fun GuideWork(guide: Guide, model: NotesModel, pageId: String, writing: Boolean) {
+internal fun GuideWork(guide: Guide, model: NotesModel, pageId: String, writing: Boolean, from: () -> InkPoint?) {
     val wrote = model.wrote?.takeIf { it.pageId == pageId }; val help = model.ink.hand
     val busy by rememberUpdatedState(writing)
+    guide.scope = rememberCoroutineScope()
     LaunchedEffect(wrote, writing) {
-        if (wrote == null || !help.on) { guide.alpha.snapTo(0f); return@LaunchedEffect }
-        if (writing) return@LaunchedEffect
+        if (!help.on) return@LaunchedEffect guide.off()
         fun sheet() = model.document?.sheets?.find { it.page.id == pageId }
+        if (writing) {
+            val at = from(); val page = sheet()?.page
+            if (help.guide && at != null && page != null) guide.begin(at, page.ruleLines())
+            return@LaunchedEffect
+        }
         val now = sheet() ?: return@LaunchedEffect
-        val row = withContext(Dispatchers.Default) { guide.find(now, wrote.strokeId) }
-        guide.row = row; guide.last = wrote.strokeId
-        if (row == null) { guide.alpha.snapTo(0f); return@LaunchedEffect }
-        guide.hold(row)
-        launch { guide.alpha.animateTo(1f, tween(160)) }
+        val found = wrote?.let { w -> withContext(Dispatchers.Default) { guide.find(now, w.strokeId) } } ?: return@LaunchedEffect guide.off()
+        val (row, one) = found
+        guide.last = wrote.strokeId; guide.hold(row, one); guide.show()
         delay(900)
-        if (!busy && (help.align || help.even != Even.OFF)) guide.settle(model, sheet(), row, help)
+        if (!busy && !one && (help.align || help.even != Even.OFF)) guide.settle(model, sheet(), row, help)
         delay(700)
-        guide.alpha.animateTo(0f, tween(700))
+        guide.hide()
     }
 }
 
@@ -168,12 +197,12 @@ private suspend fun Guide.settle(model: NotesModel, sheet: Sheet?, row: WrittenR
 /** 쓰는 글자 바로 아래의 한 줄. 양 끝에서 사라지고 화면에만 그린다. 모양과 색은 사용자가 고른 그대로다 */
 @Composable
 internal fun BoxScope.GuideLines(guide: Guide, settings: InkSettings, sheet: Sheet, scale: PageScale) {
-    val h = settings.hand; val row = guide.row ?: return
-    if (!h.guide || sheet.strokes.none { it.id == guide.last }) return
+    val h = settings.hand
+    if (!h.guide || guide.last.let { l -> l != null && sheet.strokes.none { it.id == l } }) return
     val color = Color(if (h.color == 0) settings.brush.color else h.color)
     Canvas(Modifier.matchParentSize()) {
         val a = guide.alpha.value * listOf(.45f, .7f, 1f)[h.strong]; if (a <= 0f) return@Canvas
-        val from = scale.screen((row.left - row.size * 1.2f).coerceAtLeast(0f)); val to = scale.screen((row.right + row.size * 5).coerceAtMost(sheet.page.width)); val fade = scale.screen(row.size * 2)
+        val from = scale.screen((guide.left0 - guide.size * 1.2f).coerceAtLeast(0f)); val to = scale.screen((guide.right0 + guide.size * 5).coerceAtMost(sheet.page.width)); val fade = scale.screen(guide.size * 2)
         if (guide.y < sheet.page.height) guideLine(from, to, scale.screen(guide.y), fade, color, a, h.solid)
     }
 }

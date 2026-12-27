@@ -53,6 +53,20 @@ object Handwriting {
         return row(syllables(all, first), last, rules, before)
     }
 
+    /** 아직 글자가 하나뿐인 줄. 안내선을 첫 글자부터 보이는 데만 쓰고 글씨를 맞추지는 않는다. 그림처럼 크거나 점처럼 작으면 null이다 */
+    fun first(strokes: List<InkBox>, rules: List<Float> = emptyList()): WrittenRow? {
+        val last = strokes.lastOrNull() ?: return null; if (last.h > TALL || last.w > TALL * 1.5f) return null
+        val near = strokes.filter { it === last || it.h <= TALL && it.right > last.left - TALL && it.left < last.right + TALL && it.bottom > last.top - TALL && it.top < last.bottom + TALL }
+        val all = join(near); val g = syllables(all, all.first { last.id in it.ids }).first { last.id in it.ids }
+        if (maxOf(g.h, g.right - g.left) !in SMALL * 1.3f..TALL) return null
+        // 'ㅡ'처럼 낮은 첫 획은 폭으로 글자 크기를 어림한다
+        val size = maxOf(g.h, (g.right - g.left) * .8f); val gap = rules.zipWithNext { a, b -> b - a }.median()
+        val rule = gap?.let { under(rules, g.bottom, it) }?.takeIf { size < gap * 1.3f }
+        return WrittenRow(listOf(g), size, 0f, g.bottom, g.bottom, rule, if (rule != null) gap else size * 1.9f, g.bottom)
+    }
+    /** [y]에서 쓰는 글씨가 놓일 종이의 줄 */
+    fun under(rules: List<Float>, y: Float, gap: Float): Float? = rules.firstOrNull { it >= y - gap * .2f }?.takeIf { it - y < gap }
+
     /** 한 쪽의 글씨를 줄로 나눈다. 그림, 밑줄, 낙서는 뺀다. 위에서 아래로, 왼쪽에서 오른쪽으로 놓는다 */
     fun rows(strokes: List<InkBox>, rules: List<Float> = emptyList()): List<InkRow> {
         val order = HashMap<String, Int>(); val box = HashMap<String, InkBox>(); val left = LinkedHashMap<String, InkBox>()

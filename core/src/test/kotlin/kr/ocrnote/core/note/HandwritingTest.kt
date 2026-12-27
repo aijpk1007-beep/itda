@@ -81,4 +81,18 @@ class HandwritingTest {
         assertEquals("점검완료\n정검완료", handKey(said)); assertEquals("ㅈㄱㅇㄹ\nㅈㄱㅇㄹ", handInitials(said))
         assertEquals("정검 완료", handLine(said, "정검")); assertEquals("점검 완료", handLine(said, "없는 말"))
     }
+    @Test fun `첫 글자부터 안내선 자리를 안다`() {
+        val a = line("가", 200f); assertNull(Handwriting.row(a)); val r = Handwriting.first(a)!!
+        assertEquals(200f, r.floor, 1f); assertEquals(setOf("a0-1", "a0-2"), r.ids.toSet()); assertNull(r.rule)
+        val rule = Handwriting.first(line("가", lined[4] - 3f), lined)!!.rule; assertEquals(lined[4], rule)
+        // 첫 획만 있어도, 멀리 떨어진 글씨가 있어도 지금 쓰는 곳이다
+        assertEquals(500f, Handwriting.first(a + InkBox("z", 300f, 486f, 312f, 500f))!!.floor)
+        // 그림과 점에는 보이지 않는다
+        assertNull(Handwriting.first(listOf(InkBox("d", 0f, 0f, 200f, 120f)))); assertNull(Handwriting.first(listOf(InkBox("p", 0f, 0f, 2f, 2f))))
+    }
+    @Test fun `펜이 닿은 곳의 줄을 고른다`() {
+        val gap = lined[1] - lined[0]
+        assertEquals(lined[3], Handwriting.under(lined, lined[3] - gap * .7f, gap)); assertEquals(lined[3], Handwriting.under(lined, lined[3] + gap * .1f, gap))
+        assertNull(Handwriting.under(lined, lined.last() + gap, gap))
+    }
 }

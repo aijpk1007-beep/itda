@@ -195,8 +195,13 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
         if (today != was) { if (home == was) home = today; if (day == was) select(today); roll() }
     }
 
+    /** 백업을 되돌린 뒤. 저장한 설정을 다시 읽은 것이다 */
+    fun renewed(p: ViewPrefs) { prefs = p; notice = null; sheet = null; board = null }
     fun set(p: ViewPrefs) { prefs = p; savePrefs(p) }
-    fun on(d: LocalDate): List<Event> = eventsOn(d, events)
+    /** 그날의 일정. 달력은 같은 날을 여러 번 물으니 일정이 바뀔 때까지 적어 둔다 */
+    fun on(d: LocalDate): List<Event> { val l = events; if (daysOf !== l) { daysOf = l; days = HashMap() }; return days.getOrPut(d) { eventsOn(d, l) } }
+    private var daysOf: List<Event>? = null
+    private var days = HashMap<LocalDate, List<Event>>()
     fun shown(d: LocalDate): List<Event> = on(d).filter(prefs.show::keeps)
     fun past(e: Event) = e.isPast(today, minute)
     fun event(id: String?): Event? = events.firstOrNull { it.id == id }
@@ -340,7 +345,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     }
     /** 메모 공책으로 옮긴 뒤 쪽지를 뗀다 */
     fun moved(m: Memo, undo: () -> Unit) { dropMemo(m, "메모 노트에 옮겼어요"); val back = notice?.undo; notice = Notice("메모 노트에 옮겼어요") { undo(); back?.invoke() } }
-    fun dropMemo(m: Memo, say: String = "메모를 뗐어요") { val more = links.filter { it.memoId == m.id }; sheet = null; doing(if (more.isEmpty()) say else "$say. ${more.size + if (free(m) && m.day == null) 0 else 1}곳에서 모두 없어졌어요", Change(memosGone = listOf(m.id), tiesGone = more.map { it.id })) }
+    fun dropMemo(m: Memo, say: String = "메모를 지웠어요") { val more = links.filter { it.memoId == m.id }; sheet = null; doing(if (more.isEmpty()) say else "$say. ${more.size + if (free(m) && m.day == null) 0 else 1}곳에서 모두 없어졌어요", Change(memosGone = listOf(m.id), tiesGone = more.map { it.id })) }
     fun tie(x: Tied, t: Target) {
         sheet = null
         val to = nameOf(t.eventId)
@@ -411,7 +416,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: (Vie
     /** 이 자리에서만 푼다 */
     fun untieAt(x: Tie) { if (x.id == "home") memo(x.memoId)?.let { doing("여기서만 풀었어요. 다른 곳에는 남아 있어요", Change(memos = listOf(it.copy(eventId = null, day = null)))) } else doing(if (count(links.firstOrNull { it.id == x.id } ?: x) > 1) "여기서만 풀었어요. 다른 곳에는 남아 있어요" else "이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = listOf(x.id))) }
     /** 이음을 모두 푼다. 자료는 그대로다 */
-    fun untieAll(x: Tie) { val l = mates(x); doing("${l.size}곳의 이음을 풀었어요. 자료는 그대로예요", Change(tiesGone = l.map { it.id })) }
+    fun untieAll(x: Tie) { val l = mates(x); val m = memo(x.memoId)?.takeIf { home(x) != null }; doing("${l.size + if (m == null) 0 else 1}곳의 이음을 풀었어요. ${if (x.memoId != null) "메모" else "자료"}는 그대로예요", Change(memos = listOfNotNull(m?.copy(eventId = null, day = null)), tiesGone = l.map { it.id })) }
 
     /** 쪽 위에 보일 고리 하나. [hub]는 가운데 자료이고 [here]는 이 자리로 온 이음이다. 이 자리가 가운데면 null이다 */
     class Knot(val hub: Tie, val here: Tie?, val area: String?, val page: Int, val count: Int)

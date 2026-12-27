@@ -133,7 +133,7 @@ class HomeScreenTest {
     }
 
     @Test fun `메모를 떼고 되돌린다`() {
-        val s = open(); s.sheet = Sheet.MemoEdit("n2"); c.waitForIdle(); tapText("다 했어요, 떼기"); assertNull(s.memo("n2")); assertNull(s.sheet)
+        val s = open(); s.sheet = Sheet.MemoEdit("n2"); c.waitForIdle(); tapText("메모 지우기"); assertNull(s.memo("n2")); assertNull(s.sheet)
         tapText("되돌리기"); assertEquals(Sample.memos.toSet(), s.memos.toSet())
     }
 
