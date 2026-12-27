@@ -51,8 +51,26 @@ class PenLabActivity : Activity() {
             }
             root.addView(line)
         }
-        row("B 자연" to { pad.choose(1) }, "C 정돈" to { pad.choose(2) },
-            "D 필압" to { pad.choose(3) }, "압력 맞춤" to { pad.calibrate() })
+        row("B 유로" to { pad.choose(1) }, "C 칼만" to { pad.choose(2) },
+            "D 스플라인" to { pad.choose(3) }, "E 베지어" to { pad.choose(4) },
+            "F 복합" to { pad.choose(5) })
+        val bar=LinearLayout(this)
+        bar.addView(SeekBar(this).apply {
+            max=100
+            progress=65
+            contentDescription="보정 강도"
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(view:SeekBar, value:Int, user:Boolean) { pad.adjust(value) }
+                override fun onStartTrackingTouch(view:SeekBar) {}
+                override fun onStopTrackingTouch(view:SeekBar) {}
+            })
+        }, LinearLayout.LayoutParams(0,(44*d).toInt(),1f))
+        bar.addView(Button(this).apply {
+            text="필압 맞춤"
+            textSize=12f
+            setOnClickListener { pad.calibrate() }
+        })
+        root.addView(bar)
         root.addView(pad,LinearLayout.LayoutParams(-1,0,1f))
         row("1× 재생" to { pad.play(1f) }, "느리게" to { pad.play(.35f) },
             "위치 교체" to { pad.swap() }, "한 획 취소" to { pad.undo() }, "비우기" to { pad.clearAll() })
@@ -69,7 +87,7 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
     private class Line(val begin:Long) {
         val pts = ArrayList<InkPoint>()
         val times = ArrayList<Long>()
-        val paths = arrayOfNulls<Path>(4)
+        val paths = arrayOfNulls<Path>(7)
         var last = -1L
     }
     private val lines = ArrayList<Line>()
@@ -82,7 +100,13 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
     private var replay = -1L
     private var factor = 1f
     private var range:Pair<Float,Float>? = null
-    private val names = listOf("A  기존 볼펜","B  자연스럽게","C  획 정돈","D  필압 만년필")
+    private val names=listOf("A  기존 볼펜","B  One Euro","C  Kalman","D  Catmull-Rom","E  Bézier","F  One Euro + Bézier","필압 만년필")
+    private var level=65
+    fun adjust(value:Int) {
+        level=value
+        lines.forEach { it.paths.fill(null,1) }
+        refresh()
+    }
     private val boxes = arrayOf(RectF(),RectF())
     private var scale = 1f
     private var paperW = 0f
@@ -90,7 +114,7 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
     private var locked = false
     init { refresh() }
     private fun refresh() {
-        status.text = "it:da   /   Pen Lab     ·     "+lines.size+"획   "+lines.sumOf { it.pts.size }+"점"+
+        status.text = "강도 $level%   ·   "+lines.size+"획   "+lines.sumOf { it.pts.size }+"점"+
             (range?.let { "   필압 %.2f–%.2f".format(it.first,it.second) } ?: "")
         invalidate()
     }
@@ -111,8 +135,8 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
             return
         }
         range=found
-        lines.forEach { it.paths[3]=null }
-        choose(3)
+        lines.forEach { it.paths[6]=null }
+        choose(6)
     }
     override fun onSizeChanged(w:Int,h:Int,oldw:Int,oldh:Int) {
         val side=w>h
@@ -184,9 +208,9 @@ private class LabPad(context: Context, val status: TextView) : View(context) {
     private fun outline(l:Line,n:Int,count:Int,save:Boolean):Path {
         if(save) l.paths[n]?.let { return it }
         val src=l.pts.subList(0,count)
-        val points=LabFilter.run(src,n,range?.first ?: 0f, range?.second ?: 1f)
+        val points=LabFilter.run(src,n,range?.first ?: 0f, range?.second ?: 1f,level/100f)
         val stroke=Stroke(layerId="lab",z=0,tool=InkTool.PEN,color=Color.BLACK,width=2.15f,
-            points=InkPoints(points,nib=if(n==3) Nib.FOUNTAIN else Nib.BALL,smoothing=20))
+            points=InkPoints(points,nib=if(n==6) Nib.FOUNTAIN else Nib.BALL,smoothing=20))
         val path=Path()
         stroke.outlines(path::moveTo,path::lineTo,path::close)
         if (save) l.paths[n]=path
