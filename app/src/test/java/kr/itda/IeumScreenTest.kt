@@ -88,7 +88,7 @@ class IeumScreenTest {
     }
 
     @Test fun `손가락 두 개로 줄이고 카드를 옮긴다`() {
-        open(); c.runOnIdle { ie.open("i1") }; settle(); val z = ie.camera().zoom; assertTrue(z < 1f); val before = ie.pan.spots
+        open(); c.runOnIdle { ie.open("i1") }; settle(); val z = ie.camera().zoom; assertTrue(z >= .8f); val before = ie.pan.spots
         c.onRoot().performTouchInput { pinch(center + Offset(-60f, 0f), center + Offset(-220f, 0f), center + Offset(60f, 0f), center + Offset(220f, 0f), 300) }; settle(); assertTrue(ie.camera().zoom > z * 1.5f); assertEquals(before, ie.pan.spots)
         c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 90f) }; settle()
         val at = c.onNodeWithContentDescription("카드 11시까지 끝내기").fetchSemanticsNode().boundsInRoot.center
@@ -96,6 +96,16 @@ class IeumScreenTest {
         c.runOnIdle { ie.undo() }; settle(); assertEquals(before, ie.pan.spots)
     }
 
+    @Test fun `판은 읽을 수 있는 크기로 열리고 화면 밖 카드를 알려 준다`() {
+        open(); c.activity.getSharedPreferences("screen", 0).edit().putBoolean("boardHint", true).putString("boardAt i1", "todo:t1").apply(); c.runOnIdle { ie.open("i1") }; settle(); assertTrue(ie.camera().zoom >= .8f); c.onNodeWithText("책상").assertDoesNotExist(); shot("ie-p-read")
+        val screen = at("이음판"); assertTrue(screen.contains(at("카드 점검표 가져오기").center))
+        // 오른쪽 숫자를 누르면 그쪽 카드가 보인다
+        val right = c.onNode(hasContentDescription("오른쪽 카드", substring = true)); val n = right.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first(); right.performClick(); settle(); shot("ie-p-edge")
+        c.onAllNodes(hasContentDescription(n)).assertCountEquals(0); c.onNode(hasContentDescription("왼쪽 카드", substring = true)).assertExists()
+        // 전체로 여는 설정
+        c.runOnIdle { ie.close(); val s = ie.s; s.set(s.prefs.copy(ties = s.prefs.ties.copy(fit = true))) }; settle(); assertTrue(ie.s.prefs.ties.fit)
+        hit("전기설비 점검 준비"); hit("책상으로"); assertTrue(ie.deskOn); hit("판"); assertFalse(ie.deskOn)
+    }
     @Test fun `이음을 달력에서 고른 방식대로 보인다`() {
         val s = open(1); c.runOnIdle { s.openDay(s.today, true); s.open(s.event("d")!!) }; settle(); shot("ie-p-calbox"); c.onAllNodesWithText("전기설비 점검 준비").onFirst().assertExists(); c.onAllNodesWithText("점검표 가져오기").onLast().assertExists()
         c.runOnIdle { ie.goTo(Thing.of(ThingKind.TODO, "t1")) }; settle(); assertTrue(s.sheet is Sheet.TodoEdit); c.runOnIdle { s.sheet = Sheet.TieLook(kr.itda.ui.ieum.TieAt.CAL) }; shot("ie-p-look"); hit("표시만"); assertEquals(TieWay.MARK, s.prefs.ties.cal); c.runOnIdle { s.sheet = null }; shot("ie-p-calmark")

@@ -207,7 +207,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     if (doc == null || r.coming != null && r.coming != doc.note.id && r.busy) { Box(Modifier.fillMaxSize(), Alignment.Center) { T("문서를 여는 중", 14.sp, color = LocalPalette.current.mut) }; return }
     if (r.mode == ReadMode.BOOK && !r.window) BackupMenu(root, listOf(doc.note), editing = true)
     val target = r.target(books.orEmpty(), pdfs, tabs)
-    androidx.compose.runtime.SideEffect { r.aim = target }
+    androidx.compose.runtime.SideEffect { r.aim = target; r.narrow = !wide }
 
     /** 공책을 함께 펴기 전에 열 공책을 정한다 */
     fun ready(go: () -> Unit) {
@@ -233,8 +233,8 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val drops = remember { DropPages() }
     SideEffect { r.dropped = { p, at -> drops.at(at)?.let { attach(p, target, it) } } }
 
-    BackHandler(r.tabling || r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
-        when { r.tabling -> r.tabling = false; r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; else -> r.mode = ReadMode.BOOK }
+    BackHandler(!wide && r.penned || r.tabling || r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
+        when { r.tabling -> r.tabling = false; r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; !wide && r.penned -> r.letGo(); else -> r.mode = ReadMode.BOOK }
     }
 
     val (hits, seeking) = search(r)
@@ -252,14 +252,18 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         val menus = @Composable {
-            ReadTools(r, wide, { say("가져갈 부분을 둘러싸세요") }) {
+            // 휴대폰에서 펜을 쥐면 이 줄이 펜 줄로 바뀐다. 문서가 좁아지지 않는다
+            val penning = !wide && r.penned
+            val near = Modifier.fillMaxWidth().pointerInput(r) { awaitEachGesture { awaitFirstDown(false, androidx.compose.ui.input.pointer.PointerEventPass.Initial); r.root.ink.viewer = true } }
+            if (penning) Worn(3) { PenLine(r, near); if (r.allPens && !r.full) PenStrip(r.book, near, eraser = false, plain = true, shown = r.root.ink.front()) }
+            else ReadTools(r, wide, { say("가져갈 부분을 둘러싸세요") }) {
                 if (wide) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 24.dp).background(p.ln)); ReadTabs(r, shelf, doc, Modifier.weight(1f)) { r.sheet = ReadSheet.Books } }
                 else {
                     Spacer(Modifier.weight(1f)); if (desk == null) kr.itda.ui.Pair2(listOf(0 to "문서", 2 to "노트"), 0, p.view) { if (it == 2) toNote() }
                     if (outside != null) Tying(r, doc, outside, Modifier.padding(start = 2.dp), true)
                 }
             }
-            if (r.tool == ReadTool.PEN && r.strip && !r.full) PenStrip(r.book, Modifier.fillMaxWidth().pointerInput(r) { awaitEachGesture { awaitFirstDown(false, androidx.compose.ui.input.pointer.PointerEventPass.Initial); r.root.ink.viewer = true } }, eraser = false, plain = true)
+            if (wide && r.tool == ReadTool.PEN && r.strip && !r.full) Worn(3) { PenStrip(r.book, near, eraser = false, plain = true) }
             FormBar(r, doc, books.orEmpty(), outside)
         }
         if (!both) {
@@ -316,9 +320,9 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
     val page = doc.sheets[r.book.current.coerceIn(doc.sheets.indices)].page
     Row(Modifier.fillMaxWidth().height(64.dp).padding(start = LocalBarRoom.current, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (LocalBarOpen.current) return@Row
-        val desk = LocalDesk.current
-        if (desk != null) desk.lead() else if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("문서 닫고 뒤로", p.view, p.viewB) { outside?.leave?.invoke() }
-        if (desk != null && !wide) { desk.views(); Spacer(Modifier.weight(1f)) } else Column(Modifier.weight(1f)) {
+        val desk = LocalDesk.current; val penning = !wide && r.penned
+        if (penning) BackTile("펜 놓기", p.view, p.viewB, glyph = Glyph.OK) { r.letGo() } else if (desk != null) desk.lead() else if (LocalBarBack.current) Spacer(Modifier.width(4.dp)) else BackTile("문서 닫고 뒤로", p.view, p.viewB) { outside?.leave?.invoke() }
+        if (desk != null && !wide && !penning) { desk.views(); Spacer(Modifier.weight(1f)) } else Column(Modifier.weight(1f)) {
             Row(Modifier.tap("최근 문서") { r.sheet = ReadSheet.Books }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 T(doc.note.displayTitle, 16.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)
                 Icon(Glyph.DOWN, 13.dp, p.mut)
@@ -336,11 +340,11 @@ private fun ReadHeader(r: Reader, doc: Document, wide: Boolean, side: Boolean, o
             if (r.mode == ReadMode.BOOK) BarTap(Glyph.SIDE, if (side) "옆줄 닫기" else "옆줄 열기", tint = if (side) p.view else null, fill = if (side) p.viewB else null) { r.showSide(!side) }
         }
         // 표시를 남긴 뒤에만 나온다
-        if (r.book.history.canUndo || r.book.history.canRedo) {
+        if (penning || r.book.history.canUndo || r.book.history.canRedo) {
             BarTap(Glyph.UNDO, "되돌리기", enabled = !r.busy && r.book.history.canUndo) { r.pick = null; r.book.replay(true) }
             BarTap(Glyph.REDO, "다시 하기", enabled = !r.busy && r.book.history.canRedo) { r.pick = null; r.book.replay(false) }
         }
-        BarTap(Glyph.FIND, "글자 찾기", tint = if (r.finding) p.view else null, fill = if (r.finding) p.viewB else null) { if (r.finding) r.stopFinding() else r.finding = true }
+        if (!penning) BarTap(Glyph.FIND, "글자 찾기", tint = if (r.finding) p.view else null, fill = if (r.finding) p.viewB else null) { if (r.finding) r.stopFinding() else r.finding = true }
         BarTap(Glyph.MORE, "더보기") { r.panel = false; r.sheet = ReadSheet.More }
     }
 }
@@ -384,7 +388,7 @@ private fun ReadTools(r: Reader, wide: Boolean, first: () -> Unit, rest: @Compos
     @Composable
     fun tool(t: ReadTool, g: Glyph, go: () -> Unit = { r.take(t) }) = BarTap(g, t.label, Modifier.padding(end = if (wide) 4.dp else 0.dp), box = box, tint = if (r.tool == t) p.view else p.mut, fill = if (r.tool == t) p.viewB else null, action = go)
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        tool(ReadTool.HAND, Glyph.HAND); tool(ReadTool.PEN, Glyph.PEN); tool(ReadTool.HIGHLIGHT, Glyph.MARKER); tool(ReadTool.ERASER, Glyph.ERASER)
+        tool(ReadTool.HAND, Glyph.HAND); if (wide) tool(ReadTool.PEN, Glyph.PEN); tool(ReadTool.HIGHLIGHT, Glyph.MARKER); tool(ReadTool.ERASER, Glyph.ERASER)
         tool(ReadTool.CLIP, Glyph.CUT) { val on = r.tool == ReadTool.CLIP; if (r.firstClip()) first(); r.take(if (on) ReadTool.HAND else ReadTool.CLIP) }
         BarTap(Glyph.TABLE, "표", Modifier.padding(end = if (wide) 4.dp else 0.dp), box = box, tint = if (r.tabling) p.view else p.mut, fill = if (r.tabling) p.viewB else null) { r.panel = false; r.pick = null; r.tabling = !r.tabling }
         rest()
@@ -420,7 +424,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
         }
         if (at < 0) BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
         if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
-            if (r.tool == ReadTool.ERASER) EraserPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) else ToolCard(Modifier.widthIn(max = 400.dp)) {
+            if (r.tool == ReadTool.ERASER) Worn(3) { EraserPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) } else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
             }
         }
@@ -429,7 +433,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             Box(Modifier.matchParentSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); r.tabling = false } })
             Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) { TablePick(r.book, r::middle) { r.tabling = false } }
         }
-        if (r.tool == ReadTool.PEN) { PenMenus(r, doc, { stage }, if (r.full) 0.dp else top); PenPanels(r.book, r.root.ink.viewer, null) }
+        if (r.tool == ReadTool.PEN) { PenMenus(r, doc, { stage }, if (r.full) 0.dp else top); Worn(3) { PenPanels(r.book, r.root.ink.viewer, null, if (wide) null else ({ r.tabling = true })) } }
         val pick = r.pick
         val page = pick?.let { x -> doc.sheets.find { it.page.id == x.pageId }?.page }
         if (pick != null && page != null && !r.picking && r.sheet == null && pick.boxes.isNotEmpty()) Box(Modifier.matchParentSize()) {
@@ -571,6 +575,8 @@ private fun PagePillRead(r: Reader, doc: Document, wide: Boolean, ready: (() -> 
     val p = LocalPalette.current; val i = r.book.current; val told = LocalOutside.current
     val shape = RoundedCornerShape(16.dp)
     Row(modifier.padding(bottom = 14.dp).shadow(6.dp, shape).background(p.sf).height(48.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        // 펜은 엄지가 닿는 아래에 둔다
+        if (!wide) BarTap(Glyph.PEN, "펜", tint = p.view, fill = if (r.penned) p.viewB else null) { r.panel = false; r.tabling = false; if (r.penned) r.letGo() else r.take(ReadTool.PEN) }
         BarTap(Glyph.LEFT, "이전 쪽", enabled = i > 0) { r.step(-1) }
         Row(Modifier.height(48.dp).tap { if (wide && r.mode == ReadMode.BOOK) { r.tab = ReadTab.PAGES; r.showSide(true) } else r.sheet = ReadSheet.Contents }.padding(horizontal = 6.dp).semantics(mergeDescendants = true) { contentDescription = "목차와 쪽 보기" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i + 1}쪽", 14.sp, weight = FontWeight.Bold); Icon(Glyph.UP, 14.dp, p.mut)

@@ -1,5 +1,8 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateTo
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.DisposableEffect
@@ -136,8 +139,11 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, photos
     /** 끌거나 크기를 바꾸는 중이라 메뉴를 숨긴다 */
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(i.flash) { if (i.flash.isNotEmpty()) { delay(1600); i.flash = emptySet() } }
-    // 처음 열 때 휴대폰은 전체, 태블릿은 100%로 보인다
-    LaunchedEffect(cam, cam.size) { if (cam.fresh && cam.size.width > 0) { cam.fresh = false; val all = desk.whole(pan); if (!wide && i.s.prefs.ties.fit || all != null && (i.flash.isNotEmpty() || (all.w + 60) * density > cam.size.width || (all.h + 170) * density > cam.size.height)) cam.fit(all, 30f, 90f, if (wide) 1f else 1.3f) else if (all != null) { cam.home(); cam.move(Offset((30 - all.x) * density, (40 - all.y) * density)) } } }
+    // 처음 열 때 읽을 수 있는 크기로 보인다. 다 들어오면 전체를, 넘치면 마지막에 만지던 카드를 가운데 둔다
+    fun mark(id: String) = kept.edit().putString("boardAt " + i.id, id).apply()
+    LaunchedEffect(i.sel) { i.sel?.let { mark(it) } }
+    LaunchedEffect(cam, cam.size) { if (cam.fresh && cam.size.width > 0) { cam.fresh = false; val all = desk.whole(pan); if (all != null && !(!wide && i.s.prefs.ties.fit) && !cam.reads(all, 30f, 90f)) { val l = i.flash.mapNotNull { desk.room(pan, it) }.ifEmpty { listOfNotNull(kept.getString("boardAt " + i.id, null)?.let { desk.room(pan, it) } ?: pan.spots.keys.lastOrNull()?.let { desk.room(pan, it) }) }; val x = l.minOfOrNull { it.x }; if (x == null) cam.fit(all, 30f, 90f) else { val y = l.minOf { it.y }; cam.read(Room(x, y, l.maxOf { it.right } - x, l.maxOf { it.bottom } - y), all, 30f, 90f) } }
+        else if (!wide || all != null && (i.flash.isNotEmpty() || (all.w + 60) * density > cam.size.width || (all.h + 170) * density > cam.size.height)) cam.fit(all, 30f, 90f, if (wide) 1f else 1.3f) else if (all != null) { cam.home(); cam.move(Offset((30 - all.x) * density, (40 - all.y) * density)) } } }
     LaunchedEffect(cam, cam.cover) { if (cam.whole && !cam.fresh) cam.fit(desk.whole(pan), 30f, if (cam.cover > 0) 14f else 90f) }
     // 노트의 펜과 판의 글씨를 맞춘다
     val ink = remember(ie.things, pan.spots) { i.inkOf(ie, pan) }
@@ -175,7 +181,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, photos
                     val t = (c?.uptimeMillis ?: began); if (spread < slop * 1.5f && t - began < 280) { if (t - lastPinch[0] < 500) { cam.fit(desk.whole(pan), 30f, 90f); lastPinch[0] = 0 } else lastPinch[0] = t }
                     break }
                 if (grip != null) { if (going) { if (grip.dot) { val o = tie?.let { i.hit(desk, it.third) }; if (o != null && o != sel) i.link(sel!!, o) } else i.settle(i.trial); learnt() } else i.sel = null }
-                else if (ids != null) { val d = drag; if (going && d != null) { i.move(d.first.toList(), d.second.x, d.second.y); learnt() } else if (!going) { i.cord = null; i.coloring = null; i.sel = if (i.sel == hit) null else hit; learnt() } }
+                else if (ids != null) { val d = drag; if (going && d != null) { i.move(d.first.toList(), d.second.x, d.second.y); mark(d.first.first()); learnt() } else if (!going) { i.cord = null; i.coloring = null; i.sel = if (i.sel == hit) null else hit; learnt() } }
                 else if (!going) { if (!palm) { val had = i.sel != null || i.cord != null; i.sel = null; i.coloring = null; i.cord = if (!hands || had) null else i.cordAt(desk, at, 14f / cam.zoom.coerceAtMost(1f)) } } else if (!palm) fling(scope, fling, cam, v)
                 break
             }
@@ -242,6 +248,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, photos
             // 확대하고 축소할 때만 잠깐 보인다
             var shown by remember { mutableStateOf(false) }; LaunchedEffect(cam) { var last = -1f; snapshotFlow { cam.zoom }.collect { if (last > 0 && it != last && !cam.whole) shown = true; last = it } }; LaunchedEffect(shown, cam.zoom) { if (shown) { delay(2600); shown = false } }
             if (shown) ZoomBar(cam, Modifier.align(Alignment.TopStart).padding(10.dp)) { cam.fit(desk.whole(pan), 30f, 90f) }
+            if (i.hand == Hand.MOVE && i.sel == null && i.cord == null && !busy && i.tying == null && (i.panel == null || wide)) Edges(cam, desk, pan, !hint)
             if (i.panel == null || wide) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 if (hint && !pan.empty && i.hand == Hand.MOVE && i.sel == null) T("누르면 고르고, 끌면 움직이고, 점을 끌면 이어져요", 13.5.sp, Modifier.shadow(6.dp, RoundedCornerShape(13.dp)).background(p.bg).tap("알겠어요") { learnt() }.padding(horizontal = 14.dp, vertical = 9.dp), p.ink)
                 if (i.hand == Hand.PEN && pen != null) OcrNoteTheme(p.dark) { pen.Bar(Modifier.widthIn(max = 900.dp).fillMaxWidth()) }
@@ -264,6 +271,30 @@ private fun Placed(i: IeumState, cam: Camera, r: Room?, k: Float, moved: () -> O
     if (r == null) return; val name = i.title(t).ifBlank { "이름 없음" }
     Box(Modifier.wrapContentSize(Alignment.TopStart, true).graphicsLayer { val o = moved(); transformOrigin = TransformOrigin(0f, 0f); scaleX = cam.zoom * k; scaleY = cam.zoom * k; translationX = (r.x + o.x) * cam.unit + cam.x; translationY = (r.y + o.y) * cam.unit + cam.y }.size((r.w / k).dp, (r.h / k).dp)
         .semantics(mergeDescendants = true) { contentDescription = (if (t.kind == ThingKind.GROUP) "묶음 " else "카드 ") + name; selected = i.sel == id; onClick { i.cord = null; i.sel = if (i.sel == id) null else id; true } }) { body(Modifier.fillMaxSize()) }
+}
+
+/** 화면 밖에 있는 카드의 수. 누르면 그쪽에서 가장 가까운 카드로 간다 */
+@Composable
+private fun BoxScope.Edges(cam: Camera, desk: IeumDesk, pan: Pan, low: Boolean) {
+    val p = LocalPalette.current; val scope = rememberCoroutineScope(); val now = rememberUpdatedState(desk to pan)
+    // 왼쪽, 오른쪽, 위, 아래. 더 많이 벗어난 쪽에서 센다
+    fun away(): List<List<Room>> { val (d, n) = now.value; val out = List(4) { ArrayList<Room>() }; if (cam.size.width == 0) return out; val v = cam.view(); val m = 24 / cam.zoom; val floor = v.bottom - 76 / cam.zoom
+        for (id in n.spots.keys) { val r = d.room(n, id) ?: continue; val far = listOf(v.x + m - r.right, r.x - v.right + m, v.y + m - r.bottom, r.y - floor); val top = far.max(); if (top > 0) out[far.indexOf(top)] += r }
+        return out }
+    val counts by remember(cam) { derivedStateOf { away().map { it.size } } }
+    counts.forEachIndexed { side, n -> if (n > 0 && (side != 3 || low)) {
+        val name = listOf("왼쪽", "오른쪽", "위쪽", "아래쪽")[side]; val at = listOf(Alignment.CenterStart, Alignment.CenterEnd, Alignment.TopCenter, Alignment.BottomCenter)[side]
+        Box(Modifier.align(at).padding(bottom = if (side == 3) 80.dp else 0.dp).tap {
+            val r = away()[side].minByOrNull { r -> when (side) { 0 -> -r.right; 1 -> r.x; 2 -> -r.bottom; else -> r.y } } ?: return@tap
+            val a = cam.on(Pt(r.x, r.y)); val b = cam.on(Pt(r.right, r.bottom)); val w = cam.size.width.toFloat(); val h = cam.size.height - cam.cover - 90 * cam.density; val mid = Offset(w / 2 - (a.x + b.x) / 2, h / 2 - (a.y + b.y) / 2)
+            val to = if (side < 2) Offset(mid.x, if (a.y < 0 || b.y > h) mid.y else 0f) else Offset(if (a.x < 0 || b.x > w) mid.x else 0f, mid.y)
+            scope.launch { var was = Offset.Zero; AnimationState(Offset.VectorConverter, Offset.Zero).animateTo(to, tween(280)) { cam.move(value - was); was = value } }
+        }.semantics(mergeDescendants = true) { contentDescription = "$name 카드 ${n}장 보기" }.padding(6.dp)) {
+            Row(Modifier.shadow(5.dp, RoundedCornerShape(12.dp)).background(p.bg).heightIn(min = 40.dp).padding(horizontal = 9.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+                val g = listOf(Glyph.LEFT, Glyph.RIGHT, Glyph.UP, Glyph.DOWN)[side]; if (side != 1) Icon(g, 15.dp, p.tabs[4], 2.2f); T("$n", 14.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1); if (side == 1) Icon(g, 15.dp, p.tabs[4], 2.2f)
+            }
+        }
+    } }
 }
 
 /** 고른 카드에 맞는 것만 카드 곁에 보인다 */
@@ -338,7 +369,7 @@ internal fun Shelf(modifier: Modifier = Modifier, body: @Composable () -> Unit) 
 private fun Dock(i: IeumState, wide: Boolean) {
     val p = LocalPalette.current
     @Composable fun one(g: Glyph, t: String, on: Boolean, go: () -> Unit) { val c = if (on) p.onAccent else if (g == Glyph.ADD) p.tabs[4] else p.ink
-        Column(Modifier.width(80.dp).height(54.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.tabs[4] else Color.Transparent).tap(onClick = go).semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(g, 21.dp, c); T(t, 12.5.sp, color = c, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1, tight = true) } }
+        Column(Modifier.width(if (wide) 80.dp else 70.dp).height(54.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.tabs[4] else Color.Transparent).tap(onClick = go).semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(g, 21.dp, c); T(t, 12.5.sp, color = c, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1, tight = true) } }
     Row(Modifier.shadow(10.dp, RoundedCornerShape(19.dp)).background(p.bg).hold().padding(5.dp)) {
         fun hand(h: Hand) { i.hand = h; i.sel = null; i.cord = null; i.coloring = null; if (!wide || h == Hand.PEN) { i.panel = null; i.tying = null }
             // 손가락으로는 쓰지 않는 설정이면 한 번 알린다
@@ -346,5 +377,6 @@ private fun Dock(i: IeumState, wide: Boolean) {
         one(Glyph.HAND, Hand.MOVE.label, i.hand == Hand.MOVE && i.panel == null) { hand(Hand.MOVE) }
         one(Glyph.PEN, Hand.PEN.label, i.hand == Hand.PEN) { hand(Hand.PEN) }
         one(Glyph.ADD, "넣기", i.panel != null) { i.tying = null; i.panel = if (i.panel == null) Source.CAL else null; i.hand = Hand.MOVE; i.sel = null; i.cord = null }
+        if (!wide) { Box(Modifier.padding(horizontal = 5.dp).align(Alignment.CenterVertically).size(1.dp, 28.dp).background(p.ln)); Box(Modifier.height(54.dp).clip(RoundedCornerShape(14.dp)).tap { i.turnDesk(true) }.padding(horizontal = 12.dp), Alignment.Center) { T("책상으로", 14.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1) } }
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
@@ -56,14 +57,14 @@ import kr.ocrnote.ui.softCard
 
 /** 펜 줄. 이음판과 Viewer가 같이 쓴다. 노트와 같은 펜, 색, 도구다. 지우개가 따로 있는 화면은 [eraser]를 끈다 */
 @Composable
-internal fun PenStrip(model: NotesModel, modifier: Modifier = Modifier, eraser: Boolean = true, plain: Boolean = false) {
+internal fun PenStrip(model: NotesModel, modifier: Modifier = Modifier, eraser: Boolean = true, plain: Boolean = false, /** 위의 짧은 줄에 이미 있는 펜 */ shown: List<Int>? = null) {
     val p = LocalPalette.current; val set = model.ink; val phone = LocalConfiguration.current.screenWidthDp < 600; val strip = rememberStrip(); val hand = set.hand
     val drawing = !set.erasing && !set.shapes && !set.lasso
     fun leave() { model.clearSelection(); set.exitSpecial() }
-    val parts = set.strip.filter { it != StripPart.PAGE }
+    val parts = set.strip.filter { it != StripPart.PAGE && (shown == null || it != StripPart.EDIT) }
     @Composable
     fun part(k: StripPart) { when (k) {
-        StripPart.PENS -> { CaseTap(set, phone); Pens(model, true, drawing, false) }
+        StripPart.PENS -> { CaseTap(set, phone); Pens(model, true, drawing, false, shown?.let { set.pens.indices - it.toSet() }, shown == null) }
         StripPart.INK -> { QuickColors(set, true); if (!set.laser) QuickWidths(set, true) }
         StripPart.EDIT -> {
             if (eraser) StripTap(Glyph.ERASER, "지우개", on = set.erasing) { at -> val again = set.erasing; val open = set.panel; leave(); set.anchor = at; set.erasing = true; set.panel = again && !open }
@@ -84,12 +85,34 @@ internal fun PenStrip(model: NotesModel, modifier: Modifier = Modifier, eraser: 
     }
 }
 
+/** 짧은 펜 줄에 보일 네 자루. 쥔 펜은 늘 보인다 */
+internal fun InkSettings.front(): List<Int> {
+    val room = if (penAt < 0) 3 else 4; val l = pens.indices.take(room)
+    return if (penAt < 0 || penAt in l) l else l.dropLast(1) + penAt
+}
+/** 휴대폰에서 문서에 쓸 때의 펜 줄. 자주 쓰는 펜과 지우개, 올가미, 넣기만 한 줄에 둔다 */
+@Composable
+internal fun PenLine(r: Reader, modifier: Modifier) {
+    val p = LocalPalette.current; val model = r.book; val set = model.ink; val rub = r.tool == ReadTool.ERASER; val front = set.front()
+    fun hold() { if (r.tool != ReadTool.PEN) r.take(ReadTool.PEN) }
+    fun leave() { r.panel = false; r.tabling = false; hold(); model.clearSelection(); set.exitSpecial() }
+    var addAt by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    Row(modifier.height(58.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Pens(model, true, !rub && !set.erasing && !set.shapes && !set.lasso, false, front) { r.panel = false; r.tabling = false; hold() }
+        BarTap(if (r.allPens) Glyph.UP else Glyph.DOWN, if (r.allPens) "펜 줄 접기" else "펜 더 보기", on = r.allPens, box = 42.dp) { set.closePanel(); r.allPens = !r.allPens }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        BarTap(Glyph.ERASER, "지우개", on = rub, box = 44.dp) { set.closePanel(); r.tabling = false; r.take(ReadTool.ERASER) }
+        BarTap(Glyph.LASSO, "올가미", on = !rub && set.lasso, box = 44.dp) { val on = !rub && set.lasso; leave(); set.erasing = false; set.lasso = !on }
+        BarTap(Glyph.ADD, "넣기", Modifier.onGloballyPositioned { addAt = it.boundsInRoot() }, on = set.popup == Popup.ADD || !rub && set.shapes || r.tabling, box = 44.dp) { val open = set.popup != Popup.ADD; leave(); set.closePanel(); set.anchor = addAt; set.popup = if (open) Popup.ADD else null }
+    }
+}
+
 /** 펜 줄에서 연 창과 에어 커맨드 */
 @Composable
-internal fun PenPanels(model: NotesModel, on: Boolean, empty: Emptying?) {
+internal fun PenPanels(model: NotesModel, on: Boolean, empty: Emptying?, table: (() -> Unit)? = null) {
     val set = model.ink; var from by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { from = it.positionInRoot() }) {
-        if (on && (set.panel || set.shapePanel || set.popup == Popup.CASE || set.popup == Popup.HAND)) {
+        if (on && (set.panel || set.shapePanel || set.popup == Popup.CASE || set.popup == Popup.HAND || set.popup == Popup.ADD && table != null)) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { set.closePanel() } })
             val a = set.anchor.translate(-from)
             Box(Modifier.layout { m, limits ->
@@ -100,6 +123,10 @@ internal fun PenPanels(model: NotesModel, on: Boolean, empty: Emptying?) {
             }.pointerInput(Unit) { detectTapGestures {} }) {
                 when {
                     set.popup == Popup.CASE -> CasePanel(set)
+                    set.popup == Popup.ADD && table != null -> ToolCard(Modifier.widthIn(max = 220.dp)) { Row {
+                        StripTap(Glyph.SHAPE, "도형", on = set.shapes) { val at = set.anchor; model.clearSelection(); set.popup = null; set.drawShapes(); set.anchor = at; set.shapePanel = true }
+                        StripTap(Glyph.TABLE, "표") { set.popup = null; table() }
+                    } }
                     set.popup == Popup.HAND -> ToolCard(Modifier.widthIn(max = 380.dp)) { HandHelpRows(set) }
                     set.shapePanel -> ToolCard(Modifier.widthIn(max = 380.dp)) { ShapeTools(set) }
                     else -> BrushPanel(set, Modifier, empty)
@@ -110,3 +137,7 @@ internal fun PenPanels(model: NotesModel, on: Boolean, empty: Emptying?) {
     // 닿음을 아래의 종이와 나누려면 종이와 같은 층에 있어야 한다. 상자로 한 번 더 싸면 펜이 종이에 닿지 않는다
     QuickMenu(model)
 }
+
+/** 노트의 도구를 다른 탭에서 쓸 때 그 탭의 색으로 보인다. [at]은 탭의 자리다 */
+@Composable
+internal fun Worn(at: Int, body: @Composable () -> Unit) { val p = LocalPalette.current; val q = remember(p, at) { p.worn(at) }; androidx.compose.runtime.CompositionLocalProvider(LocalPalette provides q) { androidx.compose.material3.MaterialTheme(androidx.compose.material3.MaterialTheme.colorScheme.copy(primary = q.note, primaryContainer = q.noteB, secondary = q.note, secondaryContainer = q.noteB), content = body) } }

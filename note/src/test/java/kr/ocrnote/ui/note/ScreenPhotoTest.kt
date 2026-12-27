@@ -2269,8 +2269,8 @@ class ScreenPhotoTest {
         ui.onNodeWithText("안정화").performScrollTo()
         photos("pen-panel", "안정화")
         openEraser()
-        ui.onNodeWithText("부분 지우기").performClick()
-        photos("eraser", "부분 지우기")
+        ui.onNodeWithText("닿은 곳만").performClick()
+        photos("eraser", "닿은 곳만")
         closePanel()
         stylus(center)
         ui.runOnIdle { check(strokes().size == 7) }

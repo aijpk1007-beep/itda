@@ -55,7 +55,7 @@ class DeskTest {
         if (!wide) label("파일 펴기"); label("전기 공부"); waitFor { notes.document?.note?.id == "study" && !notes.busy }; assertTrue(ie.noteOnly); assertEquals("study", ie.now!!.desk.note); shot("dk-$k-note")
         hit("나란히"); assertTrue(notes.reader.both); assertFalse(ie.noteOnly); shot("dk-$k-both")
         // 판에 다녀와도 그대로다
-        hit("판"); assertFalse(ie.deskOn); shot("dk-$k-board"); assertTrue(ie.now!!.desk.board); hit("책상"); assertTrue(ie.deskOn); assertTrue(notes.reader.both)
+        hit("판"); assertFalse(ie.deskOn); shot("dk-$k-board"); assertTrue(ie.now!!.desk.board); hit(if (wide) "책상" else "책상으로"); assertTrue(ie.deskOn); assertTrue(notes.reader.both)
         // 한 일
         if (!wide) label("파일 펴기"); hit("한 일"); shot("dk-$k-log")
         var n = 0; while (ie.id != null && n++ < 5) back(); assertNull(ie.id); assertEquals(4, s.tab)

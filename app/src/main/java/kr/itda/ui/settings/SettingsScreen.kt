@@ -138,7 +138,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("브라우저", "인터넷 네이버 크롬 삼성 앱 안") { One("브라우저") { Segments(kr.itda.data.WebIn.entries.map { it to it.label }, t.browser, Modifier.fillMaxWidth(), true) { tie(t.copy(browser = it)) } } },
             SettingItem("이음을 열면", "처음 화면 판 마인드맵") { One("이음을 열면") { Segments(listOf(false to "판", true to "마인드맵"), t.mapFirst, Modifier.fillMaxWidth(), true) { tie(t.copy(mapFirst = it)) } } },
             SettingItem("주제가 여러 개면", "마인드맵 하나로") { One("주제가 여러 개면") { Segments(listOf(true to "주제마다 따로", false to "하나로 모으기"), t.apart, Modifier.fillMaxWidth(), true) { tie(t.copy(apart = it)) } } },
-            SettingItem("휴대폰은 전체 크기로 열기", "확대") { Flip("휴대폰은 전체 크기로 열기", t.fit) { tie(t.copy(fit = it)) } },
+            SettingItem("휴대폰은 전체 크기로 열기", "확대") { Flip("휴대폰은 전체 크기로 열기", t.fit, "끄면 마지막에 만지던 카드를 읽을 수 있는 크기로 열어요") { tie(t.copy(fit = it)) } },
         )
     }
 }

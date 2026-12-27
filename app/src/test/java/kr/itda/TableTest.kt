@@ -152,6 +152,6 @@ class TableTest {
         val s = open(); viewer = true; c.runOnIdle { s.tab = 3; notes.reader.open("book", "book-1") }; until { notes.reader.bookId == "book" && !notes.reader.busy }; settle()
         tap("표"); shot("tb-v-pick"); pick(3, 4); shot("tb-v"); table()
         cell(1, 1).let { finger(it.first, it.second); finger(it.first, it.second) }; c.onNodeWithContentDescription("칸에 글 쓰기").performTextInput("정상"); settle(); c.onNodeWithContentDescription("칸에 글 쓰기").performImeAction(); settle(); assertEquals("정상", grid().text(1, 1))
-        tap("펜"); shot("tb-v-penned"); check(2, 2); assertNotNull(sheet().strokes.last().cell); tap("이동"); shot("tb-v-done"); val y = table().y; drag("표 옮기기", 0f, 40f); assertNotEquals(y, table().y); tap("되돌리기"); assertEquals(y, table().y, .01f)
+        tap("펜"); shot("tb-v-penned"); check(2, 2); assertNotNull(sheet().strokes.last().cell); tap("펜 놓기"); shot("tb-v-done"); val y = table().y; drag("표 옮기기", 0f, 40f); assertNotEquals(y, table().y); tap("되돌리기"); assertEquals(y, table().y, .01f)
     }
 }

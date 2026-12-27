@@ -430,7 +430,10 @@ private fun Modifier.lendInk(r: Reader) = pointerInput(r) {
         ink.erasing = erase; ink.text = false; if (erase) { ink.lasso = false; ink.shapes = false; ink.laser = false } else ink.viewer = true
         r.pick = null; r.panel = false
         do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed })
+        // 지운 뒤 펜으로 돌아가게 해 두었으면 문서에서도 그렇게 한다
+        val back = erase && r.penned && ink.backToPen && !ink.erasing
         ink.erasing = old[0]; ink.text = old[3]; if (erase) { ink.lasso = old[1]; ink.shapes = old[2]; ink.laser = old[4] }
+        if (back) r.take(ReadTool.PEN)
     }
 }
 

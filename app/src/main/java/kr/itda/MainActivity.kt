@@ -435,7 +435,9 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     /** 다른 탭에서 왔으면 그 이름을 적는다. 쓰거나 읽는 화면에는 화살표만 둔다 */
     val backTo = before1?.takeIf { it != tab && !editing && !viewing && !deep }
     val canBack = deep || before1 != null
-    val backRoom = if (!canBack) 0.dp else if (backTo == null) 46.dp else 46.dp + listOf(48, 72, 38, 56, 40)[backTo].dp
+    // 휴대폰에서 문서에 쓰는 동안에는 뒤로 대신 ✓로 펜을 놓는다
+    val barBack = canBack && !(viewing && notes.reader.holding)
+    val backRoom = if (!barBack) 0.dp else if (backTo == null) 46.dp else 46.dp + listOf(48, 72, 38, 56, 40)[backTo].dp
     val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
     // 넣던 화면을 떠나면 서랍도 닫는다
@@ -443,7 +445,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     LaunchedEffect(tab, editing, viewing) { if (drawer.place?.key?.startsWith("tie") == true) drawer.close() }
     DrawerHost(drawer, Modifier.fillMaxSize().background(p.bg).windowInsetsPadding(WindowInsets.safeDrawing)) { BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth >= 600.dp
-        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides canBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie) {
+        CompositionLocalProvider(LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !wide) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)
         Box(Modifier.padding(top = if (editing || viewing || whole) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !wide) Modifier.pointerInput(Unit) {
@@ -457,7 +459,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(whole || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, s.prefs.order, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (canBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
+        if (!(whole || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, s.prefs.order, open, wide, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (barBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
             if (tab == 0 && !(open && !wide)) { IconTap(Glyph.FIND, "찾기") { s.startFinding() }; IconTap(Glyph.ADD, "추가", size = 24.dp) { s.sheet = Sheet.Add(s.home) }; IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.ALL } }
             if (tab == 1 && !(open && !wide)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
@@ -466,7 +468,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             }
             if (tab == 4 && (wide || !project) && !(open && !wide)) IconTap(Glyph.FIND, "찾기", box = 44.dp) { s.startFinding() }
             if (project && !(open && !wide)) {
-                if (!ie.quiet) kr.itda.ui.Pair2(listOf(true to "책상", false to "판"), ie.deskOn, p.tabs[4], Modifier.padding(end = 4.dp)) { ie.turnDesk(it) }
+                // 휴대폰의 판에서는 아래 줄에 책상으로 가는 단추가 있다
+                if (!ie.quiet && (wide || ie.deskOn || ie.mapOn)) kr.itda.ui.Pair2(listOf(true to "책상", false to "판"), ie.deskOn, p.tabs[4], Modifier.padding(end = 4.dp)) { ie.turnDesk(it) }
                 if (ie.deskOn) { IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { s.sheet = Sheet.IeumMenu(ie.id!!) }; return@MainBar }
                 if (wide || ie.canUndo) IconTap(Glyph.UNDO, "되돌리기", size = 20.dp, box = 44.dp, color = if (ie.canUndo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canUndo) ie.undo() }
                 if (wide || ie.canRedo) IconTap(Glyph.REDO, "다시 하기", size = 20.dp, box = 44.dp, color = if (ie.canRedo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canRedo) ie.redo() }

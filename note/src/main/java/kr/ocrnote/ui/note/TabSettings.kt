@@ -27,7 +27,7 @@ private fun Pick(title: String, hint: String? = null, body: @Composable () -> Un
 /** Note 탭의 설정. 쓰는 화면의 펜 창과 같은 값을 고친다 */
 fun noteSettings(model: NotesModel): List<SettingItem> { val ink = model.ink; return listOf(
     SettingItem("손가락으로 쓰기", "필기 손") { Toggle("손가락으로도 쓰기", "끄면 손가락은 넘기고 키우기만 해요", ink.finger, ink::useFinger) },
-    SettingItem("S펜 단추", "에어 커맨드 지우개 메뉴") { Pick("S펜 단추") { Column { PenButtonMode.entries.forEach { m -> Toggle(m.label, null, ink.penButton == m) { ink.usePenButton(m) } } } } },
+    SettingItem("S펜 단추", "에어 커맨드 지우개 메뉴") { Pick("S펜 단추") { Column { PenButtonMode.entries.forEach { m -> Toggle(m.label, null, ink.penButton == m) { ink.usePenButton(m) } }; T("삼성 메뉴가 같이 뜨면 휴대폰 설정의 S펜, 에어 커맨드에서 펜 버튼으로 열기를 끄세요.", 12.sp, Modifier.padding(4.dp), kr.itda.ui.LocalPalette.current.mut) } } },
     SettingItem("노트를 열면", "글 펜 먼저") { Pick("노트를 열면") { Segments(WriteFirst.entries.map { it to it.label }, ink.opening, Modifier.fillMaxWidth(), true) { ink.openWith(it) } } },
     SettingItem("손글씨 돕기", "스마트선 줄 맞춤 크기 고르게 안내선") { HandHelpRows(ink) },
     SettingItem("도형 바로잡기", "직선 원 자동") { Toggle("도형 바로잡기", "긋고 멈추면 반듯한 도형이 돼요", ink.straighten, ink::autoShape) },

@@ -1,5 +1,6 @@
 package kr.ocrnote.ui.note
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -228,16 +229,24 @@ internal fun emptying(model: NotesModel, pageId: String?): Emptying? {
 
 @Composable
 internal fun EraserPanel(settings: InkSettings, modifier: Modifier, empty: Emptying?) {
-    val p = LocalPalette.current
+    val p = LocalPalette.current; var more by rememberSaveable { mutableStateOf(false) }; val all = settings.erases.size == Erase.entries.size
     ToolCard(modifier.widthIn(max = 380.dp)) {
-        Segments(listOf(true to "획 전체 지우기", false to "부분 지우기"), settings.whole, Modifier.fillMaxWidth(), fill = true) { settings.eraser(all = it) }
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-            for (i in 0..2) Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (settings.eraserSize == i) p.noteB else Color.Transparent)
+        Segments(listOf(true to "획 전체", false to "닿은 곳만"), settings.whole, Modifier.fillMaxWidth(), fill = true) { settings.eraser(all = it) }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            T("크기", 14.sp, Modifier.weight(1f), weight = FontWeight.Medium)
+            for (i in 0..2) Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(12.dp)).background(if (settings.eraserSize == i) p.noteB else Color.Transparent)
                 .tap { settings.eraser(size = i) }.semantics { contentDescription = "지우개 " + listOf("작게", "보통", "크게")[i] }, Alignment.Center) {
                 Box(Modifier.size((10 + i * 8).dp).border(2.dp, if (settings.eraserSize == i) p.note else p.ink, CircleShape))
             }
         }
-        T("지울 것", 13.sp, Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp), weight = FontWeight.Bold)
+        // 고른 종류만 비운다. 다 골랐으면 모두다
+        if (empty != null) Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.sunB).alpha(if (empty.kinds == null) .4f else 1f).clickable(empty.kinds != null, role = Role.Button) { empty.kinds?.invoke() }.semantics(mergeDescendants = true) { contentDescription = "${empty.name} 비우기" }, Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            Icon(Glyph.TRASH, 18.dp, p.sun); T("${empty.name} 비우기", 14.sp, color = p.sun, weight = FontWeight.Bold, lines = 1); if (!all) T(settings.erases.joinToString(", ") { it.label } + "만", 12.sp, color = p.sun, lines = 1)
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).tap { more = !more }.semantics(mergeDescendants = true) { contentDescription = if (more) "지우개 자세히 접기" else "지우개 자세히" }.padding(horizontal = 4.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+            T("지울 것과 자세히", 14.sp, Modifier.weight(1f)); T(if (all) "모두" else settings.erases.joinToString(", ") { it.label }.ifEmpty { "없음" }, 13.sp, color = p.mut, lines = 1); Icon(if (more) Glyph.UP else Glyph.DOWN, 15.dp, p.mut)
+        }
+        if (!more) return@ToolCard
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
             for (kind in Erase.entries) {
                 val on = kind in settings.erases
@@ -249,24 +258,9 @@ internal fun EraserPanel(settings: InkSettings, modifier: Modifier, empty: Empty
             }
         }
         T("가리개로 덮인 글씨는 지워지지 않아요", 12.sp, Modifier.padding(4.dp), p.mut)
-        if (empty != null) Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            // 고른 종류만 비운다. 다 골랐으면 모두다
-            val what = if (settings.erases.size == Erase.entries.size) "" else settings.erases.joinToString(", ") { it.label } + "만"
-            Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.sunB).alpha(if (empty.kinds == null) .4f else 1f).clickable(empty.kinds != null, role = Role.Button) { empty.kinds?.invoke() }.semantics(mergeDescendants = true) { contentDescription = "${empty.name} 비우기" }, Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                Icon(Glyph.TRASH, 18.dp, p.sun); T("${empty.name} 비우기", 14.sp, color = p.sun, weight = FontWeight.Bold, lines = 1); if (what.isNotEmpty()) T(what, 12.sp, color = p.sun, lines = 1)
-            }
-            if (empty.all != null) Box(Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).tap(onClick = empty.all).padding(horizontal = 10.dp), Alignment.Center) { T("사진과 표까지 모두", 13.sp, color = p.mut, lines = 1) }
-        }
+        if (empty?.all != null) Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp)).tap(onClick = empty.all).padding(horizontal = 4.dp), Alignment.CenterStart) { T("사진과 표까지 모두 비우기", 14.sp, color = p.sun, lines = 1) }
         Toggle("지운 뒤 펜으로", "한 번 지우면 쓰던 펜으로 돌아가요", settings.backToPen) { settings.backAfterErase(it) }
-        T("펜을 바꾸지 않고 지우기", 13.sp, Modifier.padding(start = 4.dp, top = 10.dp, bottom = 2.dp), weight = FontWeight.Bold)
-        Toggle("문질러 지우기", "글씨 위를 여러 번 문지르면 지워져요", settings.scrub, settings::useScrub)
-        T("S펜 단추를 누르면", 13.sp, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 4.dp), p.mut)
-        for (mode in PenButtonMode.entries) Row(Modifier.fillMaxWidth().heightIn(min = 42.dp).clip(RoundedCornerShape(11.dp)).background(if (mode == settings.penButton) p.noteB else Color.Transparent)
-            .selectable(mode == settings.penButton, role = Role.RadioButton) { settings.usePenButton(mode) }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            T(mode.label, 13.sp, Modifier.weight(1f), if (mode == settings.penButton) p.note else p.ink, if (mode == settings.penButton) FontWeight.Bold else FontWeight.Normal)
-            if (mode == settings.penButton) Icon(Glyph.OK, 18.dp, p.note)
-        }
-        T("삼성 메뉴가 같이 뜨면 휴대폰 설정의 S펜, 에어 커맨드에서 펜 버튼으로 열기를 끄세요.", 12.sp, Modifier.padding(4.dp), p.mut)
+        Toggle("문질러 지우기", "펜으로 여러 번 문지르면 지워져요", settings.scrub, settings::useScrub)
     }
 }
 

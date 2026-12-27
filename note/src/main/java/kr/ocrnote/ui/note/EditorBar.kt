@@ -483,7 +483,7 @@ internal fun CaseTap(ink: InkSettings, phone: Boolean, enabled: Boolean = true) 
 
 /** 펜들. 길게 누르면 바로 고치는 창이 열린다 */
 @Composable
-internal fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical: Boolean) {
+internal fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertical: Boolean, /** 이 자리의 펜만 */ only: List<Int>? = null, loose: Boolean = true, before: () -> Unit = {}) {
     val ink = model.ink
     val focus = LocalFocusManager.current
     val width = if (LocalConfiguration.current.screenWidthDp < 600) 37.dp else 44.dp
@@ -492,12 +492,12 @@ internal fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertica
         var at by remember { mutableStateOf(Rect.Zero) }
         val lift by androidx.compose.animation.core.animateDpAsState(if (on) 2.dp else 11.dp, label = "pen")
         Box((if (vertical) Modifier.size(48.dp, 40.dp) else Modifier.size(width, 54.dp)).anchors { at = it }.clipToBounds()
-            .combinedClickable(enabled = enabled, role = Role.RadioButton, onLongClickLabel = "펜 고치기", onLongClick = { focus.clearFocus(); model.clearSelection(); ink.text = false; ink.anchor = at; ink.openPen(index) }) {
+            .combinedClickable(enabled = enabled, role = Role.RadioButton, onLongClickLabel = "펜 고치기", onLongClick = { focus.clearFocus(); model.clearSelection(); ink.text = false; before(); ink.anchor = at; ink.openPen(index) }) {
                 focus.clearFocus()
                 model.clearSelection()
                 ink.text = false
                 ink.anchor = at
-                press()
+                before(); press()
             }.semantics { contentDescription = name; this[androidx.compose.ui.semantics.SemanticsProperties.Selected] = on }, Alignment.TopCenter) {
             Box(Modifier.padding(top = if (vertical) lift / 2 else lift + 3.dp)) { PenPicture(pen, pen.tint(ink)) }
         }
@@ -505,11 +505,11 @@ internal fun Pens(model: NotesModel, enabled: Boolean, drawing: Boolean, vertica
     @Composable
     fun pens() {
         // 에어 커맨드에서 고른 펜이 필통에 없으면 쥐고 있는 동안 맨 앞에 보인다
-        if (ink.penAt < 0) MyPen(ink.brush).let { now ->
+        if (loose && ink.penAt < 0) MyPen(ink.brush).let { now ->
             slot(now, drawing, "지금 펜 ${now.label}", -1) { ink.pressLoose(drawing) }
             Box((if (vertical) Modifier.padding(vertical = 3.dp).size(28.dp, 1.dp) else Modifier.padding(horizontal = 3.dp).size(1.dp, 28.dp)).background(LocalPalette.current.ln))
         }
-        ink.pens.forEachIndexed { i, pen -> key(i) { slot(pen, drawing && i == ink.penAt, "내 펜 ${i + 1} ${pen.label}", i) { ink.press(i, drawing) } } }
+        ink.pens.forEachIndexed { i, pen -> if (only == null || i in only) key(i) { slot(pen, drawing && i == ink.penAt, "내 펜 ${i + 1} ${pen.label}", i) { ink.press(i, drawing) } } }
     }
     pens()
 }

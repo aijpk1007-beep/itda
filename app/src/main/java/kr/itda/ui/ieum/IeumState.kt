@@ -72,6 +72,16 @@ class Camera {
         whole = true; zoom = z; x = size.width / 2f - r.mid.x * unit; y = top * density + h / 2 - r.mid.y * unit
     }
     fun home() { zoom = 1f; x = 0f; y = 0f }
+    /** 이 자리가 [all]에서 읽을 수 있는 크기로 다 들어오는지 */
+    fun reads(all: Room, top: Float, bottom: Float) = minOf(size.width / density / (all.w + 48), (size.height / density - top - bottom) / (all.h + 48)) >= READ
+    /** [r]을 읽을 수 있는 크기로 가운데 둔다. 빈 곳이 많이 보이면 [all] 쪽으로 당긴다 */
+    fun read(r: Room, all: Room, top: Float, bottom: Float) {
+        val w = size.width / density; val h = size.height / density - top - bottom
+        whole = false; zoom = minOf(1f, w / (r.w + 32), h / (r.h + 32)).coerceAtLeast(READ)
+        fun put(mid: Float, a: Float, b: Float, room: Float): Float { val half = room / 2 / zoom; val lo = a - 24 + half; val hi = b + 24 - half; return if (lo > hi) (a + b) / 2 else mid.coerceIn(lo, hi) }
+        x = size.width / 2f - put(r.mid.x, all.x, all.right, w) * unit; y = (top + h / 2) * density - put(r.mid.y, all.y, all.bottom, h) * unit
+    }
+    private companion object { const val READ = .8f }
     /** 이 자리가 보이게 옮긴다 */
     fun show(r: Room) { val v = view(); if (r.x < v.x || r.right > v.right || r.y < v.y || r.bottom > v.bottom) { x = size.width / 2f - r.mid.x * unit; y = (size.height - cover) / 2f - r.mid.y * unit } }
 }

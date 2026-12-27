@@ -41,6 +41,8 @@ class Palette(
     val tieB = Color(if (dark) 0xFF1D3D46 else 0xFFDCF0F4)
     val tabs = listOf(home, cal, note, view, tie)
     val tabsB = listOf(homeB, calB, noteB, viewB, tieB)
+    /** 노트의 펜과 지우개를 다른 탭에서 쓸 때 그 탭의 색을 입힌다 */
+    fun worn(at: Int) = Palette(dark, bg, sf, s2, ink, mut, ln, wd, home, homeB, cal, calB, tabs[at], tabsB[at], view, viewB, sun, sunB, sat, dayText, nightText, dayFill, nightFill)
     fun deep(c: EventColor) = Color(0xFF000000 or if (dark) c.deepDark else c.deep)
     fun soft(c: EventColor) = Color(0xFF000000 or if (dark) c.softDark else c.soft)
     fun of(e: Event): Color = if (e.holiday) sun else deep(e.color)

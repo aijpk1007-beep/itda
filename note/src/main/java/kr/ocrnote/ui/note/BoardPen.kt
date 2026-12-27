@@ -158,13 +158,13 @@ class BoardPen internal constructor(internal val model: NotesModel) {
 
     /** 펜 줄. 노트와 같은 펜, 색, 도구이고 노트에서 바꾼 것이 여기에도 그대로다 */
     @Composable
-    fun Bar(modifier: Modifier = Modifier) = PenStrip(model, modifier)
+    fun Bar(modifier: Modifier = Modifier) = Worn(4) { PenStrip(model, modifier) }
 
     /** 펜 줄에서 연 창과 에어 커맨드 */
     @Composable
     fun Panels() {
         val set = model.ink
-        PenPanels(model, !idle, Emptying("쓴 것", if (model.canEmpty(page.id, false)) ({ set.closePanel(); empty(); Unit }) else null, null))
+        Worn(4) { PenPanels(model, !idle, Emptying("쓴 것", if (model.canEmpty(page.id, false)) ({ set.closePanel(); empty(); Unit }) else null, null)) }
         // 손을 고른 채 에어 커맨드에서 펜을 고르면 바로 쓸 수 있게 펜으로 바뀐다
         LaunchedEffect(Unit) { var first = true; snapshotFlow { listOf(set.penAt, set.brush, set.laser) }.collect { if (!first && idle) chosen(); first = false } }
     }

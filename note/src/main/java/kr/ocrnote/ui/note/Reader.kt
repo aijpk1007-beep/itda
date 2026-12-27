@@ -319,7 +319,19 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
     /** 펜을 쥔 동안 펜 줄을 펴 둔다 */
     internal var strip by mutableStateOf(true)
+    /** 휴대폰에서 펜을 쥐고 있다. 지우개를 쥐어도 펜 줄은 그대로다 */
+    internal var penned by mutableStateOf(false)
+        private set
+    internal var narrow by mutableStateOf(false)
+    /** 휴대폰에서 펜을 쥔 동안에는 뒤로 자리에 ✓가 있다 */
+    val holding get() = penned && narrow && !home
+    /** 펜 줄에 다 놓지 못한 펜과 색을 펴 둔다 */
+    internal var allPens by mutableStateOf(false)
+    internal fun letGo() { root.ink.closePanel(); take(ReadTool.HAND) }
     internal fun take(next: ReadTool, keep: Boolean = false) {
+        val held = next == ReadTool.PEN || next == ReadTool.ERASER && penned
+        if (held && !penned || !held) allPens = false
+        penned = held
         // 펜을 다시 누르면 펜 줄을 접고 편다. 형광펜과 지우개는 설정 창이다
         if (next == ReadTool.PEN) strip = tool != next || !strip
         panel = tool == next && (next == ReadTool.ERASER || next == ReadTool.HIGHLIGHT) && !panel

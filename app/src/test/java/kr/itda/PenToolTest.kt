@@ -181,10 +181,10 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         fun rub(y: Float) = pen((0..6).map { at(200f + it * 6, y) })
         tap("지우개"); rub(54f); assertEquals(5, strokes().size)
         tap("되돌리기"); assertEquals(6, strokes().size)
-        tap("지우개"); shot("tp-eraser"); tap("가리개 지우기"); tap("지운 뒤 펜으로"); tap("지우개"); rub(54f); assertEquals(6, strokes().size)
-        tap("지우개"); tap("가리개 지우기"); tap("지우개"); rub(54f); assertEquals(5, strokes().size)
+        tap("지우개"); shot("tp-eraser"); tap("지우개 자세히"); shot("tp-eraser-more"); tap("가리개 지우기"); tap("지운 뒤 펜으로"); tap("지우개"); rub(54f); assertEquals(6, strokes().size)
+        tap("지우개"); tap("지우개 자세히"); tap("가리개 지우기"); tap("지우개"); rub(54f); assertEquals(5, strokes().size)
         // 펜으로 돌아왔으니 지우개를 한 번 누르면 창 없이 지우개만 쥔다
-        tap("지우개"); c.onNodeWithText("지울 것").assertDoesNotExist()
+        tap("지우개"); c.onNodeWithText("지울 것과 자세히").assertDoesNotExist()
         // 걷어 둔 가리개는 지우개에 걸리지 않는다
         tap("내 펜 6 가리개"); paper().let { now -> pen(listOf(now(245f, 54f + 48 * 2))) }; tap("지우개"); rub(54f + 48 * 2); assertEquals(5, strokes().size)
         tap("지우개"); tap("이 쪽 비우기"); assertEquals(0, strokes().size); tap("되돌리기"); assertEquals(5, strokes().size)
@@ -192,7 +192,7 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
 
     @Test fun `부분 지우개는 문지른 만큼만 뜯고 덮인 답은 남긴다`() {
         open(under = true); val at = paper()
-        tap("지우개"); tap("지우개"); text("부분 지우기"); tap("지우개")
+        tap("지우개"); tap("지우개"); text("닿은 곳만"); tap("지우개")
         pen((0..6).map { at(220f + it * 5, 150f) }); shot("tp-torn")
         val (a, b) = tape(Washi.DOT); assertEquals(150f, a.first, 1f); assertEquals(208f, a.second, 3f); assertEquals(262f, b.first, 3f); assertEquals(340f, b.second, 1f)
         assertTrue(strokes().any { it.id == "under" }); assertTrue(strokes().any { it.id == Washi.DOT.name })

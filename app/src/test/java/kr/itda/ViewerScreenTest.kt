@@ -111,17 +111,19 @@ class ViewerScreenTest {
                 val e = android.view.MotionEvent.obtain(t, t + i * 8L, if (i == 0) android.view.MotionEvent.ACTION_DOWN else if (i == pts.size) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_MOVE, 1, arrayOf(who), arrayOf(android.view.MotionEvent.PointerCoords().apply { x = q.x; y = q.y; pressure = .6f }), 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
                 c.activity.window.decorView.dispatchTouchEvent(e); e.recycle() } }; settle() }
     private fun penAll(k: String) {
-        open(); tap("펜"); shot("v-$k-strip"); for (t in listOf("올가미", "도형", "스마트선")) c.onAllNodesWithContentDescription(t).onFirst().assertExists()
+        open(); val phone = k == "p"; if (phone) shot("v-p-read"); tap("펜"); shot("v-$k-strip"); if (phone) { c.onNodeWithContentDescription("형광펜").assertDoesNotExist(); tap("펜 더 보기"); shot("v-p-stripall"); tap("펜 줄 접기"); tap("넣기"); shot("v-p-stripadd"); tap("도형"); shot("v-p-shape"); tap("내 펜 2 만년필") }
+        for (t in if (phone) listOf("올가미", "지우개", "넣기", "펜 더 보기") else listOf("올가미", "도형", "스마트선")) c.onAllNodesWithContentDescription(t).onFirst().assertExists()
         fun strokes() = saved("book")!!.sheets[1].strokes.size
         val n = strokes(); pen(40 to 78, 110 to 84); waitFor { strokes() == n + 1 }
         // 둘러서 고르고 묻지 않고 지운 뒤 되돌린다
-        c.onAllNodesWithContentDescription("올가미").onFirst().performScrollTo().press(); settle(); shot("v-$k-lasso")
+        c.onAllNodesWithContentDescription("올가미").onFirst().let { if (!phone) it.performScrollTo(); it.press() }; settle(); shot("v-$k-lasso")
         pen(25 to 60, 80 to 60, 130 to 62, 132 to 100, 80 to 102, 25 to 100, 25 to 62); shot("v-$k-lassoed")
         c.onAllNodesWithText("지우기").onLast().performClick(); waitFor { strokes() == n }; shot("v-$k-gone"); c.onAllNodesWithText("되돌리기").onFirst().performClick(); waitFor { strokes() == n + 1 }
         // 펜을 다시 누르면 줄이 접힌다
-        tap("펜"); c.onAllNodesWithContentDescription("스마트선").assertCountEquals(0)
+        tap(if (phone) "펜 놓기" else "펜"); c.onAllNodesWithContentDescription("스마트선").assertCountEquals(0); c.onAllNodesWithContentDescription("펜 더 보기").assertCountEquals(0)
+        if (phone) { tap("펜"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); c.onNodeWithContentDescription("형광펜").assertExists(); assertTrue(notes.reader.isOpen); tap("펜") }
         // 지우개를 두 번 누르면 노트와 같은 설정과 비우기가 나온다
-        tap("지우개"); tap("지우개"); shot("v-$k-eraser"); c.onNodeWithContentDescription("이 쪽 비우기").performScrollTo().press(); waitFor { strokes() == 0 }
+        tap("지우개"); tap("지우개"); shot("v-$k-eraser"); if (phone) { c.onNodeWithContentDescription("펜 더 보기").assertExists(); tap("지우개 자세히"); shot("v-p-erasermore"); tap("지우개 자세히 접기") }; c.onNodeWithContentDescription("이 쪽 비우기").performScrollTo().press(); waitFor { strokes() == 0 }
     }
     @Test fun `여러 쪽을 골라 비운다`() {
         open(); tap("목차와 쪽 보기"); text("쪽"); text("여러 쪽 비우기"); text("쓴 쪽 모두"); shot("v-pages-empty"); text("쓴 것 비우기"); waitFor { saved("book")!!.sheets.all { it.strokes.isEmpty() && it.marks.isEmpty() } }

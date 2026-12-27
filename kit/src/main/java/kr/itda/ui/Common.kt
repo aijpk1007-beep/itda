@@ -200,10 +200,10 @@ fun IconTap(g: Glyph, label: String, modifier: Modifier = Modifier, size: Dp = 2
 
 /** 뒤로 가기. 어디서나 같은 굵은 화살표다. [to]가 있으면 돌아갈 탭의 이름을 함께 적는다 */
 @Composable
-fun BackTile(label: String, color: Color, soft: Color, modifier: Modifier = Modifier, to: String? = null, enabled: Boolean = true, onClick: () -> Unit) =
+fun BackTile(label: String, color: Color, soft: Color, modifier: Modifier = Modifier, to: String? = null, enabled: Boolean = true, glyph: Glyph = Glyph.BACK, onClick: () -> Unit) =
     Box(modifier.height(48.dp).widthIn(min = 48.dp).tap { if (enabled) onClick() }.semantics { contentDescription = label }, Alignment.Center) {
         Row(Modifier.height(38.dp).clip(RoundedCornerShape(12.dp)).background(soft).padding(horizontal = if (to == null) 6.dp else 9.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-            Icon(Glyph.BACK, 26.dp, color, 2.5f)
+            Icon(glyph, 26.dp, color, 2.5f)
             if (to != null) T(to, 14.sp, color = color, weight = FontWeight.Bold, lines = 1)
         }
     }
