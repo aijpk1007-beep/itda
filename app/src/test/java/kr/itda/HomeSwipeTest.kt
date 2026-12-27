@@ -92,7 +92,7 @@ class HomeSwipeTest {
     @Test fun `어두운 화면의 점`() { open(true); shot("sw-dark") }
 
     @Test fun `설정 맨 아래에 앱 버전이 있다`() {
-        val s = open(); c.runOnIdle { s.tab = 1; s.settingsOpen = true }; settle()
+        val s = open(); c.runOnIdle { s.setting = kr.itda.ui.cal.SetTab.ALL }; settle()
         c.onNodeWithText("앱 버전").performScrollTo().assertIsDisplayed(); shot("sw-version")
         val name = c.activity.packageManager.getPackageInfo(c.activity.packageName, 0).versionName
         c.onNodeWithText(name ?: "알 수 없음").assertIsDisplayed()

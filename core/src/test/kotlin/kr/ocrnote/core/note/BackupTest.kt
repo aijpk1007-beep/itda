@@ -26,7 +26,7 @@ class BackupTest {
         assertEquals("r", ids.reference("recordingId", "r"))
         val file = File.createTempFile("test", ".zip")
         try {
-            for (version in 1..11) {
+            for (version in 1..12) {
                 val info = BackupInfo(123, 4, version)
                 ZipOutputStream(file.outputStream()).use { zip ->
                     zip.header(info)
@@ -34,7 +34,7 @@ class BackupTest {
                     zip.part("end") {}
                 }
                 ZipFile(file).use { zip ->
-                    if (version <= 10) assertEquals(info, zip.preview())
+                    if (version <= 11) assertEquals(info, zip.preview())
                     else assertThrows(IllegalArgumentException::class.java) { zip.preview() }
                 }
             }
