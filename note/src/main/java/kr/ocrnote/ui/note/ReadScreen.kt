@@ -265,6 +265,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
             }
             if (wide && r.tool == ReadTool.PEN && r.strip && !r.full) Worn(3) { PenStrip(r.book, near, eraser = false, plain = true) }
             FormBar(r, doc, books.orEmpty(), outside)
+            LookBand(r, doc)
         }
         if (!both) {
             // 위의 두 줄은 늘 그 자리다. 크게 보기 단추로만 치운다
@@ -542,20 +543,25 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.viewB else Color.Transparent).selectable(on, role = Role.RadioButton) { r.widen(kind) }, Alignment.Center) { T(kind.label, 14.sp, color = if (on) p.view else p.ink, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
             }
         }
+        @Composable
+        fun RowScope.act(t: String, on: Boolean = false, go: () -> Unit) = Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.noteB else Color.Transparent).clickable(role = Role.Button, onClick = go), Alignment.Center) {
+            T(t, 14.sp, color = if (on) p.note else p.ink, weight = FontWeight.SemiBold, lines = 1)
+        }
         Row {
-            @Composable
-            fun act(t: String, on: Boolean = false, go: () -> Unit) = Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.noteB else Color.Transparent).clickable(role = Role.Button, onClick = go), Alignment.Center) {
-                T(t, 14.sp, color = if (on) p.note else p.ink, weight = FontWeight.SemiBold, lines = 1)
-            }
             act("노트에", where) { if (r.beside) attach(target) else where = !where }
             outside?.board?.invoke()?.let { put -> act("판에") { r.material(pick)?.let { m -> put(m, if (pick.box) "" else pick.text.trim()) }; r.pick = null } }
             act("잇기") { r.material(pick)?.let { m -> r.pick = null; outside?.tie?.invoke(listOf(m), null) } }
             act(if (old?.memo?.isNotEmpty() == true) "메모 고치기" else "스티커") { r.sheet = ReadSheet.Memo(pick) }
-            if (old != null) act("지우기") { if (r.unmark()) outside?.say?.invoke("표시를 지웠어요", null) { r.book.replay(true) } }
-            else if (pick.text.isNotEmpty()) act("복사") {
+            if (old == null && pick.text.isNotEmpty()) act("복사") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("문서", pick.text)); r.pick = null
                 outside?.say?.invoke("글을 복사했어요", null, null)
             }
+            if (old != null && pick.box) act("지우기") { if (r.unmark()) outside?.say?.invoke("표시를 지웠어요", null) { r.book.replay(true) } }
+        }
+        // 이미 칠한 글에만 있는 것
+        if (old != null && !pick.box) Row {
+            val on = old.id in chosen(r.root); act(if (on) "복습에서 빼기" else "복습에") { r.pick = null; r.review(old.id, !on, outside) }
+            act("지우기") { if (r.unmark()) outside?.say?.invoke("표시를 지웠어요", null) { r.book.replay(true) } }
         }
         // 붙일 노트는 '노트에'를 눌렀을 때만. 맨 위가 지난번에 붙인 노트다
         if (where) {

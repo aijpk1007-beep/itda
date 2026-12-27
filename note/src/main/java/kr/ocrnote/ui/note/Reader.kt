@@ -116,7 +116,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     var coming by mutableStateOf<String?>(null)
         private set
     private var importing = false
-    fun toHome() { if (fromList) stopFinding(); finish { book.settle() }; home = true; full = false; pick = null; panel = false; sheet = null; mode = ReadMode.BOOK; window = false; coming = null }
+    fun toHome() { if (fromList) stopFinding(); finish { book.settle() }; home = true; full = false; pick = null; panel = false; sheet = null; mode = ReadMode.BOOK; window = false; coming = null; look.leave() }
 
     /** 도구와 메인탭을 숨기고 쪽만 본다 */
     var full by mutableStateOf(false)
@@ -127,7 +127,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     var beside by mutableStateOf(false)
         internal set
     val showsNote get() = mode == ReadMode.BOTH || window || beside
-    internal fun showBeside() { mode = ReadMode.BOOK; window = false; full = false; pick = null; sheet = null; take(ReadTool.HAND); beside = true }
+    internal fun showBeside() { look.leave(); mode = ReadMode.BOOK; window = false; full = false; pick = null; sheet = null; take(ReadTool.HAND); beside = true }
 
     internal var tool by mutableStateOf(ReadTool.HAND)
         private set
@@ -213,6 +213,8 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 형광펜으로 줄을 따라 칠하는 중인 표시. 떼면 저장한다 */
     internal var brushing by mutableStateOf<Highlight?>(null)
     internal var goal by mutableStateOf<Goal?>(null)
+    /** 칠한 곳만 보기와 가리고 보기 */
+    internal val look = MarkLook()
     internal var flash by mutableStateOf<Flash?>(null)
     internal var ghost by mutableStateOf<Offset?>(null)
     internal var opened by mutableStateOf(prefs.getString("opened", "").orEmpty().split(',').filter { it.isNotEmpty() })
@@ -249,7 +251,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.openBook(id, page)
     }
 
-    private fun leaveBook() { leaveStops(false); book.cameFrom = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
+    private fun leaveBook() { look.leave(); leaveStops(false); book.cameFrom = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
 
     /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
     internal fun arrived() {

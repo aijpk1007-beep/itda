@@ -30,7 +30,7 @@ data class ReviewCard(val id: String, val snapshot: String?, val note: String?, 
 
 @Dao
 abstract class ReviewDao {
-    // 테이프는 직접 선택한 획만 조회한다. 삭제된 원본은 복습 수에서 제외한다.
+    // 테이프와 칠한 글은 직접 선택한 것만 조회한다. 삭제된 원본은 복습 수에서 제외한다.
     @Query("""SELECT e.id, e.snapshotId AS snapshot, p.noteId AS note, p.id AS page,
             IFNULL(r.due,0) AS due, IFNULL(r.days,0) AS days
         FROM Excerpt e LEFT JOIN Review r ON r.id=e.id
@@ -41,8 +41,16 @@ abstract class ReviewDao {
         UNION ALL
         SELECT r.id, NULL, p.noteId, p.id, r.due, r.days FROM Review r
         JOIN Stroke s ON s.id=r.id JOIN Layer l ON l.id=s.layerId JOIN Page p ON p.id=l.pageId
-        WHERE NOT EXISTS (SELECT 1 FROM Note WHERE id=p.noteId AND trashed=1) AND r.enabled=1 AND s.tool='TAPE' ORDER BY due, 1""")
+        WHERE NOT EXISTS (SELECT 1 FROM Note WHERE id=p.noteId AND trashed=1) AND r.enabled=1 AND s.tool='TAPE'
+        UNION ALL
+        SELECT r.id, NULL, p.noteId, p.id, r.due, r.days FROM Review r
+        JOIN Highlight h ON h.id=r.id JOIN Page p ON p.id=h.pageId
+        WHERE NOT EXISTS (SELECT 1 FROM Note WHERE id=p.noteId AND trashed=1) AND r.enabled=1 ORDER BY due, 1""")
     abstract fun cards(auto: Boolean): Flow<List<ReviewCard>>
+
+    /** 직접 복습에 넣은 것 */
+    @Query("SELECT id FROM Review WHERE enabled=1")
+    abstract fun chosen(): Flow<List<String>>
 
     @Query("SELECT * FROM Review WHERE id=:id")
     abstract fun get(id: String): Review?
@@ -62,4 +70,9 @@ abstract class ReviewDao {
         save(previous.copy(due = today + days, days = days))
         record(ReviewLog(target = id, day = today, recall = recall, days = days))
     }
+    @Query("DELETE FROM ReviewLog WHERE sequence=(SELECT MAX(sequence) FROM ReviewLog WHERE target=:id)")
+    abstract fun forget(id: String)
+    /** 방금 고른 답을 없던 일로 한다 */
+    @Transaction
+    open fun undo(card: ReviewCard) { forget(card.id); save((get(card.id) ?: return).copy(due = card.due, days = card.days)) }
 }

@@ -219,6 +219,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
     // ---- 하루 목록
     fun toggleRow(d: LocalDate, id: String) { openRow = d to if (openId(d) == id) "" else id }
     fun note(e: Event, text: String) { val t = text.trim(); if (t != e.note) apply(Change(listOf(e.copy(note = t)))) }
+    /** 일정을 고치고 되돌릴 수 있게 알린다 */
+    fun change(say: String, e: Event) = doing(say, Change(listOf(e)))
     fun openTimeline(d: LocalDate) { select(d); timeline = true }
 
     // ---- flow

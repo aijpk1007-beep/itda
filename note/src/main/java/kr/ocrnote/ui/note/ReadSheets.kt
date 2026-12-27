@@ -188,6 +188,8 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
     if (props) BookActions(note, folders, r.root, viewer = true) { props = false; r.sheet = null; r.finish { r.book.refresh(setOf(note.id)) } }
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp), weight = FontWeight.Bold, lines = 1)
+        Look("칠한 곳만 보기", Glyph.MARKER, r.look.only) { r.sheet = null; r.look { showOnly(!only) } }
+        Look("칠한 곳 가리기", Glyph.EYE, r.look.hide) { r.sheet = null; r.look { cover(!hide) } }
         Head("넘기는 방법")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (l in ReadLayout.entries) Chip(l.label, r.layout == l) { r.arrange(l) }; Chip("쪽 고정", book.pinned) { book.pinned = !book.pinned } }
         T(when (r.layout) { ReadLayout.SCROLL -> "위아래로 이어서 봐요."; ReadLayout.PAGE -> "한 쪽씩 옆으로 밀어서 넘겨요. 화면 양옆을 눌러도 돼요."; ReadLayout.SPREAD -> if (spread) "두 쪽을 펼쳐 놓고 책장을 넘겨요. 화면 양옆을 눌러도 돼요." else "책장을 넘기듯 넘겨요. 화면 양옆을 눌러도 돼요." } + if (book.pinned) " 지금은 고정돼 있어 손가락으로 움직이지 않아요." else "", 13.sp, Modifier.padding(start = 4.dp, top = 7.dp), p.mut)
@@ -236,6 +238,12 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
         if (doc.note.formId == null) Wide("이름, 표지, 태그, 폴더", Glyph.RIGHT) { props = true }
         Wide("Note에서 열기", Glyph.NOTE) { r.sheet = null; outside?.write?.invoke(doc.note.id, doc.sheets[book.current].page.id) }
     }
+}
+/** 켜고 끄는 한 줄 */
+@Composable
+private fun Look(t: String, g: Glyph, on: Boolean, go: () -> Unit) {
+    val p = LocalPalette.current; val c = if (on) p.view else p.ink
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(52.dp).clip(RoundedCornerShape(13.dp)).background(if (on) p.viewB else p.sf).selectable(on, role = Role.Switch, onClick = go).padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(g, 20.dp, if (on) p.view else p.mut); T(t, 15.sp, Modifier.weight(1f), c, if (on) FontWeight.Bold else FontWeight.Normal); if (on) Icon(Glyph.OK, 19.dp, p.view) }
 }
 @Composable
 private fun Wide(t: String, g: Glyph, go: () -> Unit) {

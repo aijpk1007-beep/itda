@@ -64,6 +64,7 @@ import kr.itda.ui.tap
 fun EventBody(s: CalState, e: Event) {
     val p = LocalPalette.current; val ties = s.ties(Target(e.id))
     Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+        LastTime(s, e)
         if (e.steps.isNotEmpty()) {
             Column(Modifier.padding(top = 4.dp)) { FlowSteps(e) { s.toggleStep(e, it) } }
             if (Flow.next(e.steps) == null && e.steps.any { it.kind != StepKind.DOT }) T("다 했어요.", 14.sp, Modifier.padding(vertical = 4.dp), p.cal, FontWeight.Bold)

@@ -81,6 +81,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     internal var autoReview by mutableStateOf(app.reviewPrefs.getBoolean("auto", false))
     internal fun reviews(auto: Boolean) = db.reviews().cards(auto).inModel()
+    internal fun chosen() = db.reviews().chosen().inModel()
     internal fun reviewAction(block: (ReviewDao) -> Unit) = perform("복습을 저장하지 못했습니다.") {
         withContext(Dispatchers.IO) { block(db.reviews()) }
     }
@@ -95,6 +96,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
             } else {
                 val page = card.page?.let(db.notes()::page) ?: return@runInTransaction null
                 val sheet = store.readSheet(page)
+                sheet.marks.find { it.id == card.id }?.let { m -> val b = m.boxes.around(); return@runInTransaction ReviewContent(sheet, Flash(page.id, b.x, b.y, b.w, b.h),
+                    "${db.notes().note(page.noteId)?.displayTitle?.ifBlank { null } ?: "문서"} · ${page.position + 1}쪽", m) }
                 val tape = sheet.strokes.find { it.id == card.id } ?: return@runInTransaction null
                 val box = Picked(strokes = listOf(tape)).bounds
                 ReviewContent(sheet.copy(layers = sheet.layers.map {

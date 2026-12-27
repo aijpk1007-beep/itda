@@ -16,18 +16,24 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.time.LocalDate
+import kr.ocrnote.core.note.PaperBox
+import kr.ocrnote.core.note.around
 import kr.ocrnote.core.note.Recall
 import kr.ocrnote.core.note.nextInterval
 import kr.ocrnote.data.*
 import kr.ocrnote.ui.*
 
-internal data class ReviewContent(val sheet: Sheet, val spot: Flash?, val title: String)
+/** [mark]가 있으면 문서에서 칠한 글이다 */
+internal data class ReviewContent(val sheet: Sheet, val spot: Flash?, val title: String, val mark: kr.ocrnote.data.Highlight? = null)
 internal data class TapeReview(val id: String, val revealed: Boolean)
 
 @Composable
@@ -104,7 +110,7 @@ internal fun ReviewSettings(model: NotesModel) {
 
 @Composable
 internal fun ReviewScreen(model: NotesModel, due: List<ReviewCard>, close: () -> Unit) {
-    BackHandler(onBack = close)
+    BackHandler(onBack = close); val outside = LocalOutside.current
     AppBar("오늘 복습 ${due.size}", back = close)
     val card = due.firstOrNull()
     if (card == null) {
@@ -123,6 +129,7 @@ internal fun ReviewScreen(model: NotesModel, due: List<ReviewCard>, close: () ->
                     contentAlignment = Alignment.Center) {
                     if (sheet == null) Muted("불러오는 중")
                     else if (card.snapshot != null && !revealed) SectionTitle("눌러서 답 보기")
+                    else if (content?.mark != null) Around(model, sheet, content!!.mark!!, minOf(maxWidth, 640.dp), revealed)
                     else {
                         val width = minOf(maxWidth, 420.dp * (sheet.page.width / sheet.page.height))
                         PaperSheet(sheet, model, width, preview = true, review = TapeReview(card.id, revealed))
@@ -136,13 +143,26 @@ internal fun ReviewScreen(model: NotesModel, due: List<ReviewCard>, close: () ->
                         ReviewButton(recall, nextInterval(card.days, recall), !model.busy) {
                             val day = LocalDate.now().toEpochDay()
                             model.reviewAction { it.rate(card.id, day, recall) }
+                            outside?.say?.invoke("${nextInterval(card.days, recall)}일 뒤에 다시 나와요", null) { model.reviewAction { it.undo(card) } }
                         }
                     }
                 }
             }
             if (card.note != null) SmallAction("원래 자리로", sheet != null && !model.busy) {
-                model.go(card.note, card.page, content?.spot)
+                val mark = content?.mark
+                if (mark != null) outside?.read?.invoke(card.note, card.page, mark.area) else model.go(card.note, card.page, content?.spot)
             } else Muted("원본 없음")
         }
+    }
+}
+
+/** 칠한 글과 그 둘레. 칠한 글만 가린다 */
+@Composable
+private fun Around(model: NotesModel, sheet: Sheet, mark: kr.ocrnote.data.Highlight, width: Dp, revealed: Boolean) {
+    val page = sheet.page; val b = mark.boxes.around(); val more = page.width * .24f
+    val top = (b.y - more).coerceAtLeast(0f); val low = (b.y + b.h + more).coerceAtMost(page.height); val k = width / page.width; val px = with(LocalDensity.current) { k.toPx() }
+    Box(Modifier.size(width, k * (low - top)).clipToBounds()) {
+        Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(y = -k * top)) { CompositionLocalProvider(LocalSharp provides PaperBox(0f, top, page.width, low - top)) { PaperSheet(sheet, model, width, preview = true, review = TapeReview(mark.id, false)) } }
+        if (!revealed) androidx.compose.foundation.Canvas(Modifier.matchParentSize()) { cover(mark.boxes.map { it.copy(y = it.y - top) }, px, page.width / 360f * px) }
     }
 }

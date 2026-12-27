@@ -118,7 +118,8 @@ internal const val MAX_READ_ZOOM = 4f
 @Composable
 internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean, hits: Map<String, List<PaperBox>>, taps: PageTaps, top: Dp) {
     val book = r.book
-    val layout = r.layout
+    // 칠한 곳만 볼 때는 넘기는 방법과 상관없이 이어서 본다
+    val layout = if (r.look.only) ReadLayout.SCROLL else r.layout
     // 필기를 되돌리거나 PDF를 가져오면 그 쪽으로 간다
     LaunchedEffect(book.scrollTo) { book.scrollTo?.let { r.go(it); book.scrollTo = null } }
     var pinch by remember { mutableStateOf<((Offset, Float, Offset) -> Unit)?>(null) }
@@ -159,7 +160,8 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
         fun raw(p: Page, shown: Dp) = if (turned) shown / shape(p) else shown
         val density = LocalDensity.current
         var seen: () -> Pair<Float, Float> = { book.current.toFloat() / doc.sheets.size to (book.current + 1f) / doc.sheets.size }
-        if (layout == ReadLayout.SCROLL) key(doc.note.id) {
+        if (r.look.only) key(doc.note.id) { OnlyPages(r, doc, roomW, phone, hits, taps, top) { pinch = it } }
+        else if (layout == ReadLayout.SCROLL) key(doc.note.id) {
             val fit = minOf(roomW - if (phone) 20.dp else 44.dp, 760.dp)
             val list = rememberLazyListState(book.current)
             val across = rememberScrollState()
@@ -308,7 +310,7 @@ private val Sepia = ColorMatrix(floatArrayOf(
 private val Night = ColorMatrix(floatArrayOf(
     .436f, -1.087f, -.109f, 0f, 224.4f, -.324f, -.327f, -.109f, 0f, 224.4f, -.324f, -1.087f, .651f, 0f, 224.4f, 0f, 0f, 0f, 1f, 0f))
 
-private fun Modifier.tone(tone: Tone): Modifier {
+internal fun Modifier.tone(tone: Tone): Modifier {
     if (tone == Tone.LIGHT) return this
     val paint = Paint().apply { colorFilter = ColorFilter.colorMatrix(if (tone == Tone.SEPIA) Sepia else Night) }
     return drawWithContent { drawIntoCanvas { it.withSaveLayer(androidx.compose.ui.geometry.Rect(Offset.Zero, size), paint) { drawContent() } } }
@@ -317,7 +319,7 @@ private fun Modifier.tone(tone: Tone): Modifier {
 /** 교재 한 쪽. [width]는 돌리기 전의 폭이다. 단으로 나눠 같은 쪽을 여러 번 놓을 때는 [part]다 */
 @Composable
 internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, taps: PageTaps, part: Boolean = false) {
-    val book = r.book; val page = sheet.page
+    val book = r.book; val page = sheet.page; val shown = remember(sheet, r.look.on, r.look.off, r.ownTints) { r.look.trim(sheet, r.ownTints) }
     val scale = PageScale(with(LocalDensity.current) { width.toPx() } / page.width)
     val height = width * (page.height / page.width)
     val turned = r.turn % 180 != 0
@@ -344,7 +346,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
                 Box(Modifier.matchParentSize().tone(r.tone).background(PaperColors.sheet)) {
                     if (page.pdfId != null) PdfBackground(page, width, false, book, ink)
                     else Canvas(Modifier.matchParentSize()) { drawPaper(page.paper, page.paperColor, page.width, page.height, page.paperData) }
-                    ink.Content(this, book, r.reshaping?.let { x -> if (sheet.marks.any { it.id == x }) sheet.copy(marks = sheet.marks.filter { it.id != x }) else null } ?: sheet, scale, book.picked?.items?.takeIf { r.tool == ReadTool.PEN && book.ink.lasso && book.picked?.pageId == page.id }, drawing) { e -> PaperElement(e, page, scale, book, true, ink) }
+                    ink.Content(this, book, r.reshaping?.let { x -> if (sheet.marks.any { it.id == x }) sheet.copy(marks = sheet.marks.filter { it.id != x }) else null } ?: shown, scale, book.picked?.items?.takeIf { r.tool == ReadTool.PEN && book.ink.lasso && book.picked?.pageId == page.id }, drawing) { e -> PaperElement(e, page, scale, book, true, ink) }
                     if (live.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
                         // 떼면 남을 획을 그대로 그린다. 손을 뗄 때 모양이 바뀌지 않는다
                         scale(scale.pixelsPerPoint, pivot = Offset.Zero) { r.markStroke(sheet, live.toList()).trace().draw(drawContext.canvas.nativeCanvas, pens, matrix) }
@@ -357,6 +359,7 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
             val clips = r.clips[page.id].orEmpty(); val parts = taps.parts(page.id)
             val pick = r.pick?.takeIf { it.pageId == page.id }
             Canvas(Modifier.matchParentSize()) { overlay(page, scale, clips, parts, hits, pick, r.flash?.takeIf { it.pageId == page.id }) }
+            Covers(r, sheet, scale.pixelsPerPoint)
             r.lens?.takeIf { it.first == page.id && r.turn == 0 && r.glass }?.let { (_, spot) ->
                 val now by rememberUpdatedState(spot)
                 Box(Modifier.matchParentSize().magnifier({ now }, { now - Offset(0f, 82.dp.toPx()) }, zoom = 1.5f, size = androidx.compose.ui.unit.DpSize(210.dp, 62.dp), cornerRadius = 18.dp, elevation = 6.dp))
@@ -456,6 +459,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             val p = at(o); val u = sheet.page.unit
             if (r.pick != null) { r.pick = null; return }
             if (r.book.tables.tap(id, InkPoint(p.x, p.y))) return
+            if (r.uncover(sheet, p)) return
             val near = maxOf(18 * u, scale.points(20.dp.toPx()))
             r.clips[id].orEmpty().firstOrNull { c -> c.box(sheet.page).let { hypot(p.x - it.x, p.y - it.y) < near } }?.let { return doors.clip(it) }
             doors.parts(id).firstOrNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { hypot(p.x - it.x - it.w, p.y - it.y) < near } == true }?.let { return it.go() }

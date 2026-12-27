@@ -230,7 +230,7 @@ private fun androidx.compose.foundation.layout.RowScope.ItemRow(s: CalState, d: 
             e.ddayLabel(s.today)?.let { T(it, 13.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
             if (e.steps.isNotEmpty() && !open) FlowCount(e) { s.toggleRow(d, e.id) }
         }
-        if (!e.holiday && e.note.isNotEmpty()) NoteLine(s, e, Modifier.fillMaxWidth())
+        if (!e.holiday && e.note.isNotEmpty()) NoteLine(s, e, Modifier.fillMaxWidth(), if (open) 4 else 1)
         if (open) EventBody(s, e) else if (home && !gone && !e.holiday) EventDoors(s, e)
     }
 }
@@ -247,12 +247,12 @@ private fun FlowCount(e: Event, onClick: () -> Unit) {
 
 /** 일정 옆 한 줄 메모. 누르면 그 자리에서 쓴다 */
 @Composable
-fun NoteLine(s: CalState, e: Event, modifier: Modifier = Modifier) {
+fun NoteLine(s: CalState, e: Event, modifier: Modifier = Modifier, lines: Int = 1) {
     val p = LocalPalette.current
     var writing by remember(e.id) { mutableStateOf(false) }
     if (!writing) {
         Box(modifier.heightIn(min = if (e.note.isEmpty()) 40.dp else 32.dp).tap { writing = true }.semantics(mergeDescendants = true) { contentDescription = "${e.name} 메모" }, Alignment.CenterStart) {
-            if (e.note.isEmpty()) T("메모", 13.sp, color = p.mut) else HandText(e.note, 21.sp, color = p.mut, lines = 1)
+            if (e.note.isEmpty()) T("메모", 13.sp, color = p.mut) else HandText(e.note, 21.sp, color = p.mut, lines = lines)
         }
         return
     }
@@ -261,7 +261,7 @@ fun NoteLine(s: CalState, e: Event, modifier: Modifier = Modifier) {
     val focus = remember { FocusRequester() }
     fun end() { if (writing) { writing = false; s.note(s.event(e.id) ?: return, text) } }
     BasicTextField(
-        text, { text = it.replace("\n", "").take(40) },
+        text, { text = it.replace("\n", "").take(maxOf(40, e.note.length)) },
         modifier.height(42.dp).focusRequester(focus).onFocusChanged { if (it.isFocused) had = true else if (had) end() }.semantics { contentDescription = "${e.name} 메모 한 줄" },
         textStyle = TextStyle(p.ink, 21.sp, fontFamily = Hand), cursorBrush = SolidColor(p.note), singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { end() },

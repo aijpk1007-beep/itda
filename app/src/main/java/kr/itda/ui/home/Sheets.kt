@@ -181,7 +181,7 @@ private fun Card(s: CalState, e: Event) {
         T(e.name, 20.sp, Modifier.weight(1f), weight = FontWeight.Bold)
         T(if (e.allDay) (if (e.multiDay) "${dateText(e.lastDay)}까지" else "종일") else "${clock(e.start)} – ${clock(e.end)}", 14.sp, color = p.mut, lines = 1)
     }
-    NoteLine(s, e, Modifier.fillMaxWidth())
+    NoteLine(s, e, Modifier.fillMaxWidth(), 4)
     EventBody(s, e)
 }
 
