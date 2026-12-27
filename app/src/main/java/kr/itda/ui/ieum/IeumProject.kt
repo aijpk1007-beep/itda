@@ -15,6 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.rememberTextMeasurer
+import kr.itda.ui.cal.tie
+import kr.ocrnote.ui.note.BesideBoard
+import kr.ocrnote.ui.note.BoardPen
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -89,16 +93,23 @@ internal fun Faces(i: IeumState, x: Ieum, modifier: Modifier) {
 fun IeumState.spread(notes: NotesModel, ref: String, doc: Boolean, name: String, page: String? = null, area: String? = null) {
     take(ref, doc, name); files = false; if (!deskOn) turnDesk(true)
     if (doc) { noteOnly = false; if (notes.reader.bookId != ref || page != null || notes.reader.home) notes.reader.open(ref, page, area) }
-    else { now?.desk?.doc?.let { notes.reader.besideNote(ref, it) }; if (now?.desk?.doc == null || !notes.reader.both) noteOnly = true; if (notes.document?.note?.id != ref || page != null) notes.openSoon(ref, page) }
+    else { turnBeside(false); now?.desk?.doc?.let { notes.reader.besideNote(ref, it) }; if (now?.desk?.doc == null || !notes.reader.both) noteOnly = true; if (notes.document?.note?.id != ref || page != null) notes.openSoon(ref, page) }
 }
 
 /** 책상. 왼쪽은 이 프로젝트의 파일이고, 오른쪽은 Viewer와 Note의 화면 그대로다. 여기서 쓴 것은 원본에 저장된다 */
 @Composable
-fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, viewer: @Composable () -> Unit, editor: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, pen: BoardPen?, photos: () -> Unit, viewer: @Composable () -> Unit, editor: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val x = i.now ?: return@BoxWithConstraints; val p = LocalPalette.current; val r = notes.reader; val books = LocalBooks.current; val span = maxWidth
     fun alive(ref: String?) = ref?.takeIf { books?.all == null || books.all[it]?.trashed == false }
     val doc = alive(x.desk.doc); val note = alive(x.desk.note)
     var side by remember { mutableStateOf(true) }
+    val measure = rememberTextMeasurer(400); val sizer = remember(i, measure) { Sizer(i, measure) }; SideEffect { if (i.sizes !== sizer) i.sizes = sizer; i.pen = pen }
+    /** 문서 옆의 이음판. 넓은 화면에서만 편다 */
+    val board = if (!wide || !x.desk.beside) null else remember(i, notes, x.id) { BesideBoard({ m, close, choose -> BoardPane(i, m, close, choose, photos) },
+        { at -> if (at == null) { i.held = null; i.over = null } else i.hover(emptyList(), at) },
+        { m, text, at -> val pl = m.tie().place; i.hover(listOf(if (text.isEmpty()) Thing.page(pl) else Thing.quote(text, pl)), at); i.drop() },
+        { n, page -> i.now?.things?.values.orEmpty().filter { t -> t.ref == n && t.pageId == page && t.area != null && i.now!!.pans.any { t.id in it.spots } }.map { it.id to it.area!! } }, i::point) }
+    DisposableEffect(board, doc) { i.tapped = if (board == null) null else { t -> t.place?.takeIf { it.noteId == doc && it.pageId != null && r.both && !i.noteOnly }?.let { r.open(it.noteId, it.pageId, it.area) } }; onDispose { i.tapped = null } }
     /** 책상에서 연 것은 모두 이 프로젝트의 것이 된다. 들어올 때 이미 열려 있던 다른 자료는 세지 않는다 */
     LaunchedEffect(i.id) {
         val d = i.now?.desk ?: return@LaunchedEffect
@@ -117,9 +128,9 @@ fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, viewer: @Composab
     val at = if (i.noteOnly) 2 else if (r.both) 1 else 0
     val views: @Composable () -> Unit = { Pair2(listOf(0 to "문서", 1 to "나란히", 2 to "노트"), at, if (at == 2) p.note else p.view, Modifier.padding(horizontal = if (wide) 6.dp else 2.dp)) { v ->
         when (v) { 0 -> { i.noteOnly = false; r.both = false }; 2 -> i.noteOnly = true
-            else -> { i.noteOnly = false; if (doc == null) i.s.notice = Notice("먼저 볼 문서를 펴세요") else { if (note != null) { r.besideNote(note, doc); if (notes.document?.note?.id != note) notes.openSoon(note) }; r.both = true } } }
+            else -> { i.noteOnly = false; if (doc == null) i.s.notice = Notice("먼저 볼 문서를 펴세요") else { if (note != null && board == null) { r.besideNote(note, doc); if (notes.document?.note?.id != note) notes.openSoon(note) }; r.both = true } } }
     } }
-    val doors = remember(i, wide, side, i.files, at, doc, note, p) { DeskDoors(lead, views) }
+    val doors = remember(i, wide, side, i.files, at, doc, note, p, board) { DeskDoors(lead, views, board, if (wide) i::turnBeside else null) }
     val reading = !i.noteOnly && doc != null && r.bookId == doc && !r.home; val import = deskImport(r, reading); SideEffect { i.importPdf = import }
     Row(Modifier.fillMaxSize()) {
         val tree = if (wide && side) (if (span < 900.dp) 252.dp else 288.dp) else 0.dp
@@ -134,6 +145,21 @@ fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, viewer: @Composab
     }
     if (!wide && i.files) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("파일 접기") { i.files = false }) { Tree(i, notes, Modifier.width(minOf(320.dp, span - 48.dp)).fillMaxHeight().shadow(14.dp).hold()) }
     IeumOver(i, span)
+}
+/** 문서와 나란히 편 이음판. 머리줄은 옆에 편 노트와 같다 */
+@Composable
+private fun BoardPane(i: IeumState, modifier: Modifier, close: () -> Unit, choose: () -> Unit, photos: () -> Unit) = Column(modifier) {
+    val p = LocalPalette.current; val x = i.now ?: return@Column
+    Row(Modifier.fillMaxWidth().height(48.dp).background(if (p.dark) Color(0xff343b46) else Color(0xffe4e8ef)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).height(48.dp).tap("옆에 펼 것 고르기", onClick = choose), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.BRANCH, 18.dp, p.tabs[4]); T("이음판", 15.sp, weight = FontWeight.Bold, lines = 1); Icon(Glyph.DOWN, 13.dp, p.mut) }
+        IconTap(Glyph.UNDO, "판 되돌리기", size = 20.dp, box = 46.dp, color = if (i.canUndo) p.ink else p.mut.copy(alpha = .4f)) { i.undo() }
+        IconTap(Glyph.REDO, "판 다시 하기", size = 20.dp, box = 46.dp, color = if (i.canRedo) p.ink else p.mut.copy(alpha = .4f)) { i.redo() }
+        IconTap(Glyph.CLOSE, "이음판 닫기", size = 18.dp, box = 46.dp, color = p.ink, onClick = close)
+    }
+    if (x.pans.size > 1) Row(Modifier.fillMaxWidth().background(p.bg).padding(horizontal = 8.dp, vertical = 2.dp), Arrangement.spacedBy(4.dp)) { x.pans.forEachIndexed { n, q -> Box(Modifier.height(44.dp).tap { i.turn(n) }, Alignment.Center) { T(q.name, 14.sp, Modifier.clip(RoundedCornerShape(11.dp)).background(if (n == i.page) p.tabsB[4] else p.sf).padding(horizontal = 12.dp, vertical = 7.dp), if (n == i.page) p.tabs[4] else p.ink, FontWeight.Medium, 1) } } }
+    val config = LocalConfiguration.current
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) { val w = maxWidth.value.toInt(); val small = remember(config, w) { Configuration(config).apply { screenWidthDp = w; smallestScreenWidthDp = minOf(w, 599) } }
+        CompositionLocalProvider(LocalConfiguration provides small, LocalDesk provides null) { Narrow(i, Modifier.fillMaxSize(), true, photos) } }
 }
 /** 펼 것이 없을 때 */
 @Composable

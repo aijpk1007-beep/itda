@@ -226,6 +226,12 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     }
     fun did(text: String, ref: String? = null, page: String? = null, doc: Boolean = false) = desk { it.did(Did(stamp(), text, ref, page, doc)) }
     /** 책상과 판을 오간다. 다음에 열 때도 그대로다 */
+    /** 나란히의 오른쪽을 이음판이나 노트로 바꾼다 */
+    fun turnBeside(on: Boolean) { if (now?.desk?.beside == on) return; calm(); panel = null; mapOn = false; desk { it.copy(beside = on) } }
+    /** 나란히 편 문서에서 온 카드인지 보고, 그렇다면 그 자리로 간다 */
+    var tapped: ((Thing) -> Unit)? = null
+    /** 놓인 카드를 찾아가 반짝인다 */
+    fun point(x: String) { val at = now?.pans?.indexOfFirst { x in it.spots } ?: -1; if (at < 0) return; if (at != page) turn(at); sel = null; flash = setOf(x); showFlash() }
     fun turnDesk(on: Boolean) { if (deskOn == on) return; deskOn = on; calm(); panel = null; mapOn = false; desk { it.copy(board = !on) } }
     /** 노트나 문서를 이 프로젝트에 담고 편다. 원본은 Note와 Viewer에 그대로 있다 */
     fun take(ref: String, doc: Boolean, name: String) = desk { d ->

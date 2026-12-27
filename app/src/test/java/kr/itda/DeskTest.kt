@@ -49,6 +49,30 @@ class DeskTest {
     @Test fun `휴대폰 책상`() = walk("p", false)
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 책상`() = walk("t", true)
     @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세운 태블릿 책상`() = walk("u", true)
+    private fun beside(k: String) {
+        val s = open(); c.runOnIdle { ie.open("i1") }; settle(); label("소방설비기사 문서"); waitFor { notes.reader.bookId == "book" && !notes.reader.busy }
+        hit("나란히"); assertTrue(notes.reader.both); c.onNodeWithText("노트 고르기").performClick(); settle(); shot("m33$k-choose"); hit("이음판"); assertTrue(ie.now!!.desk.beside); shot("m33$k-beside")
+        assertTrue(Ieum.read("i1", "x", ie.now!!.body()).desk.beside)
+        // 칠한 글을 꾹 눌러 끌어다 놓는다. 자리는 문서와 함께 남는다
+        fun on(x: Float, y: Float): Offset { val b = c.onNodeWithTag("book-1").fetchSemanticsNode().boundsInRoot; return Offset(b.left + b.width * x / 360, b.top + b.width * y / 360) }
+        c.runOnIdle { notes.reader.open("book", "book-1") }; settle()
+        val from = on(80f, 75f); val to = ie.desk.let { Offset(it.center.x, it.top + it.height * .45f) }; val n = ie.pan.spots.size
+        c.onRoot().performTouchInput { down(from); advanceEventTime(700); moveBy(Offset(4f, 0f)); repeat(12) { moveTo(from + (to - from) * ((it + 1) / 12f), 20) } }; shot("m33$k-lift"); c.onRoot().performTouchInput { up() }; settle()
+        assertEquals(n + 1, ie.pan.spots.size); val card = ie.now!!.things.values.first { it.kind == ThingKind.QUOTE }; assertEquals("book-1", card.pageId); assertTrue(card.id in ie.pan.spots); assertTrue(ie.deskOn); assertTrue(notes.reader.both); shot("m33$k-drop")
+        // 카드를 누르면 문서가 그 자리로 간다
+        c.runOnIdle { notes.reader.open("book", "book-3") }; settle(); c.runOnIdle { ie.flash = emptySet() }
+        val room = kr.itda.core.IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, card.id)!!; val spot = ie.desk.topLeft + ie.camera().on(room.mid)
+        c.onRoot().performTouchInput { click(spot) }; settle(); assertEquals(card.id, ie.sel); assertEquals(1, notes.reader.shownSheet!!.page.position); shot("m33$k-card")
+        // 칠한 글을 누르면 판이 그 카드로 간다. 멀리 밀어 두어도 돌아온다
+        c.runOnIdle { ie.sel = null; ie.flash = emptySet(); ie.camera().move(Offset(-6000f, 0f)) }; c.mainClock.autoAdvance = false; c.onRoot().performTouchInput { click(on(80f, 75f)) }; c.mainClock.advanceTimeBy(200); assertEquals(setOf(card.id), ie.flash); c.mainClock.autoAdvance = true; settle()
+        val v = ie.camera().view(); assertTrue(room.mid.x in v.x..v.right); assertNull(ie.sel)
+        label("판 되돌리기"); assertEquals(n, ie.pan.spots.size)
+        // 노트로 바꾼다
+        hit("이음판"); hit("전기 공부"); waitFor { notes.document?.note?.id == "study" && !notes.busy }; assertFalse(ie.now!!.desk.beside); assertTrue(notes.reader.both); shot("m33$k-note")
+        hit("전기 공부"); hit("이음판"); label("이음판 닫기"); assertFalse(notes.reader.both)
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 문서와 이음판을 나란히 편다`() = beside("t")
+    @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세운 태블릿에서는 위아래로 편다`() = beside("u")
     private fun walk(k: String, wide: Boolean) {
         val s = open(); shot("dk-$k-list"); c.onAllNodesWithText("문서 1, 노트 2, 메모 1, 일정 1").onFirst().assertExists(); c.runOnIdle { ie.open("i1") }; settle(); assertTrue(ie.deskOn); shot("dk-$k-empty")
         if (!wide) label("파일 펴기"); shot("dk-$k-tree"); label("소방설비기사 문서"); waitFor { notes.reader.bookId == "book" && !notes.reader.busy }; shot("dk-$k-doc"); assertEquals(4, s.tab); assertEquals("book", ie.now!!.desk.doc)

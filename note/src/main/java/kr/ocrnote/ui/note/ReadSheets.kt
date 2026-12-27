@@ -268,9 +268,11 @@ internal fun ColumnScope.BooksSheet(r: Reader, shelf: List<Note>, import: () -> 
 }
 
 @Composable
-internal fun ColumnScope.NotesSheet(model: NotesModel, x: ReadSheet.Notes, books: List<Note>, now: String?) {
-    T(if (x.open) "함께 볼 노트" else "어느 노트에 붙일까요", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
-    LazyColumn(Modifier.weight(1f, false)) { items(books, key = { it.id }) { b -> BookRow(b, model, b.id == now, false) { x.chosen(b.id) } } }
+internal fun ColumnScope.NotesSheet(model: NotesModel, x: ReadSheet.Notes, books: List<Note>, now: String?, boarding: Boolean = false, board: (() -> Unit)? = null) {
+    val p = LocalPalette.current
+    T(if (board != null) "문서 옆에 펼 것" else if (x.open) "함께 볼 노트" else "어느 노트에 붙일까요", 20.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.Bold)
+    if (board != null) { Row(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(13.dp)).background(p.tabsB[4]).tap(onClick = board).padding(horizontal = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Icon(Glyph.BRANCH, 21.dp, p.tabs[4]); T("이음판", 16.sp, Modifier.weight(1f), p.tabs[4], FontWeight.Bold); if (boarding) Icon(Glyph.OK, 20.dp, p.tabs[4]) }; Head("노트") }
+    LazyColumn(Modifier.weight(1f, false)) { items(books, key = { it.id }) { b -> BookRow(b, model, b.id == now && !boarding, false) { x.chosen(b.id) } } }
     Wide("새 노트", Glyph.ADD) { x.chosen(null) }; Spacer(Modifier.height(16.dp))
 }
 

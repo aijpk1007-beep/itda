@@ -127,7 +127,7 @@ private fun grips(t: Thing, r: Room, cam: Camera): List<Grip> {
 
 /** 이음판. 손은 카드를 고르고 옮기며 빈 곳을 민다. 펜은 노트의 펜 그대로다. 두 손가락은 언제나 확대와 축소다 */
 @Composable
-fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, photos: () -> Unit = {}) {
+fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** 문서 옆에 폈다 */ beside: Boolean = false, photos: () -> Unit = {}) {
     val p = LocalPalette.current; val ie = i.trial ?: i.now ?: return; val pan = ie.pans.getOrElse(i.page) { ie.pans.first() }; val cam = remember(i.id, i.page) { i.camera() }; val density = LocalDensity.current.density; cam.density = density
     val desk = remember(ie.things, i.sizes, i.s.memos) { IeumDesk(ie.things, i.sizes) }; val pen = i.pen
     val scope = rememberCoroutineScope(); val view = LocalView.current; val hover = LocalHover.current; val context = LocalContext.current
@@ -181,7 +181,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, photos
                     val t = (c?.uptimeMillis ?: began); if (spread < slop * 1.5f && t - began < 280) { if (t - lastPinch[0] < 500) { cam.fit(desk.whole(pan), 30f, 90f); lastPinch[0] = 0 } else lastPinch[0] = t }
                     break }
                 if (grip != null) { if (going) { if (grip.dot) { val o = tie?.let { i.hit(desk, it.third) }; if (o != null && o != sel) i.link(sel!!, o) } else i.settle(i.trial); learnt() } else i.sel = null }
-                else if (ids != null) { val d = drag; if (going && d != null) { i.move(d.first.toList(), d.second.x, d.second.y); mark(d.first.first()); learnt() } else if (!going) { i.cord = null; i.coloring = null; i.sel = if (i.sel == hit) null else hit; learnt() } }
+                else if (ids != null) { val d = drag; if (going && d != null) { i.move(d.first.toList(), d.second.x, d.second.y); mark(d.first.first()); learnt() } else if (!going) { i.cord = null; i.coloring = null; i.sel = if (i.sel == hit) null else hit; i.sel?.let { x -> i.now?.get(x)?.let { t -> i.tapped?.invoke(t) } }; learnt() } }
                 else if (!going) { if (!palm) { val had = i.sel != null || i.cord != null; i.sel = null; i.coloring = null; i.cord = if (!hands || had) null else i.cordAt(desk, at, 14f / cam.zoom.coerceAtMost(1f)) } } else if (!palm) fling(scope, fling, cam, v)
                 break
             }
@@ -252,7 +252,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, photos
             if (i.panel == null || wide) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 if (hint && !pan.empty && i.hand == Hand.MOVE && i.sel == null) T("누르면 고르고, 끌면 움직이고, 점을 끌면 이어져요", 13.5.sp, Modifier.shadow(6.dp, RoundedCornerShape(13.dp)).background(p.bg).tap("알겠어요") { learnt() }.padding(horizontal = 14.dp, vertical = 9.dp), p.ink)
                 if (i.hand == Hand.PEN && pen != null) OcrNoteTheme(p.dark) { pen.Bar(Modifier.widthIn(max = 900.dp).fillMaxWidth()) }
-                Dock(i, wide)
+                Dock(i, wide, beside)
             }
         }
         if (pen != null && !i.quiet) OcrNoteTheme(p.dark) { if (i.hand == Hand.PEN) PenMenus(pen, cam); pen.Panels() }
@@ -366,7 +366,7 @@ internal fun Shelf(modifier: Modifier = Modifier, body: @Composable () -> Unit) 
 
 /** 손, 펜, 넣기. 셋뿐이라 지금 무엇을 쥐었는지 바로 보인다 */
 @Composable
-private fun Dock(i: IeumState, wide: Boolean) {
+private fun Dock(i: IeumState, wide: Boolean, beside: Boolean) {
     val p = LocalPalette.current
     @Composable fun one(g: Glyph, t: String, on: Boolean, go: () -> Unit) { val c = if (on) p.onAccent else if (g == Glyph.ADD) p.tabs[4] else p.ink
         Column(Modifier.width(if (wide) 80.dp else 70.dp).height(54.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.tabs[4] else Color.Transparent).tap(onClick = go).semantics(mergeDescendants = true) { selected = on }, Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(g, 21.dp, c); T(t, 12.5.sp, color = c, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1, tight = true) } }
@@ -377,6 +377,6 @@ private fun Dock(i: IeumState, wide: Boolean) {
         one(Glyph.HAND, Hand.MOVE.label, i.hand == Hand.MOVE && i.panel == null) { hand(Hand.MOVE) }
         one(Glyph.PEN, Hand.PEN.label, i.hand == Hand.PEN) { hand(Hand.PEN) }
         one(Glyph.ADD, "넣기", i.panel != null) { i.tying = null; i.panel = if (i.panel == null) Source.CAL else null; i.hand = Hand.MOVE; i.sel = null; i.cord = null }
-        if (!wide) { Box(Modifier.padding(horizontal = 5.dp).align(Alignment.CenterVertically).size(1.dp, 28.dp).background(p.ln)); Box(Modifier.height(54.dp).clip(RoundedCornerShape(14.dp)).tap { i.turnDesk(true) }.padding(horizontal = 12.dp), Alignment.Center) { T("책상으로", 14.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1) } }
+        if (!wide && !beside) { Box(Modifier.padding(horizontal = 5.dp).align(Alignment.CenterVertically).size(1.dp, 28.dp).background(p.ln)); Box(Modifier.height(54.dp).clip(RoundedCornerShape(14.dp)).tap { i.turnDesk(true) }.padding(horizontal = 12.dp), Alignment.Center) { T("책상으로", 14.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1) } }
     }
 }

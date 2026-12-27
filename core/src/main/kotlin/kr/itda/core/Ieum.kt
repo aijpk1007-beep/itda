@@ -100,7 +100,7 @@ data class DeskItem(val ref: String, val doc: Boolean, /** 원본이 없어졌�
 data class Did(val at: Long, val text: String, /** 누르면 갈 노트나 문서 */ val ref: String? = null, val page: String? = null, val doc: Boolean = false)
 /** 프로젝트의 책상. 폴더와 자료, 한 일, 마지막에 보던 것이다 */
 data class DeskOf(val folders: List<DeskFolder> = emptyList(), val items: List<DeskItem> = emptyList(), val log: List<Did> = emptyList(), /** 폴더에 넣은 메모와 글. 번호는 [Thing.id] */ val put: Map<String, String> = emptyMap(),
-    /** 처음 보일 것이 판인지 */ val board: Boolean = false, val doc: String? = null, val note: String? = null) {
+    /** 처음 보일 것이 판인지 */ val board: Boolean = false, val doc: String? = null, val note: String? = null, /** 나란히에서 오른쪽에 노트 대신 이음판을 편다 */ val beside: Boolean = false) {
     val empty get() = folders.isEmpty() && items.isEmpty() && log.isEmpty()
     operator fun get(ref: String) = items.firstOrNull { it.ref == ref }
     fun with(i: DeskItem) = if (this[i.ref] == null) copy(items = items + i) else copy(items = items.map { if (it.ref == i.ref) it.copy(name = i.name) else it })
@@ -152,7 +152,7 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
         map?.let { m -> row("M", if (m.apart) 1 else 0); m.tree.walk { n, _, d -> row("n", d, n.it, n.label, if (n.out) 1 else 0) }; m.cross.forEach { (a, b) -> row("x", a, b) }
             m.seen.forEach { row("e", it) }; m.folded.forEach { row("f", it) }; m.unsure.forEach { row("u", it) } }
         desk.folders.forEach { row("F", it.id, it.name, it.parent) }; desk.items.forEach { row("I", it.ref, if (it.doc) 1 else 0, it.name, it.folder, it.at) }; desk.put.forEach { (k, v) -> row("P", k, v) }
-        desk.log.forEach { row("L", it.at, it.text, it.ref, it.page, if (it.doc) 1 else 0) }; if (desk.board || desk.doc != null || desk.note != null) row("V", if (desk.board) 1 else 0, desk.doc, desk.note)
+        desk.log.forEach { row("L", it.at, it.text, it.ref, it.page, if (it.doc) 1 else 0) }; if (desk.board || desk.doc != null || desk.note != null || desk.beside) row("V", if (desk.board) 1 else 0, desk.doc, desk.note, if (desk.beside) 1 else 0)
     }
 
     companion object {
@@ -175,7 +175,7 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
                     "k" -> { val x = at(3).toFloatOrNull(); val y = at(4).toFloatOrNull(); val t = things[at(1)]; if (t != null && x != null && y != null && x.isFinite() && y.isFinite()) things[t.id] = t.copy(lines = t.lines + InkLine(at(2), x, y, at(5))) }
                     "z" -> { val w = at(2).toFloatOrNull(); val h = at(3).toFloatOrNull(); val k = at(4).toFloatOrNull(); if (w != null && h != null && k != null && w > 0 && h > 0 && k > 0 && w.isFinite() && h.isFinite() && k.isFinite()) last { it.copy(dims = it.dims + (at(1) to Dim(w, h, k))) } }
                     "F" -> folders += DeskFolder(at(1), at(2), opt(3)); "I" -> items += DeskItem(at(1), at(2) == "1", at(3), opt(4), at(5).toLongOrNull() ?: 0); "P" -> put[at(1)] = at(2)
-                    "L" -> log += Did(at(1).toLongOrNull() ?: 0, at(2), opt(3), opt(4), at(5) == "1"); "V" -> look = listOf(at(1), opt(2), opt(3))
+                    "L" -> log += Did(at(1).toLongOrNull() ?: 0, at(2), opt(3), opt(4), at(5) == "1"); "V" -> look = listOf(at(1), opt(2), opt(3), opt(4))
                     "p" -> pans += Pan(at(1))
                     "s" -> { val x = at(2).toFloatOrNull(); val y = at(3).toFloatOrNull(); if (x != null && y != null && x.isFinite() && y.isFinite()) last { it.copy(spots = it.spots + (at(1) to Pt(x, y))) } }
                     "l" -> last { it.copy(lines = it.lines + (at(1) to at(2))) }
@@ -189,7 +189,7 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
             fun known(x: String) = x in things || x == Twig.TOP || x == Twig.LOOSE
             val clean = pans.map { p -> p.copy(spots = p.spots.filterKeys { it in things }, groups = p.groups.filterKeys { it in things }).tidy() }.ifEmpty { listOf(Pan("판 1")) }
             return Ieum(id, name, things, clean, root?.twig()?.takeIf { known(it.it) }?.let { MindMap(it.only(::known), cross.filter { (a, b) -> known(a) && known(b) }, apart, seen, folded, unsure) }, pinned, trashed, made, touched,
-                folders.mapTo(HashSet()) { it.id }.let { ok -> DeskOf(folders.map { f -> if (f.parent == null || f.parent in ok && f.parent != f.id) f else f.copy(parent = null) }, items.map { if (it.folder == null || it.folder in ok) it else it.copy(folder = null) }, log, put.filterValues { it in ok }, look?.get(0) == "1", look?.get(1), look?.get(2)) })
+                folders.mapTo(HashSet()) { it.id }.let { ok -> DeskOf(folders.map { f -> if (f.parent == null || f.parent in ok && f.parent != f.id) f else f.copy(parent = null) }, items.map { if (it.folder == null || it.folder in ok) it else it.copy(folder = null) }, log, put.filterValues { it in ok }, look?.get(0) == "1", look?.get(1), look?.get(2), look?.get(3) == "1") })
         }
         private fun Twig.only(known: (String) -> Boolean): Twig = copy(kids = kids.filter { known(it.it) }.map { it.only(known) }, label = label?.takeIf(known))
     }

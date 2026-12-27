@@ -2,6 +2,11 @@ package kr.ocrnote.ui.note
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import kr.ocrnote.core.note.around
+import kr.ocrnote.core.note.decodeArea
+import kr.ocrnote.data.Highlight
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kr.ocrnote.data.BlockType
@@ -9,7 +14,15 @@ import kr.ocrnote.data.Document
 import kr.ocrnote.data.table
 
 /** 프로젝트의 책상 안에서 문서와 노트를 펼 때 머리줄에 넣는 것. [lead]는 파일 단추, [views]는 문서, 나란히, 노트다 */
-class DeskDoors(val lead: @Composable () -> Unit, val views: @Composable () -> Unit)
+class DeskDoors(val lead: @Composable () -> Unit, val views: @Composable () -> Unit, /** 문서 옆에 편 이음판. 노트를 폈으면 없다 */ val board: BesideBoard? = null,
+    /** 나란히의 오른쪽을 이음판이나 노트로 바꾼다. 태블릿에만 있다 */ val turn: ((board: Boolean) -> Unit)? = null)
+/** 문서와 나란히 편 이음판. 문서에서 끌어온 것을 받고, 놓인 카드의 자리를 알려 준다 */
+class BesideBoard(val pane: @Composable (Modifier, close: () -> Unit, choose: () -> Unit) -> Unit, /** 끄는 동안의 자리. 끝나면 빈다 */ val hover: (Offset?) -> Unit, val drop: (Material, String, Offset) -> Unit,
+    /** 이 쪽에서 온 카드의 번호와 문서의 자리 */ val cards: (note: String, page: String) -> List<Pair<String, String>>, val show: (String) -> Unit) {
+    /** 이 칠한 글에서 온 카드 */
+    internal fun of(note: String, m: Highlight): String? { val b = m.boxes.takeIf { it.isNotEmpty() }?.around() ?: return null
+        return cards(note, m.pageId).firstOrNull { (_, area) -> decodeArea(area).takeIf { it.isNotEmpty() }?.around()?.let { a -> val w = minOf(a.x + a.w, b.x + b.w) - maxOf(a.x, b.x); val h = minOf(a.y + a.h, b.y + b.h) - maxOf(a.y, b.y); w > 0 && h > 0 && w * h > .6f * maxOf(a.w * a.h, b.w * b.h) } == true }?.first }
+}
 val LocalDesk = compositionLocalOf<DeskDoors?> { null }
 
 /** 문서 옆에 노트를 함께 펴고 있는지 */

@@ -216,9 +216,11 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
         if (target != null) root.openSoon(target.id) else { val t = "${doc.note.displayTitle.take(40)} 정리"; r.useNote(root.startBook(t)) }
         go()
     }
+    val turn = LocalDesk.current?.turn
     fun pickNote() { r.sheet = ReadSheet.Notes(r.showsNote) { n ->
         r.sheet = null
         r.useNote(n ?: "")
+        turn?.invoke(false)
         if (r.showsNote) { if (n != null) root.openSoon(n) else r.useNote(root.startBook("${doc.note.displayTitle.take(40)} 정리")) }
     } }
     fun toNote() {
@@ -231,7 +233,9 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
         outside?.say?.invoke("$title 노트에 붙였어요", if (r.showsNote) null else "보기" to { outside.write(n, page) }, undo)
     }
     val drops = remember { DropPages() }
-    SideEffect { r.dropped = { p, at -> drops.at(at)?.let { attach(p, target, it) } } }
+    val beside = LocalDesk.current?.board?.takeIf { r.mode == ReadMode.BOTH }
+    SideEffect { r.board = beside; r.dropped = { p, at -> if (beside != null) r.material(p)?.let { beside.drop(it, if (p.box) "" else p.text.trim(), at) } else drops.at(at)?.let { attach(p, target, it) } } }
+    DisposableEffect(Unit) { onDispose { r.board = null } }
 
     BackHandler(!wide && r.penned || r.tabling || r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
         when { r.tabling -> r.tabling = false; r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; !wide && r.penned -> r.letGo(); else -> r.mode = ReadMode.BOOK }
@@ -290,7 +294,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
                 Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 8.dp, end = 8.dp).clip(RoundedCornerShape(16.dp))) {
                     menus()
                     val stage = @Composable { m: Modifier -> Stage(r, doc, m, spread, wide, byPage, outside, target, recent, { x, n -> attach(x, n) }, ::pickNote, ::ready, 0.dp) }
-                    val note = @Composable { m: Modifier -> CompositionLocalProvider(LocalDropPages provides drops) { NotePane(r, m, Modifier, null, { r.mode = ReadMode.BOOK }, ::pickNote) } }
+                    val note = @Composable { m: Modifier -> if (beside != null) beside.pane(m.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)), { r.mode = ReadMode.BOOK }, ::pickNote) else CompositionLocalProvider(LocalDropPages provides drops) { NotePane(r, m, Modifier, null, { r.mode = ReadMode.BOOK }, ::pickNote) } }
                     if (flat) Row(Modifier.weight(1f)) { stage(Modifier.weight(1f).fillMaxHeight()); Spacer(Modifier.width(6.dp)); note(Modifier.weight(1f).fillMaxHeight()) }
                     else { stage(Modifier.weight(1f).fillMaxWidth()); Spacer(Modifier.height(6.dp)); note(Modifier.weight(1f).fillMaxWidth()) }
                 }
@@ -306,7 +310,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
                 ReadSheet.Contents -> { T(doc.note.displayTitle, 19.sp, Modifier.padding(start = 4.dp, bottom = 10.dp), weight = FontWeight.Bold, lines = 1); Contents(r, doc, hits, seeking, false) }
                 ReadSheet.More -> MoreRead(r, doc, wide, spread, shelf, outside, folders)
                 ReadSheet.Books -> RecentSheet(r, shelf, import)
-                is ReadSheet.Notes -> NotesSheet(r.root, x, books.orEmpty().filter { !it.trashed && it.formId == null && it.id !in pdfs }, target?.id)
+                is ReadSheet.Notes -> NotesSheet(r.root, x, books.orEmpty().filter { !it.trashed && it.formId == null && it.id !in pdfs }, target?.id, beside != null, turn?.takeIf { r.mode == ReadMode.BOTH }?.let { t -> { r.sheet = null; t(true) } })
                 is ReadSheet.Memo -> MemoSheet(r, x.pick)
                 ReadSheet.Uses -> UsesSheet(r, doc.note, books.orEmpty(), outside)
                 ReadSheet.Written -> WrittenSheet(r, doc.note, books.orEmpty(), outside)

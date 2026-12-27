@@ -294,6 +294,10 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     }
     /** 고른 곳을 공책 위에 놓았을 때 */
     internal var dropped: ((Pick, Offset) -> Unit)? = null
+    /** 나란히 편 이음판 */
+    internal var board by mutableStateOf<BesideBoard?>(null)
+    /** 끌고 있는 조각의 자리. 판 위면 놓일 카드가 드러난다 */
+    internal fun carry(at: Offset?) { ghost = at; board?.hover?.invoke(at) }
 
     private fun keep(ids: List<String>) { opened = ids.takeLast(8); prefs.edit { putString("opened", opened.joinToString(",")) } }
     internal fun shut(id: String) {

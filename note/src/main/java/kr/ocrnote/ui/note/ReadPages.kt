@@ -359,6 +359,8 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
             val clips = r.clips[page.id].orEmpty(); val parts = taps.parts(page.id)
             val pick = r.pick?.takeIf { it.pageId == page.id }
             Canvas(Modifier.matchParentSize()) { overlay(page, scale, clips, parts, hits, pick, r.flash?.takeIf { it.pageId == page.id }) }
+            r.board?.let { b -> val on = r.bookId?.let { id -> sheet.marks.filter { b.of(id, it) != null } }.orEmpty(); val c = LocalPalette.current.tabs[4]
+                if (on.isNotEmpty()) Canvas(Modifier.matchParentSize()) { val k = scale.pixelsPerPoint; val u = page.unit * k; for (m in on) for (x in m.boxes) drawLine(c, Offset(x.x * k, (x.y + x.h) * k + 2.5f * u), Offset((x.x + x.w) * k, (x.y + x.h) * k + 2.5f * u), 1.6f * u) } }
             Covers(r, sheet, scale.pixelsPerPoint)
             r.lens?.takeIf { it.first == page.id && r.turn == 0 && r.glass }?.let { (_, spot) ->
                 val now by rememberUpdatedState(spot)
@@ -463,7 +465,8 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             val near = maxOf(18 * u, scale.points(20.dp.toPx()))
             r.clips[id].orEmpty().firstOrNull { c -> c.box(sheet.page).let { hypot(p.x - it.x, p.y - it.y) < near } }?.let { return doors.clip(it) }
             doors.parts(id).firstOrNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { hypot(p.x - it.x - it.w, p.y - it.y) < near } == true }?.let { return it.go() }
-            under(p)?.let { return r.choose(it) }
+            // 판에 카드가 있는 글을 누르면 그 카드로 간다. 색과 지우기는 꾹 누르면 나온다
+            under(p)?.let { m -> r.board?.let { b -> r.bookId?.let { b.of(it, m) }?.let { return b.show(it) } }; return r.choose(m) }
             if (r.frames[id]?.let { doors.edge(it, o) } == true) return
             if (r.full) return r.immerse(false)
         }
@@ -572,8 +575,8 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             // 고른 곳을 잡아끌면 공책 위에 놓을 수 있다
             if (pick != null && r.showsNote && pick.boxes.any { it.has(p, 3 * u) }) {
                 down.consume(); var far = false
-                val end = follow(down) { o -> if (!far && (o - down.position).getDistance() > slop) far = true; if (far) { r.picking = true; r.ghost = root(o) } }
-                r.picking = false; r.ghost = null
+                val end = follow(down) { o -> if (!far && (o - down.position).getDistance() > slop) far = true; if (far) { r.picking = true; r.carry(root(o)) } }
+                r.picking = false; r.carry(null)
                 if (far && end != null) root(end)?.let { r.dropped?.invoke(pick, it) }
                 return@awaitEachGesture
             }
@@ -591,7 +594,9 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 if (ended) return@awaitEachGesture
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 // 이미 칠한 글을 꾹 누르면 새로 칠하지 않고 손잡이가 나온다
-                under(p)?.takeIf { it.style != MarkStyle.BOX && (tool == ReadTool.HAND || r.way == MarkWay.FIT || r.way == MarkWay.UNDER) && r.texts[id]?.ends(it.boxes) != null }?.let { m -> down.consume(); r.picking = true; try { follow(down) {} } finally { r.picking = false; r.choose(m) }; return@awaitEachGesture }
+                under(p)?.takeIf { tool == ReadTool.HAND && r.board != null || it.style != MarkStyle.BOX && (tool == ReadTool.HAND || r.way == MarkWay.FIT || r.way == MarkWay.UNDER) && r.texts[id]?.ends(it.boxes) != null }?.let { m -> down.consume(); r.picking = true; var far = false; var end: Offset? = null
+                    // 이음판을 나란히 폈으면 그대로 끌어다 놓을 수 있다
+                    try { if (r.board != null) r.choose(m); end = follow(down) { o -> if (r.board != null && (far || (o - down.position).getDistance() > slop)) { far = true; r.carry(root(o)) } } } finally { r.picking = false; r.carry(null); if (!far) r.choose(m) else { val x = r.pick; r.pick = null; if (x != null) end?.let(::root)?.let { r.dropped?.invoke(x, it) } } }; return@awaitEachGesture }
                 if (tool == ReadTool.HAND) { select(down); return@awaitEachGesture }
             }
             down.consume()
