@@ -122,6 +122,19 @@ class IeumScreenTest {
         c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.MEMO))) }; settle(); c.onNodeWithText("메모 적기").assertDoesNotExist()
         for (t in 2..4) { c.runOnIdle { s.tab = t }; settle(); label("설정"); assertEquals(SetTab.entries[t + 1], s.setting); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertNull(s.setting); assertEquals(t, s.tab) }
     }
+    private fun left(d: String) = c.onNodeWithContentDescription(d).fetchSemanticsNode().boundsInRoot.left
+    @Test fun `탭의 순서를 끌어서 바꾼다`() {
+        val s = open(0); c.runOnIdle { s.setting = SetTab.ALL }; settle(); shot("se-p-order0"); val step = left("Calendar 자리") - left("Home 자리")
+        c.onNodeWithContentDescription("이음 자리").performTouchInput { down(center); repeat(20) { moveBy(Offset(-step * 3 / 20, 0f), 16) } }; shot("se-p-order1"); c.onNodeWithContentDescription("이음 자리").performTouchInput { up() }; settle()
+        assertEquals(listOf(0, 4, 1, 2, 3), s.prefs.order); shot("se-p-order2")
+        c.onNodeWithContentDescription("이음 자리").performTouchInput { down(center); repeat(20) { moveBy(Offset(step * 2 / 20, 0f), 16) }; up() }; settle(); assertEquals(listOf(0, 1, 2, 4, 3), s.prefs.order)
+        c.onNodeWithContentDescription("이음 자리").performTouchInput { down(center); repeat(20) { moveBy(Offset(-step * 2 / 20, 0f), 16) }; up() }; settle(); assertEquals(listOf(0, 4, 1, 2, 3), s.prefs.order)
+        label("설정 닫기"); label("Home"); shot("se-p-order3"); assertTrue(left("이음") < left("Calendar") && left("Note") < left("Viewer")); label("이음"); assertEquals(4, s.tab)
+        c.runOnIdle { s.setting = SetTab.ALL }; settle(); hit("처음 순서로"); assertEquals(kr.itda.data.ViewPrefs.TABS, s.prefs.order); c.onNodeWithText("처음 순서로").assertDoesNotExist()
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿도 고른 순서로 놓인다`() {
+        val s = open(1); c.runOnIdle { s.set(s.prefs.copy(order = listOf(1, 4, 2, 3, 0))) }; shot("se-t-order"); assertTrue(left("Calendar") < left("이음") && left("Viewer") < left("Home")); label("이음"); assertEquals(4, s.tab); c.runOnIdle { s.setting = SetTab.ALL }; shot("se-t-order2")
+    }
     private fun readGlass(r: Any): Boolean = c.activity.getSharedPreferences("reader", 0).getBoolean("glass", true)
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 설정`() { val s = open(1); for (x in SetTab.entries) { c.runOnIdle { s.setting = x }; shot("se-t-${x.name.lowercase()}") } }
     @Test fun `어두운 화면`() { val s = open(4, true); shot("ie-d-all"); c.runOnIdle { ie.open("i1") }; shot("ie-d-board"); c.runOnIdle { s.setting = SetTab.TIE }; shot("se-d-tie") }

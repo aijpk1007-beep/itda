@@ -99,9 +99,10 @@ class DataTest {
 
     @Test fun `보기 설정을 기억한다`() {
         val v = ViewPrefs(Show.DUTY, 1, true, mondayFirst = true, plans = listOf(threeTwo(LocalDate.of(2026, 12, 22)), WorkPlan(LocalDate.of(2027, 1, 1), WorkForm.FOUR_TWO, "B")), threeDays = false,
-            turn = DutyTurn(LocalDate.of(2026, 12, 23), 3, alarm = 60), official = true, cuts = mapOf("보올" to "보고서 올리기"), hideTitles = true, later = Later.HALF)
+            turn = DutyTurn(LocalDate.of(2026, 12, 23), 3, alarm = 60), official = true, cuts = mapOf("보올" to "보고서 올리기"), hideTitles = true, later = Later.HALF, order = listOf(1, 0, 4, 2, 3))
         v.save(app); assertEquals(v, ViewPrefs.load(app))
         v.copy(plans = emptyList(), turn = null).save(app); assertEquals(emptyList<WorkPlan>(), ViewPrefs.load(app).plans); assertNull(ViewPrefs.load(app).turn)
+        for (x in listOf(null, "", "0,1,2", "0,0,1,2,3", "4,3,2,1,9", "a,b")) assertEquals(ViewPrefs.TABS, ViewPrefs.order(x))
     }
     @Test fun `예전 판에서 고른 오늘 근무가 3조 2교대로 넘어온다`() {
         app.getSharedPreferences("view", 0).edit().clear().putLong("duty", LocalDate.of(2026, 12, 22).toEpochDay()).commit()

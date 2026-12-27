@@ -3,6 +3,23 @@ package kr.itda.ui.settings
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +106,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("글자 크기", "크게") { One("글자 크기") { Segments(listOf(false to "기기 설정대로", true to "더 크게"), o.large, Modifier.fillMaxWidth(), true) { s.set(o.copy(large = it)) } } },
             SettingItem("색 정하기", "일정 근무 파스텔") { Go("색 정하기") { s.sheet = Sheet.Colors } },
             SettingItem("알림", "할 일 소리 기본 시각") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
+            SettingItem("탭 순서", "메인탭 차례 바꾸기 옮기기") { TabOrder(o.order) { s.set(s.prefs.copy(order = it)) } },
             SettingItem("위젯", "홈 화면 투명도") { One("위젯") { T("홈 화면의 빈 곳을 꾹 누르고 위젯에서 it:da를 고르세요. 크기, 밝기, 투명도는 놓은 위젯을 꾹 눌러 바꿔요.", 14.sp, color = LocalPalette.current.mut) } },
             SettingItem("백업과 복원", "저장 옮기기 자동") { Go("백업과 복원") { shut { s.tab = 2; notes.close(); notes.openBackup() } } },
             SettingItem("휴지통", "지운 이음 노트 되살리기") { Go("이음 휴지통", "${i.gone.size}") { s.sheet = Sheet.IeumTrash }; T("노트와 문서의 휴지통은 Note와 Viewer 책장의 ⋯에 있어요.", 13.sp, color = LocalPalette.current.mut) },
@@ -126,11 +144,44 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
 }
 private fun look(i: IeumState, at: TieAt) = SettingItem("이음 보이기", "표시 옆에 숨기기") { One("이음 보이기") { Column { TieChoice(i, at) } } }
 
+/** 메인탭의 차례. 그림을 옆으로 끌면 비켜나고, 손을 떼면 그대로 놓인다 */
+@Composable
+private fun TabOrder(order: List<Int>, set: (List<Int>) -> Unit) {
+    val p = LocalPalette.current; val view = LocalView.current; val base = kr.itda.data.ViewPrefs.TABS
+    var live by remember(order) { mutableStateOf(order) }; var held by remember { mutableStateOf<Int?>(null) }; var x by remember { mutableFloatStateOf(0f) }
+    val now by rememberUpdatedState(set)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { T("탭 순서", 15.sp, weight = FontWeight.Medium); T("그림을 끌어서 옮기세요", 13.sp, color = p.mut) }
+        if (live != base) Box(Modifier.clip(RoundedCornerShape(12.dp)).tap { set(base) }.heightIn(min = 44.dp).padding(horizontal = 10.dp), Alignment.Center) { T("처음 순서로", 14.sp, color = p.home, weight = FontWeight.Medium) }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(76.dp)) {
+        val cell = maxWidth / base.size; val step = with(LocalDensity.current) { cell.toPx() }
+        base.forEach { i -> key(i) {
+            val at = live.indexOf(i); val on = held == i
+            val slide by animateFloatAsState(at * step, if (on) snap() else tween(220), label = "tab")
+            fun move(by: Int) { val l = live.toMutableList(); val to = at + by; if (to in l.indices) { l.remove(i); l.add(to, i); set(l) } }
+            Column(Modifier.zIndex(if (on) 1f else 0f).offset { IntOffset((if (on) x else slide).roundToInt(), 0) }.width(cell).fillMaxHeight()
+                .pointerInput(i, step, order) {
+                    detectHorizontalDragGestures(onDragStart = { x = live.indexOf(i) * step; held = i; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) },
+                        onDragEnd = { held = null; now(live) }, onDragCancel = { held = null; live = order }) { c, d ->
+                        c.consume(); x = (x + d).coerceIn(0f, step * (base.size - 1)); val to = (x / step).roundToInt()
+                        if (live.indexOf(i) != to) { live = (live - i).toMutableList().apply { add(to, i) }; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
+                    }
+                }
+                .semantics(mergeDescendants = true) { contentDescription = "${kr.itda.ui.TabNames[i]} 자리"; stateDescription = "${at + 1}번째"; customActions = listOf(CustomAccessibilityAction("앞으로 옮기기") { move(-1); true }, CustomAccessibilityAction("뒤로 옮기기") { move(1); true }) },
+                Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+                Box(Modifier.size(48.dp).shadow(if (on) 8.dp else 0.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(p.tabsB[i]).padding(6.dp)) { TabIcon(i) }
+                T(kr.itda.ui.TabNames[i], 12.sp, color = p.mut, lines = 1, tight = true)
+            }
+        } }
+    }
+}
+
 /** 탭마다의 설정과 전체 설정. 휴대폰은 위에서 탭을 고르고 태블릿은 왼쪽에 늘어놓는다 */
 @Composable
 fun SettingsScreen(s: CalState, i: IeumState, notes: NotesModel) {
     val p = LocalPalette.current; var tab by remember { mutableStateOf(s.setting ?: SetTab.ALL) }; s.setting?.let { tab = it }; var word by remember { mutableStateOf("") }
-    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).hold()) { val wide = maxWidth >= 600.dp
+    BoxWithConstraints(Modifier.fillMaxSize().background(p.bg).hold()) { val wide = maxWidth >= 600.dp; val row = listOf(SetTab.ALL) + s.prefs.order.map { SetTab.entries[it + 1] }
         @Composable fun mark(x: SetTab) = Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(if (x == SetTab.ALL) p.s2 else p.tabsB[x.ordinal - 1]).padding(if (x == SetTab.ALL) 0.dp else 4.dp), Alignment.Center) { if (x == SetTab.ALL) Icon(Glyph.GEAR, 20.dp, p.ink) else TabIcon(x.ordinal - 1) }
         @Composable fun page(modifier: Modifier) = Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 60.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             @Composable fun group(x: SetTab, l: List<SettingItem>) { if (l.isNotEmpty()) Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
@@ -143,11 +194,11 @@ fun SettingsScreen(s: CalState, i: IeumState, notes: NotesModel) {
             Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { BackTile("설정 닫기", p.home, p.homeB) { s.setting = null }; T("설정", 21.sp, weight = FontWeight.Bold) }
             if (wide) Row(Modifier.weight(1f)) {
                 Column(Modifier.width(230.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { Find(word, "설정 찾기") { word = it }
-                    SetTab.entries.forEach { x -> val on = x == tab && word.isBlank(); Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.s2 else Color.Transparent).tap { word = ""; s.setting = x; tab = x }.padding(horizontal = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { mark(x); T(x.label, 15.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1) } } }
+                    row.forEach { x -> val on = x == tab && word.isBlank(); Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).heightIn(min = 52.dp).clip(RoundedCornerShape(14.dp)).background(if (on) p.s2 else Color.Transparent).tap { word = ""; s.setting = x; tab = x }.padding(horizontal = 10.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { mark(x); T(x.label, 15.sp, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1) } } }
                 Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); key(tab) { page(Modifier.weight(1f).fillMaxHeight()) }
             } else {
                 Find(word, "설정 찾기", Modifier.padding(horizontal = 16.dp)) { word = it }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) { SetTab.entries.forEach { x -> val on = x == tab && word.isBlank(); Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) p.s2 else Color.Transparent).tap { word = ""; s.setting = x; tab = x }.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) { mark(x); T(x.label, 11.5.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true) } } }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) { row.forEach { x -> val on = x == tab && word.isBlank(); Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if (on) p.s2 else Color.Transparent).tap { word = ""; s.setting = x; tab = x }.padding(vertical = 6.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) { mark(x); T(x.label, 11.5.sp, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true) } } }
                 key(tab) { page(Modifier.weight(1f).fillMaxWidth()) }
             }
         }

@@ -288,9 +288,14 @@ data class ViewPrefs(
     val large: Boolean = false,
     /** Home의 오늘에서 끈 칸 */
     val homeOff: Set<HomePart> = emptySet(),
+    /** 메인탭을 놓는 차례. 숫자는 Home 0, Calendar 1, Note 2, Viewer 3, 이음 4로 바뀌지 않는다 */
+    val order: List<Int> = TABS,
 ) {
 
     companion object {
+        val TABS = listOf(0, 1, 2, 3, 4)
+        /** 저장된 차례. 빠지거나 겹친 것이 있으면 처음 차례로 돌아간다 */
+        fun order(x: String?) = x?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.sorted() == TABS } ?: TABS
         private fun file(c: Context) = c.getSharedPreferences("view", Context.MODE_PRIVATE)
         /** 백업에 넣을 설정. 이 기기에서 보던 쪽과 안내 횟수는 뺀다 */
         fun dump(c: Context) = org.json.JSONObject().apply { file(c).all.filterKeys { it !in HERE }.forEach { (k, v) -> put(k, v) } }
@@ -317,6 +322,7 @@ data class ViewPrefs(
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
+                order(getString("tabs", null)),
             )
         }
     }
@@ -329,6 +335,6 @@ data class ViewPrefs(
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
             putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieFit", t.fit); putBoolean("ieMemoHome", t.memoHome); putString("ieBrowser", t.browser.name); putInt("ieRoom", t.room) }
-        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name })
+        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(","))
     }.apply()
 }
