@@ -39,7 +39,7 @@ internal fun bookPicker(model: NotesModel): () -> Unit {
     val picker = rememberLauncherForActivityResult(OpenDocument()) { uri: Uri? ->
         if (uri != null) model.bookPdf(uri)
     }
-    return { picker.launch(arrayOf("application/pdf")) }
+    return { picker.launch(arrayOf("application/pdf") + kr.ocrnote.pdf.Hwp.MIMES) }
 }
 
 internal interface PdfImages : AutoCloseable {

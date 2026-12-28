@@ -180,8 +180,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
                         pin?.let { Triple(Glyph.UP, if (pinned) "고정 풀기" else "고정") { it(); cancel() } }).toTypedArray(),
                     Triple(Glyph.COPY, "복제") { model.copyBook(note.id); cancel() }, Triple(Glyph.TRASH, "휴지통") { action = Action.DELETE })
                 Group("더", Triple(Glyph.STAR, if (note.favorite) "즐겨찾기 해제" else "즐겨찾기") { update(note.copy(favorite = !note.favorite)) }, Triple(Glyph.TAG, "태그") { action = Action.TAG },
-                    Triple(Glyph.PDF, "PDF") { cancel(); model.export.open(note.id, false) }, Triple(Glyph.PRINT, "인쇄") { cancel(); model.export.open(note.id, true) },
-                    Triple(Glyph.SHARE, "공유(.ocrnote)") { cancel(); model.shareBook = note.id })
+                    Triple(Glyph.SHARE, SEND) { cancel(); model.export.open(note.id) })
             }
         }
     }

@@ -1,0 +1,27 @@
+[package]
+name = "itda-hwp"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "itdahwp"
+crate-type = ["cdylib", "rlib"]
+
+# 인터넷으로 글꼴을 받는 native-webfont-download는 끈다. 문서는 기기 밖으로 나가지 않는다
+[dependencies]
+rhwp = { version = "=0.9.3", default-features = false }
+jni = { version = "0.21", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
+# 앱에 넣지 않는다. 컴퓨터에서 견본 파일로 시험할 때 쓴다
+[[bin]]
+name = "hwp2pdf"
+path = "src/bin/hwp2pdf.rs"
+[workspace]

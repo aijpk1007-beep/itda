@@ -102,6 +102,7 @@ sealed interface Sheet {
     data class TodoEdit(val id: String) : Sheet
     data object TodoSettings : Sheet
     data object Cuts : Sheet
+    /** 휴대폰 달력에서 일정 베껴 오기 */ data object PhoneCal : Sheet
     data object Colors : Sheet
     /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */
     /** 그날의 근무와 복무 종류 고르기 */ data class Work(val day: LocalDate, /** 시간표에서 고른 시간 */ val start: Int? = null, val end: Int? = null) : Sheet
@@ -221,6 +222,14 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
     fun note(e: Event, text: String) { val t = text.trim(); if (t != e.note) apply(Change(listOf(e.copy(note = t)))) }
     /** 일정을 고치고 되돌릴 수 있게 알린다 */
     fun change(say: String, e: Event) = doing(say, Change(listOf(e)))
+    /** 메모나 노트, 이음이 붙어 있는 일정 */
+    fun holds(e: Event) = links.any { it.eventId == e.id } || memos.any { it.eventId == e.id }
+    /** 휴대폰 달력에서 읽은 것을 한 번에 넣는다. 되돌리면 가져오기 전으로 간다 */
+    fun takePhone(x: kr.itda.core.PhoneCal.Plan, phone: kr.itda.data.PhoneCalendar) {
+        sheet = null; val old = phone.known; phone.known = x.known
+        doing(listOfNotNull("일정 ${x.add.size}개를 가져왔어요".takeIf { x.add.isNotEmpty() }, "${x.change.size}개를 고쳤어요".takeIf { x.change.isNotEmpty() }, "${x.gone.size}개를 뺐어요".takeIf { x.gone.isNotEmpty() }).joinToString(", "), Change(x.add + x.change, x.gone.map { it.id }))
+        notice?.let { n -> notice = Notice(n.text, n.go) { phone.known = old; n.undo?.invoke() } }
+    }
     fun openTimeline(d: LocalDate) { select(d); timeline = true }
 
     // ---- flow

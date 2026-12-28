@@ -98,6 +98,22 @@ fun Modifier.cutting(key: Any?, w: Float, h: Float, free: Boolean, area: String?
 }
 internal fun LayoutCoordinates.root(): LayoutCoordinates { var top = this; while (true) top = top.parentLayoutCoordinates ?: return top }
 
+/** 한 쪽에서 오린 조각. [loop]는 조각의 가로와 세로를 1로 본 올가미 둘레다 */
+internal data class CutPart(val sheet: kr.ocrnote.data.Sheet, val region: kr.ocrnote.core.note.Region, val loop: List<InkPoint>)
+
+/** 조각들을 차례대로 위아래로 잇는다. 쪽에서 보이던 크기의 비율을 지키고, 왼쪽 끝이 비슷하면 글줄이 맞게 쪽에서의 자리도 지킨다 */
+internal fun stitch(cuts: List<CutPart>, pieces: List<android.graphics.Bitmap>): android.graphics.Bitmap {
+    val wide = cuts.map { (it.region.right - it.region.left) * it.sheet.page.width }; val left = cuts.map { it.region.left * it.sheet.page.width }
+    val near = left.max() - left.min() < cuts[0].sheet.page.width * .15f; val from = left.map { if (near) it - left.min() else 0f }
+    // 가장 또렷한 조각에 맞추되 그림이 너무 커지지 않게 한다
+    val high = wide.indices.sumOf { (pieces[it].height * wide[it] / pieces[it].width).toDouble() }.toFloat(); val span = wide.indices.maxOf { from[it] + wide[it] }
+    val k = minOf(wide.indices.maxOf { pieces[it].width / wide[it] }, 8000f / high, 4000f / span)
+    val out = androidx.core.graphics.createBitmap((span * k).toInt().coerceAtLeast(1), (high * k).toInt().coerceAtLeast(1)); val c = android.graphics.Canvas(out); var y = 0f
+    val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    for (i in pieces.indices) { val h = pieces[i].height * wide[i] / pieces[i].width * k; c.drawBitmap(pieces[i], null, android.graphics.RectF(from[i] * k, y, (from[i] + wide[i]) * k, y + h), paint); y += h }
+    return out
+}
+
 /** 올가미 밖을 비운다. [color]가 없으면 비쳐 보이게 둔다. [l]은 그림의 가로와 세로를 1로 본 자리다 */
 internal fun android.graphics.Bitmap.onlyInside(l: List<InkPoint>, color: Int? = null): android.graphics.Bitmap {
     if (l.size < 3) return this

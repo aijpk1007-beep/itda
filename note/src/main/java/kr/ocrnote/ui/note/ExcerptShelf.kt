@@ -118,7 +118,7 @@ internal fun ExcerptShelf(model: NotesModel, back: () -> Unit) {
         }
     }
     AppBar("발췌 모음", back = back) {
-        IconAction(Icons.Default.PictureAsPdf, "PDF로 내보내기", shown.isNotEmpty() && !model.busy) {
+        IconAction(Icons.Default.PictureAsPdf, SEND, shown.isNotEmpty() && !model.busy) {
             val names = tags.associate { it.id to it.name }
             model.exportExcerpts(shown, shown.associate { row ->
                 row.excerpt.id to byTag[row.excerpt.id].orEmpty().mapNotNull { names[it.tagId] }

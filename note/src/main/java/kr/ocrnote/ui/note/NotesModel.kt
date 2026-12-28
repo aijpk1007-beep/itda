@@ -61,7 +61,6 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal constructor(app: Application, state: SavedStateHandle, db: NoteDatabase) : this(app, state, db, null)
 
     internal val ink: InkSettings = parent?.ink ?: InkSettings(app)
-    internal var shareBook by mutableStateOf<String?>(null)
     internal val backups = BackupState()
     private val modelJob = viewModelScope.coroutineContext.job
     internal lateinit var cleanup: Job
@@ -193,10 +192,13 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal fun clips(book: String) = db.notes().clips(book).inModel()
 
     /** [from]이 보는 교재 쪽의 [r]을 그림으로 떠서 공책에 붙인다. 공책이 없으면 [draft]로 만든다 */
-    internal fun excerpt(from: NotesModel, sheet: Sheet, r: Region, /** 올가미의 둘레 */ loop: List<InkPoint>, label: String, noteId: String?, draft: Note, at: DropTarget?,
+    internal fun excerpt(from: NotesModel, cuts: List<CutPart>, label: String, noteId: String?, draft: Note, at: DropTarget?,
         done: (id: String, title: String, page: String, undo: () -> Unit) -> Unit) = perform("노트에 붙이지 못했습니다.") {
         val app = getApplication<Application>()
-        val bitmap = from.crop(sheet, r, false).let { withContext(Dispatchers.Default) { it.onlyInside(loop) } }
+        val (sheet, r) = cuts.first(); val pieces = cuts.map { c -> from.crop(c.sheet, c.region, false).let { withContext(Dispatchers.Default) { it.onlyInside(c.loop) } } }
+        // 여러 쪽에서 오린 조각은 위아래로 이어 그림 한 장으로 만든다
+        val bitmap = if (pieces.size == 1) pieces[0] else withContext(Dispatchers.Default) { stitch(cuts, pieces) }
+        val across = cuts.maxOf { (it.region.right - it.region.left) * it.sheet.page.width }
         val path = withContext(Dispatchers.IO) {
             app.withImportFile { file ->
                 file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
@@ -212,7 +214,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val index = at?.let { t -> doc.sheets.indexOfFirst { it.page.id == t.page }.takeIf { it >= 0 } } ?: open?.current
             ?: doc.sheets.indexOfFirst { it.page.id == views.getString("${doc.note.id}.page", null) }.takeIf { it >= 0 } ?: 0
         val room = sheet.page.width - sheet.page.rightMargin
-        val placed = doc.place(index, link, path, bitmap.height.toFloat() / bitmap.width, ((r.right - r.left) * sheet.page.width / room * 342f).coerceIn(150f, 300f) / 350f, at?.at)
+        val placed = doc.place(index, link, path, bitmap.height.toFloat() / bitmap.width, (across / room * 342f).coerceIn(150f, 300f) / 350f, at?.at)
         val stamped = placed.doc.copy(note = doc.note.copy(updatedAt = System.currentTimeMillis()))
         if (open != null) open.put(placed) else withContext(Dispatchers.IO) { store.save(stamped) }
         val id = doc.note.id; val page = placed.doc.sheets[placed.index].page.id
@@ -499,7 +501,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val live = Recorder.live?.takeIf { it.noteId == document?.note?.id } ?: return null
         return Stamp(live.id, strokeStartMs(android.os.SystemClock.elapsedRealtime() - live.startedAt, deltas))
     }
-    internal val export = NoteExport(app, viewModelScope, store, state)
+    internal val export = NoteExport(app, viewModelScope, store, state, { lastPage(it) }) { id, out -> val on = kotlinx.coroutines.currentCoroutineContext(); db.backup(app.filesDir, BackupScope(id), out) { on.ensureActive() } }
     var document by mutableStateOf<Document?>(null)
         internal set
     internal val traces = TraceShelf()
@@ -600,11 +602,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val app = getApplication<Application>()
         val after = current
         val original = document.takeUnless { fresh }
-        runImport("PDF 복사 중") {
+        runImport("파일 복사 중") {
             if (fresh) settle()
             val temp = java.io.File.createTempFile("book", ".pdf", app.cacheDir)
             try {
-                val id = withContext(Dispatchers.IO) { app.stagePdf(uri, temp) }
+                val id = withContext(Dispatchers.IO) { app.stagePdf(uri, temp) { importing = ImportStep.Progress(it) } }
                 val selected = if (original == null) null else {
                     val choice = CompletableDeferred<Set<Int>>()
                     withContext(Dispatchers.IO) {
@@ -667,11 +669,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal fun importPdfs(items: List<Pair<Uri, Note>>, done: (Int) -> Unit) {
         if (busy || items.isEmpty()) return
         val app = getApplication<Application>()
-        runImport("PDF 복사 중") {
+        runImport("파일 복사 중") {
             var count = 0
             for ((k, x) in items.withIndex()) {
                 val (uri, note) = x; val temp = java.io.File.createTempFile("book", ".pdf", app.cacheDir)
-                importing = ImportStep.Progress("PDF ${k + 1} / ${items.size} 가져오는 중")
+                importing = ImportStep.Progress("문서 ${k + 1} / ${items.size} 가져오는 중")
                 try {
                     withContext(Dispatchers.IO) {
                         val id = app.stagePdf(uri, temp)
@@ -719,6 +721,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                 ensureActive()
                 releasePdf()
                 importing = ImportStep.Failure(when (e) {
+                    is kr.ocrnote.pdf.HwpProblem -> e.message!!
                     is SecurityException -> "암호가 걸렸거나 접근할 수 없는 파일입니다."
                     is ModelUnavailable -> "한글 인식 모델을 준비하지 못했어요. 연결을 확인해 주세요."
                     else -> "가져오지 못했어요. 파일과 저장 공간을 확인해 주세요."
@@ -747,9 +750,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                                 }
                             }
                         }
+                        val hwp = kr.ocrnote.pdf.Hwp.looks(file); if (hwp) kr.ocrnote.pdf.Hwp.turn(app, file)
                         val header = ByteArray(5)
                         file.inputStream().use { it.read(header) }
-                        if (header.decodeToString() == "%PDF-" || resolver.getType(uri) == "application/pdf") {
+                        if (header.decodeToString() == "%PDF-" || !hwp && resolver.getType(uri) == "application/pdf") {
                             // 열린 파일 디스크립터는 캐시 경로 삭제 후에도 유효하다.
                             val pages = AndroidPages(file)
                             opened = pages
@@ -1102,7 +1106,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                     excerptCard(sheet, row, tagNames[row.excerpt.id].orEmpty())
                 }
             }
-            if (sheets.isNotEmpty()) export.open("excerpts", false, Document(Note(id = "excerpts", title = "발췌 모음"), sheets))
+            if (sheets.isNotEmpty()) export.open(CLIPS, Document(Note(id = CLIPS, title = "발췌 모음"), sheets))
         }
 
     fun delete(id: String) = perform("노트를 지울 수 없습니다.") {
@@ -1607,6 +1611,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         }
     }
 
+    /** 이 화면과 나란히 편 화면에 쓰던 것까지 저장한 뒤에 한다 */
+    internal fun settled(ready: () -> Unit) { (parent ?: this).prepareBackup(ready) }
     internal fun prepareBackup(ready: () -> Unit) = perform("백업 전 저장하지 못했습니다.") {
         if (paired) partner.persist()
         if (readerModel.isInitialized()) readerModel.value.settle()

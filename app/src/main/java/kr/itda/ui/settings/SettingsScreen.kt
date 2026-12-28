@@ -116,6 +116,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
         SetTab.HOME -> HomePart.entries.map { x -> SettingItem(x.label, "오늘 보여 줄 칸") { Flip(x.label, x !in o.homeOff) { on -> s.set(o.copy(homeOff = if (on) o.homeOff - x else o.homeOff + x)) } } }
         SetTab.CAL -> listOf(
             SettingItem("근무", "당번 비번 근무표 교대") { Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { shut { s.tab = 1; s.workOpen = true } } },
+            SettingItem("휴대폰 달력 가져오기", "삼성 구글 캘린더 일정 불러오기") { Go("휴대폰 달력 가져오기") { s.sheet = Sheet.PhoneCal } },
             SettingItem("휴가 이름", "연가 육아시간 복무") { Go("휴가 이름") { s.sheet = Sheet.Cuts } },
             SettingItem("할 일과 알림", "") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
             SettingItem("색 정하기", "일정 근무") { Go("색 정하기") { s.sheet = Sheet.Colors } },

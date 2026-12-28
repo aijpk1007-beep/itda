@@ -70,7 +70,7 @@ class ShelfTest {
     }
     @Test fun `표지를 꾹 눌렀다 떼면 메뉴만 열린다`() {
         open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long")
-        c.onNodeWithText("고정").assertExists(); c.onNodeWithText("인쇄").assertExists()
+        c.onNodeWithText("고정").assertExists(); c.onNodeWithText("보내기").assertExists()
     }
 
     @Test fun `일정 이름에 이모지를 붙인다`() {

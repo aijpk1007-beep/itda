@@ -732,12 +732,8 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 if (sheet.shortcuts.isNotEmpty()) Doing(Glyph.GO, "이 쪽의 바로가기", enabled) { practice("shortcuts") } else null,
                 if (page.pdfId != null) Doing(Glyph.RIGHT, "오른쪽 여백", enabled && page.rightMargin * 2 < page.width) { model.extend(true) } else null,
                 if (page.pdfId != null) Doing(Glyph.DOWN, "아래 여백", enabled && page.bottomMargin * 2 < page.height) { model.extend(false) } else null))
-            group("내보내기", listOf(
-                Doing(Glyph.PDF, "PDF로", enabled) { model.export.open(doc.note.id, false, doc, model.current) },
-                Doing(Glyph.PRINT, PRINT, enabled) { model.export.open(doc.note.id, true, doc, model.current) },
-                Doing(Glyph.SHARE, "공유", enabled) { root.prepareBackup { root.shareBook = doc.note.id } },
-                Doing(Glyph.SAVE, "백업", enabled) { root.prepareBackup { root.backups.page = BackupPage.MENU } }))
             group("노트", listOf(
+                Doing(Glyph.SHARE, SEND, enabled) { model.export.open(doc.note.id, doc, model.current) },
                 Doing(Glyph.PEN, "이름 바꾸기", enabled, action = rename),
                 if (root.isBook) Doing(Glyph.BOOK, if (links.exists) "나란히 볼 노트" else "나란히 볼 노트 정하기", enabled, action = bundle) else null,
                 Doing(Glyph.WRENCH, "도구 줄 고치기", action = arrange),

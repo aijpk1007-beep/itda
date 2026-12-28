@@ -69,7 +69,7 @@ fun NotesScreen(model: NotesModel = viewModel(), startReview: Boolean = false) {
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     model.wideScreen = config.smallestScreenWidthDp >= 600 &&
         config.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    ExportDialog(model.export, model.store)
+    SendSheet(model.export, model)
     ImportDialog(model)
     model.excerptTarget?.let {
         TagPicker(model, "발췌 태그", emptySet(), model::cancelExcerpt) { model.makeExcerpt(it.toList()) }

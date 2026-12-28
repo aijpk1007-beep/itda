@@ -234,7 +234,7 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
         partner.error?.let { Muted(it) }
         if (partner.busy) Muted("노트 작업 중")
         ImportDialog(partner)
-        ExportDialog(partner.export,partner.store)
+        SendSheet(partner.export, partner)
         val outside = LocalOutside.current
         BackHandler { if (!root.busy && !partner.busy) { if (outside != null) outside.leave() else root.close() } }
     }

@@ -224,13 +224,7 @@ internal fun ColumnScope.MoreRead(r: Reader, doc: Document, wide: Boolean, sprea
             val n = outside.knots(doc.note.id)
             if (n > 0) Wide("이 문서의 이음 ${n}개", Glyph.DOTS) { r.sheet = null; outside.list(doc.note.id, true) }
         }
-        Head("내보내기")
-        Row {
-            Tile(Glyph.PDF, "PDF", Modifier.weight(1f)) { r.sheet = null; book.export.open(doc.note.id, false, doc, book.current) }
-            Tile(Glyph.PRINT, "인쇄", Modifier.weight(1f)) { r.sheet = null; book.export.open(doc.note.id, true, doc, book.current) }
-            Tile(Glyph.SHARE, "공유", Modifier.weight(1f)) { r.sheet = null; r.root.prepareBackup { r.root.shareBook = doc.note.id } }
-            Tile(Glyph.SAVE, "백업", Modifier.weight(1f)) { r.sheet = null; r.root.prepareBackup { r.root.backups.page = BackupPage.MENU } }
-        }
+        Wide(SEND, Glyph.SHARE) { r.sheet = null; book.export.open(doc.note.id, doc, book.current) }
         Spacer(Modifier.height(8.dp))
         if (outside?.forms != null) if (doc.note.formId == null) Wide("일정용으로 쓰기", Glyph.COPY) { r.sheet = ReadSheet.Uses }
         else Wide("이 일정용 사본 지우기", Glyph.TRASH) { r.finish { r.dropCopy(outside) } }

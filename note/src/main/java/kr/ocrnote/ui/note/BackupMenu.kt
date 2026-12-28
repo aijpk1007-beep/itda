@@ -135,28 +135,6 @@ internal fun BackupMenu(model: NotesModel, books: List<Note>, editing: Boolean =
             preview(uri)
         }
     }
-    LaunchedEffect(model.shareBook) {
-        val id = model.shareBook ?: return@LaunchedEffect
-        model.shareBook = null
-        runTask("공유 파일 만드는 중") { tick ->
-            val folder = File(app.cacheDir, "backup-share").apply { mkdirs() }
-            folder.listFiles()?.filter { it.lastModified() < System.currentTimeMillis() - 86400000 }?.forEach { it.delete() }
-            val file = File.createTempFile("Book", ".ocrnote", folder)
-            try {
-                model.db.backup(app.filesDir, BackupScope(id), file.outputStream(), tick = tick)
-            } catch (e: Exception) {
-                file.delete()
-                throw e
-            }
-            val uri = FileProvider.getUriForFile(app, app.packageName + ".backup", file)
-            return@runTask {
-                val send = Intent(Intent.ACTION_SEND).setType(BACKUP_MIME).putExtra(Intent.EXTRA_STREAM, uri)
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                app.startActivity(Intent.createChooser(send, "노트 공유").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                state.close()
-            }
-        }
-    }
     val page = state.page
     if (page != null) {
         fun cancel() {

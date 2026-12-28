@@ -17,3 +17,4 @@ node_modules/
 # 화면 사진 시험 결과
 **/build/
 .kotlin/
+hwp/target/

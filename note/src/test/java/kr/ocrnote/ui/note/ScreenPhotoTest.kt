@@ -1115,7 +1115,7 @@ class ScreenPhotoTest {
         ui.onNodeWithContentDescription("더보기").press()
         photos("028-$device-more", if (device == "phone-land") "찾기" else "나란히 볼 노트 정하기")
         if (device == "tablet-land") {
-            for (label in listOf("찾기", "층", "다시 풀기", "PDF 쪽 넣기", "인쇄", "백업", "설정")) (ui.onNode(hasText(label) and hasClickAction())).performScrollTo().assertIsDisplayed()
+            for (label in listOf("찾기", "층", "다시 풀기", "PDF 쪽 넣기", "보내기", "설정")) (ui.onNode(hasText(label) and hasClickAction())).performScrollTo().assertIsDisplayed()
         }
         ui.onNodeWithText("나란히 볼 노트 정하기").performScrollTo().performClick()
         ui.waitUntil(10000) { ui.waitForIdle(); model.links.exists && !model.busy }
@@ -1761,7 +1761,7 @@ class ScreenPhotoTest {
         ui.waitUntil(10000) { ui.runOnIdle { model.folder == "trip" } && ui.onAllNodesWithText(note.title)[0].isDisplayed() }
         photos("folder", "거르기")
         ui.onAllNodesWithText(note.title)[0].performTouchInput { longClick() }
-        photos("actions", "인쇄")
+        photos("actions", "보내기")
         ui.onAllNodesWithText("표지").onLast().performClick()
         ui.onNodeWithText("사진으로").assertIsDisplayed()
         ui.onNode(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
@@ -2521,20 +2521,21 @@ class ScreenPhotoTest {
         ui.runOnIdle { check(current().elements.all { it.layerId == sheet.activeId }) }
         if (model.picked == null) icon("올가미 닫기") else { choose("더보기"); choose("올가미 닫기") }
         icon("더보기")
-        choose("PDF로")
-        choose("쪽 범위")
-        ui.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("1")
-        photos("note-pdf", "속지 포함")
-        choose("취소")
+        fun dismiss() = ui.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss)
+        choose("보내기")
+        ui.waitUntil(10000) { ui.waitForIdle(); ui.onAllNodesWithText("속지 무늬").fetchSemanticsNodes().isNotEmpty() }
+        photos("note-pdf", "속지 무늬")
+        choose("it:da 파일")
+        ui.onNodeWithText("인쇄").assertDoesNotExist()
+        dismiss()
         icon("뒤로")
         ui.waitUntil("저장된 노트가 책장에 표시됨", 10000) {
             ui.waitForIdle()
             ui.onNodeWithText("내 노트").isDisplayed() && ui.onAllNodesWithText(book.title)[0].isDisplayed()
         }
         ui.onAllNodesWithText(book.title)[0].performTouchInput { longClick() }
-        choose("인쇄")
-        ui.waitUntil(10000) { ui.onAllNodesWithText("숨긴 층 포함").fetchSemanticsNodes().isNotEmpty() }
-        choose("지금 쪽")
-        choose("취소")
+        choose("보내기")
+        ui.waitUntil(10000) { ui.onAllNodesWithText("숨긴 층").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("인쇄").assertExists(); dismiss()
     }
 }

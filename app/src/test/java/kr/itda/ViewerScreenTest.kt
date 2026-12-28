@@ -81,6 +81,30 @@ class ViewerScreenTest {
         text("보기"); waitFor { s.tab == 2 && notes.editingBook && !notes.busy }; settle(); shot("v-clip-note")
         c.onNodeWithText("문서 p.2", substring = true).performClick(); waitFor { s.tab == 3 }; ready(); assertEquals("book", notes.reader.bookId)
     }
+    /** 문제가 다음 쪽으로 넘어가면 먼저 오린 조각을 두고 이어 오린다. 노트에는 한 장으로 붙는다 */
+    @Test fun `여러 쪽에서 오려 한 장으로 붙인다`() {
+        val s = open("book", "book-0"); tap("발췌"); drag(26, 60, 334, 420, "book-0"); shot("v-join-ask"); text("이어 오리기"); settle(); settle()
+        c.onNodeWithText("조각 1개에 이어 붙일 곳을 고르세요").assertExists(); assertTrue(top("book-1") < 700f); shot("v-join-hold")
+        // 그만두면 앞의 조각이 다시 골라진다
+        tap("이어 오리기 그만"); c.onNodeWithText("다음 쪽에도 이어져요?").assertExists(); text("이어 오리기"); settle()
+        drag(26, 90, 334, 180); shot("v-join-two"); c.onNodeWithText("조각 2개를 한 장으로 이어요").assertExists()
+        text("노트에"); text("전기 공부"); waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }; c.onNodeWithText("이어 붙일 곳을 고르세요", substring = true).assertDoesNotExist()
+        val e = saved("study")!!.sheets.flatMap { it.elements }.single { it.link != null }; assertEquals("book-0", e.link!!.pageId)
+        val b = notes.store.image(e.imagePath!!).let { android.graphics.BitmapFactory.decodeFile(it.path) }; assertEquals((360f + 90f) / 308f, b.height.toFloat() / b.width, .06f)
+        text("보기"); waitFor { s.tab == 2 && notes.editingBook && !notes.busy }; settle(); shot("v-join-note")
+    }
+    /** 어디서 열든 같은 보내기 창이다. Viewer 책장에서도 열린다 */
+    @Test fun `보내기는 한 창에 모여 있다`() {
+        open(); tap("더보기"); text("보내기"); waitFor { c.onAllNodesWithText("다른 앱으로").fetchSemanticsNodes().isNotEmpty() }; shot("v-send")
+        c.onNodeWithText("지금 2쪽").performClick(); settle(); text("다른 앱으로")
+        fun sent(): android.content.Intent? { val go = org.robolectric.Shadows.shadowOf(c.activity).nextStartedActivity ?: return null; @Suppress("DEPRECATION") return go.getParcelableExtra(android.content.Intent.EXTRA_INTENT) }
+        fun file(i: android.content.Intent): java.io.File { @Suppress("DEPRECATION") val u = i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)!!; return java.io.File(c.activity.cacheDir, "backup-share").walk().single { it.isFile && it.name == u.lastPathSegment!!.substringAfterLast('/') } }
+        var i: android.content.Intent? = null; waitFor { i = i ?: sent(); i != null }; assertEquals("application/pdf", i!!.type)
+        val f = file(i!!); assertEquals("소방설비기사 문서.pdf", f.name); com.tom_roush.pdfbox.pdmodel.PDDocument.load(f).use { assertEquals(1, it.numberOfPages) }
+        c.runOnIdle { notes.reader.toHome() }; settle(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); text("보내기"); waitFor { c.onAllNodesWithText("it:da 파일").fetchSemanticsNodes().isNotEmpty() }
+        text("it:da 파일"); shot("v-send-own"); c.onNodeWithText("인쇄").assertDoesNotExist(); text("다른 앱으로"); i = null; waitFor { i = i ?: sent(); i != null }
+        val own = file(i!!); assertEquals("펌프 매뉴얼.ocrnote", own.name); java.util.zip.ZipFile(own).use { z -> assertNotNull(z.getEntry("rows.jsonl")) }
+    }
     @Test fun `일부분만 일정에 잇는다`() {
         val s = open(); tap("발췌"); drag(26, 118, 334, 184); c.onNodeWithText("잇기").performClick(); settle()
         val x = (s.sheet as Sheet.PlaceBook).options.single(); assertEquals("book-1", x.pageId); assertNotNull(x.area); shot("v-tie")

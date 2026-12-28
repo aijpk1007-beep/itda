@@ -197,7 +197,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     LaunchedEffect(Unit) { r.beside = false }
     Follow(r, books, texts, shelf, false)
     val id = r.bookId
-    ImportDialog(book); ExportDialog(book.export, book.store)
+    ImportDialog(book); SendSheet(book.export, book); SendSheet(root.export, root)
     val import = pdfImport(r)
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
 
@@ -234,11 +234,11 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     }
     val drops = remember { DropPages() }
     val beside = LocalDesk.current?.board?.takeIf { r.mode == ReadMode.BOTH }
-    SideEffect { r.board = beside; r.dropped = { p, at -> if (beside != null) r.material(p)?.let { beside.drop(it, if (p.box) "" else p.text.trim(), at) } else drops.at(at)?.let { attach(p, target, it) } } }
+    SideEffect { r.board = beside; r.dropped = { p, at -> if (beside != null) { r.materials(p).forEachIndexed { i, m -> beside.drop(m, if (p.box) "" else p.text.trim(), at + Offset(28f * i, 28f * i)) }; if (p.box) r.pieces.clear() } else drops.at(at)?.let { attach(p, target, it) } } }
     DisposableEffect(Unit) { onDispose { r.board = null } }
 
-    BackHandler(!wide && r.penned || r.tabling || r.sheet != null || r.pick != null || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
-        when { r.tabling -> r.tabling = false; r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; !wide && r.penned -> r.letGo(); else -> r.mode = ReadMode.BOOK }
+    BackHandler(!wide && r.penned || r.tabling || r.sheet != null || r.pick != null || r.pieces.isNotEmpty() || r.panel || r.full || r.mode == ReadMode.BOTH || r.window || r.finding && !r.fromList) {
+        when { r.tabling -> r.tabling = false; r.sheet != null -> r.sheet = null; r.pick != null -> r.pick = null; r.pieces.isNotEmpty() -> r.unhold(); r.panel -> r.panel = false; r.full -> r.full = false; r.finding -> r.stopFinding(); r.window -> r.window = false; !wide && r.penned -> r.letGo(); else -> r.mode = ReadMode.BOOK }
     }
 
     val (hits, seeking) = search(r)
@@ -438,10 +438,14 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
         }
         if (at < 0) BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
         // 발췌를 쥐면 오리는 모양을 고른다. 끄는 동안에는 가리지 않는다
-        if (r.tool == ReadTool.CLIP && !r.picking && r.pick == null) Row(Modifier.align(Alignment.TopCenter).padding(top = (if (r.full) 0.dp else top) + 6.dp, start = 8.dp, end = 8.dp).shadow(6.dp, RoundedCornerShape(16.dp)).background(p.sf).hold().padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            Segments(CutShapes, r.cutFree) { r.cutFree(it) }
+        if ((r.tool == ReadTool.CLIP || r.pieces.isNotEmpty()) && !r.picking && r.pick == null) Column(Modifier.align(Alignment.TopCenter).padding(top = (if (r.full) 0.dp else top) + 6.dp, start = 8.dp, end = 8.dp).shadow(6.dp, RoundedCornerShape(16.dp)).background(p.sf).hold().padding(4.dp).width(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+            if (r.pieces.isNotEmpty()) Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                T("조각 ${r.pieces.size}개에 이어 붙일 곳을 고르세요", 14.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1); IconTap(Glyph.CLOSE, "이어 오리기 그만", size = 18.dp, box = 44.dp) { r.unhold() }
+            }
+            Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Segments(CutShapes, if (r.tool == ReadTool.CLIP) r.cutFree else null) { r.cutFree(it); if (r.tool != ReadTool.CLIP) r.take(ReadTool.CLIP) }
             Box(Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).tap { r.pickPage() }.padding(horizontal = 12.dp), Alignment.Center) { T("이 쪽 통째로", 14.sp, color = p.view, weight = FontWeight.Bold, lines = 1) }
-        }
+        } }
         if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
             if (r.tool == ReadTool.ERASER) Worn(3) { EraserPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) } else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
@@ -561,14 +565,19 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
                 Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.viewB else Color.Transparent).selectable(on, role = Role.RadioButton) { r.widen(kind) }, Alignment.Center) { T(kind.label, 14.sp, color = if (on) p.view else p.ink, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) }
             }
         }
+        // 문제가 다음 쪽으로 넘어갈 때. 먼저 오린 것과 이어서 한 장으로 붙인다
+        if (pick.box && old == null) Row(Modifier.fillMaxWidth().padding(bottom = 3.dp).clip(RoundedCornerShape(11.dp)).background(p.s2).height(44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            T(if (r.pieces.isEmpty()) "다음 쪽에도 이어져요?" else "조각 ${r.pieces.size + 1}개를 한 장으로 이어요", 13.sp, Modifier.weight(1f), p.mut, lines = 1)
+            Box(Modifier.fillMaxHeight().tap { r.hold(pick) }.padding(horizontal = 12.dp), Alignment.Center) { T(if (r.pieces.isEmpty()) "이어 오리기" else "더 이어 오리기", 14.sp, color = p.view, weight = FontWeight.Bold, lines = 1) }
+        }
         @Composable
         fun RowScope.act(t: String, on: Boolean = false, go: () -> Unit) = Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.noteB else Color.Transparent).clickable(role = Role.Button, onClick = go), Alignment.Center) {
             T(t, 14.sp, color = if (on) p.note else p.ink, weight = FontWeight.SemiBold, lines = 1)
         }
         Row {
             act("노트에", where) { if (r.beside) attach(target) else where = !where }
-            outside?.board?.invoke()?.let { put -> act("판에") { r.material(pick)?.let { m -> put(m, if (pick.box) "" else pick.text.trim()) }; r.pick = null } }
-            act("잇기") { r.material(pick)?.let { m -> r.pick = null; outside?.tie?.invoke(listOf(m), null) } }
+            outside?.board?.invoke()?.let { put -> act("판에") { r.materials(pick).forEach { m -> put(m, if (pick.box) "" else pick.text.trim()) }; if (pick.box) r.pieces.clear(); r.pick = null } }
+            act("잇기") { r.materials(pick).ifEmpty { null }?.let { l -> if (pick.box) r.pieces.clear(); r.pick = null; outside?.tie?.invoke(l, null) } }
             act(if (old?.memo?.isNotEmpty() == true) "메모 고치기" else "스티커") { r.sheet = ReadSheet.Memo(pick) }
             if (old == null && pick.text.isNotEmpty()) act("복사") {
                 context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("문서", pick.text)); r.pick = null
@@ -716,7 +725,7 @@ private fun NoBook(r: Reader, shelf: List<Note>, import: () -> Unit) {
     val p = LocalPalette.current
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         item { T(if (r.busy) "문서를 여는 중" else if (shelf.isEmpty()) "열 문서가 없어요" else "어떤 문서를 열까요", 20.sp, weight = FontWeight.Bold, align = TextAlign.Center)
-            if (!r.busy && shelf.isEmpty()) T("PDF를 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
+            if (!r.busy && shelf.isEmpty()) T("PDF나 한글 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
             Spacer(Modifier.height(16.dp)) }
         if (!r.busy) {
             items(shelf, key = { it.id }) { b -> Box(Modifier.widthIn(max = 460.dp)) { BookRow(b, r.root, false) { r.open(b.id) } } }
@@ -741,5 +750,5 @@ internal fun pdfImport(r: Reader, /** 주면 문서를 펴지 않는다 */ stay:
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
     val file = rememberLauncherForActivityResult(OpenMultipleDocuments()) { l -> when { l.isEmpty() -> Unit; stay == null && r.home && r.folder in tree -> r.import(l, r.folder, say); folders.isEmpty() -> r.import(l, null, say, stay); else -> r.incoming = l } }
     if (r.incoming.isNotEmpty() && kr.itda.ui.LocalShown.current) ShelfSheet(if (r.incoming.size == 1) "어느 폴더에 넣을까요?" else "${r.incoming.size}권을 어느 폴더에 넣을까요?", { r.incoming = emptyList() }) { FolderPick(tree, r.root, true, null, false) { r.import(r.incoming, it, say, stay) } }
-    return { r.sheet = null; file.launch(arrayOf("application/pdf")) }
+    return { r.sheet = null; file.launch(arrayOf("application/pdf") + kr.ocrnote.pdf.Hwp.MIMES) }
 }

@@ -261,7 +261,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.openBook(id, page)
     }
 
-    private fun leaveBook() { look.leave(); leaveStops(false); book.cameFrom = null; book.spots.clear(); spot = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
+    private fun leaveBook() { look.leave(); leaveStops(false); book.cameFrom = null; book.spots.clear(); spot = null; pick = null; pieces.clear(); query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
 
     /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
     internal fun arrived() {
@@ -325,7 +325,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         incoming = emptyList(); if (uris.isEmpty()) return
         fun note(uri: Uri): Note {
             val name = runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
-            return Note(title = name?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "none", shelfId = folder)
+            return Note(title = name?.replace(Regex("\\.(pdf|hwpx?)$", RegexOption.IGNORE_CASE), "")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "none", shelfId = folder)
         }
         stay?.invoke()
         if (uris.size == 1 && stay == null) { leaveBook(); importing = true; book.bookPdf(uris[0], note(uris[0]), fresh = true) }
@@ -494,6 +494,23 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 쪽마다 가져간 조각 */
     internal val clips = mutableStateMapOf<String, List<Clip>>()
 
+    /** 이어 붙이려고 먼저 오려 둔 조각. 다음에 오린 것과 함께 한 장이 된다 */
+    internal val pieces = androidx.compose.runtime.mutableStateListOf<Pick>()
+    /** 지금 고른 조각을 두고 다음 조각을 오리러 간다. 쪽 아래쪽까지 골랐으면 다음 쪽 처음으로 넘어간다 */
+    internal fun hold(p: Pick) {
+        pieces += p; pick = null; take(ReadTool.CLIP)
+        val i = book.document?.sheets?.indexOfFirst { it.page.id == p.pageId } ?: return; val page = book.document!!.sheets[i].page
+        if (p.boxes.around().let { it.y + it.h } > page.height * .6f && i < book.document!!.sheets.lastIndex) go(i + 1, 0f)
+    }
+    /** 이어 오리기를 그만두고 마지막 조각을 다시 고른 것으로 되돌린다 */
+    internal fun unhold() { val p = pieces.removeLastOrNull() ?: return; take(ReadTool.HAND); book.document?.sheets?.indexOfFirst { it.page.id == p.pageId }?.takeIf { it >= 0 && it != book.current }?.let { go(it, p.boxes.around().y / (sheetOf(p.pageId)?.page?.height ?: 1f)) }; pick = p }
+    /** 고른 것과 먼저 오려 둔 조각 모두 */
+    internal fun materials(p: Pick): List<Material> = (if (p.box) pieces + p else listOf(p)).mapNotNull(::material)
+    private fun part(p: Pick): CutPart? {
+        val sheet = sheetOf(p.pageId) ?: return null; val b = area(p) ?: return null; val w = sheet.page.width; val h = sheet.page.height
+        return CutPart(sheet, Region.between(Point(b.x / w, b.y / h), Point((b.x + b.w) / w, (b.y + b.h) / h)), p.loop.map { InkPoint((it.x - b.x) / b.w, (it.y - b.y) / b.h) })
+    }
+
     /** 고른 곳을 조금 넉넉하게 잡은 네모 */
     internal fun area(p: Pick): PaperBox? {
         val page = sheetOf(p.pageId)?.page ?: return null
@@ -520,13 +537,11 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 고른 부분의 그림을 공책에 붙인다. 원본 자리도 함께 저장한다 */
     internal fun clip(p: Pick, note: Note?, at: DropTarget?, done: (noteId: String, title: String, page: String, undo: () -> Unit) -> Unit) {
         val doc = book.document ?: return
-        val sheet = sheetOf(p.pageId) ?: return
-        val b = area(p) ?: return
-        val r = Region.between(Point(b.x / sheet.page.width, b.y / sheet.page.height), Point((b.x + b.w) / sheet.page.width, (b.y + b.h) / sheet.page.height))
+        val cuts = (if (p.box) pieces + p else listOf(p)).mapNotNull(::part).ifEmpty { return }
         val label = p.text.replace('\n', ' ').trim().take(18).ifBlank { doc.note.displayTitle.take(18) }
-        pick = null
+        pick = null; if (p.box) pieces.clear()
         val draft = Note(title = "${doc.note.displayTitle.take(40)} 정리", paper = kr.ocrnote.data.Paper.LINED)
-        root.excerpt(book, sheet, r, p.loop.map { InkPoint((it.x - b.x) / b.w, (it.y - b.y) / b.h) }, label, note?.id, draft, at) { id, title, page, undo -> useNote(id); done(id, title, page, undo) }
+        root.excerpt(book, cuts, label, note?.id, draft, at) { id, title, page, undo -> useNote(id); done(id, title, page, undo) }
     }
 
     /** 지금 발췌를 붙일 공책. 읽기 화면이 채운다 */
