@@ -71,42 +71,8 @@ class QaActivity:Activity(){
             }
             try{
                 QaInk.run(::result)
-                val bm=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
-                val canvas=Canvas(bm)
-                val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-                val pixels=IntArray(256*256)
-                for(nib in Nib.entries){
-                    if(gone)return@Thread
-                    val times=mutableListOf<Long>()
-                    for(k in 0..4) for(s in listOf(0,50,100)) for(w in listOf(1f,4f,10f)){
-                        var us=0L
-                        val ok=runCatching {
-                            val ink=InkPoints(QaInk.path(k),s,nib=nib,smoothing=s)
-                            fun draw(points:InkPoints):Int {
-                                val stroke=Stroke(layerId="qa",z=0,tool=InkTool.PEN,color=Color.BLACK,width=w,points=points)
-                                val p=android.graphics.Path()
-                                val begin=System.nanoTime()
-                                stroke.outlines(p::moveTo,p::lineTo,p::close)
-                                bm.eraseColor(0)
-                                canvas.drawPath(p,paint)
-                                us=(System.nanoTime()-begin)/1000
-                                times.add(us)
-                                bm.getPixels(pixels,0,256,0,0,256,256)
-                                check(pixels.any { it!=0 })
-                                return pixels.contentHashCode()
-                            }
-                            check(draw(ink)==draw(decodeInk(encodeInk(ink))))
-                        }.isSuccess
-                        result(nib.label+" 경로"+k+" 감도·보정"+s+" 폭"+w,ok,us)
-                    }
-                    times.sort()
-                    if(times.isNotEmpty())report.append(nib.label+" 윤곽+비트맵 µs p50="+times[times.size/2]+" p95="+times[(times.size-1)*95/100]+"\n")
-                    runOnUiThread {output.text=nib.label+" 완료 · "+pass+" 통과 / "+fail+" 실패"}
-                }
-                bm.recycle()
-                val watch=WetWatch()
-                watch.begin();watch.lift(100)
-                result("미완료 획 타임아웃",!watch.due(101)&&watch.due(1600),0)
+                for(n in Nib.entries)result("지우개 계산 반경 가장자리 / "+n.label,QaInk.edge(n),0)
+                QaDraw.run(report,::result,{gone},{label->runOnUiThread {output.text=label+" 완료 · "+pass+" 통과 / "+fail+" 실패"}})
             }catch(e:Exception){result("중단 "+e.javaClass.simpleName,false,0)}
             val txt="통과 "+pass+"   실패 "+fail+"   ·   합성 입력 / CPU 그리기\n"+report
             if(!gone){
@@ -164,5 +130,50 @@ private class Pad(c:Context,val stats:TextView):View(c){
         if(delays.size<100000)delays.add(SystemClock.uptimeMillis()-e.eventTime)
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_POINTER_UP){pointerKey=-1;show()}
         invalidate();return true
+    }
+}
+
+object QaDraw {
+    fun run(report:StringBuilder,result:(String,Boolean,Long)->Unit,stopped:()->Boolean,progress:(String)->Unit,
+            preview:(Int,Int,Bitmap)->Unit={_,_,_->}) {
+                val bm=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
+                val canvas=Canvas(bm)
+                val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+                val pixels=IntArray(256*256)
+                for(nib in Nib.entries){
+                    if(stopped())return
+                    val times=mutableListOf<Long>()
+                    for(k in 0..4) for(s in listOf(0,50,100)) for(w in listOf(1f,4f,10f)){
+                        var us=0L
+                        val ok=runCatching {
+                            val ink=InkPoints(QaInk.path(k),s,nib=nib,smoothing=s)
+                            fun draw(points:InkPoints):Int {
+                                val stroke=Stroke(layerId="qa",z=0,tool=InkTool.PEN,color=Color.BLACK,width=w,points=points)
+                                val p=android.graphics.Path()
+                                val begin=System.nanoTime()
+                                stroke.outlines(p::moveTo,p::lineTo,p::close)
+                                bm.eraseColor(0)
+                                canvas.drawPath(p,paint)
+                                us=(System.nanoTime()-begin)/1000
+                                times.add(us)
+                                bm.getPixels(pixels,0,256,0,0,256,256)
+                                check(pixels.any { it!=0 })
+                                return pixels.contentHashCode()
+                            }
+                            val original=draw(ink)
+                            if(s==50 && w==4f)preview(nib.ordinal,k,bm)
+                            check(original==draw(decodeInk(encodeInk(ink))))
+                        }.isSuccess
+                        result(nib.label+" 경로"+k+" 감도·보정"+s+" 폭"+w,ok,us)
+                    }
+                    times.sort()
+                    if(times.isNotEmpty())report.append(nib.label+" 윤곽+비트맵 µs p50="+times[times.size/2]+" p95="+times[(times.size-1)*95/100]+"\n")
+                    progress(nib.label)
+                }
+                bm.recycle()
+                val watch=WetWatch()
+                watch.begin();watch.lift(100)
+                result("미완료 획 타임아웃",!watch.due(101)&&watch.due(1600),0)
+
     }
 }

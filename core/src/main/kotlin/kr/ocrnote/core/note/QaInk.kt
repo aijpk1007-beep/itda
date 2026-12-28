@@ -10,6 +10,14 @@ object QaInk {
         val y=when(k) { 1->110f+76f*sin(a); 2->30f+max(0f,u-.5f)*300; 3->20f+180*u; 4->100f; else->110f+34*sin(a*3) }
         InkPoint(x,y,u,if(i==0) 0 else listOf(1,4,8,16,32)[i%5],1.5f*u)
     }
+    fun edge(n:Nib):Boolean {
+        val a=InkPoint(0f,0f,1f,0,1.5f)
+        val b=InkPoint(100f,0f,1f,1000,1.5f)
+        val radius=n.diameter(10f,100,a,b)/2
+        val p=InkPoint(50f,radius*.99f+1f)
+        val ink=InkPoints(listOf(a,b),100,nib=n)
+        return eraseInk(ink,10f,p,p,1f,true)?.isEmpty()==true
+    }
     fun run(emit:(String,Boolean,Long)->Unit) {
         fun probe(name:String, block:()->Unit) {
             val start=System.nanoTime()
