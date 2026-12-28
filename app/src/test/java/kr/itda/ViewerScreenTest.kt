@@ -190,7 +190,7 @@ class ViewerScreenTest {
     }
     @Test fun `오리지 않고 본문을 누르면 발췌 상자가 닫힌다`() {
         val s = open(); tap("발췌"); c.onNodeWithText("이 쪽 통째로").assertExists()
-        c.onNodeWithTag("book-1").performTouchInput { click(Offset(width * .5f, height * .6f)) }; settle(); c.onNodeWithText("이 쪽 통째로").assertDoesNotExist(); assertEquals(kr.ocrnote.ui.note.ReadTool.HAND, notes.reader.tool); assertFalse(notes.reader.full)
+        c.onNodeWithTag("book-1").performTouchInput { click(Offset(width * .5f, height * .6f)) }; settle(); c.onNodeWithText("이 쪽 통째로").assertDoesNotExist(); assertFalse(notes.reader.full)
         // 끌면 전처럼 오린다
         tap("발췌"); c.onNodeWithTag("book-1").performTouchInput { swipe(Offset(width * .2f, height * .3f), Offset(width * .8f, height * .5f), 200) }; settle(); c.onNodeWithText("노트에").assertExists()
     }

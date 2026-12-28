@@ -52,9 +52,14 @@ pub fn safely(data: &[u8], password: Option<&[u8]>, fonts: Vec<PathBuf>, serif: 
 pub extern "system" fn Java_kr_ocrnote_pdf_Hwp_native<'a>(mut env: jni::JNIEnv<'a>, _c: jni::objects::JClass<'a>, from: jni::objects::JString<'a>, out: jni::objects::JString<'a>, fonts: jni::objects::JString<'a>) -> jni::sys::jint {
     let mut text = |s: &jni::objects::JString<'a>| -> Option<String> { env.get_string(s).ok().map(|t| t.into()) };
     let (Some(from), Some(out), Some(fonts)) = (text(&from), text(&out), text(&fonts)) else { return BROKEN };
-    let Ok(data) = std::fs::read(&from) else { return BROKEN };
-    match safely(&data, None, with_phone(fonts.into(), Path::new("/system/fonts"), &Path::new(&out).with_file_name("hwp-fonts")), "NanumMyeongjo", "NanumGothic") {
-        Ok((pdf, n)) => if std::fs::write(&out, pdf).is_ok() { n } else { BROKEN },
-        Err(e) => e,
-    }
+    // 표 안의 표가 깊은 문서도 읽도록 앱의 작은 스택 대신 넉넉한 스택에서 돌린다
+    let work = move || {
+        let Ok(data) = std::fs::read(&from) else { return BROKEN };
+        let room = Path::new(&out).with_file_name("hwp-fonts");
+        match safely(&data, None, with_phone(fonts.into(), Path::new("/system/fonts"), &room), "NanumMyeongjo", "NanumGothic") {
+            Ok((pdf, n)) => if std::fs::write(&out, pdf).is_ok() { n } else { BROKEN },
+            Err(e) => e,
+        }
+    };
+    std::thread::Builder::new().stack_size(64 << 20).spawn(work).ok().and_then(|t| t.join().ok()).unwrap_or(BROKEN)
 }

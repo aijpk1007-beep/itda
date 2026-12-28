@@ -42,6 +42,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // 한글 변환 부품(19MB)을 눌러 담아 설치 파일을 줄인다
+    packaging.jniLibs { useLegacyPackaging = true }
     packaging.resources { merges += setOf("META-INF/LICENSE.txt", "META-INF/NOTICE.txt") }
     testOptions.unitTests {
         isIncludeAndroidResources = true
