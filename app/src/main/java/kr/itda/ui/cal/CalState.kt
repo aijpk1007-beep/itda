@@ -104,6 +104,7 @@ sealed interface Sheet {
     data object Cuts : Sheet
     /** 휴대폰 달력에서 일정 베껴 오기 */ data object PhoneCal : Sheet
     data object Colors : Sheet
+    /** 다른 기기와 맞추기 */ data object Sync : Sheet
     /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */
     /** 그날의 근무와 복무 종류 고르기 */ data class Work(val day: LocalDate, /** 시간표에서 고른 시간 */ val start: Int? = null, val end: Int? = null) : Sheet
     /** 쓰던 일정을 그만둘지 */

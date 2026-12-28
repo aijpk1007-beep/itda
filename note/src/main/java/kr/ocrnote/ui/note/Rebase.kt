@@ -64,8 +64,8 @@ class NoteSync(private val model: NotesModel) {
     fun files(): Set<String> = model.store.files()
     /** 마지막으로 바뀐 때. 바뀐 것이 없으면 0 */
     fun changed(): Long = model.db.openHelper.readableDatabase.query("SELECT ifnull(max(at), 0) FROM journal").use { it.moveToFirst(); it.getLong(0) }
-    /** 겹친 것을 되살린 뒤처럼 [notes]가 밖에서 바뀌었다 */
-    suspend fun reload(quiet: suspend () -> Unit, change: () -> kr.ocrnote.data.Landed) = model.absorb(quiet, change)
+    /** 겹친 것을 되살린다. 열어 둔 노트면 다시 보인다 */
+    suspend fun swap(quiet: suspend () -> Unit, c: kr.ocrnote.data.Clash) = model.absorb(quiet) { kr.ocrnote.data.Landed().also { out -> if (ledger.swap(c)) { out.count = 1; (if (c.table == "Note") c.id else pageOf(c.table, c.id)?.first)?.let(out.notes::add) } } }
     fun title(id: String): String? = model.db.notes().note(id)?.title
     fun pageOf(table: String, id: String): Pair<String, Int>? = model.db.openHelper.readableDatabase.query(if (table == "Highlight") "SELECT p.noteId, p.position FROM Page p WHERE p.id = (SELECT pageId FROM Highlight WHERE id = ?)" else "SELECT p.noteId, p.position FROM Page p JOIN Layer l ON l.pageId = p.id WHERE l.id = (SELECT layerId FROM Element WHERE id = ?)", arrayOf(id)).use { if (it.moveToFirst()) it.getString(0) to it.getInt(1) else null }
 }

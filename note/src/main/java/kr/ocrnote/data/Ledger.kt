@@ -50,7 +50,7 @@ class Ledger(private val db: RoomDatabase, private val tables: List<Kept>, /** �
     } }
     /** 다른 보관함에 맞추기 시작할 때 장부를 비운다. 자료는 그대로다 */
     fun forget() = db.runInTransaction { open(); listOf("sync_row", "sync_wait", "sync_clash").forEach { sql.execSQL("DELETE FROM $it") } }
-    val empty: Boolean get() = sql.query("SELECT NOT EXISTS (SELECT 1 FROM sync_row)").use { it.moveToFirst(); it.getInt(0) == 1 }
+    val empty: Boolean get() { open(); return sql.query("SELECT NOT EXISTS (SELECT 1 FROM sync_row)").use { it.moveToFirst(); it.getInt(0) == 1 } }
 
     private class Now(val table: Kept, val id: String, val row: JSONObject) { val hash = mark(row) }
     private class Old(val owner: String, val hash: String, val trace: Trace, val gone: Boolean, val dirty: Boolean, val base: String?)
@@ -226,6 +226,8 @@ class Ledger(private val db: RoomDatabase, private val tables: List<Kept>, /** �
     // ---- 겹친 것
 
     fun clashes(): List<Clash> { open(); return sql.query("SELECT tbl, id, line, at FROM sync_clash ORDER BY at DESC").use { c -> buildList { while (c.moveToNext()) add(Clash(c.getString(0), c.getString(1), JSONObject(c.getString(2)), c.getLong(3))) } } }
+    /** 지금 적혀 있는 줄 */
+    fun row(table: String, id: String): JSONObject? = read(byName.getValue(table), id)
     fun dismiss(c: Clash) = sql.execSQL("DELETE FROM sync_clash WHERE tbl = ? AND id = ?", arrayOf(c.table, c.id))
     /** 버려진 쪽을 되살린다. 지금 것과 자리를 바꾸므로 다시 누르면 돌아온다. 이미 지워진 것이면 false */
     fun swap(c: Clash): Boolean = db.runInTransaction<Boolean> { val t = byName.getValue(c.table); val now = read(t, c.id) ?: return@runInTransaction false; val part = t.loud.filter(c.row::has)

@@ -19,7 +19,7 @@ import org.json.JSONObject
 /** 휴대폰에 있는 달력 하나. 삼성 캘린더의 내 캘린더, 구글 계정의 달력 등이다 */
 class PhoneBook(val id: Long, val name: String, val account: String, val color: Int, /** 공휴일 달력. it:da에 이미 있어 처음에는 고르지 않는다 */ val holiday: Boolean)
 
-/** 휴대폰 달력을 읽는다. 쓰지 않고, 읽은 것을 기기 밖으로 보내지 않는다 */
+/** 휴대폰 달력을 읽는다. 쓰지 않고, 읽은 것은 가져오기를 눌러야 it:da의 일정이 된다 */
 class PhoneCalendar(private val context: Context) {
     private val prefs = context.getSharedPreferences("phonecal", 0)
     fun allowed() = context.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED

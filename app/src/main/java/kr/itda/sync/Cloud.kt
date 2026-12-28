@@ -89,15 +89,17 @@ class Drive(private val pass: Pass, private val api: String = "https://www.googl
         }
     }
     /** 한 조각을 보낸다. 다 갔으면 파일을, 남았으면 어디까지 갔는지 돌려준다 */
-    private fun send(to: String, from: File, at: Long, size: Long, all: Long): Pair<Blob?, Long> {
+    private fun send(to: String, from: File, at: Long, size: Long, all: Long, fresh: Boolean = false): Pair<Blob?, Long> {
         val c = (URL(to).openConnection() as HttpURLConnection).apply { requestMethod = "PUT"; connectTimeout = 15_000; readTimeout = 120_000; doOutput = true; instanceFollowRedirects = false; useCaches = false; setFixedLengthStreamingMode(size)
-            setRequestProperty("Authorization", "Bearer " + pass.token(false)); setRequestProperty("Content-Range", if (all == 0L) "bytes */0" else "bytes $at-${at + size - 1}/$all") }
+            setRequestProperty("Authorization", "Bearer " + pass.token(fresh)); setRequestProperty("Content-Range", if (all == 0L) "bytes */0" else "bytes $at-${at + size - 1}/$all") }
         try {
-            c.outputStream.use { o -> RandomAccessFile(from, "r").use { f -> f.seek(at); val b = ByteArray(64 * 1024); var left = size; while (left > 0) { val n = f.read(b, 0, minOf(b.size.toLong(), left).toInt()); if (n < 0) break; o.write(b, 0, n); left -= n } } }
+            // 서버가 다 받기 전에 거절하면 끊긴다. 그때도 까닭을 읽는다
+            try { c.outputStream.use { o -> RandomAccessFile(from, "r").use { f -> f.seek(at); val b = ByteArray(64 * 1024); var left = size; while (left > 0) { val n = f.read(b, 0, minOf(b.size.toLong(), left).toInt()); if (n < 0) break; o.write(b, 0, n); left -= n } } } } catch (e: IOException) { if (runCatching { c.responseCode }.getOrDefault(-1) !in 400..599) throw e }
             return when (val code = c.responseCode) {
+                401 -> if (fresh) throw Refused.Login() else send(to, from, at, size, all, true)
                 in 200..299 -> blob(c.json()) to all
                 308 -> null to (c.getHeaderField("Range")?.substringAfter('-')?.toLongOrNull()?.plus(1) ?: 0L).also { if (it <= at) throw Refused.Later(308) }
-                else -> { val why = c.errorStream?.use { String(it.readBytes()) }.orEmpty(); throw if ("storageQuotaExceeded" in why) Refused.Full() else if (code == 401) Refused.Login() else Refused.Later(code) }
+                else -> { val why = c.errorStream?.use { String(it.readBytes()) }.orEmpty(); throw if ("storageQuotaExceeded" in why) Refused.Full() else Refused.Later(code) }
             }
         } finally { c.disconnect() }
     }

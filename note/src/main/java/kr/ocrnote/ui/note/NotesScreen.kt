@@ -117,7 +117,10 @@ internal suspend fun photoBitmap(file: File, limit: Int, linkedPng: Boolean = fa
 internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
     // 넘겼다가 돌아온 쪽의 사진이 비었다가 나타나지 않게 최근 것을 지닌다
     val key = remember(file, limit) { "${file.path}|${file.lastModified()}|$limit" }
-    val bitmap by produceState(photos.get(key), key) { if (value == null || photos.get(key) !== value) value = photos.get(key) ?: photoBitmap(file, limit, linkedPng)?.also { photos.put(key, it) } }
+    val bitmap by produceState(photos.get(key), key) { if (value == null || photos.get(key) !== value) value = photos.get(key) ?: photoBitmap(file, limit, linkedPng)?.also { photos.put(key, it) }
+        // 다른 기기에서 글이 먼저 오고 그림이 뒤에 올 수 있다. 오면 바로 보인다
+        if (value == null && !file.exists()) { while (!file.exists()) kotlinx.coroutines.delay(3000); value = photoBitmap(file, limit, linkedPng)?.also { photos.put(key, it) } }
+    }
     val photo = bitmap
     LocalLoads.current?.let { l -> remember(l, file) { l.wait(file) }; LaunchedEffect(l, photo != null) { if (photo != null) l.done(file) } }
     if (photo == null) Muted("사진 미리보기 없음")

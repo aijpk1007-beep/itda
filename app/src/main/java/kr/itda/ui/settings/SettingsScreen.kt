@@ -94,7 +94,7 @@ private fun One(name: String, choice: @Composable () -> Unit) = Column(Modifier.
 private fun Go(name: String, now: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap(onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val p = LocalPalette.current
     T(name, 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2); if (now.isNotEmpty()) T(now, 14.sp, color = p.mut, lines = 1); Icon(Glyph.RIGHT, 16.dp, p.mut) }
 @Composable
-private fun Flip(name: String, on: Boolean, hint: String? = null, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap { change(!on) }.semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "켬" else "끔" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+internal fun Flip(name: String, on: Boolean, hint: String? = null, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap { change(!on) }.semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "켬" else "끔" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
     val p = LocalPalette.current; Column(Modifier.weight(1f)) { T(name, 15.sp, weight = FontWeight.Medium); if (hint != null) T(hint, 12.sp, color = p.mut) }
     Box(Modifier.size(48.dp, 28.dp).clip(CircleShape).background(if (on) p.home else p.mut.copy(alpha = .4f)).padding(3.dp), if (on) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(22.dp).clip(CircleShape).background(p.bg)) }
 }
@@ -108,6 +108,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("알림", "할 일 소리 기본 시각") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
             SettingItem("탭 순서", "메인탭 차례 바꾸기 옮기기") { TabOrder(o.order) { s.set(s.prefs.copy(order = it)) } },
             SettingItem("위젯", "홈 화면 투명도") { One("위젯") { T("홈 화면의 빈 곳을 꾹 누르고 위젯에서 it:da를 고르세요. 크기, 밝기, 투명도는 놓은 위젯을 꾹 눌러 바꿔요.", 14.sp, color = LocalPalette.current.mut) } },
+            SettingItem("동기화", "기기 구글 드라이브 휴대폰 태블릿 맞추기 비밀번호") { val y = LocalSync.current; Go("동기화", if (y?.on != true) "꺼짐" else if (y.halt?.fix == true) "멈춤" else "켜짐") { s.sheet = Sheet.Sync } },
             SettingItem("백업과 복원", "저장 옮기기 자동") { Go("백업과 복원") { shut { s.tab = 2; notes.close(); notes.openBackup() } } },
             SettingItem("휴지통", "지운 이음 노트 되살리기") { Go("이음 휴지통", "${i.gone.size}") { s.sheet = Sheet.IeumTrash }; T("노트와 문서의 휴지통은 Note와 Viewer 책장의 ⋯에 있어요.", 13.sp, color = LocalPalette.current.mut) },
             SettingItem("권한", "알림 사진 마이크 허용") { val c = LocalContext.current; Go("권한", "휴대폰 설정") { runCatching { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
@@ -136,7 +137,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("이음판 카드를 누르면", "크게 보기 고르기") { One("이음판 카드를 누르면") { Segments(listOf(true to "크게 보기", false to "고르기만"), t.big, Modifier.fillMaxWidth(), true) { tie(t.copy(big = it)) } } },
             SettingItem("이음판에서 쓴 메모", "메모장 Home") { One("이음판에서 쓴 메모") { Segments(listOf(false to "이음판에만", true to "Home에도 보이기"), t.memoHome, Modifier.fillMaxWidth(), true) { tie(t.copy(memoHome = it)) } } },
             SettingItem("넣기 자리", "가져오기 패널 왼쪽 오른쪽") { One("넣기 자리 (태블릿)") { Segments(listOf(true to "왼쪽", false to "오른쪽"), t.left, Modifier.fillMaxWidth(), true) { tie(t.copy(left = it)) } } },
-            SettingItem("인터넷", "브라우저 웹") { Flip("인터넷", t.web, "여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트와 일정은 나가지 않아요") { tie(t.copy(web = it)) } },
+            SettingItem("인터넷", "브라우저 웹") { Flip("인터넷", t.web, "여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트와 일정은 그 사이트로 나가지 않아요") { tie(t.copy(web = it)) } },
             SettingItem("인터넷 홈 화면", "홈페이지 네이버 구글 다음 주소 브라우저") { One("인터넷 홈 화면") { WebHome(t.site, i.url) { tie(t.copy(site = it)) } } },
             SettingItem("인터넷에서 찾는 곳", "검색 네이버 구글 다음 브라우저") { One("인터넷에서 찾는 곳") { Segments(kr.itda.data.Seek.entries.map { it to it.label }, t.seek, Modifier.fillMaxWidth(), true) { tie(t.copy(seek = it)) } } },
             SettingItem("이음을 열면", "처음 화면 판 마인드맵") { One("이음을 열면") { Segments(listOf(false to "판", true to "마인드맵"), t.mapFirst, Modifier.fillMaxWidth(), true) { tie(t.copy(mapFirst = it)) } } },

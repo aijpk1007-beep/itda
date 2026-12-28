@@ -270,6 +270,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     // ---- 고치기와 되돌리기
     private fun put(l: List<Ieum>, gone: List<String> = emptyList()) { val ids = l.mapTo(HashSet()) { it.id } + gone; if (Ieum.BOX in ids) box = l.first { it.id == Ieum.BOX }; all = all.filter { it.id !in ids } + l.filter { it.id != Ieum.BOX }; save(l, gone) }
     private fun stamp() = System.currentTimeMillis()
+    /** 다른 기기의 것이 섞였다. 되돌리기는 판 전체를 옛 모습으로 바꾸므로 그 이음의 것은 비운다 */
+    fun landed(ids: Set<String>) { ids.forEach { past.remove(it); ahead.remove(it) }; steps++ }
     fun edit(say: String? = null, f: (Ieum) -> Ieum) {
         val was = now ?: return; val raw = f(was).swept()
         // 끊어진 선의 모습은 버리고, 알아서 줄 서는 그룹은 다시 세운다

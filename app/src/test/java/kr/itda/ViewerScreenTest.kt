@@ -105,6 +105,13 @@ class ViewerScreenTest {
         text("it:da 파일"); shot("v-send-own"); c.onNodeWithText("인쇄").assertDoesNotExist(); text("다른 앱으로"); i = null; waitFor { i = i ?: sent(); i != null }
         val own = file(i!!); assertEquals("펌프 매뉴얼.ocrnote", own.name); java.util.zip.ZipFile(own).use { z -> assertNotNull(z.getEntry("rows.jsonl")) }
     }
+    /** 동기화에서 글이 먼저 오고 파일이 뒤에 온다. 다시 열지 않아도 보인다 */
+    @Test fun `문서 파일이 늦게 와도 꺼지지 않고 오면 보인다`() {
+        val s = open(null); val id = runBlocking(Dispatchers.IO) { notes.store.load("book")!!.sheets[1].page.pdfId!! }; val f = java.io.File(c.activity.filesDir, "pdfs/$id.pdf"); val hid = java.io.File(f.path + ".away"); assertTrue(f.renameTo(hid))
+        c.runOnIdle { s.tab = 3; notes.reader.open("book", "book-1") }; ready()
+        fun waits() = c.onAllNodesWithText("문서 파일이 아직 오지 않았어요").fetchSemanticsNodes().isNotEmpty()
+        waitFor { waits() }; shot("v-away"); assertTrue(hid.renameTo(f)); waitFor { !waits() }; settle(); shot("v-came")
+    }
     @Test fun `일부분만 일정에 잇는다`() {
         val s = open(); tap("발췌"); drag(26, 118, 334, 184); c.onNodeWithText("잇기").performClick(); settle()
         val x = (s.sheet as Sheet.PlaceBook).options.single(); assertEquals("book-1", x.pageId); assertNotNull(x.area); shot("v-tie")

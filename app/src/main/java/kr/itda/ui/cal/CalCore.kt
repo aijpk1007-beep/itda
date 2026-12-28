@@ -90,6 +90,8 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
     var direction by mutableStateOf(1); protected set
 
     fun renewed(p: ViewPrefs) { prefs = p; notice = null; sheet = null; board = null }
+    /** 다른 기기에서 바꾼 설정이 왔다. 보던 창은 그대로 둔다 */
+    fun landed(p: ViewPrefs) { prefs = p }
     fun set(p: ViewPrefs) { prefs = p; savePrefs(p) }
     fun on(d: LocalDate): List<Event> { val l = events; if (daysOf !== l) { daysOf = l; days = HashMap() }; return days.getOrPut(d) { eventsOn(d, l) } }
     protected var daysOf: List<Event>? = null

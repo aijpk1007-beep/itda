@@ -23,7 +23,8 @@ class Round(val got: Int, val sent: Int, val clashes: Int, val waiting: Int, val
  * 한 번에 하나만 부른다. 중간에 끊겨도 다음에 이어서 하면 같은 결과가 된다.
  */
 class Engine(private val cloud: Cloud, private val vault: Vault, private val me: String, private val name: String, private val sides: List<Side>, private val rows: Rows, private val notes: () -> Set<String>, private val root: File, private val tmp: File,
-    /** 언제 고쳤는지 모르는 것의 때. 보관함을 만든 기기는 1000, 들어온 기기는 1이다 */ private val first: Long, private val versions: Pair<Int, Int> = VERSIONS, private val most: Long = 8L * 1024 * 1024, private val heap: Int = 40, private val clock: () -> Long = System::currentTimeMillis) {
+    /** 언제 고쳤는지 모르는 것의 때. 보관함을 만든 기기는 1000, 들어온 기기는 1이다 */ private val first: Long, private val versions: Pair<Int, Int> = VERSIONS, private val most: Long = 8L * 1024 * 1024, private val heap: Int = 40, private val clock: () -> Long = System::currentTimeMillis,
+    /** 보관함이 아직 있는지. 다른 기기가 드라이브의 자료를 지웠으면 false */ private val alive: () -> Boolean = { true }, /** 다 받고 보내기 전에 */ private val joined: () -> Unit = {}) {
     init { tmp.deleteRecursively(); tmp.mkdirs() }
     private fun temp() = File(tmp, UUID.randomUUID().toString())
     private inline fun <T> temp(f: (File) -> T): T { val t = temp(); try { return f(t) } finally { t.delete() } }
@@ -31,7 +32,8 @@ class Engine(private val cloud: Cloud, private val vault: Vault, private val me:
     /** 받고, 보내고, 파일을 맞춘다. [big]이면 사진과 문서 파일도 오간다. [scan]이면 파일이 그대로인지도 본다 */
     suspend fun round(big: Boolean, scan: Boolean = true, step: (String) -> Unit = {}): Round {
         rows.mirror(clock())
-        val landed = pull(big, step)
+        val landed = try { pull(big, step) } catch (e: Locked) { throw if (alive()) e else Wiped() }
+        joined()
         val sent = push(big, step)
         var waiting = 0; var files = 0
         if (scan || landed.count > 0 || sent > 0) files(big, step).let { (w, n) -> waiting = w; files = n }
@@ -41,6 +43,7 @@ class Engine(private val cloud: Cloud, private val vault: Vault, private val me:
     // ---- 받기
     private suspend fun pull(big: Boolean, step: (String) -> Unit): Landed {
         val out = Landed(); val all = cloud.list(Kind.ROWS); val seen = rows.seen()
+        if (all.isEmpty() && seen.isNotEmpty() && !alive()) throw Wiped()
         val new = all.filter { it.name !in seen }
         for ((i, b) in new.withIndex()) {
             step(if (new.size > 1) "받는 중 ${i + 1}/${new.size}" else "받는 중")
@@ -132,7 +135,7 @@ class Engine(private val cloud: Cloud, private val vault: Vault, private val me:
         private const val FEW = 4L * 1024 * 1024
         private const val WEEK = 7 * 86_400_000L
         /** 받은 이름이 앱의 다른 파일을 가리키지 못하게 한다 */
-        private val SAFE = Regex("note-images/[A-Za-z0-9_-]+(\\.original)?|pdfs/[A-Za-z0-9_-]+\\.pdf|recordings/[A-Za-z0-9_-]+\\.m4a|(photos|ties|ieum)/[A-Za-z0-9_-]+\\.jpg")
+        private val SAFE = Regex("note-images/[A-Za-z0-9_-]+(\\.original)?|pdfs/[A-Za-z0-9_-]+\\.pdf|recordings/[A-Za-z0-9_-]+\\.m4a|(photos|ieum)/[A-Za-z0-9_-]+\\.jpg|ties/[A-Za-z0-9_-]+\\.webp")
         private val IMAGE = Regex("note-images/[A-Za-z0-9_-]+")
     }
 }

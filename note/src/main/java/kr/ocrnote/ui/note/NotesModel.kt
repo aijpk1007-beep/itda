@@ -1158,7 +1158,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 노트나 문서에서 무엇을 했는지 듣는다. 프로젝트의 책상이 쓴다 */
     var worked: ((Work) -> Unit)? = null
 
-    private fun change(next: Document) {
+    internal fun change(next: Document) {
         board?.let { b -> val was = document ?: return; document = next; return b.wrote(was, next) }
         (parent ?: this).worked?.let { tell -> document?.work(next)?.let(tell) }
         document = next.copy(note = next.note.copy(updatedAt = System.currentTimeMillis()))

@@ -343,7 +343,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         p.startsWith("recordings/") -> if (!db.openHelper.readableDatabase.query("SELECT 1 FROM Recording WHERE id = ?", arrayOf(p.removePrefix("recordings/").removeSuffix(".m4a"))).use { it.moveToFirst() }) File(filesDir, p).delete()
     } }
     /** 노트와 문서가 쓰는 파일 */
-    internal fun files(): Set<String> = db.openHelper.readableDatabase.query("SELECT DISTINCT imagePath FROM Element WHERE imagePath IS NOT NULL UNION SELECT cover FROM Note WHERE cover LIKE 'photo:%' UNION SELECT DISTINCT 'pdfs/' || pdfId || '.pdf' FROM Page WHERE pdfId IS NOT NULL UNION SELECT 'recordings/' || id || '.m4a' FROM Recording WHERE durationMs > 0").use { c ->
+    fun files(): Set<String> = db.openHelper.readableDatabase.query("SELECT DISTINCT imagePath FROM Element WHERE imagePath IS NOT NULL UNION SELECT cover FROM Note WHERE cover LIKE 'photo:%' UNION SELECT DISTINCT 'pdfs/' || pdfId || '.pdf' FROM Page WHERE pdfId IS NOT NULL UNION SELECT 'recordings/' || id || '.m4a' FROM Recording WHERE durationMs > 0").use { c ->
         buildSet { while (c.moveToNext()) { val p = c.getString(0); (CoverShot.parse(p)?.path ?: p).let { add(it); if (it.startsWith("note-images/")) add("$it.original") } } } }
 
     fun find(query: String, note: String? = null): List<SearchHit> = search.find(query, note)

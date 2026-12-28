@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 data class Change(val kind: String, val id: String, val at: Long, val gone: Boolean)
 
 /**
- * 동기화 준비. 무엇이 언제 바뀌고 지워졌는지 이 기기 안에만 적는다. 어디로도 보내지 않는다.
+ * 무엇이 언제 바뀌고 지워졌는지 이 기기 안에 적는다. 동기화를 켰을 때 무엇을 보낼지 여기서 안다. 켜지 않으면 어디로도 보내지 않는다.
  *
  * 저장하는 곳마다 적으면 빠뜨리기 쉬우므로 데이터베이스가 스스로 적게 한다. 한 항목에 한 줄만 두고, 쪽 안의 획과 글과 표시는 그 쪽으로 적는다.
  * 내용이 같은데 다시 저장한 것도 적히므로, 보낼 때는 내용을 견주어 거른다. 적히기 전부터 있던 것은 줄이 없다.

@@ -161,12 +161,15 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
     var slow by remember(page.id) { mutableStateOf(false) }
     if (bitmap == null && !slow) LaunchedEffect(page.id) { delay(500); slow = true }
     var failed by remember(page.id) { mutableStateOf(false) }
+    // 다른 기기에서 글은 왔는데 문서 파일은 아직 오지 않았다. 오면 바로 보인다
+    var away by remember(page.id) { mutableStateOf(false) }
     val loads = LocalLoads.current
     if (loads != null) { remember(loads, page.id) { loads.wait(page.id) }; val done = bitmap != null; LaunchedEffect(loads, done) { if (done) loads.done(page.id) } }
     LaunchedEffect(page.id, edge, preview) {
         try {
             val source = pdfFile(context.filesDir, page.pdfId!!)
             val index = page.pdfPage!!
+            if (bitmap == null && !withContext(Dispatchers.IO) { source.exists() }) { away = true; while (!withContext(Dispatchers.IO) { source.exists() }) delay(2000) }; away = false
             suspend fun render(size: Int) = withContext(renderer.worker) {
                 renderer.render(source, index, size)
             }
@@ -205,7 +208,7 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
             width * (originalWidth / page.width), width * (originalHeight / page.width)),
             contentScale = ContentScale.FillBounds)
     }
-        ?: if (failed || slow) Muted(if (failed) "PDF를 열 수 없어요" else "불러오는 중") else Unit
+        ?: if (failed || slow) Muted(if (away) "문서 파일이 아직 오지 않았어요" else if (failed) "PDF를 열 수 없어요" else "불러오는 중") else Unit
     val sharp = LocalSharp.current
     if (preview && sharp != null && edge > 768) {
         val at = sharp.let { b -> val x = b.x.coerceIn(0f, originalWidth - 1); val y = b.y.coerceIn(0f, originalHeight - 1); kr.ocrnote.core.note.PaperBox(x, y, minOf(b.w, originalWidth - x), minOf(b.h, originalHeight - y)) }
@@ -220,7 +223,8 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
     }
     if (!preview) {
         val fitting = model.ink.needsRows
-        val text by produceState<Boolean?>(null, page.id, fitting) {
+        val text by produceState<Boolean?>(null, page.id, fitting, away) {
+            if (away) { value = null; return@produceState }
             if (value != null) return@produceState
             if (!fitting) delay(300)
             val rows = withContext(renderer.textWorker) {

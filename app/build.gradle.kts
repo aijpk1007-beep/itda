@@ -73,6 +73,8 @@ dependencies {
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.room.runtime)
+    // 동기화를 켤 때 구글의 허락을 받는다
+    implementation("com.google.android.gms:play-services-auth:21.5.1")
     ksp(libs.room.compiler)
 
     testImplementation(platform(libs.compose.bom))

@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -169,6 +171,13 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     val ieum = kr.itda.ui.ieum.IeumState(state) { put, gone -> ieums.save(put to gone) }
     /** 저장하지 못한 것이 있으면 다시 저장한다 */
     fun retry() { saver.retry(); ieums.retry() }
+    /** 다른 기기와 맞추기. 켜기 전에는 아무것도 하지 않는다 */
+    val sync: kr.itda.sync.Sync = kr.itda.sync.GoogleAccess(app).let { g -> kr.itda.sync.Sync(app, viewModelScope, { kr.itda.sync.Rows(app) }, g, kr.itda.sync.Drive(g), kr.itda.sync.DeviceLocker(), settle = { ieum.pad.flush(); while (saver.busy || ieums.busy) delay(30) }, after = { out ->
+        // 보던 창과 알림 띠는 그대로 두고 설정만 새로 읽는다
+        if ("view" in out.tables) state.landed(ViewPrefs.load(app))
+        ieum.landed(out.rows.filter { it.startsWith("ieum|") }.mapTo(HashSet()) { it.substringAfter('|') })
+        withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } }
+    }) }
     private fun show(w: Whole) {
         state.events = w.events.map { it.event() }; state.memos = w.memos.map { it.memo() }; state.links = w.ties.map { it.tie() }
         state.boards = w.boards.map { it.board() }; state.records = w.records.mapNotNull { it.record() }; state.todos = w.todos.map { it.todo() }; state.roll()
@@ -197,19 +206,21 @@ class MainActivity : ComponentActivity() {
     private val button = HoverButton()
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean { button.observe(ev); return super.dispatchGenericMotionEvent(ev) }
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { button.observe(ev); return super.dispatchTouchEvent(ev) }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean { button.observe(ev); model.sync.touch(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL); return super.dispatchTouchEvent(ev) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // 안드로이드 15부터는 말하지 않으면 전기를 아끼려고 넘길 때 주사율을 낮춘다. 멈춰 있을 때는 그대로 낮아진다
         if (android.os.Build.VERSION.SDK_INT >= 35) window.isFrameRatePowerSavingsBalanced = false
+        model.sync.attach(kr.ocrnote.ui.note.NoteSync(notes))
+        lifecycleScope.launch { repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { model.sync.loop() } }
         if (savedInstanceState == null) openDay(intent)
         if (!asked(intent)) resume()
         setContent {
             val o = model.state.prefs; val d = androidx.compose.ui.platform.LocalDensity.current
             ItdaTheme(when (o.bright) { kr.itda.data.Bright.AUTO -> androidx.compose.foundation.isSystemInDarkTheme(); kr.itda.data.Bright.LIGHT -> false; kr.itda.data.Bright.DARK -> true }) {
-                CompositionLocalProvider(LocalHover provides button, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
+                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
             }
         }
     }
@@ -223,7 +234,7 @@ class MainActivity : ComponentActivity() {
         if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes, model.ieum) } }
         else if (left != 0L && !s.writing) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.setting = null; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
     }
-    override fun onStop() { super.onStop(); model.ieum.pad.flush(); model.retry(); kr.itda.ui.spot(model.state, notes, model.ieum)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
+    override fun onStop() { super.onStop(); model.ieum.pad.flush(); model.retry(); model.sync.leave(); kr.itda.ui.spot(model.state, notes, model.ieum)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
     override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openDay(intent) }
