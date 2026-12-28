@@ -22,7 +22,7 @@ class QaActivity:Activity(){
         
         val root=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(20,42,20,36);setBackgroundColor(0xffedf4f8.toInt())}
         fun title(s:String)=TextView(this).apply {text=s;textSize=16f;setTextColor(0xff153c50.toInt());setPadding(8,10,8,10)}
-        root.addView(title("it:da   /   QA  2     •     "+Build.MODEL+"     •     원본 5acc0d8"))
+        root.addView(title("it:da   /   QA  3     •     "+Build.MODEL+"     •     원본 5acc0d8"))
         val controls=LinearLayout(this)
         root.addView(controls)
         output=title("자동 검사로 합성 획을 검사하세요. 아래 흰 영역은 실제 펜 입력 측정 전용입니다.")
@@ -60,7 +60,7 @@ class QaActivity:Activity(){
     private fun start(){
         if(busy)return
         busy=true
-        output.text="합성 획 검사 중…"
+        output.text="시험용 DB에 10000획을 기록하고 있습니다…"
         Thread {
             val report=StringBuilder()
             var pass=0
@@ -70,11 +70,15 @@ class QaActivity:Activity(){
                 report.append(if(ok)"OK " else "FAIL ").append(label).append(" | ").append(us).append(" µs\n")
             }
             try{
+                kr.ocrnote.ui.note.QaLoad.run(applicationContext,{gone}) {name,ok,us->
+                    result(name,ok,us)
+                    runOnUiThread {output.text=name+" · "+(if(ok)"통과" else "실패")}
+                }
                 QaInk.run(::result)
                 for(n in Nib.entries)result("지우개 계산 반경 가장자리 / "+n.label,QaInk.edge(n),0)
                 QaDraw.run(report,::result,{gone},{label->runOnUiThread {output.text=label+" 완료 · "+pass+" 통과 / "+fail+" 실패"}})
             }catch(e:Exception){result("중단 "+e.javaClass.simpleName,false,0)}
-            val txt="통과 "+pass+"   실패 "+fail+"   ·   합성 입력 / CPU 그리기\n"+report
+            val txt="통과 "+pass+"   실패 "+fail+"   ·   부하 검사 + 합성 입력\n"+report
             if(!gone){
                 android.util.Log.i("ItdaQA","BEGIN")
                 txt.lines().forEach {android.util.Log.i("ItdaQA",it)}

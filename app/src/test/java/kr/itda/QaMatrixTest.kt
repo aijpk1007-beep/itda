@@ -29,12 +29,13 @@ class QaMatrixTest {
             count++
             if(!ok)bad+=name
         }
+        kr.ocrnote.ui.note.QaLoad.run(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>(),{false},::item)
         QaInk.run(::item)
         QaDraw.run(text,::item,{false},{}) { i,k,b -> canvas.drawBitmap(b,256f*k,256f*i,null) }
         for(n in Nib.entries)item("지우개 계산 반경 가장자리 / "+n.label,QaInk.edge(n),0)
         File(out,"qa-ink.txt").writeText("cases="+count+" findings="+bad.size+"\n"+bad.joinToString("\n")+"\n"+text)
         File(out,"qa-ink.png").outputStream().use { grid.compress(Bitmap.CompressFormat.PNG,100,it) }
         // Audit reports product findings independently from incomplete harness runs.
-        check(count==481) { "Incomplete pen audit: $count" }
+        check(count==490) { "Incomplete pen audit: $count" }
     }
 }
