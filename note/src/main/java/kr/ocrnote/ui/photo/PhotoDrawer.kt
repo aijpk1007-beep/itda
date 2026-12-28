@@ -230,7 +230,7 @@ private fun BoxScope.Over(d: PhotoDrawer) {
     if (c != null) Box(Modifier.offset { (c.at - from).let { IntOffset((it.x - 43.dp.toPx()).roundToInt(), (it.y - 74.dp.toPx()).roundToInt()) } }.size(86.dp)) {
         val l = c.shots.take(3)
         for (i in l.indices.reversed()) { val x = l[i]; val m = Modifier.size(86.dp).graphicsLayer { rotationZ = i * 7f; translationX = i * 5.dp.toPx(); translationY = -i * 3.dp.toPx() }
-            if (x.cut != null) Piece(d, x, m) else Thumb(d, x.photo, m.shadow(8.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))) }
+            if (!x.whole) Piece(d, x, m) else Thumb(d, x.photo, m.shadow(8.dp, RoundedCornerShape(9.dp)).clip(RoundedCornerShape(9.dp))) }
         if (c.shots.size > 1) Box(Modifier.align(Alignment.TopEnd).offset(12.dp, (-12).dp).heightIn(min = 27.dp).widthIn(min = 27.dp).background(p.note, CircleShape).padding(horizontal = 6.dp), Alignment.Center) { T("${c.shots.size}", 15.sp, color = p.onAccent, weight = FontWeight.Bold) }
     }
 }
@@ -448,14 +448,16 @@ private fun RowScope.BigHead(d: PhotoDrawer, x: ShelfPhoto) {
 @Composable
 private fun Cutting(d: PhotoDrawer, x: ShelfPhoto, side: DrawerSide) {
     val p = LocalPalette.current; val view = LocalView.current; val density = LocalDensity.current; val under by rememberUpdatedState(side == DrawerSide.BOTTOM)
-    val image by produceState<android.graphics.Bitmap?>(null, x.id) { value = d.shelf.full(x, 1600) }
+    val source by produceState<android.graphics.Bitmap?>(null, x.id) { value = d.shelf.full(x, 1600) }
+    var spin by remember(x.id) { mutableStateOf(kr.ocrnote.core.note.Spin()) }; val image = remember(source, spin) { source?.spun(spin) }; val turned by rememberUpdatedState(spin)
     var line by remember(x.id) { mutableStateOf<List<InkPoint>>(emptyList()) }
     var here by remember { mutableStateOf<LayoutCoordinates?>(null) }; fun root(q: Offset) = here?.takeIf { it.isAttached }?.localToRoot(q) ?: q
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val b = image
-        val ratio = if (b == null) x.ratio else b.width.toFloat() / b.height; val roomW = maxWidth - 28.dp; val roomH = (maxHeight - 90.dp).coerceAtLeast(40.dp)
+        // 돌리기 단추는 그림 오른쪽에 세로로 둔다. 낮으면 두 줄이다
+        val ratio = if (b == null) (if (spin.side) 1 / x.ratio else x.ratio) else b.width.toFloat() / b.height; val roomH = (maxHeight - 90.dp).coerceAtLeast(40.dp); val stand = roomH >= 188.dp; val aside = if (stand) 50.dp else 96.dp; val roomW = maxWidth - 24.dp - aside
         val w = minOf(roomW, roomH * ratio); val h = w / ratio
-        val seen by rememberUpdatedState(with(density) { Rect(Offset((maxWidth - w).toPx() / 2, (4.dp + (roomH - h) / 2).toPx()), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx())) })
+        val seen by rememberUpdatedState(with(density) { Rect(Offset((maxWidth - aside - w).toPx() / 2, (4.dp + (roomH - h) / 2).toPx()), androidx.compose.ui.geometry.Size(w.toPx(), h.toPx())) })
         val up = with(density) { 30.dp.toPx() }
         Box(Modifier.fillMaxSize().padding(bottom = 82.dp).onGloballyPositioned { here = it }.pointerInput(x.id) {
             fun local(q: Offset) = InkPoint(((q.x - seen.left) / seen.width).coerceIn(0f, 1f), ((q.y - seen.top) / seen.height).coerceIn(0f, 1f))
@@ -468,11 +470,11 @@ private fun Cutting(d: PhotoDrawer, x: ShelfPhoto, side: DrawerSide) {
                     val e = if (!moved && cut == null) withTimeoutOrNull(420) { awaitPointerEvent(PointerEventPass.Initial) } else awaitPointerEvent(PointerEventPass.Initial)
                     if (e == null) { if (!seen.contains(last)) continue
                         // 가만히 누르고 있으면 통째로 든다
-                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); line = emptyList(); carry(d, down.id, listOf(Shot(x)), root(last), under, up, ::root); return@awaitEachGesture }
+                        view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); line = emptyList(); carry(d, down.id, listOf(Shot(x, spin = turned)), root(last), under, up, ::root); return@awaitEachGesture }
                     val c = e.changes.find { it.id == down.id }; val gone = c == null || c.changedToUpIgnoreConsumed() && c.isConsumed; e.changes.forEach { it.consume() }
                     if (gone) { line = emptyList(); return@awaitEachGesture }
                     last = c!!.position; if (!moved && (last - down.position).getDistance() > viewConfiguration.touchSlop) { moved = true
-                        if (cut != null) { carry(d, down.id, listOf(Shot(x, cut, d.box)), root(last), under, up, ::root); return@awaitEachGesture }
+                        if (cut != null) { carry(d, down.id, listOf(Shot(x, cut, d.box, turned)), root(last), under, up, ::root); return@awaitEachGesture }
                         if (draws) d.cut = null else d.say("오리기는 펜으로 두릅니다") }
                     if (moved && draws) { val q = local(last)
                         if (d.box) { pts.clear(); pts += listOf(start, InkPoint(q.x, start.y), q, InkPoint(start.x, q.y)) } else pts += c.trail().map(::local)
@@ -490,8 +492,9 @@ private fun Cutting(d: PhotoDrawer, x: ShelfPhoto, side: DrawerSide) {
                 drawPath(path, Color.White, style = Stroke(4.dp.toPx(), join = StrokeJoin.Round)); drawPath(path, Color(0xFF8A5024), style = Stroke(2.6.dp.toPx(), join = StrokeJoin.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))))
             }
         }
-        if (d.cut != null) Foot("오린 것을 끌어 놓아도 됩니다", "다시", { d.cut = null }, "넣기") { d.put(listOf(Shot(x, d.cut, d.box)), null) }
-        else Foot("두르면 그만큼 오립니다", null, {}, "통째로") { d.put(listOf(Shot(x)), null) }
+        Column(Modifier.align(Alignment.TopEnd).padding(end = 4.dp).height(roomH + 4.dp), Arrangement.Center) { for (l in kr.itda.ui.SPINS.chunked(if (stand) 1 else 2)) Row { for ((g, name, s) in l) IconTap(g, name, size = 21.dp, box = 46.dp) { spin = spin.then(s); d.cut = null } } }
+        if (d.cut != null) Foot("오린 것을 끌어 놓아도 됩니다", "다시", { d.cut = null }, "넣기") { d.put(listOf(Shot(x, d.cut, d.box, spin)), null) }
+        else Foot("두르면 그만큼 오립니다", null, {}, "통째로") { d.put(listOf(Shot(x, spin = spin)), null) }
     }
 }
 

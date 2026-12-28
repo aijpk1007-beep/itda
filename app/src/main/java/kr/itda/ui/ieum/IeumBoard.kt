@@ -128,12 +128,12 @@ import kr.itda.ui.tap
 private class Grip(val side: Char, val at: Offset) { val dot get() = side.isLowerCase() }
 private fun grips(t: Thing, r: Room, cam: Camera, shut: Boolean = false): List<Grip> {
     val a = cam.on(Pt(r.x, r.y)); val b = cam.on(Pt(r.right, r.bottom)); val m = (a + b) / 2f; val d = cam.density; val out = 30 * d; val w = (b.x - a.x) / d; val h = (b.y - a.y) / d
-    val picture = t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP || t.kind == ThingKind.PAGE; val bars = t.kind != ThingKind.INK && t.kind != ThingKind.GROUP
+    val picture = t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP || t.kind == ThingKind.PAGE; val bars = t.spin.square && t.kind != ThingKind.INK && t.kind != ThingKind.GROUP
     return buildList {
         // 이음 점은 크기 막대보다 바깥에 있다
         add(Grip('l', Offset(a.x - out, m.y))); add(Grip('r', Offset(b.x + out, m.y))); add(Grip('t', Offset(m.x, a.y - out))); add(Grip('b', Offset(m.x, b.y + out)))
         if (bars && h > 26) { add(Grip('L', Offset(a.x, m.y))); add(Grip('R', Offset(b.x, m.y))) }
-        if (picture && w > 70) { add(Grip('T', Offset(m.x, a.y))); add(Grip('B', Offset(m.x, b.y))) }
+        if (picture && bars && w > 70) { add(Grip('T', Offset(m.x, a.y))); add(Grip('B', Offset(m.x, b.y))) }
         if (!shut) add(Grip('C', b))
     }
 }
@@ -371,20 +371,30 @@ private fun BoxScope.Bubble(i: IeumState, cam: Camera, desk: IeumDesk, pan: Pan,
     }) {
         if (set) return@Box SetMenu(i, desk, pan, Modifier)
         if (t != null && i.coloring == t.id) return@Box Column(Modifier.width(300.dp).shadow(10.dp, RoundedCornerShape(16.dp)).background(p.bg).hold().padding(8.dp)) { ColorDots(EventColor.entries.getOrElse(t.color - IeumDesk.FIRST) { EventColor.HOME }) { i.paint(t.id, it) } }
-        Row(Modifier.shadow(10.dp, RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.ln, RoundedCornerShape(16.dp)).hold().horizontalScroll(rememberScrollState()).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (t != null && i.menu == "turn" && i.turnable) return@Box Column(Modifier.width(320.dp).shadow(10.dp, RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.ln, RoundedCornerShape(16.dp)).hold().padding(4.dp)) { Turning(i) }
+        Row(Modifier.shadow(10.dp, RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.ln, RoundedCornerShape(16.dp)).hold().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f, false).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (t == null) return@Row; val k = t.kind; val gone = i.lost(t)
             if (k == ThingKind.TODO && !gone) Act(Glyph.OK, if (i.done(t)) "다시 하기" else "끝냄") { i.check(t) }
             if (k == ThingKind.MEMO || k == ThingKind.TEXT) Act(Glyph.PEN, "고치기") { i.amend(t) }
             if (!gone && k != ThingKind.MEMO && k != ThingKind.TEXT && k != ThingKind.INK) Act(if (k == ThingKind.PHOTO || k == ThingKind.CLIP) Glyph.FULL else Glyph.GO, when (k) { ThingKind.PHOTO, ThingKind.CLIP -> "크게"; ThingKind.DATE -> "달력에서 보기"; else -> "열기" }) { i.goTo(t) }
             if (k == ThingKind.PHOTO) Act(Glyph.PEN, "설명") { i.naming = t.id }
             if (k == ThingKind.INK) Act(Glyph.FILL, "색") { i.coloring = t.id }
+            if (i.turns(t)) Act(Glyph.TURN_RIGHT, "돌리기") { i.menu = "turn" }
             i.natural(t.id)?.let { Act(Glyph.RETURN, it) { i.restore1(t.id) } }
             if (k != ThingKind.DATE && k != ThingKind.WORK && k != ThingKind.INK) Act(Glyph.CALENDAR, "날짜에 묶기") { i.tying = t.id; i.day = i.s.today; i.panel = Source.CAL }
             if (t.own || i.loose(t)) Act(Glyph.MEMO, if (t.own) "Home에도" else "이음판에만") { i.memoHome(t.id) }
             if (k != ThingKind.INK && k != ThingKind.DATE && i.now?.map != null) Act(Glyph.TOWARD, "가운데로") { i.mid(t.id) }
-            Act(Glyph.TRASH, if (t.own || k == ThingKind.INK) "지우기" else "빼기", p.sun) { i.off(t.id) }
+            }
+            // 빼기는 좁은 화면에서도 밀려나지 않는다
+            if (t != null) { val k = t.kind; Act(Glyph.TRASH, if (t.own || k == ThingKind.INK) "지우기" else "빼기", p.sun) { i.off(t.id) } }
         }
     }
+}
+/** 돌리기 창의 머리와 내용 */
+@Composable
+private fun Turning(i: IeumState) {
+    Row(verticalAlignment = Alignment.CenterVertically) { IconTap(Glyph.LEFT, "앞 메뉴", size = 17.dp, box = 44.dp) { i.trial = null; i.menu = "" }; T("돌리기", 14.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1) }
+    kr.itda.ui.SpinBar(i.turned, i.turning, spin = i::spin, turn = i::twist)
 }
 /** 선의 색. 정하지 않았으면 그룹의 색을 따라간다 */
 private fun wireHue(p: kr.itda.ui.Palette, ie: Ieum, pan: Pan, l: Pair<String, String>): Color = (pan.look(l).color ?: pan.hueOf(l)?.let { ie[it]?.color })?.let { p.hue(it) } ?: p.mut
@@ -408,6 +418,7 @@ private fun SetMenu(i: IeumState, desk: IeumDesk, pan: Pan, modifier: Modifier) 
             ColorDots(dot, Modifier.width(320.dp).align(Alignment.CenterHorizontally).padding(8.dp)) { c -> if (lines.isNotEmpty()) i.dress { it.copy(color = IeumDesk.FIRST + c.ordinal) } else if (g != null) i.paint(g, c) }
             return@Column
         }
+        if (m == "turn" && lines.isEmpty()) { kr.itda.ui.SpinBar(i.turned, i.turning, Modifier.width(320.dp).align(Alignment.CenterHorizontally).padding(start = 8.dp, end = 8.dp, bottom = 6.dp), i::spin, i::twist); return@Column }
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 6.dp, end = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             when {
                 lines.isNotEmpty() -> { val k = pan.look(lines[0]); val kin = pan.kin(lines[0])
@@ -416,9 +427,9 @@ private fun SetMenu(i: IeumState, desk: IeumDesk, pan: Pan, modifier: Modifier) 
                 m == "link" -> { val c = desk.clumps(pan, cards); Tool(Glyph.STARRED, "하나에 모두", able = c.size > 1) { i.menu = "star" }; Tool(Glyph.CHAINED, "차례대로", able = c.size > 1) { i.chain() }; Tool(Glyph.BRIDGED, "그룹끼리", able = c.count { it.id in pan.groups } > 1) { i.bridge() }; Split(); Tool(Glyph.UNWIRE, "서로 이은 것 풀기", color = p.sun, able = desk.wires(pan, cards, true).isNotEmpty()) { i.untie() } }
                 m == "size" -> { Tool(Glyph.WIDTH, "폭 맞추기", able = cards.size > 1) { i.even(false) }; Tool(Glyph.SAME, "크기 똑같이", able = cards.size > 1) { i.even(true) }; Tool(Glyph.RETURN, "원래 크기", able = cards.any { it in pan.dims }) { i.plain() } }
                 g != null -> { Tool(Glyph.PEN, "이름") { i.naming = g }; Tool(Glyph.FILL, "색") { i.coloring = g }
-                    if (!shut) { Tool(Glyph.TIE, "잇기") { i.menu = "link" }; Tool(Glyph.NEAT, "정렬") { i.sorting(true) }; Tool(Glyph.WIDTH, "크기") { i.menu = "size" }; Tool(Glyph.QUEUE, "줄 서기", g in pan.rows) { i.rank(g) } }
+                    if (!shut) { Tool(Glyph.TIE, "잇기") { i.menu = "link" }; Tool(Glyph.NEAT, "정렬") { i.sorting(true) }; Tool(Glyph.WIDTH, "크기") { i.menu = "size" }; if (i.turnable && g !in pan.rows) Tool(Glyph.TURN_RIGHT, "돌리기") { i.menu = "turn" }; Tool(Glyph.QUEUE, "줄 서기", g in pan.rows) { i.rank(g) } }
                     Tool(if (shut) Glyph.UNSHUT else Glyph.SHUT, if (shut) "펼치기" else "접기") { i.fold(g) }; Tool(Glyph.CALENDAR, "날짜에 묶기") { i.tying = g; i.day = i.s.today; i.panel = Source.CAL }; Split(); Tool(Glyph.UNGROUP, "그룹 풀기", color = p.sun) { i.off(g) } }
-                else -> { Tool(Glyph.GROUPING, "그룹") { i.bunch() }; Tool(Glyph.TIE, "잇기") { i.menu = "link" }; Tool(Glyph.NEAT, "정렬") { i.sorting(true) }; Tool(Glyph.WIDTH, "크기") { i.menu = "size" }; val w = desk.wires(pan, cards, false); Tool(Glyph.WIRE, "선", able = w.isNotEmpty()) { i.sel = null; i.cords = w }; Split(); Tool(Glyph.TRASH, "판에서 빼기", color = p.sun) { i.offAll() } }
+                else -> { Tool(Glyph.GROUPING, "그룹") { i.bunch() }; Tool(Glyph.TIE, "잇기") { i.menu = "link" }; Tool(Glyph.NEAT, "정렬") { i.sorting(true) }; Tool(Glyph.WIDTH, "크기") { i.menu = "size" }; if (i.turnable) Tool(Glyph.TURN_RIGHT, "돌리기") { i.menu = "turn" }; val w = desk.wires(pan, cards, false); Tool(Glyph.WIRE, "선", able = w.isNotEmpty()) { i.sel = null; i.cords = w }; Split(); Tool(Glyph.TRASH, "판에서 빼기", color = p.sun) { i.offAll() } }
             }
         }
     }

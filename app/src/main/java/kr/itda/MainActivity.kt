@@ -383,7 +383,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val now = System.currentTimeMillis()
         val made = shots.mapIndexedNotNull { i, shot ->
             val x = kr.itda.core.Tie(java.util.UUID.randomUUID().toString(), kr.itda.core.Tie.PHOTO + java.util.UUID.randomUUID(), null, 0, "${s.today.monthValue}월 ${s.today.dayOfMonth}일에 넣은 사진", false, now + i)
-            val ok = if (shot.cut == null) savePhoto(context, shot.photo.uri, x.picture(context)) else runCatching { savePhoto(drawer.shelf.bytes(shot), x.picture(context)) }.getOrDefault(false)
+            val ok = if (shot.whole) savePhoto(context, shot.photo.uri, x.picture(context)) else runCatching { savePhoto(drawer.shelf.bytes(shot), x.picture(context)) }.getOrDefault(false)
             x.takeIf { ok }?.also { origins.put(it.noteId, shot.photo) }
         }
         s.tiePhotos(made, t)
@@ -394,7 +394,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     fun shoot() { ie.panel = null; ie.tall = false; ie.tying = null; ie.pick = emptyList(); drawer.show(DrawerPlace("ieum ${ie.id}", ie.now?.name ?: "이음", rail = { kr.itda.ui.ieum.SourceRail(ie, kr.itda.ui.ieum.Source.PHOTO, { x -> if (x != kr.itda.ui.ieum.Source.PHOTO) { drawer.close(); ie.panel = x } }) }, has = { x -> ie.now?.things?.values?.any { it.kind == kr.itda.core.ThingKind.PHOTO && it.ref?.let(origins::of) == x.key } == true }) { shots, _ ->
         val made = shots.mapNotNull { shot ->
             val id = java.util.UUID.randomUUID().toString(); val x = kr.itda.core.Tie(id, kr.itda.core.Tie.PHOTO + id, null, 0, "", false, 0); val f = x.picture(context)
-            val ok = if (shot.cut == null) savePhoto(context, shot.photo.uri, f) else runCatching { savePhoto(drawer.shelf.bytes(shot), f) }.getOrDefault(false)
+            val ok = if (shot.whole) savePhoto(context, shot.photo.uri, f) else runCatching { savePhoto(drawer.shelf.bytes(shot), f) }.getOrDefault(false)
             if (!ok) null else { origins.put(x.noteId, shot.photo); kr.itda.core.Thing("photo:$id", kr.itda.core.ThingKind.PHOTO, "", x.noteId, ratio = withContext(Dispatchers.IO) { kr.itda.ui.ieum.ratioOf(f) }) }
         }
         ie.place(made)

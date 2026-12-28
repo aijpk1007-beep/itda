@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kr.ocrnote.core.note.InkPoint
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.PhotoShape
+import kr.ocrnote.core.note.Spin
 import kr.ocrnote.core.note.inkBounds
 import kr.ocrnote.ui.note.uprightPhoto
 
@@ -36,9 +37,11 @@ data class ShelfPhoto(val id: Long, val uri: Uri, val name: String, val width: I
 }
 
 /** 넣을 것. [cut]은 오린 모양(0–1)이고 없으면 통째다. [box]면 네모로 오린다 */
-data class Shot(val photo: ShelfPhoto, val cut: List<InkPoint>? = null, val box: Boolean = false) {
+data class Shot(val photo: ShelfPhoto, val cut: List<InkPoint>? = null, val box: Boolean = false, /** 먼저 이렇게 돌리고 오린다. 90도씩만 쓴다 */ val spin: Spin = Spin()) {
+    /** 원본 그대로 넣으면 되는 것 */
+    val whole get() = cut == null && spin.plain
     private val part: PaperBox get() = cut?.let(::inkBounds) ?: PaperBox(0f, 0f, 1f, 1f)
-    val shape get() = PhotoShape(photo.ratio * part.w / part.h.coerceAtLeast(.001f), (photo.width * part.w).toInt())
+    val shape get() = PhotoShape((if (spin.side) 1 / photo.ratio else photo.ratio) * part.w / part.h.coerceAtLeast(.001f), ((if (spin.side) photo.height else photo.width) * part.w).toInt())
 }
 
 enum class Access { NONE, SOME, ALL }
@@ -127,9 +130,11 @@ internal fun albums(l: List<ShelfPhoto>): List<String> {
     return listOf(RECENT) + first + (all - first.toSet())
 }
 
-/** [src]에서 [shot]의 오린 부분만 새 그림으로 만든다 */
-internal fun cutOut(src: Bitmap, shot: Shot): Bitmap {
-    val loop = shot.cut ?: return src; val b = inkBounds(loop)
+/** 돌리고 뒤집은 새 그림 */
+internal fun Bitmap.spun(s: Spin): Bitmap = if (s.plain) this else Bitmap.createBitmap(this, 0, 0, width, height, android.graphics.Matrix().apply { if (s.flip) setScale(-1f, 1f); postRotate(s.angle) }, false)
+/** [of]를 [shot]처럼 돌린 다음 오린 부분만 새 그림으로 만든다 */
+internal fun cutOut(of: Bitmap, shot: Shot): Bitmap {
+    val src = of.spun(shot.spin); val loop = shot.cut ?: return src; val b = inkBounds(loop)
     val x = (b.x * src.width).toInt().coerceIn(0, src.width - 1); val y = (b.y * src.height).toInt().coerceIn(0, src.height - 1)
     val w = (b.w * src.width).toInt().coerceIn(1, src.width - x); val h = (b.h * src.height).toInt().coerceIn(1, src.height - y)
     if (shot.box) return Bitmap.createBitmap(src, x, y, w, h)
@@ -141,9 +146,9 @@ internal fun cutOut(src: Bitmap, shot: Shot): Bitmap {
 
 /** 앱에 담을 복사본. 통째면 원본 그대로이고, 오린 것은 새 그림이다 */
 suspend fun PhotoShelf.bytes(shot: Shot): InputStream = withContext(Dispatchers.IO) {
-    if (shot.cut == null) return@withContext checkNotNull(stream(shot.photo))
+    if (shot.whole) return@withContext checkNotNull(stream(shot.photo))
     val part = cutOut(checkNotNull(full(shot.photo, 3000)), shot)
-    val out = ByteArrayOutputStream(); check(part.compress(if (shot.box) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 92, out))
+    val out = ByteArrayOutputStream(); check(part.compress(if (shot.box || shot.cut == null && !part.hasAlpha()) Bitmap.CompressFormat.JPEG else Bitmap.CompressFormat.PNG, 92, out))
     ByteArrayInputStream(out.toByteArray())
 }
 

@@ -134,15 +134,16 @@ private fun IeumState.whence(t: Thing): String? = when (t.kind) {
 private fun IeumState.shape(t: Thing): Float {
     val books = LocalBooks.current
     if (t.kind == ThingKind.INK) return sizes(t).let { (a, b) -> (a + 40) / (b + 40) }
-    if (t.kind != ThingKind.PAGE) return t.ratio.coerceIn(.05f, 20f)
-    t.area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around()?.let { val pad = it.w * .08f; return (it.w + pad) / (it.h + pad) }
+    fun out(r: Float) = t.spin.around(r, 1f).let { (w, h) -> w / h }.coerceIn(.05f, 20f)
+    if (t.kind != ThingKind.PAGE) return out(t.ratio)
+    t.area?.let(::decodeArea)?.takeIf { it.isNotEmpty() }?.around()?.let { val pad = it.w * .08f; return out((it.w + pad) / (it.h + pad)) }
     val paper by androidx.compose.runtime.produceState<Pair<Float, Float>?>(null, t.ref, t.pageId) { value = t.pageId?.let { x -> books?.model?.let { m -> m.paperSize(t.ref!!, x) } } }
-    return paper?.let { it.first / it.second } ?: (1 / 1.414f)
+    return out(paper?.let { it.first / it.second } ?: (1 / 1.414f))
 }
 
 @Composable
 private fun Picture(i: IeumState, t: Thing) { val p = LocalPalette.current; when (t.kind) {
-    ThingKind.PAGE -> t.place?.let { TieCard(it.tie(), Modifier.fillMaxSize(), true) }
+    ThingKind.PAGE -> t.place?.let { Box(Modifier.fillMaxSize()) { val seen = i.shape(t.copy(spin = kr.ocrnote.core.note.Spin())); TieCard(it.tie(), Modifier.fillMaxSize().spun(t.spin, seen), true) } }
     ThingKind.INK -> Box(Modifier.fillMaxSize().background(p.desk).padding(16.dp)) { InkPicture(t, Color(0xFF1F2530), Modifier.fillMaxSize(), true, false) }
     else -> FilePicture(t, Modifier.fillMaxSize(), big = true)
 } }

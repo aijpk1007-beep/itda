@@ -1053,6 +1053,7 @@ internal class PageInk {
             model.tapeMenu = holding.pageId to holding.tapeId
         }
         val preview = current?.preview
+        val spun = model.spinning?.takeIf { it.pageId == original.page.id }
         val drag = moving
         val shaped = model.tapeShown
         val drafted = model.tables.draft?.takeIf { it.pageId == original.page.id }
@@ -1061,6 +1062,7 @@ internal class PageInk {
             drafted != null && drafted.ink.isNotEmpty() -> { val by = drafted.ink.associateBy { it.id }; original.copy(strokes = original.strokes.map { by[it.id] ?: it }, elements = original.elements.map { if (it.id == drafted.element.id) drafted.element else it }) }
             drafted != null -> original.copy(elements = original.elements.map { if (it.id == drafted.element.id) drafted.element else it })
             drag != null -> original.copy(elements = original.elements.map { if (it.id == drag.id) drag else it })
+            spun != null -> original.replacePicked(spun.before, spun.after)
             preview != null && picked != null -> original.replacePicked(picked, preview)
             shaped != null && original.strokes.any { it.id == shaped.id } -> original.copy(strokes = original.strokes.map { if (it.id == shaped.id) shaped else it })
             else -> original
@@ -1154,7 +1156,7 @@ internal class PageInk {
             val now by remember(model, original.page.id) { derivedStateOf { model.document?.sheets?.getOrNull(model.current)?.page?.id == original.page.id } }
             if (set || near) FrontBuffer(model.ink.brush.activeNib.outlined, now)
         }
-        val picture = (drag ?: picked?.elements?.singleOrNull())?.takeIf { it.type == BlockType.IMAGE && it.id == model.selected && !model.ink.lasso }
+        val picture = (drag ?: spun?.after?.elements?.singleOrNull() ?: picked?.elements?.singleOrNull())?.takeIf { it.type == BlockType.IMAGE && it.id == model.selected && !model.ink.lasso }
         val one = picture != null
         val held = drag?.takeIf { it.type == BlockType.IMAGE }?.id
         DisposableEffect(held) { if (held != null) model.handling = held; onDispose { if (held != null) model.handling = null } }
@@ -1170,7 +1172,7 @@ internal class PageInk {
                         this.color = color.toArgb()
                     })
                 }
-                if (!one) (drag?.box ?: (preview ?: picked)?.bounds)?.let { box ->
+                if (!one) (drag?.box ?: (spun?.after ?: preview ?: picked)?.bounds)?.let { box ->
                     drawRect(color, Offset(box.x, box.y), androidx.compose.ui.geometry.Size(box.w, box.h),
                         style = Outline(weight, pathEffect = PathEffect.dashPathEffect(floatArrayOf(weight * 4, weight * 2))))
                     for (corner in box.corners()) {

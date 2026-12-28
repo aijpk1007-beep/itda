@@ -584,6 +584,35 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         val l = strokes(t, o).mapNotNull { m -> BoardPen.resized(m.id, m.x, m.y, m.data, o.x, o.y, k, k)?.let { Mark(m.id, it.x, it.y, it.data, it.path, it.color) } }; if (l.isEmpty()) return t
         return t.copy(ink = l.map { m -> m.path.mapIndexed { n, v -> round(v - if (n % 2 == 0) o.x else o.y) } }, lines = l.map { InkLine(it.id, it.x - o.x, it.y - o.y, it.data) }, color = l[0].color)
     }
+    // ---- 돌리기와 뒤집기
+    /** 돌릴 수 있는 것. 글이 든 카드는 언제나 바로 서 있다 */
+    fun turns(t: Thing?) = t != null && (t.kind == ThingKind.INK || flat(t) != null)
+    /** 함께 돌릴 것. 접은 그룹은 돌리지 않는다 */
+    val turning: List<String> get() = if (sel?.let { it in pan.shut } == true) emptyList() else chosen.filter { it in pan.spots }
+    val turnable: Boolean get() = turning.any { turns(now?.get(it)) }
+    /** 하나만 골랐고 그림이면 돌아간 각도. 여러 개거나 손글씨면 null이다 */
+    val turned: Float? get() = turning.singleOrNull()?.let { now?.get(it) }?.takeIf { it.kind != ThingKind.INK }?.spin?.angle
+    /** 고른 것 전체의 가운데를 축으로 돌린다. 여러 개면 자리도 함께 돌고, 글이 든 카드는 자리만 옮긴다. 저장하지 않고 모습만 돌려준다 */
+    private fun spun(i: Ieum, ids: List<String>, s: kr.ocrnote.core.note.Spin): Ieum {
+        val p = i.pans[page]; val d = IeumDesk(i.things, sizes); val rooms = ids.mapNotNull { x -> d.room(p, x)?.let { x to it } }.toMap(); if (rooms.isEmpty()) return i
+        val cx = (rooms.values.minOf { it.x } + rooms.values.maxOf { it.right }) / 2; val cy = (rooms.values.minOf { it.y } + rooms.values.maxOf { it.bottom }) / 2; var y = i; val spots = HashMap(p.spots); val dims = HashMap(p.dims)
+        for ((x, r) in rooms) { val t = i[x] ?: continue
+            if (t.kind == ThingKind.INK) { val l = strokes(t, p.spots.getValue(x)).mapNotNull { m -> BoardPen.spun(m.id, m.x, m.y, m.data, cx, cy, s)?.let { Mark(m.id, it.x, it.y, it.data, it.path, it.color) } }; if (l.isEmpty()) continue
+                val (n, o) = inked(x, t, l); y = y.with(n); spots[x] = o; continue }
+            // 이름 줄은 돌지 않는다. 그림의 가운데를 옮긴다
+            val base = flat(t); val k = p.dims[x]?.k ?: 1f; val low = if (base == null) 0f else foot(t) * k; val (mx, my) = s.move(r.x + r.w / 2, r.y + (r.h - low) / 2, cx, if (rooms.size == 1) cy - low / 2 else cy)
+            if (base == null) { spots[x] = Pt(mx - r.w / 2, my - r.h / 2); continue }
+            val ratio = base.first / base.second; var (w, h) = t.spin.inner(r.w, r.h - low, ratio); val n = t.copy(spin = t.spin.then(s))
+            // 비스듬한 그림은 늘어난 채로 둘 수 없다. 넓이를 지키며 제 비율로 돌아간다
+            if (!n.spin.square) { val a = kotlin.math.sqrt(w * h); w = a * kotlin.math.sqrt(ratio); h = w / ratio }
+            val (bw, bh) = n.spin.around(w, h); y = y.with(n); spots[x] = Pt(mx - bw / 2, my - bh / 2)
+            val (nw, nh) = sizes(n); if (k == 1f && kotlin.math.abs(bw - nw) < .5f && kotlin.math.abs(bh + low - nh) < .5f) dims.remove(x) else dims[x] = Dim(bw, bh + low, k)
+        }
+        return y.pan(page) { it.copy(spots = p.spots.mapValues { (x, o) -> spots[x] ?: o }, dims = dims) }
+    }
+    fun spin(s: kr.ocrnote.core.note.Spin) { val l = turning; trial = null; edit { spun(it, l, s) } }
+    /** 각도 눈금을 끄는 동안에는 모습만 바꾸고, 놓으면 한 번에 저장한다 */
+    fun twist(by: Float, done: Boolean) { val i = now ?: return; val x = spun(i, turning, kr.ocrnote.core.note.Spin(angle = kr.ocrnote.core.note.Spin.whole(by))); if (done) settle(if (by == 0f) null else x) else trial = x }
     fun settle(x: Ieum?) { trial = null; if (x != null) edit { x } }
     /** 되돌릴 크기가 있는지. 비율만 다르면 비율을, 비율이 맞으면 크기를 되돌린다 */
     fun natural(x: String): String? { val q = pan.dims[x] ?: return null; val t = now?.get(x) ?: return null; val (w, h) = sizes(t); return if (kotlin.math.abs(q.w / q.h - w / h) > .01f) "원래 비율로" else if (kotlin.math.abs(q.w - w) > .5f) "원래 크기로" else null }

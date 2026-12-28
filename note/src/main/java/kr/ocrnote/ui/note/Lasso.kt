@@ -25,6 +25,19 @@ internal data class Picked(val strokes: List<Stroke> = emptyList(), val elements
         },
     )
 
+    /** 표가 들어 있으면 돌리지 못한다 */
+    val turns get() = !empty && elements.none { it.type == BlockType.TABLE } && (strokes.isNotEmpty() || elements.any { it.type == BlockType.IMAGE })
+    /** 가운데를 축으로 돌리거나 뒤집는다. 글상자는 바로 선 채 자리만 옮긴다. [paths]는 뒤집은 그림의 새 파일이다. [width], [height]인 쪽을 벗어나지 않게 민다 */
+    fun spun(s: Spin, width: Float, height: Float, paths: Map<String, String> = emptyMap()): Picked {
+        val b = bounds; val cx = b.x + b.w / 2; val cy = b.y + b.h / 2
+        val out = Picked(strokes.map { q -> q.copy(points = q.points.copy(samples = q.points.samples.map { p -> s.move(p.x, p.y, cx, cy).let { (x, y) -> p.copy(x = x, y = y) } })) },
+            elements.map { e -> val (x, y) = s.move(e.x + e.w / 2, e.y + e.h / 2, cx, cy); val n = e.copy(x = x - e.w / 2, y = y - e.h / 2)
+                if (e.type != BlockType.IMAGE) n else n.copy(angle = Spin(angle = e.angle).then(s).angle, imagePath = e.imagePath?.let { paths[it] ?: it }) })
+        fun fit(at: Float, size: Float, page: Float) = (if (size > page) (page - size) / 2 else at.coerceIn(0f, page - size)) - at
+        val a = out.bounds; val dx = fit(a.x, a.w, width); val dy = fit(a.y, a.h, height)
+        return if (dx == 0f && dy == 0f) out else out.transform(SelectionTransform(dx, dy))
+    }
+
     fun transfer(sheet: Sheet, layer: String, duplicate: Boolean): Picked {
         val start = sheet.nextZ(layer)
         val order = (strokes.map { it.z } + elements.map { it.z }).distinct().sorted().withIndex()

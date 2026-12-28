@@ -103,6 +103,29 @@ class DrawerTest {
         paper().performTouchInput { click(at(220f - gap, 230f)) }; settle(); assertEquals(0f, picture.angle)
     }
 
+    @Test fun `단추로 돌리고 뒤집고 눈금으로 비스듬히 돌린다`() {
+        open(); paper().performTouchInput { click(at(300f, 230f)) }; settle(); text("돌리기"); shot("s-note"); val was = picture
+        text("오른쪽으로"); assertEquals(90f, picture.angle); assertEquals(was.w, picture.w); text("왼쪽으로"); assertEquals(0f, picture.angle); assertEquals(was, picture)
+        fun again() { c.runOnIdle { notes.replay(true) }; settle(); paper().performTouchInput { click(at(300f, 230f)) }; settle(); text("돌리기") }
+        fun side(): Boolean { val b = readPhoto(notes.store.image(picture.imagePath!!)); val o = readPhoto(notes.store.image(was.imagePath!!)); fun near(x: Int, y: Int) = kotlin.math.abs(android.graphics.Color.red(b.getPixel(b.width - 1 - x, y)) - android.graphics.Color.red(o.getPixel(x, y))) < 24
+            return listOf(.1f, .3f, .7f, .9f).all { near((o.width * it).toInt(), o.height / 3) } }
+        text("좌우 뒤집기"); c.waitUntil(15000) { c.waitForIdle(); picture.imagePath != was.imagePath }; settle(); assertEquals(0f, picture.angle); assertTrue(side()); shot("s-note-across")
+        again(); assertEquals(was, picture)
+        text("상하 뒤집기"); c.waitUntil(15000) { c.waitForIdle(); picture.imagePath != was.imagePath }; settle(); assertEquals(180f, picture.angle); again()
+        // 눈금을 끄는 동안에는 모습만 바뀌고 놓으면 한 번에 저장된다
+        val d = c.onNodeWithContentDescription("각도"); d.performTouchInput { down(center); repeat(10) { moveBy(Offset(8f * density, 0f)) } }; c.waitForIdle(); assertEquals(0f, picture.angle); assertNotNull(notes.spinning); shot("s-note-dial")
+        d.performTouchInput { up() }; settle(); assertNull(notes.spinning); assertTrue("${picture.angle}", picture.angle in 20f..34f); val a = picture.angle; c.runOnIdle { notes.replay(true) }; settle(); assertEquals(0f, picture.angle); c.runOnIdle { notes.replay(false) }; settle(); assertEquals(a, picture.angle); c.runOnIdle { notes.selected = "e" }; settle(); text("돌리기"); text("${a.toInt()}°"); assertEquals(0f, picture.angle)
+    }
+
+    @Test fun `사진 서랍에서 돌린 다음 오려 넣는다`() {
+        open(w = 0f); openDrawer(); tap("예시 1"); c.waitUntil(10000) { c.waitForIdle(); drawer.big != null }; settle(); shot("s-big"); val x = drawer.big!!; val b = c.onNodeWithContentDescription("크게 본 예시 1").fetchSemanticsNode().boundsInRoot
+        tap("오른쪽으로"); shot("s-big-right"); text("통째로"); c.waitUntil(10000) { c.waitForIdle(); images.size == 1 }; settle(); val made = readPhoto(notes.store.image(images[0].imagePath!!)); val old = runBlockingFull(x); assertEquals(old.width.toFloat() / old.height, made.height.toFloat() / made.width, .02f); assertEquals(made.width.toFloat() / made.height, images[0].w / images[0].h, .02f)
+        // 왼쪽 아래에 있던 것이 왼쪽 위로 온다
+        val p = old.getPixel(old.width / 10, old.height * 9 / 10); val q = made.getPixel(made.width / 10, made.height / 10); assertEquals(android.graphics.Color.red(p).toFloat(), android.graphics.Color.red(q).toFloat(), 30f)
+        text("네모"); pen(listOf(b.center - Offset(60f, 40f), b.center + Offset(40f, 60f))); assertNotNull(drawer.cut); shot("s-big-cut"); tap("좌우 뒤집기"); assertNull(drawer.cut)
+    }
+    private fun runBlockingFull(x: kr.ocrnote.ui.photo.ShelfPhoto) = kotlinx.coroutines.runBlocking { shelf.full(x, 3000)!! }
+
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     private fun openDrawer() { tap("넣기"); text("사진"); c.waitUntil(10000) { c.waitForIdle(); drawer.photos != null }; settle() }
     private val images get() = sheet.elements.filter { it.type == BlockType.IMAGE }

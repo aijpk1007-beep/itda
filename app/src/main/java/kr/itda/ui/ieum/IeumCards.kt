@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -69,6 +70,20 @@ val Palette.desk: Color get() = Color(0xFFEEF1F1)
 
 private val memoStyle = TextStyle(fontFamily = Pen, fontSize = 25.sp, lineHeight = 1.15.em, letterSpacing = .5.sp)
 private val quoteStyle = TextStyle(fontSize = 14.sp, lineHeight = 1.5.em, letterSpacing = 0.sp)
+/** 돌리지 않은 그림의 처음 크기. 그림이 아니면 null이다 */
+fun flat(t: Thing): Pair<Float, Float>? = when (t.kind) {
+    ThingKind.PAGE -> 200f to (areaRatio(t.area)?.let { 200 / it } ?: 144f).coerceIn(60f, 420f)
+    ThingKind.PHOTO -> 180f to (180 / t.ratio.coerceAtLeast(.1f)).coerceIn(40f, 400f)
+    ThingKind.CLIP -> 230f to (230 / t.ratio.coerceAtLeast(.1f)).coerceIn(50f, 520f)
+    else -> null
+}
+/** 그림 아래 이름 줄의 높이 */
+fun foot(t: Thing) = if (t.kind == ThingKind.PHOTO && t.text.isBlank()) 0f else 36f
+/** 돌린 모습으로 놓는다. 자리는 그대로이고 안의 그림만 돈다 */
+fun Modifier.spun(s: kr.ocrnote.core.note.Spin, ratio: Float): Modifier = if (s.plain) this else layout { m, l ->
+    val w = l.maxWidth; val h = l.maxHeight; val (a, b) = s.inner(w.toFloat(), h.toFloat(), ratio.coerceIn(.05f, 20f)); val p = m.measure(Constraints.fixed(a.toInt().coerceAtLeast(1), b.toInt().coerceAtLeast(1)))
+    layout(w, h) { p.placeWithLayer((w - p.width) / 2, (h - p.height) / 2) { rotationZ = s.angle; scaleX = if (s.flip) -1f else 1f } }
+}
 private val titleStyle = TextStyle(fontSize = 17.sp, lineHeight = 1.35.em, letterSpacing = .5.sp, fontWeight = FontWeight.Bold)
 
 /** 카드의 크기를 글에 맞게 잰다. 판의 치수는 글자 크기 설정을 따르지 않고 확대와 축소로 바꾼다 */
@@ -87,9 +102,7 @@ class Sizer(private val i: IeumState, private val measure: TextMeasurer) : (Thin
         ThingKind.TODO -> 200f to 50f
         ThingKind.MEMO -> text(i.title(t).take(600), memoStyle, 210, 14).let { (w, h) -> (w + 30).coerceAtLeast(110f) to h + 20 }
         ThingKind.QUOTE -> 244f to text(t.text.take(900), quoteStyle, 208).second + 46
-        ThingKind.PAGE -> 200f to (areaRatio(t.area)?.let { 200 / it } ?: 144f).coerceIn(60f, 420f) + 36
-        ThingKind.PHOTO -> 180f to (180 / t.ratio.coerceAtLeast(.1f)).coerceIn(40f, 400f) + if (t.text.isBlank()) 0f else 36f
-        ThingKind.CLIP -> 230f to (230 / t.ratio.coerceAtLeast(.1f)).coerceIn(50f, 520f) + 36
+        ThingKind.PAGE, ThingKind.PHOTO, ThingKind.CLIP -> flat(t)!!.let { (w, h) -> t.spin.around(w, h) }.let { (w, h) -> w to h + foot(t) }
         ThingKind.WEB -> 236f to 66f
         ThingKind.TEXT -> text(t.text, titleStyle, 240).let { (w, h) -> (w + 28).coerceAtLeast(90f) to h + 26 }
         ThingKind.INK -> { var w = 0f; var h = 0f; t.ink.forEach { l -> for (n in l.indices) if (n % 2 == 0) w = maxOf(w, l[n]) else h = maxOf(h, l[n]) }; w.coerceAtLeast(8f) to h.coerceAtLeast(8f) }
@@ -119,14 +132,16 @@ fun ThingCard(i: IeumState, t: Thing, on: Boolean, top: Boolean, modifier: Modif
     if (t.kind == ThingKind.INK) { Box(modifier.then(if (on) Modifier.border(1.5.dp, p.tabs[4], RoundedCornerShape(4.dp)) else Modifier)); return }
     val fill = when (t.kind) { ThingKind.EVENT -> i.s.event(t.ref)?.let { p.soft(it) } ?: p.calB; ThingKind.WORK -> p.sunB; ThingKind.MEMO -> p.slip; ThingKind.TEXT -> p.tabsB[4]; ThingKind.DATE -> p.cal; else -> p.sf }
     val edge = when { on -> p.tabs[4]; t.kind == ThingKind.EVENT -> i.s.event(t.ref)?.let { p.of(it) } ?: p.cal; t.kind == ThingKind.WORK -> p.sun; top -> p.tabs[4]; else -> Color.Transparent }
-    Box(modifier.shadow(if (p.dark) 0.dp else 2.dp, shape).clip(shape).background(fill).border(if (on) 2.5.dp else 1.6.dp, if (edge == Color.Transparent && p.dark) p.ln else edge, shape)) {
+    // 비스듬한 그림은 그림만 보이고 네모 바탕이 없다
+    val bare = !t.spin.square
+    Box((if (bare) modifier else modifier.shadow(if (p.dark) 0.dp else 2.dp, shape).clip(shape).background(fill)).border(if (on) 2.5.dp else 1.6.dp, if (edge == Color.Transparent && p.dark && !bare) p.ln else edge, shape)) {
         when (t.kind) {
             ThingKind.MEMO -> HandText(title.ifBlank { "메모" }, 25.sp, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), lines = 14)
             ThingKind.QUOTE -> Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(5.dp).fillMaxHeight().background(if (t.color != 0) Color(t.color) else p.view))
                 Column(Modifier.padding(start = 13.dp, end = 14.dp, top = 11.dp)) { androidx.compose.material3.Text(t.text, style = quoteStyle.copy(color = p.ink), modifier = Modifier.weight(1f)); T(i.sub(t), 12.sp, Modifier.padding(bottom = 7.dp), p.mut, lines = 1) }
             }
-            ThingKind.PAGE -> Column(Modifier.fillMaxSize()) { t.place?.let { TieCard(it.tie(), Modifier.fillMaxWidth().weight(1f)) }; Caption(i, t) }
+            ThingKind.PAGE -> Column(Modifier.fillMaxSize()) { t.place?.let { Box(Modifier.fillMaxWidth().weight(1f)) { TieCard(it.tie(), Modifier.fillMaxSize().spun(t.spin, flat(t)!!.let { (w, h) -> w / h })) } }; Caption(i, t) }
             ThingKind.PHOTO, ThingKind.CLIP -> Column(Modifier.fillMaxSize()) { FilePicture(t, Modifier.fillMaxWidth().weight(1f), true); if (t.kind == ThingKind.CLIP || t.text.isNotBlank()) Caption(i, t) }
             ThingKind.DATE -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.Center) { T(title, 18.sp, color = p.onAccent, weight = FontWeight.Bold, lines = 1); T(i.sub(t), 12.5.sp, color = p.onAccent.copy(alpha = .85f), lines = 1) }
             ThingKind.TEXT -> Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), Alignment.CenterStart) { androidx.compose.material3.Text(t.text, style = titleStyle.copy(color = p.ink)) }
@@ -162,9 +177,9 @@ fun inkPath(l: List<Float>, k: Float = 1f, dx: Float = 0f, dy: Float = 0f) = Pat
 
 @Composable
 fun FilePicture(t: Thing, modifier: Modifier, /** 칸에 맞게 늘인다. 판에서 옆으로 늘린 사진이 잘리지 않는다 */ fill: Boolean = false, /** 크게 볼 때. 자르지 않고 더 또렷하게 읽는다 */ big: Boolean = false) {
-    val p = LocalPalette.current; val f = t.file(LocalContext.current)
+    val p = LocalPalette.current; val f = t.file(LocalContext.current); val tilted = !t.spin.square
     val image by produceState<Pair<Boolean, ImageBitmap?>>(false to null, f.path, big) { value = true to withContext(Dispatchers.IO) { runCatching { small(f, if (big) 2400 else 900)?.asImageBitmap() }.getOrNull() } }
-    Box(modifier.background(p.s2), Alignment.Center) { val b = image.second; if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = if (big) ContentScale.Fit else if (fill && t.ratio in .45f..4.5f) ContentScale.FillBounds else ContentScale.Crop) else if (image.first) T("그림 없음", 12.sp, color = p.mut) }
+    Box(modifier.then(if (tilted) Modifier else Modifier.background(p.s2)), Alignment.Center) { val b = image.second; if (b != null) Image(b, null, Modifier.fillMaxSize().spun(t.spin, if (tilted && !big) flat(t)?.let { (w, h) -> w / h } ?: t.ratio else t.ratio), contentScale = if (big) ContentScale.Fit else if (fill && t.ratio in .45f..4.5f) ContentScale.FillBounds else ContentScale.Crop) else if (image.first) T("그림 없음", 12.sp, color = p.mut) }
 }
 private fun small(f: File, limit: Int = 900): android.graphics.Bitmap? {
     if (!f.exists()) return null

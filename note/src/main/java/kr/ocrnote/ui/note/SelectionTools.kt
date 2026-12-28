@@ -114,7 +114,7 @@ internal fun ShapeTools(settings: InkSettings) {
     }
 }
 
-internal enum class SelectionOption { COLOR, WIDTH, LAYER, TIDY }
+internal enum class SelectionOption { COLOR, WIDTH, LAYER, TIDY, TURN }
 
 @Composable
 internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
@@ -161,6 +161,7 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                         GuardedMenu(more, { more = false }) {
                             DropdownMenuItem({ Text("글자로 바꾸기") }, { more = false; reading = true }, enabled = written)
                             DropdownMenuItem({ Text("글씨 정리") }, { more = false; option = SelectionOption.TIDY }, enabled = written)
+                            DropdownMenuItem({ Text("돌리기와 뒤집기") }, { more = false; option = SelectionOption.TURN }, enabled = items.turns)
                             DropdownMenuItem({ Text("붙여넣기") }, {
                                 more = false
                                 model.paste()
@@ -223,16 +224,20 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                         }
                     }
                 }
+                SelectionOption.TURN -> TurnRow { kr.itda.ui.SpinBar(null, items.ids, Modifier.widthIn(max = 360.dp).padding(horizontal = 8.dp), { model.spin(sheet, items, it) }, if (!items.turns) null else { a, done -> model.twist(sheet, items, a, done) }) }
                 null -> Unit
             }
         }
     }
 }
+@Composable
+private fun TurnRow(body: @Composable () -> Unit) = Box(Modifier.fillMaxWidth(), Alignment.Center) { body() }
 
 @Composable
 internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier: Modifier) {
     val outside = LocalOutside.current
     var layers by remember { mutableStateOf(false) }
+    var turning by remember(e.id) { mutableStateOf(false) }
     val text = e.type == BlockType.TEXT
     var more by remember { mutableStateOf(false) }
     Panel(modifier) {
@@ -242,6 +247,7 @@ internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier:
                 SelectionAction(kr.itda.ui.Glyph.CUT, "잘라내기") { model.replaceElement(sheet.page.id, e, null, cut = true) }
             } else {
                 SelectionAction(kr.itda.ui.Glyph.CROP, "자르기") { model.pictureAction(e, false) }
+                SelectionAction(kr.itda.ui.Glyph.TURN_RIGHT, "돌리기") { turning = !turning }
                 val own by androidx.compose.runtime.produceState<Float?>(null, e.imagePath) { value = e.imagePath?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kr.ocrnote.data.imageRatio(model.store.image(it)) } } }
                 own?.let { r -> if (kotlin.math.abs(e.w / e.h / r - 1) > .03f) SelectionAction(kr.itda.ui.Glyph.RATIO, "원래 비율로") { model.replaceElement(sheet.page.id, e, e.with(e.tilt.natural(r))) } }
                 SelectionAction(kr.itda.ui.Glyph.READ, "글자 인식") { model.pictureAction(e, true) }
@@ -264,6 +270,7 @@ internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier:
                 }
             }
         }
+        if (turning && !text) TurnRow { val items = Picked(elements = listOf(e)); kr.itda.ui.SpinBar(e.angle, e.id, Modifier.widthIn(max = 360.dp).padding(horizontal = 8.dp), { model.spin(sheet, items, it) }) { a, done -> model.twist(sheet, items, a, done) } }
         if (layers) Row(Modifier.horizontalScroll(rememberScrollState())) {
             for (layer in sheet.layers.filter { it.id != e.layerId }) {
                 SmallAction(layer.name + if (layer.visible) "" else " (숨김)") {

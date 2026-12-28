@@ -26,4 +26,11 @@ class LaidTest {
         assertTrue(out.size >= 2); assertEquals(3, out.sumOf { it.strokes.size }); out.forEach { s -> s.strokes.forEach { val b = it.box(); assertTrue(b.x >= 0 && b.x + b.w <= page.width && b.y >= 0 && b.y + b.h <= page.height) } }; assertEquals(out.indices.toList(), out.map { it.page.position })
     }
     @Test fun `읽을 수 없는 획은 건너뛴다`() = assertEquals(0, BoardPen.laid(listOf(Sheet(page)), listOf(BoardPen.Line("x", 0f, 0f, "PEN|1", FloatArray(0), listOf(0f, 0f), 0))).sumOf { it.strokes.size })
+
+    @Test fun `둘러 고른 글씨도 함께 돌고 쪽을 벗어나지 않는다`() {
+        val a = Stroke(id = "a", layerId = "l", z = 1, tool = InkTool.PEN, color = -1, width = 2f, points = InkPoints(listOf(InkPoint(10f, 20f), InkPoint(110f, 20f)))); val b = Element(id = "t", layerId = "l", z = 2, type = BlockType.TEXT, x = 10f, y = 30f, w = 40f, h = 10f, text = "글"); val p = Element(id = "p", layerId = "l", z = 3, type = BlockType.IMAGE, x = 60f, y = 30f, w = 50f, h = 20f, imagePath = "one", angle = 30f)
+        val r = Picked(listOf(a), listOf(b, p)).spun(Spin.RIGHT, 595f, 842f); val s = r.strokes[0].points.samples; assertEquals(s[0].x, s[1].x, .01f); assertEquals(100f, s[1].y - s[0].y, .01f); assertEquals(40f, r.elements[0].w); assertEquals(0f, r.elements[0].angle); assertEquals(120f, r.elements[1].angle); assertTrue(r.bounds.x >= -.01f && r.bounds.y >= -.01f)
+        val f = Picked(listOf(a), listOf(p)).spun(Spin.ACROSS, 595f, 842f, mapOf("one" to "two")); assertEquals("two", f.elements[0].imagePath); assertEquals(330f, f.elements[0].angle); assertTrue(f.strokes[0].points.samples.let { it[0].x > it[1].x })
+        assertFalse(Picked(elements = listOf(b)).turns); assertTrue(Picked(listOf(a), listOf(b)).turns)
+    }
 }

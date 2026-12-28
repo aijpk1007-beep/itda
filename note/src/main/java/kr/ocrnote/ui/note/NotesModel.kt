@@ -798,6 +798,29 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         if (after == null || after.layerId != before.layerId) clearSelection()
     }
 
+    /** 돌리는 동안의 모습. 놓으면 저장하고 비운다 */
+    internal class Spun(val pageId: String, val before: Picked, val after: Picked)
+    internal var spinning by mutableStateOf<Spun?>(null)
+    /** 각도 눈금을 끄는 중이면 모습만 바꾸고, [done]이면 저장한다 */
+    internal fun twist(sheet: Sheet, items: Picked, by: Float, done: Boolean) {
+        val after = items.spun(kr.ocrnote.core.note.Spin(angle = kr.ocrnote.core.note.Spin.whole(by)), sheet.page.width, sheet.page.height)
+        if (!done) { spinning = Spun(sheet.page.id, items, after); return }
+        spinning = null; if (by != 0f) respin(sheet.page.id, items, after)
+    }
+    private fun respin(pageId: String, items: Picked, after: Picked) { val e = items.elements.singleOrNull(); if (picked?.items == items) replaceSelection(after) else if (e != null && items.strokes.isEmpty()) replaceElement(pageId, e, after.elements[0]) }
+    /** 돌리거나 뒤집는다. 뒤집은 그림은 새 파일로 만들고 원본은 자르기처럼 함께 둔다 */
+    internal fun spin(sheet: Sheet, items: Picked, s: kr.ocrnote.core.note.Spin) {
+        spinning = null; if (busy || importing != null || !items.turns) return
+        val pictures = if (s.flip) items.elements.filter { it.type == BlockType.IMAGE }.mapNotNull { it.imagePath }.distinct() else emptyList()
+        if (pictures.isEmpty()) return respin(sheet.page.id, items, items.spun(s, sheet.page.width, sheet.page.height))
+        runImport("그림 뒤집는 중") {
+            val paths = withContext(Dispatchers.IO) { pictures.associateWith { p -> val b = readPhoto(store.image(p)); val m = Bitmap.createBitmap(b, 0, 0, b.width, b.height, android.graphics.Matrix().apply { setScale(-1f, 1f) }, false)
+                getApplication<Application>().withImportFile { f -> f.outputStream().use { check(m.compress(if (m.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 96, it)) }; f.inputStream().use { store.copyCrop(p, it) } } } }
+            paths.forEach { (a, b) -> origins.same(b, a) }
+            importing = null; respin(sheet.page.id, items, items.spun(s, sheet.page.width, sheet.page.height, paths))
+        }
+    }
+
     internal fun pictureAction(image: Element, read: Boolean,
         recognize: suspend (Bitmap) -> kr.ocrnote.core.scan.OcrPage = { bitmap ->
             recognizePage(getApplication<Application>(), bitmap, {}, {})

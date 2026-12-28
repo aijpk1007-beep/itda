@@ -18,6 +18,7 @@ data class Thing(
     val from: String = "", /** 그림의 가로 나누기 세로 */ val ratio: Float = 1f, /** 판에 쓴 글씨. 획마다 x, y를 번갈아 적는다 */ val ink: List<List<Float>> = emptyList(),
     /** 묶음의 색 */ val color: Int = 0, /** 묶음의 이름을 손으로 썼으면 그 글씨 */ val label: String? = null,
     /** 노트의 펜으로 쓴 획. 비어 있으면 [ink]만 있는 옛 글씨다 */ val lines: List<InkLine> = emptyList(),
+    /** 그림을 돌리고 뒤집은 것. 원본 파일은 그대로다. 손글씨는 획을 돌리므로 쓰지 않는다 */ val spin: kr.ocrnote.core.note.Spin = kr.ocrnote.core.note.Spin(),
 ) {
     /** 원본이 따로 있는 것. 이 판에만 있는 메모는 [ref]가 없다 */
     val live get() = kind == ThingKind.EVENT || kind == ThingKind.TODO || kind == ThingKind.MEMO && ref != null || kind == ThingKind.WORK
@@ -158,7 +159,7 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
     fun body(): String = buildString {
         fun row(vararg v: Any?) { append(v.joinToString("\t") { x -> x?.toString().orEmpty().replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "") }); append('\n') }
         row("v", 1)
-        things.values.forEach { t -> row("t", t.id, t.kind.name, t.text, t.ref, t.pageId, t.page, if (t.doc) 1 else 0, t.area, t.from, t.ratio, t.color, t.label, t.ink.joinToString(";") { s -> s.joinToString(",") }); t.lines.forEach { l -> row("k", t.id, l.id, l.dx, l.dy, l.data) } }
+        things.values.forEach { t -> row("t", t.id, t.kind.name, t.text, t.ref, t.pageId, t.page, if (t.doc) 1 else 0, t.area, t.from, t.ratio, t.color, t.label, t.ink.joinToString(";") { s -> s.joinToString(",") }, *(if (t.spin.plain) emptyArray() else arrayOf(t.spin.angle, if (t.spin.flip) 1 else 0))); t.lines.forEach { l -> row("k", t.id, l.id, l.dx, l.dy, l.data) } }
         pans.forEach { p -> row("p", p.name); p.spots.forEach { (k, v) -> row("s", k, v.x, v.y) }; p.lines.forEach { (a, b) -> row("l", a, b) }; p.groups.forEach { (k, l) -> row("g", k, *l.toTypedArray()) }; p.mids.forEach { row("m", it) }; p.dims.forEach { (k, d) -> row("z", k, d.w, d.h, d.k) }
             p.looks.forEach { (l, k) -> row("y", l.first, l.second, k.color, k.w, if (k.dash) 1 else 0, if (k.arrow) 1 else 0, k.name) }; p.shut.forEach { row("h", it) }; p.rows.forEach { row("w", it) }; p.home.forEach { (k, v) -> row("o", k, v.x, v.y) } }
         map?.let { m -> row("M", if (m.apart) 1 else 0); m.tree.walk { n, _, d -> row("n", d, n.it, n.label, if (n.out) 1 else 0) }; m.cross.forEach { (a, b) -> row("x", a, b) }
@@ -185,7 +186,7 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
                 val c = cells(l); fun at(i: Int): String { return c.getOrNull(i).orEmpty() }; fun opt(i: Int) = c.getOrNull(i)?.takeIf { it.isNotEmpty() }
                 when (c[0]) {
                     "t" -> { val k = ThingKind.entries.firstOrNull { it.name == at(2) } ?: continue
-                        things[at(1)] = Thing(at(1), k, at(3), opt(4), opt(5), at(6).toIntOrNull() ?: 0, at(7) == "1", opt(8), at(9), at(10).toFloatOrNull() ?: 1f, at(13).split(';').mapNotNull { s -> s.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size >= 2 } }, at(11).toIntOrNull() ?: 0, opt(12)) }
+                        things[at(1)] = Thing(at(1), k, at(3), opt(4), opt(5), at(6).toIntOrNull() ?: 0, at(7) == "1", opt(8), at(9), at(10).toFloatOrNull() ?: 1f, at(13).split(';').mapNotNull { s -> s.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size >= 2 } }, at(11).toIntOrNull() ?: 0, opt(12), spin = kr.ocrnote.core.note.Spin(at(15) == "1", at(14).toFloatOrNull()?.takeIf { it.isFinite() }?.let(kr.ocrnote.core.note.Spin::whole) ?: 0f)) }
                     "k" -> { val x = at(3).toFloatOrNull(); val y = at(4).toFloatOrNull(); val t = things[at(1)]; if (t != null && x != null && y != null && x.isFinite() && y.isFinite()) things[t.id] = t.copy(lines = t.lines + InkLine(at(2), x, y, at(5))) }
                     "z" -> { val w = at(2).toFloatOrNull(); val h = at(3).toFloatOrNull(); val k = at(4).toFloatOrNull(); if (w != null && h != null && k != null && w > 0 && h > 0 && k > 0 && w.isFinite() && h.isFinite() && k.isFinite()) last { it.copy(dims = it.dims + (at(1) to Dim(w, h, k))) } }
                     "F" -> folders += DeskFolder(at(1), at(2), opt(3)); "I" -> items += DeskItem(at(1), at(2) == "1", at(3), opt(4), at(5).toLongOrNull() ?: 0); "P" -> put[at(1)] = at(2)

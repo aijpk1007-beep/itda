@@ -221,6 +221,11 @@ class BoardPen internal constructor(internal val model: NotesModel) {
             val s = Line(id, 0f, 0f, data, FloatArray(0), emptyList(), 0).stroke("", 0)
             s.copy(width = s.width * kotlin.math.sqrt(kx * ky), points = s.points.copy(samples = s.points.samples.map { it.copy(x = (it.x - FAR + x - x0) * kx + x0 + FAR, y = (it.y - FAR + y - y0) * ky + y0 + FAR) })).line()
         }.getOrNull()
+        /** 저장된 획을 (cx, cy)를 축으로 돌리거나 뒤집는다 */
+        fun spun(id: String, x: Float, y: Float, data: String, cx: Float, cy: Float, spin: kr.ocrnote.core.note.Spin): Line? = runCatching {
+            val s = Line(id, x, y, data, FloatArray(0), emptyList(), 0).stroke("", 0)
+            s.copy(points = s.points.copy(samples = s.points.samples.map { q -> spin.move(q.x - FAR, q.y - FAR, cx, cy).let { (a, b) -> q.copy(x = a + FAR, y = b + FAR) } })).line()
+        }.getOrNull()
         /** 저장된 획을 다른 색으로 */
         fun painted(data: String, color: Int): String = data.split('|', limit = 4).let { (t, c, w, ink) -> "$t|${(c.toInt() and (255 shl 24)) or (color and 0xffffff)}|$w|$ink" }
         /** 0.1.27까지 판에 쓴 글씨. 점만 있고 압력은 없다 */

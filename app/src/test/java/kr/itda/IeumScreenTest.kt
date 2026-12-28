@@ -354,6 +354,26 @@ class IeumScreenTest {
         val back = Ieum.read("i2", "", ie.now!!.body()); assertEquals(ie.now!![t.id], back[t.id])
     }
 
+    @Test fun `판의 사진과 글씨를 돌리고 뒤집는다`() = turn("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 판의 사진과 글씨를 돌리고 뒤집는다`() = turn("t")
+    private fun turn(k: String) {
+        open(); val f = java.io.File(c.activity.filesDir, "photos/ex.jpg"); f.parentFile!!.mkdirs(); android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888).also { b -> val g = android.graphics.Canvas(b); g.drawColor(0xFF9EC5D6.toInt()); val q = android.graphics.Paint().apply { color = 0xFFF2C14E.toInt() }; g.drawCircle(110f, 100f, 70f, q); q.color = 0xFF1F2530.toInt(); q.textSize = 90f; g.drawText("예시 사진", 190f, 330f, q); f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) } }
+        c.runOnIdle { ie.show(listOf(Ieum("i5", "돌리기", made = 3, touched = 9))); ie.open("i5"); ie.turnDesk(false); ie.place(listOf(Thing("ph", ThingKind.PHOTO, "", "photo:ex", ratio = 1.5f)), Pt(90f, 90f)); ie.sel = null; ie.camera().zoom }; settle()
+        fun room() = IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, "ph")!!
+        c.runOnIdle { ie.place(listOf(Thing("tx", ThingKind.TEXT, "나란한 글")), Pt(320f, 110f)); ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 90f, 1f); ie.flash = emptySet(); ie.sel = "ph" }; settle(); shot("sp-$k-0"); val was = room()
+        c.onNodeWithText("빼기").assertIsDisplayed(); hit("돌리기"); shot("sp-$k-menu"); hit("오른쪽으로"); assertEquals(90f, ie.now!!["ph"]!!.spin.angle); assertEquals(was.w, room().h, .1f); assertEquals(was.h, room().w, .1f); assertEquals(was.mid.x, room().mid.x, .1f); assertEquals(was.mid.y, room().mid.y, .1f); assertTrue(ie.pan.dims.isEmpty()); shot("sp-$k-right")
+        hit("좌우 뒤집기"); assertEquals(kr.ocrnote.core.note.Spin(true, 270f), ie.now!!["ph"]!!.spin); shot("sp-$k-across"); hit("좌우 뒤집기"); hit("왼쪽으로"); assertTrue(ie.now!!["ph"]!!.spin.plain); assertEquals(was, room())
+        // 눈금은 끄는 동안 모습만 바꾼다
+        val n = ie.now; val d = c.onNodeWithContentDescription("각도"); d.performTouchInput { down(center); repeat(8) { moveBy(Offset(6f * density, 0f)) } }; c.waitForIdle(); assertSame(n, ie.now); assertNotNull(ie.trial); d.performTouchInput { up() }; settle(); assertNull(ie.trial); assertTrue("${ie.now!!["ph"]!!.spin}", ie.now!!["ph"]!!.spin.angle in 10f..25f); shot("sp-$k-dial"); label("앞 메뉴"); shot("sp-$k-tilted")
+        c.runOnIdle { ie.goTo(ie.now!!["ph"]!!) }; settle(); shot("sp-$k-look"); c.runOnIdle { ie.big = null; ie.undo() }; settle(); assertTrue(ie.now!!["ph"]!!.spin.plain)
+        // 함께 고르면 자리도 함께 돌고, 글은 바로 서 있다
+        c.runOnIdle { ie.choose(listOf("ph", "tx")) }; settle(); hit("돌리기"); hit("오른쪽으로"); shot("sp-$k-both"); val a = IeumDesk(ie.now!!.things, ie.sizes); assertEquals(90f, ie.now!!["ph"]!!.spin.angle); assertTrue(a.room(ie.pan, "tx")!!.mid.y > a.room(ie.pan, "ph")!!.mid.y + 100); assertTrue(ie.now!!["tx"]!!.spin.plain)
+        // 펜으로 쓴 글씨는 획이 돈다. 네 번 돌리면 처음 자리다
+        val ink = Thing("ink", ThingKind.INK, ink = listOf(listOf(0f, 0f, 60f, 0f, 60f, 20f))); c.runOnIdle { ie.edit { i -> i.with(ink).pan(0) { it.copy(spots = it.spots + ("ink" to Pt(100f, 400f))) } }; ie.sel = "ink" }; settle(); fun ir() = IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, "ink")!!
+        val i0 = ir()
+        hit("돌리기"); hit("오른쪽으로"); assertEquals(i0.w, ir().h, .3f); assertEquals(i0.h, ir().w, .3f); assertEquals(i0.mid.x, ir().mid.x, .3f); shot("sp-$k-ink"); repeat(3) { hit("오른쪽으로") }; assertEquals(i0.x, ir().x, .5f); assertEquals(i0.y, ir().y, .5f); assertEquals(i0.w, ir().w, .5f)
+    }
+
     @Test fun `카드를 누르면 먼저 크게 보이고 한 번 더 눌러야 고친다`() = look("p")
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 카드를 누르면 먼저 크게 보인다`() = look("t")
     @Test @Config(qualifiers = "ko-rKR-w800dp-h390dp-land-420dpi") fun `눕힌 휴대폰에서 카드를 누르면 먼저 크게 보인다`() = look("l")
