@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
@@ -104,6 +105,7 @@ import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.encodeArea
 import kr.ocrnote.ui.note.Marked
 import kr.ocrnote.ui.note.Material
+import kr.ocrnote.ui.note.copyPicture
 import kr.ocrnote.ui.note.marks
 import kr.ocrnote.ui.note.pages
 import kr.ocrnote.ui.note.paperSize
@@ -325,7 +327,7 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (m.textbook) Segments(listOf(false to "골라 오기", true to "오려 오기"), cut) { cut = it; i.pick = emptyList(); if (it && !wide) i.tall = true }
             if (cut) Segments(kr.ocrnote.ui.note.CutShapes, free) { free = it; sel = null }
-            if (sel != null) Go(null, "조각 놓기") { part()?.let { i.place(listOf(it)) }; sel = null } else Quiet("이 쪽 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(listOf(whole)) }
+            if (sel != null) { Go(null, "조각 놓기") { part()?.let { i.place(listOf(it)) }; sel = null }; Quiet("그림 복사", g = Glyph.COPY, soft = true) { val a = sel; sel = null; books.model.copyPicture(m.noteId, m.pageId!!, a) { i.s.copied(it) } } } else Quiet("이 쪽 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(listOf(whole)) }
         }
         T(if (cut) "가져올 곳을 끌어서 고르세요. 고른 조각을 판으로 끌어도 돼요" else if (lines?.isEmpty() == true) "이 쪽에는 고를 글자가 없어요. 오려 오기로 가져와 주세요" else "문장을 누르세요. 끌면 바로 놓여요", 13.sp, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), p.mut)
         val (w, h) = paper ?: return@Column
@@ -343,6 +345,7 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
 private fun ColumnScope.Write(i: IeumState, wide: Boolean) {
     val p = LocalPalette.current; var kind by rememberSaveable { mutableStateOf(ThingKind.TODO) }; var text by rememberSaveable { mutableStateOf("") }
     Box(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 82.dp).clip(RoundedCornerShape(14.dp)).background(p.slip).tap { i.newMemo() }, Alignment.Center) { HandText("＋ 새 메모", 23.sp) }
+    if (kr.ocrnote.ui.note.copiedPicture()) { val context = LocalContext.current; val scope = androidx.compose.runtime.rememberCoroutineScope(); Quiet("복사한 그림 붙여넣기", Modifier.fillMaxWidth().padding(top = 8.dp), Glyph.PICTURE, true) { scope.launch { i.stick(context) } } }
     Say(if (i.s.prefs.ties.memoHome) "여기서 쓴 메모는 Home에도 보여요" else "여기서 쓴 메모는 이 판에만 있어요. 설정이나 ⋯에서 바꿀 수 있어요")
     val l = i.s.memos.filter { i.s.free(it) && it.text.isNotBlank() }.sortedByDescending { it.order }
     if (l.isNotEmpty()) { T("쓰던 메모", 15.sp, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp), weight = FontWeight.Bold); l.take(40).forEach { ThingRow(i, Thing.of(ThingKind.MEMO, it.id, it.title), wide) } }

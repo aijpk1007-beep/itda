@@ -576,16 +576,22 @@ private fun PickCard(r: Reader, pick: Pick, target: Note?, recent: List<Note>, a
         fun RowScope.act(t: String, on: Boolean = false, go: () -> Unit) = Box(Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(11.dp)).background(if (on) p.noteB else Color.Transparent).clickable(role = Role.Button, onClick = go), Alignment.Center) {
             T(t, 14.sp, color = if (on) p.note else p.ink, weight = FontWeight.SemiBold, lines = 1)
         }
+        fun words() {
+            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("문서", pick.text)); r.pick = null
+            outside?.say?.invoke("글을 복사했어요", null, null)
+        }
         Row {
             act("노트에", where) { if (r.beside) attach(target) else where = !where }
             outside?.board?.invoke()?.let { put -> act("판에") { r.materials(pick).forEach { m -> put(m, if (pick.box) "" else pick.text.trim()) }; if (pick.box) r.pieces.clear(); r.pick = null } }
             act("잇기") { r.materials(pick).ifEmpty { null }?.let { l -> if (pick.box) r.pieces.clear(); r.pick = null; outside?.tie?.invoke(l, null) } }
             act(if (old?.memo?.isNotEmpty() == true) "메모 고치기" else "스티커") { r.sheet = ReadSheet.Memo(pick) }
-            if (old == null && pick.text.isNotEmpty()) act("복사") {
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("문서", pick.text)); r.pick = null
-                outside?.say?.invoke("글을 복사했어요", null, null)
-            }
+            if (old == null && !pick.box && pick.text.isNotEmpty()) act("복사", go = ::words)
             if (old != null && pick.box) act("지우기") { if (r.unmark()) outside?.say?.invoke("표시를 지웠어요", null) { r.book.replay(true) } }
+        }
+        // 네모나 올가미로 고른 것은 그림이 먼저다. 안에 글이 있으면 글자로도 복사한다
+        if (pick.box) Row {
+            act("그림 복사") { r.copyPicture(pick) { ok -> outside?.say?.invoke(if (ok) PictureClip.DONE else PictureClip.FAIL, null, null) } }
+            if (pick.text.isNotBlank()) act("글자 복사", go = ::words)
         }
         // 이미 칠한 글에만 있는 것
         if (old != null && !pick.box) Row {
@@ -727,7 +733,7 @@ private fun NoBook(r: Reader, shelf: List<Note>, import: () -> Unit) {
     val p = LocalPalette.current
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         item { T(if (r.busy) "문서를 여는 중" else if (shelf.isEmpty()) "열 문서가 없어요" else "어떤 문서를 열까요", 20.sp, weight = FontWeight.Bold, align = TextAlign.Center)
-            if (!r.busy && shelf.isEmpty()) T("PDF, 한글, 워드, 엑셀, 파워포인트, 글 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
+            if (!r.busy && shelf.isEmpty()) T("PDF, 한글, 워드, 엑셀, 파워포인트, txt, md, csv 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
             Spacer(Modifier.height(16.dp)) }
         if (!r.busy) {
             items(shelf, key = { it.id }) { b -> Box(Modifier.widthIn(max = 460.dp)) { BookRow(b, r.root, false) { r.open(b.id) } } }

@@ -516,6 +516,8 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal fun unhold() { val p = pieces.removeLastOrNull() ?: return; take(ReadTool.HAND); book.document?.sheets?.indexOfFirst { it.page.id == p.pageId }?.takeIf { it >= 0 && it != book.current }?.let { go(it, p.boxes.around().y / (sheetOf(p.pageId)?.page?.height ?: 1f)) }; pick = p }
     /** 고른 것과 먼저 오려 둔 조각 모두 */
     internal fun materials(p: Pick): List<Material> = (if (p.box) pieces + p else listOf(p)).mapNotNull(::material)
+    /** 고른 곳을 보이는 그대로 그림으로 복사한다. 이어 오린 조각은 한 장이 된다 */
+    internal fun copyPicture(p: Pick, done: (Boolean) -> Unit) { val l = (if (p.box) pieces + p else listOf(p)).mapNotNull(::part); pick = null; if (p.box) pieces.clear(); book.copyPicture(l, done) }
     private fun part(p: Pick): CutPart? {
         val sheet = sheetOf(p.pageId) ?: return null; val b = area(p) ?: return null; val w = sheet.page.width; val h = sheet.page.height
         return CutPart(sheet, Region.between(Point(b.x / w, b.y / h), Point((b.x + b.w) / w, (b.y + b.h) / h)), p.loop.map { InkPoint((it.x - b.x) / b.w, (it.y - b.y) / b.h) })

@@ -182,6 +182,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
     val lastPinch = remember { longArrayOf(0) }
     val gesture = rememberUpdatedState<suspend androidx.compose.ui.input.pointer.AwaitPointerEventScope.(PointerInputChange, Array<Job?>) -> Unit> { down, fling ->
         val start = down.position; val at = cam.at(start); val slop = viewConfiguration.touchSlop; val hands = i.hand == Hand.MOVE && !i.quiet; val palm = i.hand == Hand.PEN && down.type == PointerType.Touch && hover?.guarding() == true
+        i.spot = null; val pastes = hands && !i.asking && kr.ocrnote.ui.note.PictureClip.has(view.context)
         val ropes = i.hand == Hand.LASSO && !i.quiet && !(down.type == PointerType.Touch && hover?.guarding() == true)
         val sel = i.sel?.takeIf { hands && it in pan }; val r0 = sel?.takeIf { !i.asking }?.let { desk.room(pan, it) }
         val grip = if (r0 == null) null else grips(ie[sel]!!, r0, cam, sel in pan.shut).map { it to (it.at - start).getDistance() }.filter { it.second < 22 * density }.minByOrNull { it.second + if (it.first.dot) 4 * density else 0f }?.first
@@ -191,8 +192,8 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
         var going = false; var held = false; var pinch = false; var spread = 0f; val v = VelocityTracker(); val was = i.now; val began = down.uptimeMillis; var last = began
         while (true) {
             // 꾹 누르면 크게 보지 않고 고르기만 한다. 크기를 바꾸거나 이을 때 쓴다
-            val e = if (ids == null && wire == null || going || held || pinch) awaitPointerEvent() else withTimeoutOrNull((viewConfiguration.longPressTimeoutMillis - (last - began)).coerceAtLeast(1)) { awaitPointerEvent() }
-            if (e == null) { held = true; i.cord = null; i.coloring = null; if (wire != null) { i.sel = null; i.cords = pan.kin(wire) } else i.choose(listOf(hit!!)); view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); continue }
+            val e = if (ids == null && wire == null && !(pastes && grip == null) || going || held || pinch) awaitPointerEvent() else withTimeoutOrNull((viewConfiguration.longPressTimeoutMillis - (last - began)).coerceAtLeast(1)) { awaitPointerEvent() }
+            if (e == null) { held = true; i.cord = null; i.coloring = null; if (wire != null) { i.sel = null; i.cords = pan.kin(wire) } else if (hit != null) i.choose(listOf(hit)) else { i.sel = null; i.spot = at }; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); continue }
             last = e.changes.first().uptimeMillis; val on = e.changes.filter { it.pressed }
             if (on.size > 1) {
                 if (!pinch) { pinch = true; drag = null; snap = null; tie = null; i.trial = null; rope = emptyList(); roping = false }
@@ -219,7 +220,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
             v.addPosition(c.uptimeMillis, c.position)
             // 판은 손끝을 그대로 따라온다. 쓴 뒤에는 0이 되므로 먼저 잰다
             val step = c.positionChangeIgnoreConsumed()
-            if (!going) { if ((c.position - start).getDistance() < slop) continue; going = true; if (ropes) { rope = listOf(InkPoint(start.x, start.y)); roping = true }; if (ids != null || grip != null) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); busy = true; if (ids != null) { if (!i.asking) if (i.many.isEmpty() || hit !in i.many && !(hit in pan.groups && i.many.containsAll(pan.groups.getValue(hit!!)))) i.sel = null; i.cord = null } } }
+            if (!going) { if ((c.position - start).getDistance() < slop) continue; going = true; i.spot = null; if (ropes) { rope = listOf(InkPoint(start.x, start.y)); roping = true }; if (ids != null || grip != null) { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); busy = true; if (ids != null) { if (!i.asking) if (i.many.isEmpty() || hit !in i.many && !(hit in pan.groups && i.many.containsAll(pan.groups.getValue(hit!!)))) i.sel = null; i.cord = null } } }
             c.consume(); val now = cam.at(c.position)
             when {
                 palm -> {}
@@ -283,6 +284,9 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
                 } }
             }
         } }
+        i.spot?.takeIf { i.hand == Hand.MOVE && !i.quiet }?.let { a -> val context = androidx.compose.ui.platform.LocalContext.current; val o = cam.on(a)
+            Row(Modifier.align(Alignment.TopStart).layout { m, c -> val q = m.measure(c); layout(q.width, q.height) { q.place((o.x - q.width / 2).toInt().coerceIn(0, (cam.size.width - q.width).coerceAtLeast(0)), (o.y - q.height - 14.dp.toPx()).toInt().coerceAtLeast(0)) } }
+                .shadow(10.dp, RoundedCornerShape(16.dp)).background(p.bg).border(1.dp, p.ln, RoundedCornerShape(16.dp)).height(48.dp).tap { i.spot = null; scope.launch { i.stick(context, a) } }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.PICTURE, 19.dp); T("그림 붙여넣기", 15.sp, weight = FontWeight.Medium) } }
         if (pan.empty && i.panel == null && i.hand != Hand.PEN && !i.quiet) Start(i, photos, Modifier.align(Alignment.Center))
         if (!i.quiet && !busy && i.hand == Hand.MOVE && i.tying == null && i.big == null && i.aid == null && (!i.asking || i.many.isNotEmpty())) Bubble(i, cam, desk, pan, wide)
         val picked = i.sel != null || i.cord != null || i.many.isNotEmpty(); /** 휴대폰에서는 여러 개와 그룹과 선의 메뉴가 아래에 온다 */ val low = !wide && !busy && i.aid == null && i.hand == Hand.MOVE && (i.many.isNotEmpty() || i.cord != null || i.sel in pan.groups)
@@ -377,6 +381,7 @@ private fun BoxScope.Bubble(i: IeumState, cam: Camera, desk: IeumDesk, pan: Pan,
             if (k == ThingKind.TODO && !gone) Act(Glyph.OK, if (i.done(t)) "다시 하기" else "끝냄") { i.check(t) }
             if (k == ThingKind.MEMO || k == ThingKind.TEXT) Act(Glyph.PEN, "고치기") { i.amend(t) }
             if (!gone && k != ThingKind.MEMO && k != ThingKind.TEXT && k != ThingKind.INK) Act(if (k == ThingKind.PHOTO || k == ThingKind.CLIP) Glyph.FULL else Glyph.GO, when (k) { ThingKind.PHOTO, ThingKind.CLIP -> "크게"; ThingKind.DATE -> "달력에서 보기"; else -> "열기" }) { i.goTo(t) }
+            if (i.pictured(t)) { val context = androidx.compose.ui.platform.LocalContext.current; val scope = rememberCoroutineScope(); val model = kr.itda.ui.cal.LocalBooks.current?.model; Act(Glyph.COPY, "그림 복사") { scope.launch { i.copyPicture(context, model, t) } } }
             if (k == ThingKind.PHOTO) Act(Glyph.PEN, "설명") { i.naming = t.id }
             if (k == ThingKind.INK) Act(Glyph.FILL, "색") { i.coloring = t.id }
             if (i.turns(t)) Act(Glyph.TURN_RIGHT, "돌리기") { i.menu = "turn" }

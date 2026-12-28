@@ -118,7 +118,8 @@ internal enum class SelectionOption { COLOR, WIDTH, LAYER, TIDY, TURN }
 
 @Composable
 internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
-    val outside = LocalOutside.current
+    val outside = LocalOutside.current; val context = androidx.compose.ui.platform.LocalContext.current
+    val copied = copiedPicture() && model.board == null
     val selection = model.picked
     val sheet = model.selectionSheet()
     val items = selection?.items
@@ -162,10 +163,11 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                             DropdownMenuItem({ Text("글자로 바꾸기") }, { more = false; reading = true }, enabled = written)
                             DropdownMenuItem({ Text("글씨 정리") }, { more = false; option = SelectionOption.TIDY }, enabled = written)
                             DropdownMenuItem({ Text("돌리기와 뒤집기") }, { more = false; option = SelectionOption.TURN }, enabled = items.turns)
+                            if (model.board == null) DropdownMenuItem({ Text("그림 복사") }, { more = false; model.copyPicture(listOf(sheet.cut(items.bounds))) { ok -> outside?.say?.invoke(if (ok) PictureClip.DONE else PictureClip.FAIL, null, null) } })
                             DropdownMenuItem({ Text("붙여넣기") }, {
                                 more = false
-                                model.paste()
-                            }, enabled = model.clipboard != null)
+                                model.pasteLatest(context)
+                            }, enabled = model.clipboard != null || copied)
                             DropdownMenuItem({ Text("다른 층으로 옮기기") }, {
                                 more = false
                                 toggle(SelectionOption.LAYER)
@@ -186,7 +188,7 @@ internal fun SelectionTools(model: NotesModel, modifier: Modifier) {
                     if (wide) Box(Modifier.width(330.dp).padding(horizontal = 10.dp)) { loosely() }
                     if (!wide) { val on = model.ink.lassoLoose; val p = kr.itda.ui.LocalPalette.current
                         Box(Modifier.padding(start = 6.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (on) p.noteB else Color.Transparent).border(1.dp, if (on) p.note else p.ln, RoundedCornerShape(12.dp)).tap { model.ink.useLasso(loose = !on) }.semantics { contentDescription = "일부만 걸린 것도 고르기"; selected = on }.padding(horizontal = 10.dp), Alignment.Center) { T("걸친 것도", 13.sp, color = if (on) p.note else p.mut, lines = 1) } }
-                    SmallAction("붙여넣기", model.clipboard != null, model::paste)
+                    SmallAction("붙여넣기", model.clipboard != null || copied) { model.pasteLatest(context) }
                     ToolIcon(Icons.Default.Close, "올가미 닫기") {
                         model.clearSelection()
                         model.ink.exitSpecial()
@@ -257,6 +259,7 @@ internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier:
             SelectionAction(kr.itda.ui.Glyph.MORE, "더보기") { more = true }
             Box {
                 GuardedMenu(more, { more = false }) {
+                    DropdownMenuItem({ Text("그림 복사") }, { more = false; model.copyPicture(listOf(sheet.cut(Picked(elements = listOf(e)).bounds))) { ok -> outside?.say?.invoke(if (ok) PictureClip.DONE else PictureClip.FAIL, null, null) } })
                     DropdownMenuItem({ Text("발췌") }, {
                         more = false
                         model.startExcerpt(sheet.page.id, Picked(elements = listOf(e)))

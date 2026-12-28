@@ -112,6 +112,8 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
     val solo = i.full && url != null; val one = solo && androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 640
     val acts: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
             if (cut) { kr.itda.ui.Segments(kr.ocrnote.ui.note.CutShapes, free, Modifier.weight(1f)) { free = it; sel = null; loop = emptyList() }; Quiet("그만") { cut = false; sel = null; loop = emptyList() }
+                IconTap(Glyph.COPY, "그림 복사", size = 19.dp, box = 42.dp) { val v = view; val r = sel ?: v?.let { Rect(0f, 0f, it.width.toFloat(), it.height.toFloat()) }?.takeIf { it.width > 0 && it.height > 0 }; val b = if (v != null && r != null) shoot(v, r, if (free) loop else emptyList()) else null
+                    cut = false; sel = null; loop = emptyList(); scope.launch { s.copied(b != null && kr.ocrnote.ui.note.PictureClip.put(context, b)); b?.recycle() } }
                 val all = sel == null; Go(null, if (all) "화면 통째로" else "조각 놓기") { val v = view; val r = sel ?: v?.let { Rect(0f, 0f, it.width.toFloat(), it.height.toFloat()) }?.takeIf { it.width > 0 && it.height > 0 }; if (v != null && r != null) { val t = thing(ThingKind.CLIP).copy(ratio = r.width / r.height); val b = shoot(v, r, if (free) loop else emptyList()); cut = false; sel = null; loop = emptyList()
                     scope.launch { if (t.keep(context, b)) i.place(listOf(t)) else s.notice = kr.itda.ui.cal.Notice("조각을 가져오지 못했어요") } } } }
             else { Quiet("주소", soft = true) { take = false; i.place(listOf(thing(ThingKind.WEB))) }
@@ -191,7 +193,7 @@ internal fun fastest(now: android.view.Display.Mode, all: List<android.view.Disp
 
 /** 오린 그림을 저장한다 */
 private suspend fun Thing.keep(context: android.content.Context, b: Bitmap?): Boolean { if (b == null) return false
-    val ok = withContext(Dispatchers.IO) { runCatching { val f = file(context); f.parentFile?.mkdirs(); val part = File(f.path + ".part"); part.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }; part.renameTo(f) }.getOrDefault(false) }; b.recycle(); return ok }
+    val ok = withContext(Dispatchers.IO) { runCatching { val f = file(context); f.parentFile?.mkdirs(); val part = File(f.path + ".part"); part.outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }; part.renameTo(f) }.getOrDefault(false) }; b.recycle(); return ok }
 
 /**
  * 웹에서 꾹 눌러 드는 것. 사진은 보이는 그대로 오리고, 글 제목이나 링크는 그 글의 제목과 주소로 든다.
@@ -247,7 +249,9 @@ internal fun webBox(b: List<Float>, w: Float, h: Float): Rect? { val r = Rect((b
 
 /** 보이는 화면에서 고른 곳만 그림으로 뜬다. 올가미로 둘렀으면 그 밖은 희게 둔다 */
 private fun shoot(v: WebView, r: Rect, loop: List<Offset> = emptyList()): Bitmap? = runCatching {
-    val b = Bitmap.createBitmap(r.width.toInt(), r.height.toInt(), Bitmap.Config.RGB_565); val c = Page(b); c.drawColor(-1); if (loop.size > 2) c.clipPath(android.graphics.Path().apply { moveTo(loop[0].x - r.left, loop[0].y - r.top); loop.drop(1).forEach { lineTo(it.x - r.left, it.y - r.top) }; close() }); c.translate(-r.left - v.scrollX, -r.top - v.scrollY); v.draw(c); b
+    // 화면보다 크게 그린다. 원본이 더 큰 사진과 글자가 또렷하게 남는다. 너무 커지지 않게 600만 점까지다
+    val k = kotlin.math.sqrt(6_000_000f / (r.width * r.height)).coerceIn(1f, 2f)
+    val b = Bitmap.createBitmap((r.width * k).toInt(), (r.height * k).toInt(), Bitmap.Config.ARGB_8888); val c = Page(b); c.drawColor(-1); c.scale(k, k); if (loop.size > 2) c.clipPath(android.graphics.Path().apply { moveTo(loop[0].x - r.left, loop[0].y - r.top); loop.drop(1).forEach { lineTo(it.x - r.left, it.y - r.top) }; close() }); c.translate(-r.left - v.scrollX, -r.top - v.scrollY); v.draw(c); b
 }.getOrNull()
 
 @SuppressLint("SetJavaScriptEnabled")

@@ -53,6 +53,8 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.ui.note.cutting
+import kr.itda.ui.ieum.copied
+import kr.ocrnote.ui.note.copyPicture
 import kr.itda.core.Board
 import kr.itda.core.Spot
 import kr.itda.core.Tie
@@ -232,6 +234,7 @@ private fun Big(s: CalState, t: Target, x: Tie, drawer: Drawer, side: Boolean, p
             Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.calB).tap { put(whole, null) }, Alignment.Center) { T("이 쪽 통째로", 15.sp, color = p.cal, weight = FontWeight.Bold) }
             if (sel != null) Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.cal).tap { part()?.let { put(it, null) } }, Alignment.Center) { T("고른 부분 놓기", 15.sp, color = p.onAccent, weight = FontWeight.Bold) }
         }
+        Choice("그림 복사", Glyph.COPY) { books.model.copyPicture(x.noteId, page, sel) { s.copied(it) } }
     }
     if (side) Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { body(Modifier.fillMaxWidth()); doing() }
     else Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(18.dp)) { body(Modifier); Column(Modifier.weight(1f)) { doing() } }

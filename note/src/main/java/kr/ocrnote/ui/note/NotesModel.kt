@@ -790,7 +790,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         if (sheet.page.retryFrom != null && (before.layerId != sheet.activeId || (after != null && after.layerId != sheet.activeId))) return
         if (before !in sheet.elements || before == after) return
         val source = Picked(elements = listOf(before))
-        if (cut) clipboard = source
+        if (cut) { clipboard = source; clippedAt = System.currentTimeMillis() }
         val edit = Edit.Group(pageId, before.layerId, source, Picked(elements = listOfNotNull(after)),
             after?.layerId ?: before.layerId)
         history.record(edit)
@@ -1196,6 +1196,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     @get:androidx.annotation.VisibleForTesting val pickedCount get() = (picked?.items?.elements?.size ?: 0) to (picked?.items?.strokes?.size ?: 0)
     internal var clipboard by mutableStateOf<Picked?>(null)
         private set
+    /** 앱 안에서 복사한 때. 다른 데서 복사한 그림과 견주어 나중 것을 붙인다 */
+    internal var clippedAt = 0L
+        private set
+    internal val picture: (String) -> java.io.File = store::image
 
     /** 표를 만들고 고치는 일 */
     internal val tables = TableDesk(this)
@@ -1243,7 +1247,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     }
 
     internal fun copyPicked(cut: Boolean) {
-        clipboard = picked?.items ?: return
+        clipboard = picked?.items ?: return; clippedAt = System.currentTimeMillis()
         if (cut) replaceSelection(Picked())
     }
 

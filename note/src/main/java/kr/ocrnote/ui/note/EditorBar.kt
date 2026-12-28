@@ -656,7 +656,8 @@ internal fun AddPanel(model: NotesModel, root: NotesModel) {
                 else microphone.launch(Manifest.permission.RECORD_AUDIO)
             }
             Tile(Glyph.PLAY, "녹음 듣기", Modifier.weight(1f), on = model.player.open) { go { model.player.open = !model.player.open; if (!model.player.open) model.player.release() } }
-            Spacer(Modifier.weight(1f))
+            val copied = copiedPicture()
+            Tile(Glyph.COPY, "붙여넣기", Modifier.weight(1f), copied || model.clipboard != null) { ink.closePanel(); focus.clearFocus(); if (model.writable()) model.pasteLatest(context) }
         }
         if (model.micDenied) T("녹음하려면 휴대폰 설정에서 마이크를 허용해 주세요.", 12.sp, Modifier.padding(6.dp), p.mut)
         Line()

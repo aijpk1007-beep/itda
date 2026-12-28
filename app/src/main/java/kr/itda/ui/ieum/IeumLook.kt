@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 import kr.itda.core.Flow
 import kr.itda.core.StepKind
 import kr.itda.core.Thing
@@ -110,6 +111,7 @@ fun IeumLook(i: IeumState) {
 private fun Acts(i: IeumState, t: Thing) {
     if (i.lost(t)) return
     fun leave(x: Thing = t) { i.big = null; i.goTo(x) }
+    if (i.pictured(t)) { val context = androidx.compose.ui.platform.LocalContext.current; val scope = androidx.compose.runtime.rememberCoroutineScope(); val model = kr.itda.ui.cal.LocalBooks.current?.model; Quiet("그림 복사", g = Glyph.COPY) { scope.launch { i.copyPicture(context, model, t) } } }
     when (t.kind) {
         ThingKind.TODO -> Quiet(if (i.done(t)) "다시 하기" else "끝냄", g = Glyph.OK) { i.check(t) }
         ThingKind.EVENT -> Quiet("일정 열기", g = Glyph.GO) { leave() }

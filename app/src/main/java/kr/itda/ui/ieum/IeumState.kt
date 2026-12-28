@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.IntSize
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
+import kr.itda.ui.cal.picture
+import kr.ocrnote.ui.note.copyPicture
 import kr.itda.core.Tidy
 import kr.itda.core.Known
 import kr.itda.core.Order
@@ -170,6 +172,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     var coloring by mutableStateOf<String?>(null)
     /** 묶을 날을 고르는 카드 */
     var tying by mutableStateOf<String?>(null)
+    /** 빈 곳을 꾹 누른 자리. 복사해 둔 그림이 있으면 여기에 붙여넣기가 뜬다 */
+    var spot by mutableStateOf<Pt?>(null)
     /** 크기를 바꾸는 동안 보이는 모습. 손을 떼면 저장한다 */
     var trial by mutableStateOf<Ieum?>(null)
     /** 책상을 보고 있다. 아니면 판이다 */
@@ -762,6 +766,23 @@ fun dist(a: Pt, b: Pt) = kotlin.math.hypot(a.x - b.x, a.y - b.y)
 /** 그은 줄 안에 드는지 */
 fun Pt.within(l: List<Pt>): Boolean { var c = false; var j = l.lastIndex; for (i in l.indices) { val a = l[i]; val b = l[j]; if ((a.y > y) != (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c; j = i }; return c }
 
+
+/** 복사해 둔 그림을 판에 붙인다. 넣은 것은 복사본이고 사진 카드가 된다 */
+suspend fun IeumState.stick(context: Context, at: Pt? = null) {
+    val id = UUID.randomUUID().toString(); val x = Tie(id, Tie.PHOTO + id, null, 0, "", false, 0); val f = x.picture(context)
+    val ok = kr.ocrnote.ui.note.PictureClip.uri(context)?.let { kr.ocrnote.ui.note.savePhoto(context, it, f) } == true
+    if (ok) { val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { ratioOf(f) }; place(listOf(Thing("photo:$id", ThingKind.PHOTO, "", x.noteId, ratio = r)), at) } else s.notice = Notice("그림을 붙여넣지 못했어요")
+}
+/** 그림으로 복사할 수 있는 카드 */
+fun IeumState.pictured(t: Thing) = !lost(t) && (t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP || t.kind == ThingKind.PAGE && t.place?.pageId != null)
+/** 사진과 오린 조각은 담아 둔 파일 그대로 건넨다. 다시 줄이지 않으므로 몇 번을 복사해도 나빠지지 않는다. 쪽은 새로 그린다 */
+suspend fun IeumState.copyPicture(context: Context, model: kr.ocrnote.ui.note.NotesModel?, t: Thing) {
+    val x = t.place
+    if (t.kind != ThingKind.PAGE) s.copied(kr.ocrnote.ui.note.PictureClip.put(context, t.file(context)))
+    else if (model != null && x?.pageId != null) model.copyPicture(x.noteId, x.pageId!!, x.area) { s.copied(it) }
+}
+/** 그림으로 복사한 뒤에 알린다 */
+fun kr.itda.ui.cal.CalState.copied(ok: Boolean) { notice = Notice(if (ok) kr.ocrnote.ui.note.PictureClip.DONE else kr.ocrnote.ui.note.PictureClip.FAIL) }
 
 /** 이음판에 놓인 사진의 이름. 달력에서 떼어도 지우지 않는다 */
 fun usedPhotos(l: List<Ieum>): Set<String> = l.flatMapTo(HashSet()) { i -> i.things.values.filter { it.kind == ThingKind.PHOTO }.mapNotNull { it.ref } }
