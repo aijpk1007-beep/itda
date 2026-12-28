@@ -12,6 +12,8 @@ data class PhoneEvent(val eventId: Long, val name: String, val begin: Long, val 
 object PhoneCal {
     private const val MARK = "cal:"
     fun from(e: Event) = e.id.startsWith(MARK)
+    /** 휴대폰 달력의 번호는 기기마다 따로 매겨져 서로 겹친다. 동기화하는 기기는 [mark]를 끼워 다른 기기의 것과 가른다 */
+    fun own(id: String, mark: String) = if (mark.isEmpty() || !id.startsWith(MARK) || '.' in id) id else "$MARK$mark.${id.removePrefix(MARK)}"
 
     fun event(x: PhoneEvent, zone: ZoneId): Event {
         // 하루 종일 일정은 세계 표준시의 0시부터 다음 날 0시까지로 적혀 있다
@@ -46,7 +48,9 @@ object PhoneCal {
         val here = now.associateBy { it.id }; val next = known.toMutableMap(); var same = 0
         val add = mutableListOf<Event>(); val change = mutableListOf<Event>(); val skipped = mutableListOf<Event>()
         fun key(e: Event) = listOf(e.name, e.day, e.lastDay, e.start, e.end, e.allDay)
-        val typed = now.filterNot(::from).mapTo(HashSet(), ::key)
+        // 다른 기기에서 가져온 것도 손으로 적은 것처럼 본다
+        val ids = got.mapTo(HashSet()) { it.id }
+        val typed = now.filterNot { from(it) && (it.id in known || it.id in ids) }.mapTo(HashSet(), ::key)
         for (g in got.distinctBy { it.id }) {
             val old = here[g.id]; val was = known[g.id]; val mark = mark(g)
             when {
@@ -59,7 +63,6 @@ object PhoneCal {
                     if (e == old) same++ else change += e; next[g.id] = mark }
             }
         }
-        val ids = got.mapTo(HashSet()) { it.id }
         // 휴대폰에서 없어진 것. 손대지 않은 것만 뺀다
         val gone = now.filter { from(it) && it.id !in ids && it.day in from..to && known[it.id] == mark(it) && it.steps.isEmpty() && !it.dday && !tied(it) }
         gone.forEach { next -= it.id }

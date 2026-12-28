@@ -913,6 +913,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         error = null
         viewModelScope.launch {
             try {
+                while (landing) delay(8)
                 action()
             } catch (e: CancellationException) {
                 throw e
@@ -1613,15 +1614,68 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         persist()
     }
 
-    private suspend fun persist(discardEmpty: Boolean = false) = writes.withLock {
-        if (board != null) return@withLock
-        val current = document ?: return@withLock
+    private suspend fun persist(discardEmpty: Boolean = false) = writes.withLock { keep(discardEmpty) }
+    private suspend fun keep(discardEmpty: Boolean = false) {
+        if (board != null) return
+        val current = document ?: return
         if (discardEmpty || current !== saved) {
             withContext(Dispatchers.IO) { store.save(current, discardEmpty, saved) }
             saved = current
             error = null
             hand.wake()
         }
+    }
+
+    // ---- 동기화
+
+    /** 다른 기기의 것을 적는 중. 여닫는 일은 끝날 때까지 기다린다 */
+    private var absorbing = false
+    private val landing: Boolean get() = (parent ?: this).absorbing
+    private fun live() = listOfNotNull(this, if (partnerModel.isInitialized()) partner else null, if (readerModel.isInitialized()) readerModel.value else null)
+    internal suspend fun settleAll() = live().forEach { it.settle() }
+
+    /**
+     * 다른 기기에서 온 것을 [take]가 적는다. 화면에 있던 것을 먼저 저장하고, 적는 동안 저장을 붙들어 두었다가,
+     * 열어 둔 노트가 바뀌었으면 그 사이에 쓴 것을 얹어 다시 보인다. 획을 긋는 중에는 바꾸지 않는다.
+     */
+    internal suspend fun absorb(quiet: suspend () -> Unit, take: () -> kr.ocrnote.data.Landed): kr.ocrnote.data.Landed = withContext(Dispatchers.Main) {
+        suspend fun still() { while (true) { quiet(); if (live().none { it.busy || it.importing != null || it.penDown }) return; delay(40) } }
+        still(); absorbing = true
+        val models = live(); val held = ArrayList<Mutex>()
+        try {
+            for (m in models) { m.writes.lock(); held += m.writes; m.keep() }
+            val out = withContext(NonCancellable + Dispatchers.IO) { take() }
+            val open = models.filter { m -> m.board == null && m.document?.note?.id.let { it != null && it in out.notes } }
+            if (open.isNotEmpty()) {
+                val next = withContext(Dispatchers.IO) { open.map { it.document!!.note.id }.distinct().associateWith(store::load) }
+                val ready = open.map { m -> val base = m.saved ?: m.document!!; val fresh = next[m.document!!.note.id]; Triple(m, base, fresh?.let { withContext(Dispatchers.Default) { rebase(base, base, it) } }) }
+                still()
+                for ((m, base, fresh) in ready) m.show(base, fresh)
+            }
+            if (out.count > 0) withContext(NonCancellable + Dispatchers.IO) { runCatching { store.sweep(out.files) } }
+            out
+        } finally { held.forEach { it.unlock() }; absorbing = false }
+    }.also { out -> if (out.count > 0) { withContext(Dispatchers.IO) { runCatching { store.ensureTags(); store.ensureIndex() } }; hand.wake() } }
+
+    /** 새로 저장된 [fresh]를 보인다. [base]는 앞서 저장한 것이다 */
+    private fun show(base: Document, fresh: Document?) {
+        val now = document ?: return
+        if (fresh == null) {
+            // 다른 기기에서 지웠다. 그 사이에 쓴 것이 있으면 새로 저장되게 둔다
+            saved = null; if (now !== base) return change(now)
+            timer?.cancel(); clearSelection(); document = null; current = 0; if (parent == null) { state.remove<String>("noteId"); full = false; ink.exitSpecial() }; return
+        }
+        val at = now.sheets.getOrNull(current)?.page?.id
+        val next = if (now === base) fresh else rebase(base, now, fresh)
+        val items = next.sheets.flatMap { s -> s.elements }.associateBy { it.id }
+        fun same(e: Element) = items[e.id] == e
+        val old = now.sheets.flatMap { it.elements }.associateBy { it.id }
+        val lost = picked?.let { p -> val s = next.sheets.find { it.page.id == p.pageId }; s == null || !p.items.elements.all(::same) || p.items.strokes.isNotEmpty() && s.strokes.associateBy { it.id }.let { by -> p.items.strokes.any { by[it.id] != it } } } == true ||
+            listOfNotNull(selected, editing?.id, tables.on?.id).any { id -> old[id]?.let { !same(it) } ?: true }
+        if (lost) clearSelection()
+        saved = fresh; document = next
+        next.sheets.indexOfFirst { it.page.id == at }.let { i -> if (i < 0) { current = current.coerceIn(0, next.sheets.lastIndex); scrollTo = current } else if (i != current) { current = i; scrollTo = i } }
+        if (next !== fresh) { timer?.cancel(); timer = viewModelScope.launch { delay(450); flush(discardEmpty = false) } }
     }
 
     /** 이 화면과 나란히 편 화면에 쓰던 것까지 저장한 뒤에 한다 */

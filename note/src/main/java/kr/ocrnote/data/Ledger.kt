@@ -25,8 +25,8 @@ class Line(val table: String, val id: String, val owner: String, val trace: Trac
 }
 
 /** 들어온 것을 적은 결과. 노트가 바뀌었으면 [notes]에, 획이 바뀐 쪽은 [pages]에 든다. [files]는 이제 가리키지 않을 수 있는 파일이다 */
-class Landed { val tables = HashSet<String>(); val notes = HashSet<String>(); val pages = HashSet<String>(); val files = HashSet<String>(); var count = 0; var clashes = 0
-    operator fun plusAssign(o: Landed) { tables += o.tables; notes += o.notes; pages += o.pages; files += o.files; count += o.count; clashes += o.clashes } }
+class Landed { val tables = HashSet<String>(); val notes = HashSet<String>(); val pages = HashSet<String>(); val files = HashSet<String>(); /** 획을 뺀 바뀐 줄. "표|번호" */ val rows = HashSet<String>(); var count = 0; var clashes = 0
+    operator fun plusAssign(o: Landed) { tables += o.tables; notes += o.notes; pages += o.pages; files += o.files; rows += o.rows; count += o.count; clashes += o.clashes } }
 
 /** 두 기기에서 다르게 고쳐서 쓰이지 않은 쪽. 사용자가 보고 되살리거나 지운다 */
 class Clash(val table: String, val id: String, val row: JSONObject, val at: Long)
@@ -189,11 +189,11 @@ class Ledger(private val db: RoomDatabase, private val tables: List<Kept>, /** �
         val up = if (rest.isEmpty()) 0 else st("u") { "UPDATE `${t.name}` SET ${rest.joinToString { "`$it` = ?" }} WHERE ${t.keys.joinToString(" AND ") { "`$it` = ?" }}" }.run { clearBindings(); (rest + t.keys).forEachIndexed { i, k -> bind(i + 1, row.opt(k), k == INK) }; executeUpdateDelete() }
         if (up == 0) st("i") { "INSERT OR IGNORE INTO `${t.name}` (${all.joinToString { "`$it`" }}) VALUES (${all.joinToString { "?" }})" }.run { clearBindings(); all.forEachIndexed { i, k -> bind(i + 1, row.opt(k), k == INK) }; executeInsert() }
         // 적힌 그대로 다시 읽어 지문을 뜬다. 수의 꼴이 달라도 같은 것으로 본다
-        put(t.name, l.id, l.owner, mark(row), trace, false, dirty, base(t, base)); seen(t, l.id, out); out.tables += t.name; out.count++
+        put(t.name, l.id, l.owner, mark(row), trace, false, dirty, base(t, base)); seen(t, l.id, out); out.tables += t.name; if (!t.slim) out.rows += "${t.name}|${l.id}"; out.count++
     }
     private fun drop(t: Kept, l: Line, trace: Trace, out: Landed) {
         seen(t, l.id, out); sql.execSQL("DELETE FROM `${t.name}` WHERE " + (if (t.keys.size == 1) "`${t.keys[0]}`" else t.id()) + " = ?", arrayOf(l.id))
-        put(t.name, l.id, l.owner, "", trace, true, false, null, l.saw); out.tables += t.name; out.count++
+        put(t.name, l.id, l.owner, "", trace, true, false, null, l.saw); out.tables += t.name; if (!t.slim) out.rows += "${t.name}|${l.id}"; out.count++
     }
     /** 바뀌는 줄이 어느 노트의 것인지, 어떤 파일을 가리키는지 적어 둔다 */
     private fun seen(t: Kept, id: String, out: Landed) { when (t.name) {

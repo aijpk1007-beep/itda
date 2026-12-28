@@ -34,7 +34,9 @@ internal sealed class Edit(val pageId: String, val layerId: String) {
 
     /** 교재에 남긴 표시 */
     class Marks(page: String, layer: String, private val before: List<kr.ocrnote.data.Highlight>, private val after: List<kr.ocrnote.data.Highlight>) : Edit(page, layer) {
-        override fun apply(sheet: Sheet, undo: Boolean) = sheet.copy(marks = if (undo) before else after)
+        override fun apply(sheet: Sheet, undo: Boolean) = (if (undo) after to before else before to after).let { (from, to) ->
+            // 그 사이 다른 기기에서 들어온 표시는 그대로 둔다
+            if (sheet.marks == from) sheet.copy(marks = to) else { val kept = from.filter { it in to }.mapTo(HashSet()) { it.id }; val ids = (from + to).mapTo(HashSet()) { it.id } - kept; sheet.copy(marks = sheet.marks.filterNot { it.id in ids } + to.filter { it.id in ids }) } }
     }
 
     class Group(page: String, layer: String, before: Picked, after: Picked, val destination: String) :

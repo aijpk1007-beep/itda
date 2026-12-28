@@ -43,13 +43,17 @@ class PhoneCalendar(private val context: Context) {
             }
         }
         // 하루 종일 일정은 표준시로 적혀 있어 앞뒤 날의 것이 섞여 나온다
-        l.filter { it.lastDay >= from && it.day <= to }
+        val m = mark; l.filter { it.lastDay >= from && it.day <= to }.map { e -> e.copy(id = PhoneCal.own(e.id, m), series = e.series?.let { PhoneCal.own(it, m) }) }
     }
 
     /** 고른 달력. 아직 고르지 않았으면 없다 */
     var chosen: Set<Long>?
         get() = prefs.getStringSet("books", null)?.mapNotNullTo(HashSet()) { it.toLongOrNull() }
         set(v) = prefs.edit().putStringSet("books", v?.mapTo(HashSet()) { it.toString() }).apply()
+    /** 동기화하는 기기의 표. 동기화한 적이 없으면 비어 있다 */
+    var mark: String
+        get() = prefs.getString("mark", "")!!
+        set(v) { check(prefs.edit().putString("mark", v).commit()) }
     /** 지난번에 가져온 모습 */
     var known: Map<String, String>
         get() = runCatching { JSONObject(prefs.getString("known", "{}")!!).let { o -> o.keys().asSequence().associateWith { o.getString(it) } } }.getOrDefault(emptyMap())
