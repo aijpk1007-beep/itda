@@ -351,8 +351,9 @@ class IeumScreenTest {
         // 꾹 누르면 고르기만 하고, 그룹도 고르기만 한다
         fit(); val o = ie.camera().on(IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, "x")!!.mid) + ie.desk.topLeft; c.onRoot().performTouchInput { down(o); advanceEventTime(700); up() }; settle(); assertEquals("x", ie.sel); assertEquals(0, big())
         c.runOnIdle { ie.sel = null }; settle(); c.onNodeWithContentDescription("그룹 챙길 것").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(); assertEquals("g1", ie.sel); assertEquals(0, big())
-        // 설정에서 고르기만으로 바꾸면 처음에는 고르기만 하고, 한 번 더 눌러야 크게 보인다
-        c.runOnIdle { ie.sel = null; s.sheet = kr.itda.ui.cal.Sheet.IeumMenu("i1") }; settle(); c.onNodeWithText("고르기만").performScrollTo().performClick(); settle(); assertFalse(s.prefs.ties.big); shot("lk-$k-pickset"); c.runOnIdle { s.sheet = null }; settle()
+        // 도구 줄에서 '누르면 크게'를 끄면 처음에는 고르기만 하고, 한 번 더 눌러야 크게 보인다
+        c.runOnIdle { ie.sel = null }; settle(); if (c.onAllNodesWithContentDescription("도구 줄 펴기").fetchSemanticsNodes().isNotEmpty()) label("도구 줄 펴기")
+        c.onNodeWithText("누르면 크게").performScrollTo().performClick(); settle(); assertFalse(s.prefs.ties.big); shot("lk-$k-pickset")
         fit(); press("x"); assertEquals("x", ie.sel); assertEquals(0, big()); shot("lk-$k-pick"); c.runOnIdle { ie.press("x") }; settle(); assertEquals(1, big()); c.runOnIdle { ie.big = null; ie.sel = null; s.set(s.prefs.copy(ties = s.prefs.ties.copy(big = true))) }; settle()
         // 마인드맵에서는 고른 가지를 한 번 더 누르면 크게 보인다
         c.runOnIdle { ie.sketch(); ie.adopt() }; settle(); assertTrue(ie.mapOn); fun leaf() = c.onAllNodes(hasContentDescription("가지 펌프 소음", substring = true)).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
