@@ -1,5 +1,6 @@
 package kr.ocrnote.ui.photo
 
+import kr.ocrnote.ui.note.trail
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -470,7 +471,7 @@ private fun Cutting(d: PhotoDrawer, x: ShelfPhoto, side: DrawerSide) {
                         if (cut != null) { carry(d, down.id, listOf(Shot(x, cut, d.box)), root(last), under, up, ::root); return@awaitEachGesture }
                         if (draws) d.cut = null else d.say("오리기는 펜으로 두릅니다") }
                     if (moved && draws) { val q = local(last)
-                        if (d.box) { pts.clear(); pts += listOf(start, InkPoint(q.x, start.y), q, InkPoint(start.x, q.y)) } else pts += q
+                        if (d.box) { pts.clear(); pts += listOf(start, InkPoint(q.x, start.y), q, InkPoint(start.x, q.y)) } else pts += c.trail().map(::local)
                         line = pts.toList() }
                     if (!c.pressed) { if (moved && draws && pts.size > 3 && area(pts) > .006f) d.cut = pts.toList(); line = emptyList(); return@awaitEachGesture }
                 }

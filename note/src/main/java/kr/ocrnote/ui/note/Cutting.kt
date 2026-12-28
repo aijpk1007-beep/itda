@@ -17,7 +17,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
@@ -44,6 +48,19 @@ internal fun Density.edgePull(at: Float, from: Float, low: Float, high: Float, z
 internal fun loopPath(l: List<InkPoint>, k: Float, dx: Float = 0f, dy: Float = 0f, close: Boolean = true) = Path().apply { if (l.isEmpty()) return@apply; moveTo(l[0].x * k + dx, l[0].y * k + dy); for (p in l.drop(1)) lineTo(p.x * k + dx, p.y * k + dy); if (close) close() }
 
 /**
+ * 올가미 선. 그리는 동안([live])에는 펜이 지나간 자리만 긋는다. 처음과 끝을 잇고 안을 칠하는 것은 펜을 뗀 뒤다.
+ * 도중에 이으면 곧은 선과 반원 같은 면이 펜을 따라다닌다. 어디서 두르든 같은 모습이다
+ */
+fun DrawScope.lassoLine(l: List<InkPoint>, k: Float, color: Color, live: Boolean, width: Float = 2.dp.toPx()) {
+    if (l.size < 2) return; val path = loopPath(l, k, close = !live)
+    if (!live) drawPath(path, color.copy(alpha = .1f))
+    drawPath(path, color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = if (live) null else PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx()))))
+}
+
+/** 지난번 신호 뒤로 지나온 자리 모두. 빨리 그어도 모서리가 깎이지 않는다 */
+fun PointerInputChange.trail(): List<Offset> = if (!previousPressed || !pressed) listOf(position) else historical.filter { it.uptimeMillis > previousUptimeMillis && it.uptimeMillis < uptimeMillis }.map { it.position } + position
+
+/**
  * 크게 편 한 쪽에서 가져올 곳을 네모나 올가미로 고른다. [area]는 고른 자리고 [set]으로 바꾼다.
  * 쪽이 다 보이지 않으면 끝까지 끌 때 [scroll]이 따라 움직인다
  */
@@ -68,14 +85,14 @@ fun Modifier.cutting(key: Any?, w: Float, h: Float, free: Boolean, area: String?
                 if (e == null) { scroll?.dispatchRawDelta(pull()); spot[0]?.takeIf { it.isAttached }?.let { show(it.localPositionOf(it.root(), hold)) }; continue }
                 val c = e.changes.firstOrNull { it.id == down.id } ?: break; if (!c.pressed) break
                 if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                if (moved) { c.consume(); hold = spot[0]?.localToRoot(c.position) ?: c.position; show(c.position) }
+                if (moved) { c.consume(); hold = spot[0]?.localToRoot(c.position) ?: c.position; if (free) c.trail().forEach(::show) else show(c.position) }
             }
             line = emptyList(); if (!moved) put(null)
         }
     }.drawWithContent {
         drawContent(); val k = size.width / w; val dash = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))
         val l = line.ifEmpty { area?.let(::decodeLoop).orEmpty() }
-        if (l.size > 1) { val path = loopPath(l, k, close = line.isEmpty()); drawPath(path, color.copy(alpha = .1f)); drawPath(path, color, style = dash) }
+        if (l.size > 1) lassoLine(l, k, color, line.isNotEmpty())
         else area?.let(::decodeArea)?.firstOrNull()?.let { b -> val o = Offset(b.x * k, b.y * k); val z = Size(b.w * k, b.h * k); val r = CornerRadius(5.dp.toPx()); drawRoundRect(color.copy(alpha = .1f), o, z, r); drawRoundRect(color, o, z, r, dash) }
     }
 }

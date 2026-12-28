@@ -106,9 +106,9 @@ class ViewerScreenTest {
     @Test fun `문서에서도 노트의 펜을 모두 쓴다`() = penAll("p")
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 문서에서도 노트의 펜을 모두 쓴다`() = penAll("t")
     /** [button]은 펜 단추가 눌리는 순간. 0이면 닿을 때부터고 -1이면 누르지 않는다 */
-    private fun pen(vararg p: Pair<Int, Int>, button: Int = -1) { val b = c.onNodeWithTag("book-1").fetchSemanticsNode(); val z = b.size.width / 360f; val l = p.toList(); val pts = l.zipWithNext().flatMap { (a, e) -> (0 until 6).map { Offset(a.first + (e.first - a.first) * it / 6f, a.second + (e.second - a.second) * it / 6f) } } + Offset(l.last().first.toFloat(), l.last().second.toFloat())
+    private fun pen(vararg p: Pair<Int, Int>, button: Int = -1, up: Boolean = true) { val b = c.onNodeWithTag("book-1").fetchSemanticsNode(); val z = b.size.width / 360f; val l = p.toList(); val pts = l.zipWithNext().flatMap { (a, e) -> (0 until 6).map { Offset(a.first + (e.first - a.first) * it / 6f, a.second + (e.second - a.second) * it / 6f) } } + Offset(l.last().first.toFloat(), l.last().second.toFloat())
         c.runOnIdle { val t = android.os.SystemClock.uptimeMillis(); val who = android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS }
-            for (i in 0..pts.size) { val q = b.positionInRoot + pts[minOf(i, pts.lastIndex)] * z
+            for (i in 0..(if (up) pts.size else pts.lastIndex)) { val q = b.positionInRoot + pts[minOf(i, pts.lastIndex)] * z
                 val e = android.view.MotionEvent.obtain(t, t + i * 8L, if (i == 0) android.view.MotionEvent.ACTION_DOWN else if (i == pts.size) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_MOVE, 1, arrayOf(who), arrayOf(android.view.MotionEvent.PointerCoords().apply { x = q.x; y = q.y; pressure = .6f }), 0, if (button in 0..i && i < pts.size) android.view.MotionEvent.BUTTON_STYLUS_PRIMARY else 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
                 c.activity.window.decorView.dispatchTouchEvent(e); e.recycle() } }; settle() }
     private fun penAll(k: String) {
@@ -141,6 +141,14 @@ class ViewerScreenTest {
             if (tool == "형광펜" && button == 0) shot("v-button-erased")
             when (tool) { "펜" -> tap("펜 놓기"); "이동" -> {}; else -> tap("이동") }
         }
+    }
+    @Test fun `올가미는 그리는 동안 펜이 지나간 자리만 긋는다`() {
+        open(); tap("발췌"); text("올가미"); pen(180 to 112, 330 to 150, 180 to 190, up = false); shot("v-cut-live")
+        val n = c.onNodeWithTag("book-1").fetchSemanticsNode(); val z = n.size.width / 360f; val o = n.positionInRoot; val v = c.activity.window.decorView
+        val b = android.graphics.Bitmap.createBitmap(v.width, v.height, android.graphics.Bitmap.Config.ARGB_8888); c.runOnIdle { v.draw(android.graphics.Canvas(b)) }
+        // 시작점과 펜 끝을 잇는 곧은 선(x = 180)도, 안을 칠한 색도 없다
+        fun at(x: Float, y: Float) = b.getPixel((o.x + x * z).toInt(), (o.y + y * z).toInt())
+        assertEquals(at(100f, 150f), at(180f, 150f)); assertEquals(at(100f, 150f), at(230f, 150f))
     }
     @Test fun `올가미로 발췌하면 두른 안쪽만 가져간다`() {
         val s = open(); tap("발췌"); shot("v-cut-bar"); text("올가미")

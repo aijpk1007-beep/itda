@@ -1,5 +1,8 @@
 package kr.itda.ui.ieum
 
+import kr.ocrnote.core.note.InkPoint
+import kr.ocrnote.ui.note.lassoLine
+import kr.ocrnote.ui.note.trail
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas as Page
@@ -80,7 +83,7 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
         T("켜지 않아도 돼요. 쓰던 브라우저에서 공유를 누르고 it:da를 고르면 ‘모은 것’에 들어와요.", 14.sp, Modifier.padding(top = 14.dp), p.mut)
     }; return }
     var word by remember { mutableStateOf(i.url?.let { if ("search.naver.com" in it) "" else webHost(it) }.orEmpty()) }; var view by remember { mutableStateOf<WebView?>(null) }; var url by remember { mutableStateOf(i.url) }; var title by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }; var bad by remember { mutableStateOf<String?>(null) }; var cut by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf<Rect?>(null) }; var free by remember { mutableStateOf(false) }; var loop by remember { mutableStateOf(emptyList<Offset>()) }; val scope = rememberCoroutineScope(); val context = LocalContext.current
+    var busy by remember { mutableStateOf(false) }; var bad by remember { mutableStateOf<String?>(null) }; var cut by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf<Rect?>(null) }; var free by remember { mutableStateOf(false) }; var live by remember { mutableStateOf(false) }; var loop by remember { mutableStateOf(emptyList<Offset>()) }; val scope = rememberCoroutineScope(); val context = LocalContext.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     fun go(t: String) { val a = webAddress(t) ?: return; focus.clearFocus(); bad = null; url = a; i.url = a; view?.loadUrl(a) }
     fun thing(kind: ThingKind) = Thing.web(i.newId(), url!!, title.ifBlank { webHost(url!!) }, webHost(url!!)).copy(kind = kind)
@@ -110,9 +113,9 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
             // 다른 탭에 가 있는 동안에는 웹 화면을 돌리지 않는다
             if (url != null && s.tab == 4) Browser({ view = it; it?.loadUrl(url!!) }, { u, t -> if (webAllowed(u)) { url = u; i.url = u; word = if ("search.naver.com" in u!!) word else webHost(u) }; if (t != null) title = t }, { busy = it }) { bad = it }
             if (bad != null) Box(Modifier.fillMaxSize().background(p.bg).padding(24.dp), Alignment.TopCenter) { T(bad!!, 15.sp, color = p.mut) }
-            if (cut) Box(Modifier.fillMaxSize().semantics { contentDescription = "오려 올 화면" }.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val o = d.position; sel = null; loop = listOf(o)
-                while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; c.consume(); val t = Offset(c.position.x.coerceIn(0f, size.width.toFloat()), c.position.y.coerceIn(0f, size.height.toFloat())); if (free) loop = loop + t; sel = (if (free) Rect(loop.minOf { it.x }, loop.minOf { it.y }, loop.maxOf { it.x }, loop.maxOf { it.y }) else Rect(minOf(o.x, t.x), minOf(o.y, t.y), maxOf(o.x, t.x), maxOf(o.y, t.y))).takeIf { it.width > 40 && it.height > 40 }; if (!c.pressed) break } } }
-                .drawBehind { drawRect(p.ink.copy(alpha = .12f)); if (free) { if (loop.size > 1) { val l = androidx.compose.ui.graphics.Path().apply { moveTo(loop[0].x, loop[0].y); loop.drop(1).forEach { lineTo(it.x, it.y) }; if (sel != null) close() }; drawPath(l, p.tabs[4].copy(alpha = .16f)); drawPath(l, p.tabs[4], style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } } else sel?.let { drawRect(p.tabs[4].copy(alpha = .16f), it.topLeft, it.size); drawRect(p.tabs[4], it.topLeft, it.size, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } })
+            if (cut) Box(Modifier.fillMaxSize().semantics { contentDescription = "오려 올 화면" }.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val o = d.position; sel = null; loop = listOf(o); live = true
+                while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; c.consume(); val t = Offset(c.position.x.coerceIn(0f, size.width.toFloat()), c.position.y.coerceIn(0f, size.height.toFloat())); if (free) loop = loop + c.trail().map { Offset(it.x.coerceIn(0f, size.width.toFloat()), it.y.coerceIn(0f, size.height.toFloat())) }; sel = (if (free) Rect(loop.minOf { it.x }, loop.minOf { it.y }, loop.maxOf { it.x }, loop.maxOf { it.y }) else Rect(minOf(o.x, t.x), minOf(o.y, t.y), maxOf(o.x, t.x), maxOf(o.y, t.y))).takeIf { it.width > 40 && it.height > 40 }; if (!c.pressed) break }; live = false } }
+                .drawBehind { drawRect(p.ink.copy(alpha = .12f)); if (free) { lassoLine(loop.map { InkPoint(it.x, it.y) }, 1f, p.tabs[4], live) } else sel?.let { drawRect(p.tabs[4].copy(alpha = .16f), it.topLeft, it.size); drawRect(p.tabs[4], it.topLeft, it.size, style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } })
         }
         // 휴대폰의 전체 화면에서는 단추를 손가락이 닿는 아래에 둔다
         if (solo && !one) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically, acts)
