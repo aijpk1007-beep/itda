@@ -131,8 +131,8 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
     val p = LocalPalette.current; val ie = i.trial ?: i.now ?: return; val pan = ie.pans.getOrElse(i.page) { ie.pans.first() }; val cam = remember(i.id, i.page) { i.camera() }; val density = LocalDensity.current.density; cam.density = density
     val desk = remember(ie.things, i.sizes, i.s.memos) { IeumDesk(ie.things, i.sizes) }; val pen = i.pen
     val scope = rememberCoroutineScope(); val view = LocalView.current; val hover = LocalHover.current; val context = LocalContext.current
-    val kept = remember { context.getSharedPreferences("screen", 0) }; var hint by remember { mutableStateOf(!kept.getBoolean("boardHint", false)) }
-    fun learnt() { if (hint) { hint = false; kept.edit().putBoolean("boardHint", true).apply() } }
+    val kept = remember { context.getSharedPreferences("screen", 0) }; var hint by remember { mutableStateOf(!kept.getBoolean("boardHint2", false)) }
+    fun learnt() { if (hint) { hint = false; kept.edit().putBoolean("boardHint2", true).apply() } }
     var drag by remember(i.id, i.page) { mutableStateOf<Pair<Set<String>, Offset>?>(null) }
     var snap by remember { mutableStateOf<IeumDesk.Snap?>(null) }
     var tie by remember { mutableStateOf<Triple<String, Offset, Pt>?>(null) }
@@ -163,9 +163,12 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
         val sel = i.sel?.takeIf { hands && it in pan }; val r0 = sel?.let { desk.room(pan, it) }
         val grip = if (r0 == null) null else grips(ie[sel]!!, r0, cam).map { it to (it.at - start).getDistance() }.filter { it.second < 22 * density }.minByOrNull { it.second + if (it.first.dot) 4 * density else 0f }?.first
         val hit = if (hands && grip == null) i.hit(desk, at) else null; val ids = hit?.let { i.moving(it).toSet() }
-        var going = false; var pinch = false; var spread = 0f; val v = VelocityTracker(); val was = i.now; val began = down.uptimeMillis
+        var going = false; var held = false; var pinch = false; var spread = 0f; val v = VelocityTracker(); val was = i.now; val began = down.uptimeMillis; var last = began
         while (true) {
-            val e = awaitPointerEvent(); val on = e.changes.filter { it.pressed }
+            // 꾹 누르면 크게 보지 않고 고르기만 한다. 크기를 바꾸거나 이을 때 쓴다
+            val e = if (ids == null || going || held || pinch) awaitPointerEvent() else withTimeoutOrNull((viewConfiguration.longPressTimeoutMillis - (last - began)).coerceAtLeast(1)) { awaitPointerEvent() }
+            if (e == null) { held = true; i.cord = null; i.coloring = null; i.sel = hit; view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); continue }
+            last = e.changes.first().uptimeMillis; val on = e.changes.filter { it.pressed }
             if (on.size > 1) {
                 if (!pinch) { pinch = true; drag = null; snap = null; tie = null; i.trial = null }
                 val a = on[0]; val b = on[1]; val w0 = (a.previousPosition - b.previousPosition).getDistance(); val w1 = (a.position - b.position).getDistance(); val m0 = (a.previousPosition + b.previousPosition) / 2f; val m1 = (a.position + b.position) / 2f
@@ -181,7 +184,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
                     val t = (c?.uptimeMillis ?: began); if (spread < slop * 1.5f && t - began < 280) { if (t - lastPinch[0] < 500) { cam.fit(desk.whole(pan), 30f, 90f); lastPinch[0] = 0 } else lastPinch[0] = t }
                     break }
                 if (grip != null) { if (going) { if (grip.dot) { val o = tie?.let { i.hit(desk, it.third) }; if (o != null && o != sel) i.link(sel!!, o) } else i.settle(i.trial); learnt() } else i.sel = null }
-                else if (ids != null) { val d = drag; if (going && d != null) { i.move(d.first.toList(), d.second.x, d.second.y); mark(d.first.first()); learnt() } else if (!going) { i.cord = null; i.coloring = null; i.sel = if (i.sel == hit) null else hit; i.sel?.let { x -> i.now?.get(x)?.let { t -> i.tapped?.invoke(t) } }; learnt() } }
+                else if (ids != null) { val d = drag; if (going && d != null) { i.move(d.first.toList(), d.second.x, d.second.y); mark(d.first.first()); learnt() } else if (!going) { i.cord = null; if (!held) i.press(hit!!); learnt() } }
                 else if (!going) { if (!palm) { val had = i.sel != null || i.cord != null; i.sel = null; i.coloring = null; i.cord = if (!hands || had) null else i.cordAt(desk, at, 14f / cam.zoom.coerceAtMost(1f)) } } else if (!palm) fling(scope, fling, cam, v)
                 break
             }
@@ -233,7 +236,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
                 val c = p.tabs[4]
                 snap?.let { s -> val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())); s.x?.let { val x = it * cam.unit + cam.x; drawLine(c, Offset(x, 0f), Offset(x, size.height), 1.4.dp.toPx(), pathEffect = dash) }; s.y?.let { val y = it * cam.unit + cam.y; drawLine(c, Offset(0f, y), Offset(size.width, y), 1.4.dp.toPx(), pathEffect = dash) } }
                 tie?.let { (_, a, b) -> drawLine(c, a, cam.on(b), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))); drawCircle(c, 6.dp.toPx(), cam.on(b)) }
-                if (sel != null && i.hand == Hand.MOVE && !i.quiet && drag == null) { val t = ie[sel]; val r = desk.room(pan, sel); if (t != null && r != null) for (g in grips(t, r, cam)) {
+                if (sel != null && i.hand == Hand.MOVE && !i.quiet && drag == null && i.big == null) { val t = ie[sel]; val r = desk.room(pan, sel); if (t != null && r != null) for (g in grips(t, r, cam)) {
                     val o = g.at; fun dp(v: Float) = v.dp.toPx()
                     when { g.dot -> { drawCircle(Color.White, dp(9f), o); drawCircle(c, dp(8f), o, style = Stroke(dp(2.6f))) }
                         g.side == 'C' -> { val z = dp(20f); drawRoundRect(Color.White, o - Offset(z / 2 + dp(2f), z / 2 + dp(2f)), Size(z + dp(4f), z + dp(4f)), CornerRadius(dp(7f))); drawRoundRect(c, o - Offset(z / 2, z / 2), Size(z, z), CornerRadius(dp(5f))) }
@@ -242,7 +245,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
             }
         } }
         if (pan.empty && i.panel == null && i.hand != Hand.PEN && !i.quiet) Start(i, photos, Modifier.align(Alignment.Center))
-        if (!i.quiet && !busy && i.hand == Hand.MOVE && i.tying == null) Bubble(i, cam, desk, pan)
+        if (!i.quiet && !busy && i.hand == Hand.MOVE && i.tying == null && i.big == null) Bubble(i, cam, desk, pan)
         if (i.quiet) Row(Modifier.align(Alignment.BottomCenter).padding(16.dp).height(48.dp).clip(RoundedCornerShape(16.dp)).background(p.tabs[4]).tap { i.quiet = false }.padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.CLOSE, 18.dp, p.onAccent); T("보기 끝내기", 15.sp, color = p.onAccent, weight = FontWeight.Bold) }
         else {
             // 확대하고 축소할 때만 잠깐 보인다
@@ -250,7 +253,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
             if (shown) ZoomBar(cam, Modifier.align(Alignment.TopStart).padding(10.dp)) { cam.fit(desk.whole(pan), 30f, 90f) }
             if (i.hand == Hand.MOVE && i.sel == null && i.cord == null && !busy && i.tying == null && (i.panel == null || wide)) Edges(cam, desk, pan, !hint)
             if ((i.panel == null || wide) && !kr.itda.ui.LocalSpace.current.short) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                if (hint && !kr.itda.ui.LocalSpace.current.low && !pan.empty && i.hand == Hand.MOVE && i.sel == null) T("누르면 고르고, 끌면 움직이고, 점을 끌면 이어져요", 13.5.sp, Modifier.shadow(6.dp, RoundedCornerShape(13.dp)).background(p.bg).tap("알겠어요") { learnt() }.padding(horizontal = 14.dp, vertical = 9.dp), p.ink)
+                if (hint && !kr.itda.ui.LocalSpace.current.low && !pan.empty && i.hand == Hand.MOVE && i.sel == null) T("누르면 크게, 꾹 누르면 고르고, 끌면 움직여요", 13.5.sp, Modifier.shadow(6.dp, RoundedCornerShape(13.dp)).background(p.bg).tap("알겠어요") { learnt() }.padding(horizontal = 14.dp, vertical = 9.dp), p.ink)
                 if (i.hand == Hand.PEN && pen != null) OcrNoteTheme(p.dark) { pen.Bar(Modifier.widthIn(max = 900.dp).fillMaxWidth()) }
                 Dock(i, wide, beside)
             }
@@ -270,7 +273,7 @@ private fun PenMenus(pen: BoardPen, cam: Camera) = pen.Menus(cam.unit, cam.x, ca
 private fun Placed(i: IeumState, cam: Camera, r: Room?, k: Float, moved: () -> Offset, id: String, t: Thing, body: @Composable (Modifier) -> Unit) {
     if (r == null) return; val name = i.title(t).ifBlank { "이름 없음" }
     Box(Modifier.wrapContentSize(Alignment.TopStart, true).graphicsLayer { val o = moved(); transformOrigin = TransformOrigin(0f, 0f); scaleX = cam.zoom * k; scaleY = cam.zoom * k; translationX = (r.x + o.x) * cam.unit + cam.x; translationY = (r.y + o.y) * cam.unit + cam.y }.size((r.w / k).dp, (r.h / k).dp)
-        .semantics(mergeDescendants = true) { contentDescription = (if (t.kind == ThingKind.GROUP) "묶음 " else "카드 ") + name; selected = i.sel == id; onClick { i.cord = null; i.sel = if (i.sel == id) null else id; true } }) { body(Modifier.fillMaxSize()) }
+        .semantics(mergeDescendants = true) { contentDescription = (if (t.kind == ThingKind.GROUP) "묶음 " else "카드 ") + name; selected = i.sel == id; onClick { i.press(id); true } }) { body(Modifier.fillMaxSize()) }
 }
 
 /** 화면 밖에 있는 카드의 수. 누르면 그쪽에서 가장 가까운 카드로 간다 */
@@ -315,7 +318,7 @@ private fun BoxScope.Bubble(i: IeumState, cam: Camera, desk: IeumDesk, pan: Pan)
             if (t == null) { Act(Glyph.CLOSE, "이음 풀기", p.sun) { i.link(cord!!.first, cord.second) }; return@Row }
             val k = t.kind; val group = k == ThingKind.GROUP; val gone = i.lost(t)
             if (k == ThingKind.TODO && !gone) Act(Glyph.OK, if (i.done(t)) "다시 하기" else "끝냄") { i.check(t) }
-            if (k == ThingKind.MEMO || group || k == ThingKind.TEXT) Act(Glyph.PEN, if (group) "이름" else "고치기") { i.naming = t.id }
+            if (k == ThingKind.MEMO || group || k == ThingKind.TEXT) Act(Glyph.PEN, if (group) "이름" else "고치기") { if (group) i.naming = t.id else i.amend(t) }
             if (!gone && k != ThingKind.MEMO && !group && k != ThingKind.TEXT && k != ThingKind.INK) Act(if (k == ThingKind.PHOTO || k == ThingKind.CLIP) Glyph.FULL else Glyph.GO, when (k) { ThingKind.PHOTO, ThingKind.CLIP -> "크게"; ThingKind.DATE -> "달력에서 보기"; else -> "열기" }) { i.goTo(t) }
             if (k == ThingKind.PHOTO) Act(Glyph.PEN, "설명") { i.naming = t.id }
             if (group || k == ThingKind.INK) Act(Glyph.FILL, "색") { i.coloring = t.id }

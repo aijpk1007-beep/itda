@@ -218,7 +218,7 @@ private fun Big(s: CalState, t: Target, x: Tie, drawer: Drawer, side: Boolean, p
     val (w, h) = paper ?: return
     val body: @Composable (Modifier) -> Unit = { m ->
         Box(m.aspectRatio(w / h).semantics { contentDescription = "크게 본 쪽" }.cutting(x.id, w, h, free, sel, p.cal, scroll.takeIf { side }) { sel = it }) {
-            TieCard(whole, Modifier.fillMaxSize())
+            TieCard(whole, Modifier.fillMaxSize(), true)
             // 고른 상자는 판으로 끌 수 있다
             sel?.let(::decodeArea)?.firstOrNull()?.let { b -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                 val k = maxWidth / w

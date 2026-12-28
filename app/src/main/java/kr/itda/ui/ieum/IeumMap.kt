@@ -100,7 +100,7 @@ fun MapPicture(i: IeumState, m: MindMap, things: Map<String, Thing>, cam: Camera
                 val c = e.changes.firstOrNull { it.id == down.id }
                 if (c == null || !c.pressed) {
                     e.changes.forEach { it.consume() }; if (pinch && on.isNotEmpty()) continue
-                    if (!pinch) { val o = over; if (going && n != null && o != null) move.value(n.id, o) else if (!going) { if (knob != null) fold.value(knob.id) else pick.value(n?.id?.takeIf { it != now.value }) } }
+                    if (!pinch) { val o = over; if (going && n != null && o != null) move.value(n.id, o) else if (!going) { if (knob != null) fold.value(knob.id) else pick.value(n?.id) } }
                     break
                 }
                 if (pinch) { c.consume(); continue }
@@ -116,7 +116,7 @@ fun MapPicture(i: IeumState, m: MindMap, things: Map<String, Thing>, cam: Camera
             for ((a, b) in m.cross) { val u = chart.at[a] ?: continue; val w = chart.at[b] ?: continue; val r = maxOf(u.x + u.w, w.x + w.w) + 34; drawPath(Path().apply { moveTo(u.x + u.w, u.y + HIGH / 2); cubicTo(r, u.y + HIGH / 2, r, w.y + HIGH / 2, w.x + w.w, w.y + HIGH / 2) }, p.mut, style = Stroke(1.8f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4f, 5f)))) }
         } }
         CompositionLocalProvider(LocalDensity provides Density(density, 1f)) {
-            for (n in chart.leaves) key(n.id) { things[n.id]?.let { t -> LeafCard(i, cam, n, t, n.twig.label?.let(things::get), n.id in m.unsure, sel == n.id, over == n.id, { drag?.takeIf { it.first == n.id }?.second ?: Offset.Zero }, { onPick(if (sel == n.id) null else n.id) }) { onFold(n.id) } } }
+            for (n in chart.leaves) key(n.id) { things[n.id]?.let { t -> LeafCard(i, cam, n, t, n.twig.label?.let(things::get), n.id in m.unsure, sel == n.id, over == n.id, { drag?.takeIf { it.first == n.id }?.second ?: Offset.Zero }, { onPick(n.id) }) { onFold(n.id) } } }
         }
     }
 }
@@ -149,12 +149,14 @@ fun IeumMap(i: IeumState, wide: Boolean, modifier: Modifier = Modifier) {
     // 모르는 것만 볼 때는 그 가지와 거기까지 가는 길만 남긴다
     val m = remember(m0, i.onlyUnsure) { if (!i.onlyUnsure) m0 else { fun cut(t: Twig): Twig? { val k = t.kids.mapNotNull(::cut); return if (t.it in m0.unsure || k.isNotEmpty()) t.copy(kids = k) else null }; m0.copy(tree = cut(m0.tree) ?: m0.tree.copy(kids = emptyList()), folded = emptySet()) } }
     val cam = remember(i.id, i.mapOn, m0.apart) { i.camera() }
-    fun pick(x: String?) { val h = i.shown; if (x != null && h != null && x !in h && m0.topics.none { it.it == x }) i.shown = h + x; i.sel = x }
+    fun pick(x: String?) { val h = i.shown; if (x != null && h != null && x !in h && m0.topics.none { it.it == x }) i.shown = h + x
+        // 고른 것을 한 번 더 누르면 크게 보인다. 가지에는 글이 짧게 잘려 있다
+        if (x == null || x != i.sel) i.sel = x else { val t = ie[x]; if (h != null || t == null || t.kind == ThingKind.GROUP) i.sel = null else i.see(t) } }
     Box(modifier.fillMaxSize()) {
         if (i.list) LazyColumn(Modifier.fillMaxSize().background(p.bg), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 150.dp)) {
             val rows = ArrayList<Pair<Twig, Int>>(); fun go(t: Twig, d: Int) { rows += t to d; if (t.it !in m.folded) t.kids.forEach { go(it, d + 1) } }; m.topics.forEach { go(it, 0) }
             items(rows, { it.first.it }) { (n, d) -> val t = ie[n.it] ?: return@items; val hide = d > 0 && i.shown.let { it != null && n.it !in it }
-                Row(Modifier.fillMaxWidth().padding(start = (d * 22).dp).heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).background(if (i.sel == n.it) p.tabsB[4] else Color.Transparent).tap { pick(if (i.sel == n.it) null else n.it) }.semantics { selected = i.sel == n.it }.padding(end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(start = (d * 22).dp).heightIn(min = 50.dp).clip(RoundedCornerShape(12.dp)).background(if (i.sel == n.it) p.tabsB[4] else Color.Transparent).tap { pick(n.it) }.semantics { selected = i.sel == n.it }.padding(end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (n.kids.isEmpty()) Box(Modifier.width(34.dp), Alignment.Center) { Box(Modifier.size(6.dp).clip(CircleShape).background(p.mut)) } else Box(Modifier.size(34.dp, 48.dp).tap(if (n.it in m.folded) "펴기" else "접기") { fold(i, n.it) }, Alignment.Center) { Icon(if (n.it in m.folded) Glyph.RIGHT else Glyph.DOWN, 16.dp, p.mut) }
                     if (hide) T("?", 17.sp, color = p.mut, weight = FontWeight.Bold) else { val l = n.label?.let(ie::get) ?: t.takeIf { it.kind == ThingKind.INK }
                         if (l != null) InkPicture(l, p.home, Modifier.size(120.dp, 38.dp), true) else { glyph(t, i.done(t))?.let { Icon(it, 17.dp, tint(t)) }; T(i.title(t).ifBlank { "이름 없음" }, if (d == 0) 17.sp else 15.sp, Modifier.weight(1f), if (i.done(t)) p.mut else p.ink, if (d == 0) FontWeight.Bold else FontWeight.Normal, 3, strike = i.done(t)) } }
@@ -180,7 +182,7 @@ private fun BoxScope.MapDock(i: IeumState, things: Map<String, Thing>) {
             DockTap(Glyph.PAGES, "판에 펼치기") { i.spreading = x }; if (x != Twig.LOOSE) DockTap(Glyph.ADD, "가지") { val n = i.twig(x); i.sel = n; i.naming = n }
             if (t.kind != ThingKind.TEXT && t.kind != ThingKind.GROUP && t.kind != ThingKind.INK) DockTap(Glyph.GO, "열기") { i.goTo(t) }
             if (t.kind == ThingKind.TODO) DockTap(Glyph.OK, if (i.done(t)) "다시 하기" else "끝냄") { i.check(t) }
-            if (t.kind in listOf(ThingKind.TEXT, ThingKind.GROUP, ThingKind.MEMO, ThingKind.TODO) && x != Twig.TOP) DockTap(Glyph.PEN, "고치기") { i.naming = x }
+            if (t.kind in listOf(ThingKind.TEXT, ThingKind.GROUP, ThingKind.MEMO, ThingKind.TODO) && x != Twig.TOP) DockTap(Glyph.PEN, "고치기") { if (t.kind == ThingKind.MEMO) i.amend(t) else i.naming = x }
             if (x != Twig.TOP && x != Twig.LOOSE && t.kind !in listOf(ThingKind.TODO, ThingKind.EVENT, ThingKind.WORK, ThingKind.INK)) { DockTap(Glyph.BOX_DONE, "할 일로") { i.toTodo(x) }; DockTap(Glyph.CALENDAR, "일정으로") { i.toEvent(x) } }
             if (x != m.tree.it) DockTap(Glyph.TRASH, "지우기", color = p.sun) { i.cut(x) }
         }

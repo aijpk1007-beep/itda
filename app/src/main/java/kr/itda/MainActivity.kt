@@ -408,7 +408,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             kr.itda.core.ThingKind.MEMO -> if (t.own) ie.naming = t.id else s.memo(t.ref)?.let { s.sheet = Sheet.MemoEdit(it.id) }
             kr.itda.core.ThingKind.DATE -> runCatching { LocalDate.parse(t.ref) }.getOrNull()?.let { s.sheet = null; s.tab = 1; s.openDay(it, true) }
             kr.itda.core.ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.let { s.sheet = Sheet.Work(it.day) }
-            kr.itda.core.ThingKind.PHOTO, kr.itda.core.ThingKind.CLIP -> ie.photo = t
+            kr.itda.core.ThingKind.PHOTO, kr.itda.core.ThingKind.CLIP -> ie.see(t)
             else -> if (t.web) { val u = t.ref; s.sheet = null; s.tab = 4; if (ie.id == null) ie.live.firstOrNull { it.holds(t.id) }?.let { ie.open(it.id) }; ie.url = u; ie.mapOn = false; ie.sel = null; ie.panel = kr.itda.ui.ieum.Source.NET } else t.place?.let { books.open(it.tie()) }
         } }
     }

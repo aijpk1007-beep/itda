@@ -265,7 +265,7 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
         val (w, h) = paper ?: return@Column
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(w / h).then(if (!cut) Modifier else Modifier.semantics { contentDescription = "오려 올 쪽" }.cutting(m.pageId, w, h, free, sel, p.tabs[4], scroll) { sel = it })) {
-                TieCard(whole.place!!.tie(), Modifier.fillMaxSize()); val k = maxWidth / w
+                TieCard(whole.place!!.tie(), Modifier.fillMaxSize(), true); val k = maxWidth / w
                 if (cut) sel?.let(::decodeArea)?.firstOrNull()?.let { b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).carry(i, "cut$b", wide, { listOfNotNull(part()) }, "오린 조각") {}) }
                 else lines.orEmpty().forEach { (boxes, text) -> val t = Thing.quote(text, m.copy(area = boxes.encodeArea()).place()); val on = i.pick.any { it.id == t.id }; boxes.forEachIndexed { n, b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).clip(RoundedCornerShape(3.dp)).background(if (on) p.tabs[4].copy(alpha = .28f) else Color.Transparent).carry(i, t.id + n, wide, { i.with(t) }, if (n == 0) text else "") { i.flip(t) }) } }
             }

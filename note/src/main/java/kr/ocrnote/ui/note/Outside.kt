@@ -169,7 +169,7 @@ suspend fun NotesModel.savePart(noteId: String, pageId: String, area: String, to
 private class Seen(val sheet: Sheet?)
 /** 쪽을 작은 그림으로 보인다. 칸보다 길면 위쪽만 보이고, 그 쪽이 없어졌으면 [gone]을 보인다 */
 @Composable
-fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any?, modifier: Modifier, area: String? = null, gone: @Composable () -> Unit) {
+fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any?, modifier: Modifier, area: String? = null, /** 왼쪽 위를 키우지 않고 쪽 전체가 칸에 들어오게 한다 */ whole: Boolean = false, gone: @Composable () -> Unit) {
     val seen by produceState<Seen?>(null, noteId, pageId, version) { value = Seen(if (pageId == null) model.lastSheet(noteId) else model.sheetOf(noteId, pageId)) }
     OcrNoteTheme(LocalPalette.current.dark) {
         BoxWithConstraints(modifier.clipToBounds(), Alignment.TopStart) {
@@ -186,6 +186,9 @@ fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any
                     if (loop.isEmpty()) this@drawWithContent.drawContent() else clipPath(loopPath(loop, scale.toPx(), (x + scale * pad - scale * part.x).toPx(), (y + scale * pad - scale * part.y).toPx())) { this@drawWithContent.drawContent() } } }) {
                     Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(x + scale * pad - scale * part.x, y + scale * pad - scale * part.y)) { CompositionLocalProvider(LocalSharp provides PaperBox(part.x - pad, part.y - pad, part.w + 2 * pad, part.h + 2 * pad)) { PaperSheet(sheet, model, w, preview = true) } }
                 }
+            } else if (sheet != null && whole) {
+                val w = minOf(maxWidth, maxHeight * (sheet.page.width / sheet.page.height))
+                Box(Modifier.fillMaxSize(), Alignment.Center) { PaperSheet(sheet, model, w, preview = true) }
             } else seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { CompositionLocalProvider(LocalSharp provides PaperBox(0f, 0f, s.sheet.page.width / 1.45f, s.sheet.page.width / 1.45f * shape)) { PaperSheet(s.sheet, model, room, preview = true) } } }
         }
     }

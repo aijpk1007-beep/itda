@@ -97,7 +97,7 @@ class IeumScreenTest {
     }
 
     @Test fun `판은 읽을 수 있는 크기로 열리고 화면 밖 카드를 알려 준다`() {
-        open(); c.activity.getSharedPreferences("screen", 0).edit().putBoolean("boardHint", true).putString("boardAt i1", "todo:t1").apply(); c.runOnIdle { ie.open("i1") }; settle(); assertTrue(ie.camera().zoom >= .8f); c.onNodeWithText("책상").assertDoesNotExist(); shot("ie-p-read")
+        open(); c.activity.getSharedPreferences("screen", 0).edit().putBoolean("boardHint2", true).putString("boardAt i1", "todo:t1").apply(); c.runOnIdle { ie.open("i1") }; settle(); assertTrue(ie.camera().zoom >= .8f); c.onNodeWithText("책상").assertDoesNotExist(); shot("ie-p-read")
         val screen = at("이음판"); assertTrue(screen.contains(at("카드 점검표 가져오기").center))
         // 오른쪽 숫자를 누르면 그쪽 카드가 보인다
         val right = c.onNode(hasContentDescription("오른쪽 카드", substring = true)); val n = right.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first(); right.performClick(); settle(); shot("ie-p-edge")
@@ -228,5 +228,32 @@ class IeumScreenTest {
         drag(b.bottomRight, b.bottomRight + Offset(b.width, b.height)); assertEquals(w0 * 2, wide(ie, t.id).first, w0 * .12f); shot("ie-$k-inkbig")
         // 다시 읽어도 그대로다
         val back = Ieum.read("i2", "", ie.now!!.body()); assertEquals(ie.now!![t.id], back[t.id])
+    }
+
+    @Test fun `카드를 누르면 먼저 크게 보이고 한 번 더 눌러야 고친다`() = look("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 카드를 누르면 먼저 크게 보인다`() = look("t")
+    @Test @Config(qualifiers = "ko-rKR-w800dp-h390dp-land-420dpi") fun `눕힌 휴대폰에서 카드를 누르면 먼저 크게 보인다`() = look("l")
+    private fun look(k: String) {
+        val s = open(); val f = java.io.File(c.activity.filesDir, "photos/ex.jpg"); f.parentFile!!.mkdirs(); android.graphics.Bitmap.createBitmap(600, 400, android.graphics.Bitmap.Config.ARGB_8888).also { b -> val g = android.graphics.Canvas(b); g.drawColor(0xFF9EC5D6.toInt()); g.drawCircle(300f, 200f, 120f, android.graphics.Paint().apply { color = 0xFFF2C14E.toInt() }); f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it) } }
+        c.runOnIdle { ie.open("i1"); ie.place(listOf(Thing("ph", ThingKind.PHOTO, "분전함 앞", "photo:ex", ratio = 1.5f)), Pt(40f, 420f)) }; settle(); assertTrue(ie.now!!["ph"] != null)
+        fun big() = c.onAllNodesWithContentDescription("크게 보기").fetchSemanticsNodes().size
+        fun press(id: String) { val o = ie.camera().on(IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, id)!!.mid) + ie.desk.topLeft; assertTrue("$id $o ${ie.desk}", ie.desk.contains(o)); c.onRoot().performTouchInput { down(o); advanceEventTime(60); up() }; settle() }
+        fun fit() { c.runOnIdle { ie.sel = null; ie.flash = emptySet(); ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 40f, 90f, 1f) }; settle() }
+        // 메모. 닫으면 고른 채로 남아 크기를 바꾸거나 이을 수 있다
+        fit(); press("memo:n2"); assertEquals(1, big()); assertNull(s.sheet); assertNull(ie.naming); shot("lk-$k-memo"); label("크게 보기 닫기"); assertEquals(0, big()); assertEquals("memo:n2", ie.sel)
+        c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertNull(ie.sel); press("memo:n2"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(0, big()); assertEquals("i1", ie.id); fit(); press("q"); c.onRoot().performTouchInput { click(Offset(width * .5f, height * .97f)) }; settle(); assertEquals(0, big()); assertEquals("q", ie.sel)
+        // 글을 한 번 더 누르거나 고치기를 눌러야 고친다
+        fit(); press("x"); assertEquals(1, big()); hit("고치기"); assertEquals("x", ie.naming); assertEquals(0, big()); c.onNodeWithContentDescription("이름").performTextReplacement("12시까지 끝내기"); hit("저장"); assertEquals("12시까지 끝내기", ie.now!!["x"]!!.text)
+        fit(); press("x"); c.onAllNodesWithText("12시까지 끝내기").onLast().performClick(); settle(); assertEquals("x", ie.naming); c.runOnIdle { ie.unname() }; settle()
+        fit(); press("memo:n2"); hit("고치기"); assertEquals("n2", (s.sheet as kr.itda.ui.cal.Sheet.MemoEdit).id); shot("lk-$k-edit"); c.runOnIdle { s.sheet = null }; settle()
+        for (x in listOf("event:d", "todo:t1", "p", "q", "w", "ph")) { fit(); press(x); assertEquals(x, 1, big()); assertNull(x, s.sheet); assertNull(ie.panel); shot("lk-$k-${x.substringBefore(':')}"); c.runOnIdle { ie.big = null }; settle() }
+        // 사진은 두 번 톡톡 치면 더 커진다
+        press("ph"); c.onNodeWithContentDescription("큰 그림").performTouchInput { doubleClick(Offset(width * .3f, height * .3f)) }; settle(); assertEquals("250%", c.onNodeWithContentDescription("큰 그림").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]); shot("lk-$k-zoom"); hit("설명 고치기"); assertEquals("ph", ie.naming); c.runOnIdle { ie.unname() }; settle()
+        // 꾹 누르면 고르기만 하고, 묶음도 고르기만 한다
+        fit(); val o = ie.camera().on(IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, "x")!!.mid) + ie.desk.topLeft; c.onRoot().performTouchInput { down(o); advanceEventTime(700); up() }; settle(); assertEquals("x", ie.sel); assertEquals(0, big())
+        c.onNodeWithContentDescription("묶음 챙길 것").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(); assertEquals("g1", ie.sel); assertEquals(0, big())
+        // 마인드맵에서는 고른 가지를 한 번 더 누르면 크게 보인다
+        c.runOnIdle { ie.sketch(); ie.adopt() }; settle(); assertTrue(ie.mapOn); fun leaf() = c.onAllNodes(hasContentDescription("가지 펌프 소음", substring = true)).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        leaf(); settle(); assertEquals("memo:n2", ie.sel); assertEquals(0, big()); leaf(); settle(); assertEquals(1, big()); shot("lk-$k-map")
     }
 }

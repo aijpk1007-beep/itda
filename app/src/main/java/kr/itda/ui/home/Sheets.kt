@@ -121,7 +121,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
     when (x) {
         is Sheet.Card -> s.event(x.eventId)?.let { Card(s, it) }
         is Sheet.FlowEdit -> FlowEditor(s, x.eventId)
-        is Sheet.MemoEdit -> s.memo(x.id)?.let { MemoEditor(s, it, x.more) }
+        is Sheet.MemoEdit -> s.memo(x.id)?.let { MemoEditor(s, it, x.more, x.write) }
         is Sheet.Place -> s.memo(x.memoId)?.let { Place(s, it, x.more) }
         is Sheet.PlaceBook -> TieSteps(s, x)
         is Sheet.Knot -> KnotSheet(s, x)
@@ -277,7 +277,7 @@ private fun FlowEditor(s: CalState, id: String?) {
 // ---- 메모
 
 @Composable
-private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
+private fun MemoEditor(s: CalState, m: Memo, more: Boolean, write: Boolean = false) {
     val p = LocalPalette.current
     var v by remember(m.id) {
         val t = MemoText.toScreen(m.text)
@@ -290,7 +290,7 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean) {
     fun fresh() = m.copy(text = MemoText.toStore(v.text))
     // 창을 닫으면 저장한다. 뗀 메모는 다시 만들지 않는다
     DisposableEffect(m.id) { onDispose { if (s.memo(m.id) != null) store() } }
-    LaunchedEffect(m.id) { if (more) ask.requestFocus() }
+    LaunchedEffect(m.id) { if (more || write) ask.requestFocus() }
 
     Title("메모")
     T("${dateText(m.written)}에 씀" + if (s.free(m)) m.day?.let { ", ${dateText(it)}에 둠" }.orEmpty() else s.nameOf(m.eventId)?.let { ", ${it}에 이어짐" }.orEmpty(), 13.sp, Modifier.padding(bottom = 8.dp), p.mut)

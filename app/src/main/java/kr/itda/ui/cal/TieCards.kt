@@ -60,7 +60,7 @@ fun tiedTitle(x: Tied) = if (x is Tie) LocalBooks.current?.title(x) ?: x.title e
 
 /** 이음 하나의 작은 그림. 메모는 쪽지, 공책과 교재는 그 쪽 그대로다 */
 @Composable
-fun TieCard(x: Tied, modifier: Modifier) {
+fun TieCard(x: Tied, modifier: Modifier, /** 쪽 전체를 보인다. 자리를 골라 오릴 때와 크게 볼 때 */ whole: Boolean = false) {
     val p = LocalPalette.current
     if (x is Memo) return SlipCard(x, modifier)
     x as Tie
@@ -72,7 +72,7 @@ fun TieCard(x: Tied, modifier: Modifier) {
         when {
             books == null || books.all == null -> {}
             books.lost(x) -> { val why = if (trashed) "휴지통에 있음" else "원본 없음"; if (x.area == null) Lost(why) else Kept(x, why) }
-            else -> PagePicture(books.model, x.noteId, x.pageId, books.all[x.noteId]?.updatedAt, Modifier.fillMaxSize(), x.area) { if (x.area == null) Lost("원본 없음") else Kept(x, "원본 없음") }
+            else -> PagePicture(books.model, x.noteId, x.pageId, books.all[x.noteId]?.updatedAt, Modifier.fillMaxSize(), x.area, whole) { if (x.area == null) Lost("원본 없음") else Kept(x, "원본 없음") }
         }
     }
 }

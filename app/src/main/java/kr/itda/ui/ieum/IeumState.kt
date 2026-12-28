@@ -173,14 +173,14 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         deskOn = flash.isEmpty() && if (x.desk.empty) x.pans.all { it.empty } && x.map == null else !x.desk.board
         noteOnly = x.desk.doc == null && x.desk.note != null
     }
-    private fun calm() { sel = null; cord = null; coloring = null; tying = null; trial = null; hand = Hand.MOVE; pick = emptyList(); quiet = false; pre = null; spreading = null; naming = null; files = false; tall = false; shown = null; onlyUnsure = false }
+    private fun calm() { sel = null; cord = null; coloring = null; tying = null; trial = null; hand = Hand.MOVE; pick = emptyList(); quiet = false; pre = null; spreading = null; naming = null; big = null; files = false; tall = false; shown = null; onlyUnsure = false }
     fun close() { id = null; panel = null; calm() }
     fun turn(p: Int) { page = p; calm() }
     fun look(map: Boolean) { mapOn = map; calm(); if (map) panel = null }
     /** 뒤로. 열린 것이 있으면 그것부터 닫는다 */
     fun back(): Boolean {
         when {
-            photo != null -> photo = null
+            big != null -> big = null
             naming != null -> unname()
             files -> files = false
             pre != null -> pre = null
@@ -200,7 +200,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     }
 
     /** 이음에서 나가기 전에 닫을 것이 열려 있다 */
-    val layered: Boolean get() = photo != null || naming != null || files || pre != null || spreading != null || quiet || pick.isNotEmpty() || panel != null || sel != null || cord != null || hand != Hand.MOVE || shown != null
+    val layered: Boolean get() = big != null || naming != null || files || pre != null || spreading != null || quiet || pick.isNotEmpty() || panel != null || sel != null || cord != null || hand != Hand.MOVE || shown != null
 
     // ---- 고치기와 되돌리기
     private fun put(l: List<Ieum>, gone: List<String> = emptyList()) { val ids = l.mapTo(HashSet()) { it.id } + gone; if (Ieum.BOX in ids) box = l.first { it.id == Ieum.BOX }; all = all.filter { it.id !in ids } + l.filter { it.id != Ieum.BOX }; save(l, gone) }
@@ -229,7 +229,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     /** 나란히의 오른쪽을 이음판이나 노트로 바꾼다 */
     fun turnBeside(on: Boolean) { if (now?.desk?.beside == on) return; calm(); panel = null; mapOn = false; desk { it.copy(beside = on) } }
     /** 나란히 편 문서에서 온 카드인지 보고, 그렇다면 그 자리로 간다 */
-    var tapped: ((Thing) -> Unit)? = null
+    var tapped: ((Thing) -> Boolean)? = null
     /** 놓인 카드를 찾아가 반짝인다 */
     fun point(x: String) { val at = now?.pans?.indexOfFirst { x in it.spots } ?: -1; if (at < 0) return; if (at != page) turn(at); sel = null; flash = setOf(x); showFlash() }
     fun turnDesk(on: Boolean) { if (deskOn == on) return; deskOn = on; calm(); panel = null; mapOn = false; desk { it.copy(board = !on) } }
@@ -532,8 +532,27 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     }
     fun ofEvent(e: String) = linked { it.kind == ThingKind.EVENT && it.ref == e }
     fun ofPage(note: String, page: String?) = linked { (it.kind == ThingKind.PAGE || it.kind == ThingKind.QUOTE) && it.ref == note && (page == null || it.pageId == null || it.pageId == page) }
-    /** 크게 보는 사진 */
-    var photo by mutableStateOf<Thing?>(null)
+    /** 크게 보는 카드. 고치는 것은 여기서 한 번 더 눌러야 한다 */
+    var big by mutableStateOf<Thing?>(null)
+    /** 크게 보기가 커지기 시작하는 자리. 모르면 가운데에서 나온다 */
+    var bigFrom: androidx.compose.ui.geometry.Rect? = null
+    fun see(t: Thing, from: androidx.compose.ui.geometry.Rect? = null) { bigFrom = from; big = t }
+    /** 판의 카드를 눌렀다. 묶음은 고르기만 하고, 나란히 편 문서의 것이면 먼저 그 자리로 간다. 나머지는 고르면서 크게 보인다 */
+    fun press(x: String) {
+        val i = now ?: return; val t = i[x] ?: return; cord = null; coloring = null; val again = sel == x
+        if (t.kind == ThingKind.GROUP) { sel = if (again) null else x; return }
+        sel = x; if (!again && tapped?.invoke(t) == true) return
+        val c = camera(); see(t, IeumDesk(i.things, sizes).room(pan, x)?.let { r -> androidx.compose.ui.geometry.Rect(c.on(Pt(r.x, r.y)), c.on(Pt(r.right, r.bottom))).translate(desk.topLeft) })
+    }
+    /** 고칠 것이 있는 카드. 쪽과 옮겨 온 글은 원본에서 고친다 */
+    fun canAmend(t: Thing) = !lost(t) && t.kind in listOf(ThingKind.MEMO, ThingKind.TEXT, ThingKind.TODO, ThingKind.EVENT, ThingKind.WORK, ThingKind.PHOTO, ThingKind.INK)
+    fun amend(t: Thing) { big = null; when (t.kind) {
+        ThingKind.MEMO -> if (t.own) naming = t.id else s.sheet = kr.itda.ui.cal.Sheet.MemoEdit(t.ref!!, write = true)
+        ThingKind.TEXT, ThingKind.PHOTO -> naming = t.id
+        ThingKind.EVENT -> s.event(t.ref)?.let(s::edit)
+        ThingKind.INK -> { sel = null; mapOn = false; panel = null; hand = Hand.PEN }
+        else -> goTo(t)
+    } }
     /** 보던 웹 주소 */
     var url: String? = null
     /** 노트와 문서 위의 이음을 접었는지 */

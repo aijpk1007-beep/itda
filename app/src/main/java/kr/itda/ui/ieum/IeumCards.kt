@@ -161,10 +161,10 @@ fun inkPath(l: List<Float>, k: Float = 1f, dx: Float = 0f, dy: Float = 0f) = Pat
 }
 
 @Composable
-fun FilePicture(t: Thing, modifier: Modifier, /** 칸에 맞게 늘인다. 판에서 옆으로 늘린 사진이 잘리지 않는다 */ fill: Boolean = false) {
+fun FilePicture(t: Thing, modifier: Modifier, /** 칸에 맞게 늘인다. 판에서 옆으로 늘린 사진이 잘리지 않는다 */ fill: Boolean = false, /** 크게 볼 때. 자르지 않고 더 또렷하게 읽는다 */ big: Boolean = false) {
     val p = LocalPalette.current; val f = t.file(LocalContext.current)
-    val image by produceState<Pair<Boolean, ImageBitmap?>>(false to null, f.path) { value = true to withContext(Dispatchers.IO) { runCatching { small(f)?.asImageBitmap() }.getOrNull() } }
-    Box(modifier.background(p.s2), Alignment.Center) { val b = image.second; if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = if (fill && t.ratio in .45f..4.5f) ContentScale.FillBounds else ContentScale.Crop) else if (image.first) T("그림 없음", 12.sp, color = p.mut) }
+    val image by produceState<Pair<Boolean, ImageBitmap?>>(false to null, f.path, big) { value = true to withContext(Dispatchers.IO) { runCatching { small(f, if (big) 2400 else 900)?.asImageBitmap() }.getOrNull() } }
+    Box(modifier.background(p.s2), Alignment.Center) { val b = image.second; if (b != null) Image(b, null, Modifier.fillMaxSize(), contentScale = if (big) ContentScale.Fit else if (fill && t.ratio in .45f..4.5f) ContentScale.FillBounds else ContentScale.Crop) else if (image.first) T("그림 없음", 12.sp, color = p.mut) }
 }
 private fun small(f: File, limit: Int = 900): android.graphics.Bitmap? {
     if (!f.exists()) return null

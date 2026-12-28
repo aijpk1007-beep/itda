@@ -109,7 +109,7 @@ fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, pen: BoardPen?, p
         { at -> if (at == null) { i.held = null; i.over = null } else i.hover(emptyList(), at) },
         { m, text, at -> val pl = m.tie().place; i.hover(listOf(if (text.isEmpty()) Thing.page(pl) else Thing.quote(text, pl)), at); i.drop() },
         { n, page -> i.now?.things?.values.orEmpty().filter { t -> t.ref == n && t.pageId == page && t.area != null && i.now!!.pans.any { t.id in it.spots } }.map { it.id to it.area!! } }, i::point) }
-    DisposableEffect(board, doc) { i.tapped = if (board == null) null else { t -> t.place?.takeIf { it.noteId == doc && it.pageId != null && r.both && !i.noteOnly }?.let { r.open(it.noteId, it.pageId, it.area) } }; onDispose { i.tapped = null } }
+    DisposableEffect(board, doc) { i.tapped = if (board == null) null else { t -> t.place?.takeIf { it.noteId == doc && it.pageId != null && r.both && !i.noteOnly }?.let { r.open(it.noteId, it.pageId, it.area); true } ?: false }; onDispose { i.tapped = null } }
     /** 책상에서 연 것은 모두 이 프로젝트의 것이 된다. 들어올 때 이미 열려 있던 다른 자료는 세지 않는다 */
     LaunchedEffect(i.id) {
         val d = i.now?.desk ?: return@LaunchedEffect
@@ -228,7 +228,7 @@ private fun Tree(i: IeumState, notes: NotesModel, modifier: Modifier) {
                         if (!t.doc && !gone(t)) { val l by produceState(emptyList<Piece>(), t.ref, books?.all?.get(t.ref)?.updatedAt) { value = runCatching { notes.pieces(t.ref) }.getOrDefault(emptyList()) }
                             l.forEach { c -> line("", depth + 1, if (c.table) Glyph.TABLE else Glyph.CUT, p.mut, c.text, end = "${c.page + 1}쪽") { i.spread(notes, t.ref, false, name(t), c.pageId) } } }
                     }
-                    for (m in memos.filter { d.put[it.id] == folder }) key(m.id) { line("m:${m.id}", depth, Glyph.MEMO, p.slipMut, i.title(m).ifBlank { "빈 메모" }, hand = true, more = { i.s.sheet = Sheet.DeskRow("m:${m.id}") }) { i.files = false; if (m.own) i.naming = m.id else i.goTo(m) } }
+                    for (m in memos.filter { d.put[it.id] == folder }) key(m.id) { line("m:${m.id}", depth, Glyph.MEMO, p.slipMut, i.title(m).ifBlank { "빈 메모" }, hand = true, more = { i.s.sheet = Sheet.DeskRow("m:${m.id}") }) { i.files = false; i.see(m) } }
                 }
                 inside(null, 0)
                 if (d.items.isEmpty() && d.folders.isEmpty() && memos.isEmpty()) T("위의 ＋로 노트, 메모, PDF를 넣으세요. 이 프로젝트에서 만들거나 연 것이 여기에 모여요.", 13.5.sp, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), p.mut)
@@ -275,7 +275,7 @@ fun ColumnScope.DeskRowSheet(i: IeumState, ref: String) {
     val here = if (memo != null) d.put[memo.id] else item?.folder; val title = memo?.let(i::title) ?: item?.let { t -> books?.all?.get(t.ref)?.let { books.name(it) } ?: t.name } ?: return
     fun move(to: String?) { s.sheet = null; val name = d.folders.firstOrNull { it.id == to }?.name; i.desk(if (name != null) "‘$name’ 폴더로 옮겼어요" else "폴더 밖으로 꺼냈어요") { o -> if (memo != null) o.copy(put = if (to == null) o.put - memo.id else o.put + (memo.id to to)) else o.move2(ref, to) } }
     Title(title)
-    if (memo != null) Next("고치기", Glyph.PEN) { s.sheet = null; i.files = false; if (memo.own) i.naming = memo.id else i.goTo(memo) } else Next("이름 바꾸기", Glyph.PEN) { s.sheet = Sheet.DeskName(ref, false) }
+    if (memo != null) Next("고치기", Glyph.PEN) { s.sheet = null; i.files = false; i.amend(memo) } else Next("이름 바꾸기", Glyph.PEN) { s.sheet = Sheet.DeskName(ref, false) }
     d.folders.filter { it.id != here }.forEach { f -> Next("‘${f.name}’로 옮기기", Glyph.FOLDER) { move(f.id) } }
     if (d.folders.isEmpty()) Next("새 폴더 만들기", Glyph.FOLDER) { s.sheet = Sheet.DeskName(null, true) }
     if (here != null) Next("폴더 밖으로 꺼내기", Glyph.ROW_OUT) { move(null) }

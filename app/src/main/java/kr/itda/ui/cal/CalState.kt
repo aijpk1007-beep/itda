@@ -78,7 +78,7 @@ sealed interface Sheet {
     /** null이면 일정 창에서 적고 있는 새 일정의 flow */
     data class FlowEdit(val eventId: String?) : Sheet
     data class Card(val eventId: String) : Sheet
-    data class MemoEdit(val id: String, val more: Boolean = false) : Sheet
+    data class MemoEdit(val id: String, val more: Boolean = false, /** 글판을 바로 올린다 */ val write: Boolean = false) : Sheet
     /** 메모를 어디에 이을지 고른다 */
     data class Place(val memoId: String, /** 지금 자리를 두고 한 곳 더 */ val more: Boolean = false) : Sheet
     /** 보고 있는 공책이나 교재 쪽을 어디에 이을지 고른다 */

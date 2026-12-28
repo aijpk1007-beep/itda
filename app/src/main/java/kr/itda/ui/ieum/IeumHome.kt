@@ -111,7 +111,7 @@ internal fun Narrow(i: IeumState, modifier: Modifier, beside: Boolean, photos: (
 @Composable
 fun IeumOver(i: IeumState, span: androidx.compose.ui.unit.Dp) {
     i.naming?.let { NameThing(i, it) }
-    i.photo?.let { t -> Box(Modifier.fillMaxSize().background(Color(0xCC000000)).tap("닫기") { i.photo = null }.padding(18.dp), Alignment.Center) { FilePicture(t, Modifier.fillMaxWidth().widthIn(max = 700.dp).height((span - 36.dp).coerceAtMost(700.dp) / t.ratio.coerceIn(.4f, 3f))) } }
+    IeumLook(i)
 }
 
 // ---- 모든 이음
