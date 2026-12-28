@@ -1,5 +1,9 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.graphicsLayer
@@ -191,11 +195,15 @@ private data class Quad(val g: Glyph, val a: String, val b: String, val go: () -
 fun ColumnScope.IeumMenuSheet(i: IeumState, id: String) {
     val x = i.all.firstOrNull { it.id == id } ?: return; val s = i.s; fun done(f: () -> Unit) { s.sheet = null; f() }
     Title(x.name); Next("이름 바꾸기", Glyph.PEN) { s.sheet = Sheet.IeumName(id) }; Next(if (x.pinned) "고정 풀기" else "맨 앞에 고정", Glyph.UP) { done { i.pin(id) } }; Next("복제", Glyph.COPY) { done { i.copy(id) } }
-    if (i.id == id && !i.mapOn) { Next("가지런히 놓기", Glyph.PAGES) { done { i.tidy() } }; Next(if (x.map == null) "마인드맵으로 만들기" else "마인드맵 보기", Glyph.BRANCH) { done { if (x.map == null) i.sketch() else i.look(true) } }; if (x.map != null) Next("지금 판으로 마인드맵 다시 만들기", Glyph.LOOP) { done { i.sketch() } }
-        Next("보기만 하기", Glyph.EYE) { done { i.panel = null; i.sel = null; i.hand = Hand.MOVE; i.quiet = true } }
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T("카드를 누르면", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); kr.itda.ui.Segments(listOf(true to "크게 보기", false to "고르기만"), s.prefs.ties.big) { v -> s.set(s.prefs.copy(ties = s.prefs.ties.copy(big = v))) } }
+    // 이음판이 보일 때 자주 쓰는 것은 판 위의 도구 줄에 있다
+    val board = i.id == id && !i.mapOn && !i.deskOn
+    if (board && x.map != null) Next("지금 판으로 마인드맵 다시 만들기", Glyph.LOOP) { done { i.sketch() } }
+    if (i.id == id && !i.mapOn && !board) { Next("가지런히 놓기", Glyph.PAGES) { done { i.tidy() } }; Next(if (x.map == null) "마인드맵으로 만들기" else "마인드맵 보기", Glyph.BRANCH) { done { if (x.map == null) i.sketch() else i.look(true) } }; if (x.map != null) Next("지금 판으로 마인드맵 다시 만들기", Glyph.LOOP) { done { i.sketch() } }
+        Next("보기만 하기", Glyph.EYE) { done { i.watch() } }
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T("카드를 누르면", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); kr.itda.ui.Segments(listOf(true to "크게 보기", false to "고르기만"), s.prefs.ties.big) { v -> s.set(s.prefs.copy(ties = s.prefs.ties.copy(big = v))) } } }
+    if (i.id == id && !i.mapOn) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { T("이음판에서 쓴 메모", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); kr.itda.ui.Segments(listOf(false to "이음판에만", true to "Home에도"), s.prefs.ties.memoHome) { v -> s.set(s.prefs.copy(ties = s.prefs.ties.copy(memoHome = v))) } } }
-    if (i.id == id) { Next("판 하나 더", Glyph.ADD) { done { i.addPan(); i.look(false) } }; if (x.pans.size > 1) Next("이 판 지우기", Glyph.TRASH) { done { i.look(false); i.dropPan() } }
+    if (i.id == id) { if (!board) Next("판 하나 더", Glyph.ADD) { done { i.addPan(); i.look(false) } }; if (x.pans.size > 1) Next("이 판 지우기", Glyph.TRASH) { done { i.look(false); i.dropPan() } }
         if (x.map?.many == true) Next(if (x.map!!.apart) "주제를 하나로 모으기" else "주제마다 나누기", Glyph.BRANCH) { done { i.editMap { it.copy(apart = !it.apart) } } } }
     Next("휴지통으로", Glyph.TRASH) { done { i.trash(id) } }
 }
@@ -234,20 +242,42 @@ private fun NameLine(i: IeumState) {
 
 // ---- 판과 마인드맵
 
+private val ShelfHigh = 62.dp
+/** 판 위의 도구 줄. 판에서 자주 쓰는 것만 있다. 위로 밀거나 끝의 화살표로 접고, 남은 손잡이로 편다. 판의 카드는 화면의 제자리에 그대로 있다 */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.Shelf(i: IeumState, open: Boolean, wide: Boolean) {
+    val p = LocalPalette.current; val x = i.now ?: return; val o = i.s.prefs.ties; val high = with(LocalDensity.current) { ShelfHigh.toPx() }; val far = high / 4; var by by remember { mutableFloatStateOf(0f) }
+    fun set(on: Boolean) { by = 0f; if (on == open) return; i.camera().move(Offset(0f, if (on) -high else high)); i.s.set(i.s.prefs.copy(ties = i.s.prefs.ties.copy(tools = on))) }
+    AnimatedVisibility(open, enter = slideInVertically(tween(200)) { -it }, exit = slideOutVertically(tween(200)) { -it }) {
+        Row(Modifier.fillMaxWidth().height(ShelfHigh).background(p.bg).pulls(true, stop = { v -> if (by < -far || v < -900) set(false); by = 0f }) { by += it }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                Tool(Glyph.MEMO, "새 메모") { if (!wide) i.panel = null; i.newMemo() }; Split()
+                Tool(Glyph.NEAT, "가지런히", able = i.pan.spots.size > 1) { i.tidy() }; Tool(Glyph.BRANCH, "마인드맵") { if (x.map == null) i.sketch() else i.look(true) }; Tool(Glyph.ENLARGE, "판 더하기") { i.addPan() }; Split()
+                Tool(Glyph.EYE, "보기만") { i.watch() }; Tool(Glyph.FULL, "누르면 크게", on = o.big) { i.s.set(i.s.prefs.copy(ties = i.s.prefs.ties.copy(big = !o.big))) }
+            }
+            IconTap(Glyph.UP, "도구 줄 접기", size = 16.dp, box = 42.dp, color = p.mut) { set(false) }
+        }
+    }
+    if (!open) Box(Modifier.align(Alignment.TopCenter).size(76.dp, 30.dp).pulls(true, stop = { v -> if (by > far || v > 900) set(true); by = 0f }) { by += it }.tap { set(true) }.semantics { contentDescription = "도구 줄 펴기" }, Alignment.TopCenter) {
+        Box(Modifier.size(64.dp, 24.dp).shadow(4.dp, RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp)).background(p.sf), Alignment.Center) { Icon(Glyph.DOWN, 14.dp, p.mut) } }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
     val tap = if (wide) 46.dp else 42.dp
     val p = LocalPalette.current; val x = i.now ?: return; val o = i.s.prefs.ties
     Column(Modifier.fillMaxSize()) {
-        // 판에서는 줄을 더 두지 않는다. 드문 일은 ⋯에 있다
+        // 자주 쓰는 것은 판 위의 도구 줄에, 드문 일은 ⋯에 있다
         if (!i.quiet && !i.full && (i.mapOn || x.pans.size > 1)) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Arrangement.Center) {
             if (i.mapOn) Box(Modifier.height(48.dp), Alignment.Center) { Segments(listOf(false to "판", true to "마인드맵"), i.mapOn) { if (it != i.mapOn) i.look(it) } }
             if (i.mapOn && x.map != null) { IconTap(if (i.list) Glyph.BRANCH else Glyph.DOTS, if (i.list) "그림으로" else "목록으로", size = 20.dp, box = tap) { i.list = !i.list; i.sel = null }; IconTap(Glyph.EYE, "가리기", size = 20.dp, box = tap, color = if (i.shown != null) p.tabs[4] else p.ink) { i.sel = null; if (i.shown == null) i.shown = emptySet() else { i.shown = null; i.onlyUnsure = false } }
                 Quiet(if (wide) "모두 판에 펼치기" else "펼치기", g = Glyph.PAGES, soft = true) { i.spreading = x.map!!.tree.it } }
             if (!i.mapOn) x.pans.forEachIndexed { n, q -> Box(Modifier.height(48.dp).tap { i.turn(n) }.semantics { selected = n == i.page }, Alignment.Center) { T(q.name, 14.sp, Modifier.clip(RoundedCornerShape(11.dp)).background(if (n == i.page) p.tabsB[4] else p.s2).padding(horizontal = 12.dp, vertical = 8.dp), if (n == i.page) p.tabs[4] else p.ink, FontWeight.Medium, 1) } }
         }
+        val bar = !i.mapOn && !i.quiet && !i.full; val low = kr.itda.ui.LocalSpace.current.low; val spread = bar && (o.tools ?: (wide && !low))
         Box(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.fillMaxSize().padding(top = if (spread) ShelfHigh else 0.dp)) {
             if (i.mapOn) IeumMap(i, wide)
             else if (wide && (LocalConfiguration.current.screenWidthDp >= 720 || kr.itda.ui.LocalSpace.current.low)) Box(Modifier.fillMaxSize()) {
                 // 경계를 끌면 폭이 바뀐다. 다음에 열 때도 그 폭이다
@@ -270,8 +300,10 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
                 } }
                 else if (!i.quiet) kr.ocrnote.ui.note.SideTab(o.left, "넣기 펴기", Modifier.align(androidx.compose.ui.BiasAlignment(if (o.left) -1f else 1f, -.5f)), stop = { v -> if ((if (o.left) v else -v) > 0) i.panel = last ?: Source.CAL }) { i.panel = last ?: Source.CAL }
             } else Narrow(i, Modifier, wide, photos, wide)
+            }
+            if (bar) Shelf(i, spread, wide)
             val fresh = i.fresh
-            if (x.map != null && !i.mapOn && fresh.isNotEmpty() && i.panel == null && !i.quiet && i.sel == null) Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).shadow(6.dp, RoundedCornerShape(15.dp)).background(p.bg).hold().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { T("새로 넣은 ${fresh.size}개", 14.sp, lines = 1); Quiet("마인드맵에도 넣기") { i.grow() }; IconTap(Glyph.CLOSE, "넣지 않기", size = 15.dp, box = 42.dp) { i.later() } }
+            if (x.map != null && !i.mapOn && fresh.isNotEmpty() && i.panel == null && !i.quiet && i.sel == null) Row(Modifier.align(Alignment.TopEnd).padding(top = if (spread) ShelfHigh + 10.dp else 10.dp, end = 10.dp).shadow(6.dp, RoundedCornerShape(15.dp)).background(p.bg).hold().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { T("새로 넣은 ${fresh.size}개", 14.sp, lines = 1); Quiet("마인드맵에도 넣기") { i.grow() }; IconTap(Glyph.CLOSE, "넣지 않기", size = 15.dp, box = 42.dp) { i.later() } }
         }
     }
     var root by remember { mutableStateOf(Offset.Zero) }

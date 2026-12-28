@@ -440,6 +440,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun mid(x: String) { sel = null; editPan("이 카드가 이 주제의 가운데가 돼요") { p, _ -> val near = p.reachOf(x); p.copy(mids = p.mids.filter { it !in near } + x) } }
     /** 묶음의 색이나 손글씨의 색을 바꾼다 */
     fun paint(x: String, c: kr.itda.core.EventColor) { coloring = null; edit { i -> val t = i.things.getValue(x); i.with(if (t.kind == ThingKind.GROUP) t.copy(color = IeumDesk.FIRST + c.ordinal) else { val v = (0xFF000000L or c.deep).toInt(); val o = i.pans[page].spots[x] ?: Pt(0f, 0f); strokes(t, o).let { l -> t.copy(color = v, lines = l.map { InkLine(it.id, it.x - o.x, it.y - o.y, BoardPen.painted(it.data, v)) }) } }) } }
+    /** 단추를 모두 숨기고 판만 본다 */
+    fun watch() { panel = null; sel = null; hand = Hand.MOVE; quiet = true }
     fun tidy() { sel = null; editPan("이은 것끼리 모아 줄을 맞췄어요") { p, d -> d.tidy(p) }; now?.let { camera().fit(IeumDesk(it.things, sizes).whole(pan), 60f, 90f) } }
     /** 글을 고친다. 메모와 할 일은 원본이 바뀐다 */
     fun name(x: String, text: String) {

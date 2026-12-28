@@ -420,9 +420,9 @@ private fun SetMenu(i: IeumState, desk: IeumDesk, pan: Pan, modifier: Modifier) 
     }
 }
 @Composable
-private fun Split() = Box(Modifier.padding(horizontal = 5.dp).size(1.dp, 32.dp).background(LocalPalette.current.ln))
+internal fun Split() = Box(Modifier.padding(horizontal = 5.dp).size(1.dp, 32.dp).background(LocalPalette.current.ln))
 @Composable
-private fun Tool(g: Glyph, t: String, on: Boolean = false, able: Boolean = true, color: Color = LocalPalette.current.ink, go: () -> Unit) {
+internal fun Tool(g: Glyph, t: String, on: Boolean = false, able: Boolean = true, color: Color = LocalPalette.current.ink, go: () -> Unit) {
     val p = LocalPalette.current; val c = if (on) p.tabs[4] else if (able) color else color.copy(alpha = .35f)
     Column(Modifier.widthIn(min = 52.dp).height(58.dp).clip(RoundedCornerShape(13.dp)).background(if (on) p.tabsB[4] else Color.Transparent).then(if (able) Modifier.tap(onClick = go) else Modifier).semantics(mergeDescendants = true) { selected = on; if (!able) disabled() }.padding(horizontal = 5.dp), Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(g, 21.dp, c); T(t, 12.5.sp, color = c, weight = if (on) FontWeight.Bold else FontWeight.Medium, lines = 1) }
 }
