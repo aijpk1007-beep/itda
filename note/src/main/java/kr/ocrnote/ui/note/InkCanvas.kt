@@ -470,7 +470,8 @@ internal class PageInk {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    fun Modifier.inkInput(pageId: String, scale: PageScale, model: NotesModel): Modifier {
+    fun Modifier.inkInput(pageId: String, scale: PageScale, model: NotesModel, /** 펜을 쥐지 않았다. 펜 단추와 펜 뒤쪽의 지우개만 받는다 */ rest: () -> Boolean = { model.board?.idle == true }): Modifier {
+        val resting by rememberUpdatedState(rest)
         val transform by rememberUpdatedState(scale)
         val focus = LocalFocusManager.current
         val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -495,6 +496,7 @@ internal class PageInk {
         }.pointerInput(pageId) {
             try {
                 awaitPointerEventScope {
+                    var restAt = 0L
                     var writing: PointerId? = null
                     var androidPenId: Int? = null
                     var downTime = 0L
@@ -518,8 +520,15 @@ internal class PageInk {
                         val canceled = canceledUpTime
                         canceledUpTime = null
                         val pen = event.changes.firstOrNull { it.isPen() && it.pressed }
-                        // 이음판에서 손을 골랐으면 S펜도 판을 옮긴다. 펜 단추나 펜 뒤쪽의 지우개만 받는다
-                        if (model.board?.idle == true && writing == null && !(pen != null && (pen.type == PointerType.Eraser || pen.changedToDownIgnoreConsumed() && axes?.sideButton == true && model.ink.penButton.erases))) continue
+                        // 이음판의 손, Viewer의 손과 형광펜과 발췌에서는 S펜이 쓰지 않는다. 펜 단추나 펜 뒤쪽의 지우개만 받는다
+                        var late = false
+                        if (writing == null && resting()) {
+                            val landing = pen?.changedToDownIgnoreConsumed() == true; if (landing) restAt = pen!!.uptimeMillis
+                            val button = pen != null && axes?.sideButton == true && model.ink.penButton.erases
+                            // 닿기가 버튼 누름보다 먼저 온 기기에서도 곧바로 눌리면 지운다
+                            late = button && !landing && restAt > 0 && pen!!.uptimeMillis - restAt <= PEN_LATE_BUTTON_MS
+                            if (!(pen != null && (pen.type == PointerType.Eraser || landing && button || late))) continue
+                        }
                         val finger = pen == null && event.changes.none { it.isPen() }
                         // 고른 그림에 두 손가락을 대면 쪽이 아니라 그림이 벌어지고 돈다
                         val two = event.changes.filter { it.pressed }
@@ -615,7 +624,7 @@ internal class PageInk {
                             writing = null; gesture = null; live = null
                             continue
                         }
-                        if (start != null && start.changedToDownIgnoreConsumed()) {
+                        if (start != null && (late || start.changedToDownIgnoreConsumed())) {
                             val typed = model.tables.typing != null
                             model.tables.touched()
                             if (start.type == PointerType.Touch && !(model.ink.finger && !model.player.open && !model.ink.text) && !model.ink.lasso && !model.ink.shapes && !guard.rejectFinger &&
@@ -626,7 +635,7 @@ internal class PageInk {
                                 continue
                             }
                             writing = start.id
-                            val down = axes?.takeIf { start.isPen() && it.down && it.time == start.uptimeMillis }
+                            val down = axes?.takeIf { start.isPen() && (it.down || late) && it.time == start.uptimeMillis }
                             androidPenId = down?.id
                             downTime = start.uptimeMillis
                             landed = start.position; strayed = 0f
@@ -899,7 +908,7 @@ internal class PageInk {
     }
 
     @Composable
-    fun Content(scope: BoxScope, model: NotesModel, original: Sheet, scale: PageScale, picked: Picked?, interactive: Boolean, review: TapeReview? = null, element: @Composable (Element) -> Unit) = with(scope) {
+    fun Content(scope: BoxScope, model: NotesModel, original: Sheet, scale: PageScale, picked: Picked?, interactive: Boolean, review: TapeReview? = null, /** 펜 단추로 지울 수 있다 */ rubs: Boolean = interactive, element: @Composable (Element) -> Unit) = with(scope) {
         val current = live
         if (current?.recognize == true) LaunchedEffect(current) {
             snapshotFlow { current.anchor }.collectLatest { anchor ->
@@ -1043,7 +1052,7 @@ internal class PageInk {
         if (interactive) LaserOverlay(model.ink.laserBoard, sheet.page.id, scale)
         // 펜 단추를 누르면 닿기 전에도 지울 자리를 보인다
         val button = LocalHover.current
-        if (interactive && button != null && current == null && model.ink.penButton.erases) {
+        if (rubs && button != null && current == null && model.ink.penButton.erases) {
             val here = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
             Canvas(Modifier.matchParentSize().onGloballyPositioned { here[0] = it }) {
                 val at = button.air?.let { p -> here[0]?.takeIf { it.isAttached }?.windowToLocal(p) } ?: return@Canvas

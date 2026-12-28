@@ -194,6 +194,18 @@ class IeumScreenTest {
         c.runOnIdle { ie.sel = "g1" }; settle(); b = at("묶음 챙길 것"); val t1 = wide(ie, "todo:t1").first; drag(b.bottomRight, b.bottomRight + Offset(b.width * .5f, b.height * .5f)); assertEquals(t1 * 1.5f, wide(ie, "todo:t1").first, t1 * .08f); shot("ie-t-group"); c.runOnIdle { ie.sel = "g1"; ie.coloring = "g1" }; shot("ie-t-color")
     }
 
+    @Test fun `넣기에서 올가미로 오려 판에 놓는다`() = cut("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 넣기에서 올가미로 오려 판에 놓는다`() = cut("t")
+    private fun cut(k: String) {
+        open(); c.runOnIdle { ie.open("i1"); ie.panel = Source.NOTE }; settle(); c.onAllNodesWithText("업무 회의").onLast().performClick(); settle(); label("1쪽 펼치기"); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("오려 올 쪽").fetchSemanticsNodes().isNotEmpty() }
+        c.onNodeWithText("이 쪽 통째로").assertExists(); hit("올가미"); val had = ie.pan.spots.keys.toSet()
+        // 쪽이 다 보이지 않아도 끝까지 끌면 따라 내려간다
+        val n = c.onNodeWithContentDescription("오려 올 쪽"); val b = n.fetchSemanticsNode().let { it.boundsInRoot to it.size }; val far = b.first.height < b.second.height - 2
+        n.performTouchInput { down(Offset(width * .5f, 20f)); for (i in 1..10) moveTo(Offset(width * (.5f + .04f * i), 20f + (b.first.height - 24f) * i / 10), 16) }; repeat(200) { c.mainClock.advanceTimeByFrame() }; c.waitForIdle(); shot("ie-$k-cutting")
+        n.performTouchInput { moveTo(Offset(width * .1f, height * .5f), 16); up() }; settle(); shot("ie-$k-cut"); hit("조각 놓기")
+        val t = ie.now!!.things.getValue((ie.pan.spots.keys - had).single()); assertTrue(kr.ocrnote.core.note.decodeLoop(t.area!!).size > 3); shot("ie-$k-cut-put")
+        if (far) kr.ocrnote.core.note.decodeArea(t.area!!).single().let { assertTrue("${it.y + it.h}", it.y + it.h > 480f) }
+    }
     @Test fun `날짜에 묶으면 달력에도 보이고 메모는 판에만 있다`() {
         val s = open(); c.runOnIdle { ie.open("i1"); ie.sel = "p" }; settle(); hit("날짜에 묶기"); assertEquals("p", ie.tying); shot("ie-p-tying"); hit("이날에 묶기"); val iso = "date:${s.today}"; assertTrue(iso in ie.pan); assertTrue(ie.pan.lines.any { it == "p" to iso || it == iso to "p" }); shot("ie-p-tied"); assertEquals(1, ie.ofDate(s.today).size)
         c.runOnIdle { s.tab = 1; s.openDay(s.today, true) }; settle(); shot("ie-p-datecal"); c.onAllNodesWithText("전기설비 점검 준비").onFirst().assertExists()

@@ -202,7 +202,7 @@ private const val FOLD = 0; private const val PAGE = 1; private const val BITS =
 
 /** 칠한 쪽은 칠한 조각만, 칠하지 않은 쪽은 접어서 이어 보인다 */
 @Composable
-internal fun OnlyPages(r: Reader, doc: Document, roomW: Dp, phone: Boolean, hits: Map<String, List<PaperBox>>, taps: PageTaps, top: Dp, pinch: (((Offset, Float, Offset) -> Unit)?) -> Unit) {
+internal fun OnlyPages(r: Reader, doc: Document, roomW: Dp, phone: Boolean, hits: Map<String, List<PaperBox>>, taps: PageTaps, top: Dp, mover: (((String, Offset) -> Unit)?) -> Unit, pinch: (((Offset, Float, Offset) -> Unit)?) -> Unit) {
     val look = r.look; val book = r.book; val p = LocalPalette.current; val density = LocalDensity.current
     val all = remember(doc.sheets, look.off, r.ownTints) { doc.sheets.map { s -> s.painted(r.ownTints).filter(look::sees) } }
     val rows = remember(all, look.unfolded) { buildList<OnlyRow> {
@@ -213,6 +213,7 @@ internal fun OnlyPages(r: Reader, doc: Document, roomW: Dp, phone: Boolean, hits
     val list = rememberLazyListState(row(book.current)); val across = rememberScrollState(); val width = minOf(roomW - if (phone) 20.dp else 44.dp, 760.dp) * book.zoom; val now by rememberUpdatedState(rows)
     SideEffect {
         r.stepper = { by -> val l = now.filter { it.kind != FOLD }; val i = l.indexOfLast { it.at <= book.current }; (if (i < 0) l.firstOrNull() else l.getOrNull(i + by))?.let { r.go(it.at) } }
+        mover { page, by -> list.glide(across, page, by) }
         pinch { center, by, pan -> val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1; book.zoom = next
             across.dispatchRawDelta((across.value + center.x) * k - pan.x); list.dispatchRawDelta((list.firstVisibleItemScrollOffset + maxOf(0f, center.y - list.layoutInfo.beforeContentPadding)) * k - pan.y) }
     }

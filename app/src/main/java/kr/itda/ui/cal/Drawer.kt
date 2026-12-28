@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.sp
 import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kr.ocrnote.core.note.decodeArea
+import kr.ocrnote.ui.note.cutting
 import kr.itda.core.Board
 import kr.itda.core.Spot
 import kr.itda.core.Tie
@@ -204,58 +206,33 @@ internal fun nearby(s: CalState, books: Books, t: Target): List<Material> {
 private fun Big(s: CalState, t: Target, x: Tie, drawer: Drawer, side: Boolean, put: (Tie, Offset?) -> Unit) {
     val p = LocalPalette.current; val books = LocalBooks.current ?: return; val page = x.pageId ?: return
     val paper by produceState<Pair<Float, Float>?>(null, x.noteId, page) { value = books.model.paperSize(x.noteId, page) }
-    var sel by remember(x.id) { mutableStateOf(x.area?.let { kr.ocrnote.core.note.decodeArea(it) }?.firstOrNull()) }
+    var sel by remember(x.id) { mutableStateOf(x.area) }; var free by remember(x.id) { mutableStateOf(false) }; val scroll = rememberScrollState()
     val whole = remember(x) { x.copy(area = null) }
-    fun part(): Tie? = sel?.let { x.copy(area = listOf(it).encodeArea()) }
+    fun part(): Tie? = sel?.let { x.copy(area = it) }
     Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconTap(Glyph.LEFT, "자료로 돌아가기") { drawer.view = null }
         T(books.title(whole), 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+        kr.itda.ui.Segments(kr.ocrnote.ui.note.CutShapes, free) { free = it; sel = null }
         Choice("열기", Glyph.GO) { books.open(x.copy(eventId = t.eventId, day = t.day)) }
     }
     val (w, h) = paper ?: return
-    @Composable
-    fun Modifier.sheet(): Modifier {
-        val now by rememberUpdatedState(sel)
-        return pointerInput(x.id, w) {
-            val k = size.width / w
-            awaitEachGesture {
-                val down = awaitFirstDown(); val from = down.position / k; val old = now
-                val grab = old != null && from.x in old.x..old.x + old.w && from.y in old.y..old.y + old.h
-                if (grab) return@awaitEachGesture
-                var moved = false
-                while (true) {
-                    val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                    if (!c.pressed) break
-                    val d = c.position - down.position
-                    if (!moved && d.getDistance() > viewConfiguration.touchSlop) moved = true
-                    if (moved) { c.consume(); val to = c.position / k; val x0 = minOf(from.x, to.x).coerceIn(0f, w); val y0 = minOf(from.y, to.y).coerceIn(0f, h)
-                        sel = PaperBox(x0, y0, maxOf(from.x, to.x).coerceIn(0f, w) - x0, maxOf(from.y, to.y).coerceIn(0f, h) - y0).takeIf { it.w > 12 && it.h > 12 } }
-                }
-                if (!moved) sel = null
-            }
-        }
-    }
     val body: @Composable (Modifier) -> Unit = { m ->
-        Box(m.aspectRatio(w / h).semantics { contentDescription = "크게 본 쪽" }.sheet().drawWithContent {
-            drawContent()
-            sel?.let { b -> val k = size.width / w; val o = Offset(b.x * k, b.y * k); val z = androidx.compose.ui.geometry.Size(b.w * k, b.h * k)
-                drawRoundRect(p.cal.copy(alpha = .1f), o, z, CornerRadius(5.dp.toPx())); drawRoundRect(p.cal, o, z, CornerRadius(5.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) }
-        }) {
+        Box(m.aspectRatio(w / h).semantics { contentDescription = "크게 본 쪽" }.cutting(x.id, w, h, free, sel, p.cal, scroll.takeIf { side }) { sel = it }) {
             TieCard(whole, Modifier.fillMaxSize())
             // 고른 상자는 판으로 끌 수 있다
-            sel?.let { b -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            sel?.let(::decodeArea)?.firstOrNull()?.let { b -> androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                 val k = maxWidth / w
                 Box(Modifier.padding(start = k * b.x, top = k * b.y).size(k * b.w, k * b.h).carry("sel" + x.id + b, drawer, side, ::part, {}) { y, at -> put(y, at) }.semantics { contentDescription = "고른 부분, 판으로 끌기" })
             } }
         }
     }
     val doing: @Composable () -> Unit = {
-        T(if (sel == null) "쪽 위를 끌어 네모로 고르면 그 부분만 놓을 수 있어요" else "고른 상자를 판으로 끌어도 돼요", 13.sp, Modifier.padding(vertical = 8.dp), p.mut)
+        T(if (sel == null) "쪽 위를 끌어서 고르면 그 부분만 놓을 수 있어요" else "고른 상자를 판으로 끌어도 돼요", 13.sp, Modifier.padding(vertical = 8.dp), p.mut)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.calB).tap { put(whole, null) }, Alignment.Center) { T("쪽 전체 놓기", 15.sp, color = p.cal, weight = FontWeight.Bold) }
+            Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.calB).tap { put(whole, null) }, Alignment.Center) { T("이 쪽 통째로", 15.sp, color = p.cal, weight = FontWeight.Bold) }
             if (sel != null) Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.cal).tap { part()?.let { put(it, null) } }, Alignment.Center) { T("고른 부분 놓기", 15.sp, color = p.onAccent, weight = FontWeight.Bold) }
         }
     }
-    if (side) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { body(Modifier.fillMaxWidth()); doing() }
+    if (side) Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) { body(Modifier.fillMaxWidth()); doing() }
     else Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), Arrangement.spacedBy(18.dp)) { body(Modifier); Column(Modifier.weight(1f)) { doing() } }
 }

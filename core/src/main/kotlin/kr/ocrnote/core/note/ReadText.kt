@@ -52,8 +52,8 @@ class ReadText private constructor(val rows: List<List<PdfBox>>, private val sid
     }
 
     /** 네모 안에 가운데가 든 글자들 */
-    fun inside(b: PaperBox): String = rows.indices.mapNotNull { r ->
-        val on = rows[r].indices.filter { i -> val c = rows[r][i]; (c.left + c.right) / 2 in b.x..b.x + b.w && (c.top + c.bottom) / 2 in b.y..b.y + b.h }
+    fun inside(b: PaperBox, /** 올가미로 둘렀으면 그 안만 */ loop: Lasso? = null): String = rows.indices.mapNotNull { r ->
+        val on = rows[r].indices.filter { i -> val c = rows[r][i]; (c.left + c.right) / 2 in b.x..b.x + b.w && (c.top + c.bottom) / 2 in b.y..b.y + b.h && loop?.contains((c.left + c.right) / 2, (c.top + c.bottom) / 2) != false }
         if (on.isEmpty()) null else text(r, on.first(), on.last()).ifEmpty { null }
     }.joinToString(" ")
 
@@ -150,6 +150,15 @@ fun List<PaperBox>.around(pad: Float = 0f): PaperBox {
 
 /** 표시의 자리를 글로 저장한다. 네모마다 "x,y,w,h"이고 ;로 잇는다 */
 fun List<PaperBox>.encodeArea() = joinToString(";") { b -> listOf(b.x, b.y, b.w, b.h).joinToString(",") { ((it * 100).toInt() / 100f).toString() } }
+/** 올가미로 두른 자리. 둘레 네모 뒤에 ~로 시작하는 둘레를 붙인다. [decodeArea]는 네모만 읽는다 */
+fun encodeCut(box: PaperBox, loop: List<InkPoint> = emptyList()): String = listOf(box).encodeArea() + if (loop.size < 3) "" else loop.thinned().joinToString(" ", ";~") { "${(it.x * 10).toInt() / 10f} ${(it.y * 10).toInt() / 10f}" }
+fun decodeLoop(value: String): List<InkPoint> = value.substringAfter(";~", "").split(' ').mapNotNull { it.toFloatOrNull()?.takeIf(Float::isFinite) }.chunked(2).mapNotNull { if (it.size == 2) InkPoint(it[0], it[1]) else null }.takeIf { it.size > 2 }.orEmpty()
+/** 모양은 그대로 두고 점을 줄인다 */
+fun List<InkPoint>.thinned(most: Int = 120): List<InkPoint> {
+    val step = zipWithNext { a, b -> kotlin.math.hypot(b.x - a.x, b.y - a.y) }.sum() / most; val out = ArrayList<InkPoint>()
+    for (p in this) if (out.isEmpty() || out.last().let { kotlin.math.hypot(p.x - it.x, p.y - it.y) } >= step && out.last().let { it.x != p.x || it.y != p.y }) out += p
+    return if (out.size < 3) this else out
+}
 fun decodeArea(value: String): List<PaperBox> = value.split(';').mapNotNull { one ->
     one.split(',').mapNotNull { it.toFloatOrNull() }.takeIf { it.size == 4 && it.all(Float::isFinite) }?.let { PaperBox(it[0], it[1], it[2], it[3]) }
 }

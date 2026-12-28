@@ -58,7 +58,7 @@ class BoardTest {
         // 나중에 이은 것은 옆에 모였다가 누르면 놓인다
         c.runOnIdle { s.tie(Tie("t9", "pump", "pump-0", 0, "펌프 매뉴얼", true, 9), Target("h")) }; settle(); shot("bt-rest")
         c.onNodeWithText("펌프 매뉴얼 1쪽").performClick(); settle(); assertTrue("t9" in s.boardOf("h")!!.spots); shot("bt-put")
-        card("펌프 매뉴얼 1쪽").performClick(); settle(); c.onNodeWithText("쪽 전체 놓기").assertExists(); shot("bt-big")
+        card("펌프 매뉴얼 1쪽").performClick(); settle(); c.onNodeWithText("이 쪽 통째로").assertExists(); shot("bt-big")
         c.onNodeWithText("열기").performClick(); settle(); assertEquals(3, s.tab); assertEquals("h", s.board)
     }
     private fun waitFor(ok: () -> Boolean) = c.waitUntil(15000) { c.waitForIdle(); ok() }

@@ -105,10 +105,11 @@ class ViewerScreenTest {
     }
     @Test fun `문서에서도 노트의 펜을 모두 쓴다`() = penAll("p")
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 문서에서도 노트의 펜을 모두 쓴다`() = penAll("t")
-    private fun pen(vararg p: Pair<Int, Int>) { val b = c.onNodeWithTag("book-1").fetchSemanticsNode(); val z = b.size.width / 360f; val l = p.toList(); val pts = l.zipWithNext().flatMap { (a, e) -> (0 until 6).map { Offset(a.first + (e.first - a.first) * it / 6f, a.second + (e.second - a.second) * it / 6f) } } + Offset(l.last().first.toFloat(), l.last().second.toFloat())
+    /** [button]은 펜 단추가 눌리는 순간. 0이면 닿을 때부터고 -1이면 누르지 않는다 */
+    private fun pen(vararg p: Pair<Int, Int>, button: Int = -1) { val b = c.onNodeWithTag("book-1").fetchSemanticsNode(); val z = b.size.width / 360f; val l = p.toList(); val pts = l.zipWithNext().flatMap { (a, e) -> (0 until 6).map { Offset(a.first + (e.first - a.first) * it / 6f, a.second + (e.second - a.second) * it / 6f) } } + Offset(l.last().first.toFloat(), l.last().second.toFloat())
         c.runOnIdle { val t = android.os.SystemClock.uptimeMillis(); val who = android.view.MotionEvent.PointerProperties().apply { id = 0; toolType = android.view.MotionEvent.TOOL_TYPE_STYLUS }
             for (i in 0..pts.size) { val q = b.positionInRoot + pts[minOf(i, pts.lastIndex)] * z
-                val e = android.view.MotionEvent.obtain(t, t + i * 8L, if (i == 0) android.view.MotionEvent.ACTION_DOWN else if (i == pts.size) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_MOVE, 1, arrayOf(who), arrayOf(android.view.MotionEvent.PointerCoords().apply { x = q.x; y = q.y; pressure = .6f }), 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
+                val e = android.view.MotionEvent.obtain(t, t + i * 8L, if (i == 0) android.view.MotionEvent.ACTION_DOWN else if (i == pts.size) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_MOVE, 1, arrayOf(who), arrayOf(android.view.MotionEvent.PointerCoords().apply { x = q.x; y = q.y; pressure = .6f }), 0, if (button in 0..i && i < pts.size) android.view.MotionEvent.BUTTON_STYLUS_PRIMARY else 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_STYLUS, 0)
                 c.activity.window.decorView.dispatchTouchEvent(e); e.recycle() } }; settle() }
     private fun penAll(k: String) {
         open(); val phone = k == "p"; if (phone) shot("v-p-read"); tap("펜"); shot("v-$k-strip"); if (phone) { c.onNodeWithContentDescription("형광펜").assertDoesNotExist(); tap("펜 더 보기"); shot("v-p-stripall"); tap("펜 줄 접기"); tap("넣기"); shot("v-p-stripadd"); tap("도형"); shot("v-p-shape"); tap("내 펜 2 만년필") }
@@ -124,6 +125,55 @@ class ViewerScreenTest {
         if (phone) { tap("펜"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); c.onNodeWithContentDescription("형광펜").assertExists(); assertTrue(notes.reader.isOpen); tap("펜") }
         // 지우개를 두 번 누르면 노트와 같은 설정과 비우기가 나온다
         tap("지우개"); tap("지우개"); shot("v-$k-eraser"); if (phone) { c.onNodeWithContentDescription("펜 더 보기").assertExists(); tap("지우개 자세히"); shot("v-p-erasermore"); tap("지우개 자세히 접기") }; c.onNodeWithContentDescription("이 쪽 비우기").performScrollTo().press(); waitFor { strokes() == 0 }
+    }
+    @Test fun `무엇을 쥐었든 S펜 단추로 지운다`() {
+        open(); fun strokes() = saved("book")!!.sheets[1].strokes.size
+        val n = strokes(); val old = marks().map { it.id }.toSet()
+        for (tool in listOf("형광펜", "이동", "발췌", "펜")) for (button in listOf(0, 1)) {
+            // 자유롭게 그은 획과, 글에 맞춰 칠한 형광펜
+            tap("펜"); pen(40 to 140, 110 to 146); waitFor { strokes() == n + 1 }; tap("펜 놓기")
+            tap("형광펜"); pen(30 to 97, 140 to 97); waitFor { marks().size == old.size + 1 }
+            if (tool != "형광펜") tap("이동"); if (tool == "발췌" || tool == "펜") tap(tool)
+            if (tool == "형광펜" && button == 0) shot("v-button-before")
+            pen(75 to 132, 75 to 154, button = button); pen(80 to 90, 80 to 106, button = button)
+            waitFor { strokes() == n && marks().size == old.size }; assertEquals("$tool $button", old, marks().map { it.id }.toSet()); c.onAllNodesWithText("복사").assertCountEquals(0)
+            // 단추를 떼면 쥐고 있던 도구 그대로다
+            if (tool == "형광펜" && button == 0) shot("v-button-erased")
+            when (tool) { "펜" -> tap("펜 놓기"); "이동" -> {}; else -> tap("이동") }
+        }
+    }
+    @Test fun `올가미로 발췌하면 두른 안쪽만 가져간다`() {
+        val s = open(); tap("발췌"); shot("v-cut-bar"); text("올가미")
+        fun loop() = pen(180 to 112, 330 to 150, 180 to 190, 30 to 150, 180 to 112)
+        loop(); shot("v-cut-loop"); val area = tying(s).area!!; assertEquals(1, kr.ocrnote.core.note.decodeArea(area).size); assertTrue(kr.ocrnote.core.note.decodeLoop(area).size > 3)
+        // 고른 모양은 다음에도 그대로다
+        tap("발췌"); loop(); text("노트에"); text("전기 공부"); waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }
+        val e = saved("study")!!.sheets.flatMap { it.elements }.single { it.link != null }
+        val b = notes.store.image(e.imagePath!!).let { android.graphics.BitmapFactory.decodeFile(it.path) }
+        assertEquals(0, android.graphics.Color.alpha(b.getPixel(3, 3))); assertEquals(255, android.graphics.Color.alpha(b.getPixel(b.width / 2, b.height / 2)))
+        text("보기"); waitFor { s.tab == 2 && notes.editingBook && !notes.busy }; settle(); shot("v-cut-loop-note")
+        // 이은 자리의 그림도 두른 안쪽만 남는다
+        val x = Tie("p", "book", "book-1", 1, "소방설비기사 문서", true, 9, eventId = "d", area = area); val f = x.picture(c.activity); c.runOnIdle { s.links = s.links + x; c.activity.onBackPressedDispatcher.onBackPressed(); s.tab = 0 }; waitFor { f.exists() }
+        assertEquals(-1, android.graphics.BitmapFactory.decodeFile(f.path).getPixel(3, 3))
+    }
+    @Test fun `보고 있는 쪽을 통째로 가져간다`() {
+        val s = open(); tap("발췌"); text("이 쪽 통째로"); shot("v-cut-page"); tying(s).let { assertEquals("book-1", it.pageId); assertEquals(null, it.area) }
+        tap("발췌"); text("이 쪽 통째로"); text("노트에"); text("전기 공부"); waitFor { s.notice?.text == "전기 공부 노트에 붙였어요" }
+        val l = saved("study")!!.sheets.flatMap { it.elements }.single { it.link != null }.link!!; assertEquals(0f, l.left); assertEquals(1f, l.bottom); shot("v-cut-page-done")
+    }
+    @Test @Config(qualifiers = "ko-rKR-w412dp-h600dp-420dpi") fun `발췌하다 화면 끝에 닿으면 쪽 끝까지 따라간다`() = rollDown()
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서도 쪽 끝까지 따라간다`() = rollDown()
+    /** 고른 곳을 잇는 창에 담긴 것 */
+    private fun tying(s: CalState): Tie { c.onNodeWithText("잇기").performClick(); settle(); return (s.sheet as Sheet.PlaceBook).options.single().also { c.runOnIdle { s.sheet = null }; settle() } }
+    private fun rollDown() {
+        val s = open("book", "book-0"); tap("발췌"); val page = saved("book")!!.sheets[0].page; val y = top("book-0")
+        val node = c.onNodeWithTag("book-0"); val h = c.onNodeWithTag("reader").fetchSemanticsNode().boundsInRoot.bottom
+        val w = node.fetchSemanticsNode().size.width; val from = Offset(w * .2f, w * .3f)
+        node.performTouchInput { down(from); for (i in 1..8) { advanceEventTime(16); moveTo(Offset(width * .8f, from.y + (h - 4 - y - from.y) * i / 8)) } }
+        // 손은 그대로 두고 기다린다
+        repeat(150) { c.mainClock.advanceTimeByFrame() }; c.waitForIdle(); assertTrue("${top("book-0")} $y", top("book-0") < y); shot(if (w > 1200) "vt-cut-roll" else "v-cut-roll"); val stopped = top("book-0")
+        repeat(60) { c.mainClock.advanceTimeByFrame() }; c.waitForIdle(); assertEquals(stopped, top("book-0"), 1f)
+        node.performTouchInput { up() }; settle(); val b = kr.ocrnote.core.note.decodeArea(tying(s).area!!).single(); assertEquals(page.height, b.y + b.h, 1f)
     }
     @Test fun `여러 쪽을 골라 비운다`() {
         open(); tap("목차와 쪽 보기"); text("쪽"); text("여러 쪽 비우기"); text("쓴 쪽 모두"); shot("v-pages-empty"); text("쓴 것 비우기"); waitFor { saved("book")!!.sheets.all { it.strokes.isEmpty() && it.marks.isEmpty() } }

@@ -252,7 +252,7 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("어떤 문서를 열까요").fetchSemanticsNodes().isNotEmpty() || notes.reader.isOpen }
         if (!notes.reader.isOpen) text("소방설비기사 문서")
         c.waitUntil(15000) { c.waitForIdle(); notes.reader.isOpen && !notes.reader.busy }; settle(); shot("tp-book")
-        c.runOnIdle { notes.reader.open("book", "book-1") }; settle(); tap("네모로 고르기")
+        c.runOnIdle { notes.reader.open("book", "book-1") }; settle(); tap("발췌")
         fun TouchInjectionScope.at(x: Int, y: Int) = Offset(x * width / 360f, y * width / 360f)
         fun around() { c.onNodeWithTag("book-1").performTouchInput { down(at(26, 118)); for (i in 1..8) { advanceEventTime(16); moveTo(at(26 + 308 * i / 8, 118 + 66 * i / 8)) }; up() }; settle() }
         around(); shot("tp-book-pick"); assertEquals(6, strokes().size); text("노트에")
@@ -260,7 +260,7 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
         fun pieces() = notes.document!!.sheets.flatMap { it.elements }.filter { it.link != null }
         assertEquals("book-1", pieces().single().link!!.pageId)
         // 끌어다 놓으면 놓은 자리에 붙는다
-        tap("네모로 고르기"); around(); c.onNodeWithTag("book-1").performTouchInput { down(at(180, 150)); for (i in 1..6) { advanceEventTime(16); moveBy(Offset(-120f, 10f)) }; up() }
+        tap("발췌"); around(); c.onNodeWithTag("book-1").performTouchInput { down(at(180, 150)); for (i in 1..6) { advanceEventTime(16); moveBy(Offset(-120f, 10f)) }; up() }
         c.waitUntil(15000) { c.waitForIdle(); pieces().size == 2 }; settle(); shot("tp-book-drop")
         fun saved() = runBlocking(Dispatchers.IO) { notes.store.load("tape") }!!.sheets.flatMap { it.elements }.count { it.link != null }
         c.runOnIdle { notes.flush() }

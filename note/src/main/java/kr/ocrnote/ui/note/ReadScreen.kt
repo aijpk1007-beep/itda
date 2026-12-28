@@ -263,7 +263,7 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
             val penning = !wide && r.penned
             val near = Modifier.fillMaxWidth().pointerInput(r) { awaitEachGesture { awaitFirstDown(false, androidx.compose.ui.input.pointer.PointerEventPass.Initial); r.root.ink.viewer = true } }
             if (penning) Worn(3) { PenLine(r, near); if (r.allPens && !r.full) PenStrip(r.book, near, eraser = false, plain = true, shown = r.root.ink.front()) }
-            else ReadTools(r, wide, { say("가져갈 부분을 둘러싸세요") }) {
+            else ReadTools(r, wide, { say("가져갈 곳을 끌어서 고르세요") }) {
                 if (wide) { Box(Modifier.padding(horizontal = 8.dp).size(1.dp, 24.dp).background(p.ln)); ReadTabs(r, shelf, doc, Modifier.weight(1f)) { r.sheet = ReadSheet.Books } }
                 else {
                     Spacer(Modifier.weight(1f)); if (desk == null) kr.itda.ui.Pair2(listOf(0 to "문서", 2 to "노트"), 0, p.view) { if (it == 2) toNote() }
@@ -437,6 +437,11 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             T("${r.book.current + 1} / ${doc.sheets.size}", 13.sp, Modifier.clip(RoundedCornerShape(10.dp)).background(p.sf.copy(alpha = .82f)).padding(horizontal = 9.dp, vertical = 2.dp), p.mut, FontWeight.Medium)
         }
         if (at < 0) BackChip(r.book.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = if (r.full) 50.dp else 72.dp), p.view, { r.book.cameFrom = null }) { r.go(it) }
+        // 발췌를 쥐면 오리는 모양을 고른다. 끄는 동안에는 가리지 않는다
+        if (r.tool == ReadTool.CLIP && !r.picking && r.pick == null) Row(Modifier.align(Alignment.TopCenter).padding(top = (if (r.full) 0.dp else top) + 6.dp, start = 8.dp, end = 8.dp).shadow(6.dp, RoundedCornerShape(16.dp)).background(p.sf).hold().padding(4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Segments(CutShapes, r.cutFree) { r.cutFree(it) }
+            Box(Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).tap { r.pickPage() }.padding(horizontal = 12.dp), Alignment.Center) { T("이 쪽 통째로", 14.sp, color = p.view, weight = FontWeight.Bold, lines = 1) }
+        }
         if (r.panel) Box(Modifier.align(Alignment.TopStart).padding(top = top).padding(6.dp).heightIn(max = maxHeight - top - 12.dp)) {
             if (r.tool == ReadTool.ERASER) Worn(3) { EraserPanel(r.root.ink, Modifier.widthIn(max = 420.dp), emptying(r.book, doc.sheets.getOrNull(r.book.current)?.page?.id)) } else ToolCard(Modifier.widthIn(max = 400.dp)) {
                 MarkPanel(r)
@@ -685,7 +690,7 @@ internal fun BesideBook(r: Reader, drops: DropPages) {
                     }
                     if (doc != null) {
                         val on = r.tool == ReadTool.CLIP
-                        BarTap(Glyph.CUT, "네모로 고르기", tint = if (on) p.onAccent else p.view, fill = if (on) p.view else null) { r.take(if (on) ReadTool.HAND else ReadTool.CLIP) }
+                        BarTap(Glyph.CUT, "발췌", tint = if (on) p.onAccent else p.view, fill = if (on) p.view else null) { r.take(if (on) ReadTool.HAND else ReadTool.CLIP) }
                         BarTap(Glyph.FULL, "Viewer에서 크게 보기") { val page = doc.sheets.getOrNull(book.current)?.page?.id; outside?.read?.invoke(doc.note.id, page, null) }
                     }
                     BarTap(Glyph.CLOSE, "문서 닫기") { r.beside = false }

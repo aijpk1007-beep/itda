@@ -193,10 +193,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal fun clips(book: String) = db.notes().clips(book).inModel()
 
     /** [from]이 보는 교재 쪽의 [r]을 그림으로 떠서 공책에 붙인다. 공책이 없으면 [draft]로 만든다 */
-    internal fun excerpt(from: NotesModel, sheet: Sheet, r: Region, label: String, noteId: String?, draft: Note, at: DropTarget?,
+    internal fun excerpt(from: NotesModel, sheet: Sheet, r: Region, /** 올가미의 둘레 */ loop: List<InkPoint>, label: String, noteId: String?, draft: Note, at: DropTarget?,
         done: (id: String, title: String, page: String, undo: () -> Unit) -> Unit) = perform("노트에 붙이지 못했습니다.") {
         val app = getApplication<Application>()
-        val bitmap = from.crop(sheet, r, false)
+        val bitmap = from.crop(sheet, r, false).let { withContext(Dispatchers.Default) { it.onlyInside(loop) } }
         val path = withContext(Dispatchers.IO) {
             app.withImportFile { file ->
                 file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }

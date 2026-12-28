@@ -1,6 +1,7 @@
 package kr.ocrnote.ui.note
 
 import kr.ocrnote.data.drawMarks
+import kr.ocrnote.core.note.PEN_LATE_BUTTON_MS
 import kr.ocrnote.core.note.encodeArea
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
 import androidx.compose.animation.core.animateDpAsState
@@ -60,6 +61,7 @@ import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.motionEventSpy
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -83,6 +85,9 @@ import kr.itda.ui.Glyph
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.tap
 import kr.ocrnote.core.note.InkPoint
+import kr.ocrnote.core.note.thinned
+import kr.ocrnote.core.note.inkBounds
+import kr.ocrnote.core.note.Lasso
 import kr.ocrnote.core.note.PageScale
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.Point
@@ -127,6 +132,11 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
     val paged by rememberUpdatedState(layout != ReadLayout.SCROLL)
     var area by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // 한 장씩 볼 때 양옆을 누르면 넘어간다. 쓰는 중에는 하지 않는다
+    val near = LocalDensity.current; val roof = with(near) { top.toPx() }; var mover by remember { mutableStateOf<((String, Offset) -> Unit)?>(null) }
+    SideEffect { r.glide = { page, from, now -> area?.takeIf { it.isAttached && !pinned }?.let { a -> val t = a.root(); val s = a.localPositionOf(t, from); val o = a.localPositionOf(t, now)
+        val by = with(near) { Offset(if (book.zoom > 1f) edgePull(o.x, s.x, 0f, a.size.width.toFloat(), 40.dp.toPx()) else 0f, edgePull(o.y, s.y, roof, a.size.height.toFloat())) }
+        if (by == Offset.Zero) false else { mover?.invoke(page, by); true } } == true } }
+    DisposableEffect(Unit) { onDispose { r.glide = null } }
     taps.edge = { c, o -> area?.takeIf { it.isAttached && layout != ReadLayout.SCROLL && book.zoom <= 1f && r.tool == ReadTool.HAND && !pinned }?.let { a ->
         val x = a.localPositionOf(c, o).x / a.size.width
         if (x < .17f) { r.step(-1); true } else if (x > .83f) { r.step(1); true } else false } == true }
@@ -160,7 +170,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
         fun raw(p: Page, shown: Dp) = if (turned) shown / shape(p) else shown
         val density = LocalDensity.current
         var seen: () -> Pair<Float, Float> = { book.current.toFloat() / doc.sheets.size to (book.current + 1f) / doc.sheets.size }
-        if (r.look.only) key(doc.note.id) { OnlyPages(r, doc, roomW, phone, hits, taps, top) { pinch = it } }
+        if (r.look.only) key(doc.note.id) { OnlyPages(r, doc, roomW, phone, hits, taps, top, { mover = it }) { pinch = it } }
         else if (layout == ReadLayout.SCROLL) key(doc.note.id) {
             val fit = minOf(roomW - if (phone) 20.dp else 44.dp, 760.dp)
             val list = rememberLazyListState(book.current)
@@ -179,7 +189,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 return sum
             }
             SideEffect {
-                r.stepper = null
+                r.stepper = null; mover = { page, by -> list.glide(across, page, by) }
                 pinch = { center, by, pan ->
                     val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1
                     book.zoom = next
@@ -246,7 +256,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 fun spine(row: Int) = w / 2 + shift.x
                 fun place(i: Int, side: Int): Leaf { val s = size(i); return Leaf(i, if (!book2) (w - s.width) / 2 + shift.x else if (side == 1) w / 2 + shift.x else w / 2 + shift.x - s.width, up + (h - s.height) / 2 + shift.y, s.width, s.height) }
                 SideEffect {
-                    r.stepper = { by -> if (turn.turn(by)) Unit }
+                    r.stepper = { by -> if (turn.turn(by)) Unit }; mover = { _, by -> pan = keep(pan - by) }
                     pinch = { center, by, move ->
                         val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old
                         val c = Offset(center.x - w / 2, center.y - up - h / 2)
@@ -281,6 +291,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 HorizontalPager(pager, Modifier.fillMaxSize().testTag("reader"), userScrollEnabled = book.zoom <= 1f && !pinned, key = { doc.sheets.getOrNull(it)?.page?.id ?: it }) { row ->
                     val x = rememberScrollState(); val y = rememberScrollState()
                     if (row == pager.currentPage) SideEffect {
+                        mover = { _, by -> x.dispatchRawDelta(by.x); y.dispatchRawDelta(by.y) }
                         pinch = { center, by, pan ->
                             val old = book.zoom; val next = (old * by).coerceIn(1f, MAX_READ_ZOOM); val k = next / old - 1
                             book.zoom = next
@@ -340,13 +351,14 @@ internal fun ReadPage(r: Reader, sheet: Sheet, width: Dp, hits: List<PaperBox>, 
                 if (book.phone && !part && r.turn == 0) book.phonePaper.frames[page.id] = androidx.compose.ui.geometry.Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
             .then(if (part) Modifier.pointerInput(page.id) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); mine[0]?.let { r.frames[page.id] = it } } } else Modifier)
             .semantics { contentDescription = "${index + 1}쪽" }
+            .motionEventSpy { r.sideButton = it.buttonState and android.view.MotionEvent.BUTTON_STYLUS_PRIMARY != 0 }
             .readInput(r, sheet, scale, live, taps)
-            .then(if (drawing) Modifier.lendInk(r).let { m -> with(ink) { m.inkInput(page.id, scale, book) } } else Modifier).clipToBounds()) {
+            .lendInk(r).let { m -> with(ink) { m.inkInput(page.id, scale, book) { r.tool != ReadTool.PEN && r.tool != ReadTool.ERASER } } }.clipToBounds()) {
             CompositionLocalProvider(LocalFrontBuffer provides (LocalFrontBuffer.current && r.tone == Tone.LIGHT && r.turn == 0)) {
                 Box(Modifier.matchParentSize().tone(r.tone).background(PaperColors.sheet)) {
                     if (page.pdfId != null) PdfBackground(page, width, false, book, ink)
                     else Canvas(Modifier.matchParentSize()) { drawPaper(page.paper, page.paperColor, page.width, page.height, page.paperData) }
-                    ink.Content(this, book, r.reshaping?.let { x -> if (sheet.marks.any { it.id == x }) sheet.copy(marks = sheet.marks.filter { it.id != x }) else null } ?: shown, scale, book.picked?.items?.takeIf { r.tool == ReadTool.PEN && book.ink.lasso && book.picked?.pageId == page.id }, drawing) { e -> PaperElement(e, page, scale, book, true, ink) }
+                    ink.Content(this, book, r.reshaping?.let { x -> if (sheet.marks.any { it.id == x }) sheet.copy(marks = sheet.marks.filter { it.id != x }) else null } ?: shown, scale, book.picked?.items?.takeIf { r.tool == ReadTool.PEN && book.ink.lasso && book.picked?.pageId == page.id }, drawing, rubs = true) { e -> PaperElement(e, page, scale, book, true, ink) }
                     if (live.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
                         // 떼면 남을 획을 그대로 그린다. 손을 뗄 때 모양이 바뀌지 않는다
                         scale(scale.pixelsPerPoint, pivot = Offset.Zero) { r.markStroke(sheet, live.toList()).trace().draw(drawContext.canvas.nativeCanvas, pens, matrix) }
@@ -394,7 +406,8 @@ private fun DrawScope.overlay(page: Page, s: PageScale, clips: List<Clip>, parts
     boxes.forEach { dash(it, Clipped) }
     val tied = parts.mapNotNull { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around() }
     tied.forEach { t -> if (boxes.none { close(it, t, 10 * page.unit) }) dash(t, TiedTo) }
-    boxes.forEach { badge(it.x, it.y, Clipped, noteSign) }
+    // 쪽을 통째로 가져갔으면 표가 쪽 안에 보이게 들인다
+    boxes.forEach { badge(maxOf(it.x, 10 * page.unit), maxOf(it.y, 10 * page.unit), Clipped, noteSign) }
     parts.forEach { x -> decodeArea(x.area).takeIf { it.isNotEmpty() }?.around()?.let { b ->
         badge(b.x + b.w, b.y, TiedTo, tieSign)
         // 여러 곳에서 쓰면 몇 곳인지 적는다
@@ -409,6 +422,7 @@ private fun DrawScope.overlay(page: Page, s: PageScale, clips: List<Clip>, parts
     if (pick == null || pick.boxes.isEmpty()) return
     when {
         pick.mark != null && pick.from == null -> { val (o, z) = pick.boxes.around().at(4 * u); drawRoundRect(Chosen, o, z, CornerRadius(5 * u), style = Outline(1.6f * u)) }
+        pick.loop.isNotEmpty() -> { val l = loopPath(pick.loop, k); drawPath(l, Chosen.copy(alpha = .1f)); drawPath(l, Chosen, style = Outline(1.6f * u, join = StrokeJoin.Round)) }
         pick.box -> { val (o, z) = pick.boxes[0].at(); drawRoundRect(Chosen.copy(alpha = .1f), o, z, CornerRadius(4 * u)); drawRoundRect(Chosen, o, z, CornerRadius(4 * u), style = Outline(1.6f * u)) }
         else -> {
             if (pick.mark == null) for (b in pick.boxes) { val (o, z) = b.at(); drawRect(Chosen.copy(alpha = .26f), o, z) }
@@ -425,19 +439,35 @@ private fun close(a: PaperBox, b: PaperBox, d: Float) = kotlin.math.abs(a.x - b.
 private fun Pick.ends(page: Page): List<Point> = if (box || mark != null && from == null || boxes.isEmpty()) emptyList() else listOf(boxes.first().let { Point(it.x, it.y - 5 * page.unit) }, boxes.last().let { Point(it.x + it.w, it.y + it.h + 6 * page.unit) })
 private fun PaperBox.has(p: Point, pad: Float = 0f) = p.x >= x - pad && p.x <= x + w + pad && p.y >= y - pad && p.y <= y + h + pad
 
+/** [page]의 끝이 보일 때까지만 옮긴다. 다음 쪽으로 넘어가지 않는다 */
+internal fun androidx.compose.foundation.lazy.LazyListState.glide(across: androidx.compose.foundation.ScrollState, page: String, by: Offset) {
+    if (by.x != 0f) across.dispatchRawDelta(by.x)
+    val i = layoutInfo; val at = i.visibleItemsInfo.find { it.key.toString().endsWith(page) } ?: return
+    val down = at.offset + at.size - (i.viewportEndOffset - i.afterContentPadding)
+    val y = if (by.y > 0) minOf(by.y, down.toFloat()).coerceAtLeast(0f) else maxOf(by.y, minOf(at.offset, 0).toFloat()); if (y != 0f) dispatchRawDelta(y)
+}
+
+/** 펜 단추를 누른 S펜이나 펜 뒤쪽의 지우개다. 무엇을 쥐었든 지운다 */
+private fun rubs(r: Reader, down: PointerInputChange) = down.type == PointerType.Eraser || down.type == PointerType.Stylus && r.sideButton && r.root.ink.penButton.erases
+
 /** 필통의 펜을 빌려 쓰는 동안만 상태를 맞춘다. 옆에 편 공책의 도구는 그대로 둔다 */
 private fun Modifier.lendInk(r: Reader) = pointerInput(r) {
     val ink = r.root.ink
     awaitEachGesture {
-        awaitFirstDown(false, PointerEventPass.Initial)
+        val down = awaitFirstDown(false, PointerEventPass.Initial)
+        // 손, 형광펜, 발췌에서는 펜 단추나 펜 뒤쪽의 지우개로 지울 때만 빌린다
+        if (r.tool != ReadTool.PEN && r.tool != ReadTool.ERASER) {
+            while (!rubs(r, down)) { val e = awaitPointerEvent(PointerEventPass.Initial); val c = e.changes.find { it.id == down.id }; if (c?.pressed != true || c.uptimeMillis - down.uptimeMillis > PEN_LATE_BUTTON_MS) return@awaitEachGesture }
+        }
         val old = listOf(ink.erasing, ink.lasso, ink.shapes, ink.text, ink.laser)
         val erase = r.tool == ReadTool.ERASER
-        ink.erasing = erase; ink.text = false; if (erase) { ink.lasso = false; ink.shapes = false; ink.laser = false } else ink.viewer = true
+        ink.erasing = erase; ink.text = false; if (erase || r.tool != ReadTool.PEN) { ink.lasso = false; ink.shapes = false; ink.laser = false } else ink.viewer = true
+        val off = erase || r.tool != ReadTool.PEN
         r.pick = null; r.panel = false
         do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed })
         // 지운 뒤 펜으로 돌아가게 해 두었으면 문서에서도 그렇게 한다
         val back = erase && r.penned && ink.backToPen && !ink.erasing
-        ink.erasing = old[0]; ink.text = old[3]; if (erase) { ink.lasso = old[1]; ink.shapes = old[2]; ink.laser = old[4] }
+        ink.erasing = old[0]; ink.text = old[3]; if (off) { ink.lasso = old[1]; ink.shapes = old[2]; ink.laser = old[4] }
         if (back) r.take(ReadTool.PEN)
     }
 }
@@ -471,14 +501,24 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             if (r.full) return r.immerse(false)
         }
 
+        /** 닿은 바로 뒤에 펜 단추가 눌렸다. 하던 것을 그만두고 지운다 */
+        fun AwaitPointerEventScope.late(down: PointerInputChange, c: PointerInputChange) = c.pressed && c.uptimeMillis - down.uptimeMillis <= PEN_LATE_BUTTON_MS && rubs(r, down)
+
         /** 손을 뗄 때까지 따라간다. 두 손가락이 되면 그만둔다 */
-        suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, move: (Offset) -> Unit): Offset? {
+        suspend fun AwaitPointerEventScope.follow(down: PointerInputChange, /** 화면 끝까지 끌면 쪽이 따라 움직인다 */ roll: Boolean = false, move: (Offset) -> Unit): Offset? {
+            val start = if (roll) root(down.position) else null; var hold = start; var near = false
             while (true) {
-                val e = awaitPointerEvent()
+                val e = if (near) withTimeoutOrNull(16) { awaitPointerEvent() } else awaitPointerEvent()
+                if (e == null) {
+                    near = r.glide?.invoke(id, start!!, hold!!) == true
+                    r.frames[id]?.takeIf { it.isAttached }?.let { move(it.localPositionOf(it.root(), hold!!)) }; continue
+                }
                 val c = e.changes.find { it.id == down.id } ?: return null
+                if (late(down, c)) return null
                 if (e.changes.count { it.pressed } > 1 && e.changes.none { it.isPen() }) return null
                 if (!c.pressed) return if (c.isConsumed) null else c.position.also { c.consume() }
                 move(c.position); e.changes.forEach { it.consume() }
+                if (start != null) { hold = root(c.position) ?: hold; near = r.glide?.invoke(id, start, hold!!) == true }
             }
         }
 
@@ -496,7 +536,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 if (touch) r.lens = id to Offset(q.x, text.rows[to.row].let { row -> scale.screen((row[to.cell].top + row[to.cell].bottom) / 2) })
             }
             r.picking = true; show(down.position)
-            return try { val ok = follow(down, ::show) != null; if (old != null) { if (ok) last?.let { r.reshape(old, it) } else r.choose(old) }; ok }
+            return try { val ok = follow(down, true, ::show) != null; if (old != null) { if (ok) last?.let { r.reshape(old, it) } else r.choose(old) }; ok }
             finally { r.picking = false; r.lens = null; r.reshaping = null; if (old != null) r.brushing = null }
         }
         /** 형광펜으로 글을 따라 칠한다. 손잡이 없이 칠해질 모습만 보인다 */
@@ -506,19 +546,20 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 if (touch) { if (last != null && last?.boxes != t.boxes) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); r.lens = id to Offset(o.x, scale.screen(text.rows[to.row][to.cell].let { (it.top + it.bottom) / 2 })) }
                 last = Pick(id, t.boxes, t.text, from = from, to = to); r.brushing = Highlight(pageId = id, style = style, tint = r.shade, area = t.boxes.encodeArea()) }
             r.picking = true; show(down.position)
-            try { if (follow(down, ::show) != null) last?.let { made = r.mark(it, style) } } finally { r.picking = false; r.brushing = null; r.lens = null }
+            try { if (follow(down, true, ::show) != null) last?.let { made = r.mark(it, style) } } finally { r.picking = false; r.brushing = null; r.lens = null }
             return made
         }
         suspend fun AwaitPointerEventScope.box(down: PointerInputChange): Boolean {
-            val a = at(down.position); r.picking = true
-            fun show(o: Offset) { val b = at(o); r.pick = Pick(id, listOf(PaperBox(minOf(a.x, b.x), minOf(a.y, b.y), kotlin.math.abs(a.x - b.x), kotlin.math.abs(a.y - b.y))), box = true) }
+            val a = at(down.position); r.picking = true; val free = r.tool == ReadTool.CLIP && r.cutFree; val line = arrayListOf(InkPoint(a.x, a.y))
+            fun show(o: Offset) { val b = at(o); if (free) { if (line.last().let { it.x != b.x || it.y != b.y }) line += InkPoint(b.x, b.y); if (line.size > 2) r.pick = Pick(id, listOf(inkBounds(line)), box = true, loop = line.toList()) } else r.pick = Pick(id, listOf(PaperBox(minOf(a.x, b.x), minOf(a.y, b.y), kotlin.math.abs(a.x - b.x), kotlin.math.abs(a.y - b.y))), box = true) }
             try {
-                val ok = follow(down, ::show) != null
+                val ok = follow(down, true, ::show) != null
                 val b = r.pick?.boxes?.firstOrNull(); val least = 12 * sheet.page.unit
                 if (!ok || b == null || b.w < least || b.h < least) { r.pick = null; return false }
                 val text = r.texts[id]
                 // 네모 안의 글은 이름표와 찾기에 쓴다
-                if (text != null) r.pick = r.pick?.copy(text = text.inside(b))
+                val loop = line.thinned().takeIf { free }.orEmpty()
+                r.pick = r.pick?.copy(text = text?.inside(b, if (free) Lasso(loop) else null).orEmpty(), loop = loop)
                 return true
             } finally { r.picking = false }
         }
@@ -534,29 +575,33 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             while (true) {
                 val e = awaitPointerEvent()
                 val c = e.changes.find { it.id == down.id } ?: return null
-                if (e.changes.count { it.pressed } > 1 || c.isConsumed) return null
+                if (late(down, c) || e.changes.count { it.pressed } > 1 || c.isConsumed) return null
                 if (!c.pressed) { c.consume(); tap(c.position); return null }
                 if ((c.position - down.position).getDistance() > slop) return c.position
             }
         }
 
-        awaitEachGesture {
-            val down = awaitFirstDown(false)
+        /** 손을 뗄 때까지 지나간 자리의 표시를 지운다 */
+        suspend fun AwaitPointerEventScope.rub(down: PointerInputChange, from: Offset) {
+            if (Erase.MARKER !in r.root.ink.erases) return
+            fun rub(o: Offset) { under(at(o))?.let { m -> r.book.mark(id) { l -> l.filter { it.id != m.id } } } }
+            rub(from)
+            do { val e = awaitPointerEvent(); e.changes.find { it.id == down.id }?.let { rub(it.position) } } while (e.changes.any { it.pressed })
+        }
+
+        suspend fun AwaitPointerEventScope.act(down: PointerInputChange) {
             val tool = r.tool
-            val pen = down.isPen(); val direct = down.type != PointerType.Touch
-            if (tool == ReadTool.PEN) return@awaitEachGesture
+            val direct = down.type != PointerType.Touch
             val free = r.root.ink.finger
-            if (tool == ReadTool.ERASER || down.type == PointerType.Eraser) {
-                if (!direct && !free) return@awaitEachGesture
-                if (Erase.MARKER !in r.root.ink.erases) return@awaitEachGesture
-                fun rub(o: Offset) { under(at(o))?.let { m -> r.book.mark(id) { l -> l.filter { it.id != m.id } } } }
-                rub(down.position)
-                do { val e = awaitPointerEvent(); e.changes.find { it.id == down.id }?.let { rub(it.position) } } while (e.changes.any { it.pressed })
-                return@awaitEachGesture
+            if (tool == ReadTool.ERASER || rubs(r, down)) { if (direct || free) rub(down, down.position); return }
+            if (tool == ReadTool.PEN) {
+                // 필기는 필통의 펜이 맡는다. 단추가 조금 늦게 눌리는 것만 본다
+                if (down.type == PointerType.Stylus) while (true) { val c = awaitPointerEvent().changes.find { it.id == down.id }; if (c?.pressed != true || c.uptimeMillis - down.uptimeMillis > PEN_LATE_BUTTON_MS || late(down, c)) break }
+                return
             }
-            if (down.isConsumed) return@awaitEachGesture
+            if (down.isConsumed) return
             // 색을 고르는 창은 칠하기 시작하면 접힌다
-            if (r.panel) { r.panel = false; if (tool != ReadTool.HIGHLIGHT) { down.consume(); return@awaitEachGesture } }
+            if (r.panel) { r.panel = false; if (tool != ReadTool.HIGHLIGHT) { down.consume(); return } }
             val p = at(down.position); val u = sheet.page.unit
             val any = r.pick?.takeIf { it.pageId == id }; val pick = any?.takeIf { it.mark == null }
             val slop = if (direct) 4.dp.toPx() else viewConfiguration.touchSlop
@@ -570,7 +615,7 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 val box = if (grip == 0) any.boxes.first() else any.boxes.last(); val inside = minOf(box.w / 3, box.h * .3f)
                 val aim = Offset(scale.screen(if (grip == 0) box.x + inside else box.x + box.w - inside), scale.screen(box.y + box.h / 2))
                 text(down, if (grip == 0) last else first, true, aim - down.position, r.marked(any))
-                return@awaitEachGesture
+                return
             }
             // 고른 곳을 잡아끌면 공책 위에 놓을 수 있다
             if (pick != null && r.showsNote && pick.boxes.any { it.has(p, 3 * u) }) {
@@ -578,35 +623,35 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                 val end = follow(down) { o -> if (!far && (o - down.position).getDistance() > slop) far = true; if (far) { r.picking = true; r.carry(root(o)) } }
                 r.picking = false; r.carry(null)
                 if (far && end != null) root(end)?.let { r.dropped?.invoke(pick, it) }
-                return@awaitEachGesture
+                return
             }
             // 고른 표를 손가락으로 훑으면 칸들을 고른다
             if (tool == ReadTool.HAND && r.book.tables.holds(id, InkPoint(p.x, p.y))) {
                 down.consume(); val desk = r.book.tables; var far = false
                 val end = follow(down) { o -> if (far || (o - down.position).getDistance() > slop) { far = true; val q = at(o); desk.sweep(InkPoint(p.x, p.y), InkPoint(q.x, q.y)) } }
                 if (!far && end != null) tap(end)
-                return@awaitEachGesture
+                return
             }
             val held = tool == ReadTool.HAND && down.type != PointerType.Mouse || tool == ReadTool.HIGHLIGHT && !direct && !free
             if (held) {
                 var ended = false
                 withTimeoutOrNull(420) { wait(down, viewConfiguration.touchSlop); ended = true }
-                if (ended) return@awaitEachGesture
+                if (ended) return
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 // 이미 칠한 글을 꾹 누르면 새로 칠하지 않고 손잡이가 나온다
                 under(p)?.takeIf { tool == ReadTool.HAND && r.board != null || it.style != MarkStyle.BOX && (tool == ReadTool.HAND || r.way == MarkWay.FIT || r.way == MarkWay.UNDER) && r.texts[id]?.ends(it.boxes) != null }?.let { m -> down.consume(); r.picking = true; var far = false; var end: Offset? = null
                     // 이음판을 나란히 폈으면 그대로 끌어다 놓을 수 있다
-                    try { if (r.board != null) r.choose(m); end = follow(down) { o -> if (r.board != null && (far || (o - down.position).getDistance() > slop)) { far = true; r.carry(root(o)) } } } finally { r.picking = false; r.carry(null); if (!far) r.choose(m) else { val x = r.pick; r.pick = null; if (x != null) end?.let(::root)?.let { r.dropped?.invoke(x, it) } } }; return@awaitEachGesture }
-                if (tool == ReadTool.HAND) { select(down); return@awaitEachGesture }
+                    try { if (r.board != null) r.choose(m); end = follow(down) { o -> if (r.board != null && (far || (o - down.position).getDistance() > slop)) { far = true; r.carry(root(o)) } } } finally { r.picking = false; r.carry(null); if (!far) r.choose(m) else { val x = r.pick; r.pick = null; if (x != null) end?.let(::root)?.let { r.dropped?.invoke(x, it) } } }; return }
+                if (tool == ReadTool.HAND) { select(down); return }
             }
             down.consume()
             when (tool) {
                 ReadTool.HAND -> if (wait(down, slop) != null) select(down)
-                ReadTool.CLIP -> { if (r.pick != null && wait(down, slop) == null) return@awaitEachGesture; r.pick = null; if (box(down)) r.take(ReadTool.HAND, keep = true) else if (r.full) r.immerse(false) }
+                ReadTool.CLIP -> { if (r.pick != null && wait(down, slop) == null) return; r.pick = null; if (box(down)) r.take(ReadTool.HAND, keep = true) else if (r.full) r.immerse(false) }
                 ReadTool.HIGHLIGHT -> {
                     // 줄 첫머리나 줄 사이의 빈 곳에서 시작해도 옆으로 그으면 그 줄을 칠한다
                     var aside = false
-                    if (!held) { val o = wait(down, slop) ?: return@awaitEachGesture; aside = abs(o.x - down.position.x) > abs(o.y - down.position.y) * 1.5f }
+                    if (!held) { val o = wait(down, slop) ?: return; aside = abs(o.x - down.position.x) > abs(o.y - down.position.y) * 1.5f }
                     r.pick = null
                     val way = r.way; val text = r.texts[id]; val from = if ((way == MarkWay.FIT || way == MarkWay.UNDER) && (text?.on(p) == true || aside && text?.beside(p) == true)) text?.near(p) else null
                     if (from != null) brush(down, from, if (way == MarkWay.UNDER) MarkStyle.LINE else MarkStyle.FILL)?.let { if (held) r.choose(it) }
@@ -616,12 +661,20 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
                         fun add(o: Offset) { val q = at(o); if (way == MarkWay.LINE || way == MarkWay.UNDER) { if (live.size > 1) live.removeAt(live.lastIndex); val a = live.firstOrNull(); val end = if (a == null) InkPoint(q.x, q.y) else straightEnd(a, InkPoint(q.x, q.y)); live += InkPoint(end.x, end.y, .5f, if (a == null) 0 else 8) } else live += InkPoint(q.x, q.y, .5f, if (live.isEmpty()) 0 else 8) }
                         add(down.position)
                         try {
-                            if (follow(down, ::add) != null && live.size > 1) r.book.commitInk(id, sheet.activeId, emptyList(), listOf(r.markStroke(sheet, live.toList())))
+                            if (follow(down, move = ::add) != null && live.size > 1) r.book.commitInk(id, sheet.activeId, emptyList(), listOf(r.markStroke(sheet, live.toList())))
                         } finally { live.clear() }
                     }
                 }
                 else -> {}
             }
+        }
+
+        awaitEachGesture {
+            val down = awaitFirstDown(false); val rubbed = r.tool == ReadTool.ERASER || rubs(r, down)
+            act(down)
+            // 긋다가 단추가 눌려 그만두었으면 거기부터 지운다
+            val c = currentEvent.changes.find { it.id == down.id }
+            if (!rubbed && c != null && late(down, c)) { r.pick = null; rub(down, c.position) }
         }
     }
 }

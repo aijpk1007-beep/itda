@@ -7,6 +7,16 @@ class ReadTextTest {
     private fun row(text: String, y: Float, x: Float = 10f) = text.mapIndexed { i, c -> PdfBox(c.toString(), x + i * 10, y, x + i * 10 + 10, y + 12) }
     private val page = ReadText(listOf(row("전류는 전압에 비례한다.", 20f), row("저항에 반비례한다.", 40f)))
 
+    @Test fun `올가미로 두른 자리는 네모와 함께 적히고 예전 자리는 그대로 읽힌다`() {
+        val loop = (0..400).map { val t = it / 400f * 6.2832f; InkPoint(50 + 40 * kotlin.math.cos(t), 60 + 30 * kotlin.math.sin(t)) }; val box = inkBounds(loop)
+        val area = encodeCut(box, loop); assertEquals(1, decodeArea(area).size); assertEquals(box.w, decodeArea(area)[0].w, .02f)
+        val back = decodeLoop(area); assertTrue(back.size in 60..125) { "${back.size}" }; assertTrue(area.length < 1700); assertTrue(Lasso(back).contains(50f, 60f)); assertFalse(Lasso(back).contains(12f, 32f))
+        assertEquals("1.0,2.0,3.0,4.0", encodeCut(PaperBox(1f, 2f, 3f, 4f))); assertTrue(decodeLoop("1.0,2.0,3.0,4.0").isEmpty()); assertTrue(decodeLoop("1,2,3,4;~5 x 6").isEmpty())
+    }
+    @Test fun `올가미 안의 글만 읽는다`() {
+        val all = PaperBox(0f, 0f, 300f, 60f); val top = listOf(InkPoint(0f, 0f), InkPoint(300f, 0f), InkPoint(300f, 35f), InkPoint(0f, 35f))
+        assertEquals("전류는 전압에 비례한다. 저항에 반비례한다.", page.inside(all)); assertEquals("전류는 전압에 비례한다.", page.inside(all, Lasso(top)))
+    }
     @Test fun picksWholeWordsOverLines() {
         val a = page.near(Point(55f, 25f))!! // 전류는 [전]압에
         assertEquals("전압에", page.pick(a, a).text)

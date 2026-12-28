@@ -1,5 +1,6 @@
 package kr.ocrnote.ui.note
 
+import kr.ocrnote.core.note.encodeCut
 import kr.ocrnote.data.unit
 import kr.ocrnote.data.FLAT_MARK
 import kr.ocrnote.data.Stroke
@@ -59,7 +60,8 @@ internal enum class MarkFilter(val label: String) { ALL("전체"), INK("형광�
 enum class ReadMode { BOOK, BOTH }
 
 /** 고른 자리. [mark]가 있으면 이미 있는 표시를 고른 것이다. [seed]는 처음 누른 글자다 */
-internal data class Pick(val pageId: String, val boxes: List<PaperBox>, val text: String = "", val mark: String? = null, val from: Spot? = null, val to: Spot? = null, val box: Boolean = false, val seed: Spot? = null)
+internal data class Pick(val pageId: String, val boxes: List<PaperBox>, val text: String = "", val mark: String? = null, val from: Spot? = null, val to: Spot? = null, val box: Boolean = false, val seed: Spot? = null,
+    /** 올가미로 둘렀으면 그 둘레 */ val loop: List<InkPoint> = emptyList(), /** 쪽을 통째로 골랐다 */ val whole: Boolean = false)
 
 /** 아래에서 올라오는 창 */
 internal sealed interface ReadSheet {
@@ -347,6 +349,19 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         if (next == ReadTool.PEN) { root.ink.exitSpecial(); root.ink.erasing = false; root.ink.text = false; if (root.ink.brush.tool != kr.ocrnote.data.InkTool.PEN) root.ink.choose(kr.ocrnote.data.InkTool.PEN); root.ink.panel = false }
         tool = next
     }
+    /** S펜 단추를 누르고 있다 */
+    internal var sideButton = false
+    /** 발췌를 네모로 할지 올가미로 할지 */
+    internal var cutFree by mutableStateOf(prefs.getBoolean("cut.free", false))
+        private set
+    internal fun cutFree(on: Boolean) { cutFree = on; prefs.edit { putBoolean("cut.free", on) } }
+    /** 지금 보는 쪽을 통째로 고른다 */
+    internal fun pickPage() {
+        val page = book.document?.sheets?.getOrNull(book.current)?.page ?: return; val b = PaperBox(0f, 0f, page.width, page.height)
+        take(ReadTool.HAND); pick = Pick(page.id, listOf(b), texts[page.id]?.inside(b).orEmpty(), box = true, whole = true)
+    }
+    /** 끌던 손이 화면 끝에 닿았을 때 그 쪽이 끝까지 보이도록 옮긴다. 화면이 채운다 */
+    internal var glide: ((page: String, from: Offset, now: Offset) -> Boolean)? = null
     internal fun paint(value: Int) { tint = value; prefs.edit { putInt("tint", value) } }
     internal fun arrange(value: ReadLayout) { val at = book.current; layout = value; book.zoom = 1f; bookId?.let { prefs.edit { putInt("$it.layout", value.ordinal) } }; goal = Goal(at) }
     internal fun light(value: Tone) { tone = value; prefs.edit { putInt("tone", value.ordinal) } }
@@ -479,7 +494,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     }
     internal fun material(p: Pick): Material? {
         val doc = book.document ?: return null; val b = area(p) ?: return null
-        return Material(doc.note.id, p.pageId, doc.sheets.indexOfFirst { it.page.id == p.pageId }, doc.note.displayTitle, true, listOf(b).encodeArea())
+        return Material(doc.note.id, p.pageId, doc.sheets.indexOfFirst { it.page.id == p.pageId }, doc.note.displayTitle, true, if (p.whole) null else encodeCut(b, p.loop))
     }
     fun materials() = book.materials()
 
@@ -502,7 +517,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         val label = p.text.replace('\n', ' ').trim().take(18).ifBlank { doc.note.displayTitle.take(18) }
         pick = null
         val draft = Note(title = "${doc.note.displayTitle.take(40)} 정리", paper = kr.ocrnote.data.Paper.LINED)
-        root.excerpt(book, sheet, r, label, note?.id, draft, at) { id, title, page, undo -> useNote(id); done(id, title, page, undo) }
+        root.excerpt(book, sheet, r, p.loop.map { InkPoint((it.x - b.x) / b.w, (it.y - b.y) / b.h) }, label, note?.id, draft, at) { id, title, page, undo -> useNote(id); done(id, title, page, undo) }
     }
 
     /** 지금 발췌를 붙일 공책. 읽기 화면이 채운다 */

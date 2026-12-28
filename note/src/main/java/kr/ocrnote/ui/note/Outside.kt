@@ -1,6 +1,7 @@
 package kr.ocrnote.ui.note
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import kr.ocrnote.core.note.decodeLoop
+import kr.ocrnote.core.note.InkPoint
 import kr.itda.ui.LocalPalette
 import android.app.Application
 import android.graphics.Bitmap
@@ -155,7 +158,7 @@ suspend fun NotesModel.savePart(noteId: String, pageId: String, area: String, to
                 val pw = sheet.page.width; val ph = sheet.page.height; val pad = 4f
                 val l = (box.x - pad).coerceIn(0f, pw - 2); val t = (box.y - pad).coerceIn(0f, ph - 2)
                 val w = (box.w + 2 * pad).coerceIn(1f, pw - l); val h = (box.h + 2 * pad).coerceIn(1f, ph - t)
-                val part = renderer.open(pdf).use { it.part(0, l / pw, t / ph, w / pw, h / ph, (w * 4).toInt().coerceIn(600, 1800).let { px -> if (px * h / w > 2600) (2600 * w / h).toInt().coerceAtLeast(1) else px }) }
+                val part = renderer.open(pdf).use { it.part(0, l / pw, t / ph, w / pw, h / ph, (w * 4).toInt().coerceIn(600, 1800).let { px -> if (px * h / w > 2600) (2600 * w / h).toInt().coerceAtLeast(1) else px }) }.onlyInside(decodeLoop(area).map { InkPoint((it.x - l) / w, (it.y - t) / h) }, -1)
                 @Suppress("DEPRECATION") temp.outputStream().use { check(part.compress(Bitmap.CompressFormat.WEBP, 90, it)) }
                 check(temp.renameTo(to))
             } finally { pdf.delete(); temp.delete() }
@@ -178,7 +181,9 @@ fun PagePicture(model: NotesModel, noteId: String, pageId: String?, version: Any
                 val pad = part.w * .04f; val scale = minOf(maxWidth / (part.w + 2 * pad), maxHeight / (part.h + 2 * pad)); val w = scale * sheet.page.width
 // 고르지 않은 둘레는 보이지 않게 비운다
                 val x = (maxWidth - scale * (part.w + 2 * pad)) / 2; val y = (maxHeight - scale * (part.h + 2 * pad)) / 2
-                Box(Modifier.fillMaxSize().drawWithContent { drawRect(Color.White); clipRect(x.toPx(), y.toPx(), size.width - x.toPx(), size.height - y.toPx()) { this@drawWithContent.drawContent() } }) {
+                val loop = remember(area) { area?.let(::decodeLoop).orEmpty() }
+                Box(Modifier.fillMaxSize().drawWithContent { drawRect(Color.White); clipRect(x.toPx(), y.toPx(), size.width - x.toPx(), size.height - y.toPx()) {
+                    if (loop.isEmpty()) this@drawWithContent.drawContent() else clipPath(loopPath(loop, scale.toPx(), (x + scale * pad - scale * part.x).toPx(), (y + scale * pad - scale * part.y).toPx())) { this@drawWithContent.drawContent() } } }) {
                     Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(x + scale * pad - scale * part.x, y + scale * pad - scale * part.y)) { CompositionLocalProvider(LocalSharp provides PaperBox(part.x - pad, part.y - pad, part.w + 2 * pad, part.h + 2 * pad)) { PaperSheet(sheet, model, w, preview = true) } }
                 }
             } else seen?.let { s -> if (s.sheet == null) gone() else Box(Modifier.wrapContentSize(Alignment.TopStart, true)) { CompositionLocalProvider(LocalSharp provides PaperBox(0f, 0f, s.sheet.page.width / 1.45f, s.sheet.page.width / 1.45f * shape)) { PaperSheet(s.sheet, model, room, preview = true) } } }

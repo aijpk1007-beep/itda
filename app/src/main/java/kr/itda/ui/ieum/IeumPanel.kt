@@ -73,6 +73,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.YearMonth
 import java.util.UUID
+import kr.ocrnote.core.note.decodeArea
+import kr.ocrnote.ui.note.cutting
 import kr.itda.core.Memo
 import kr.itda.core.Place
 import kr.itda.core.Thing
@@ -247,8 +249,8 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
     val pages by produceState<List<Material>>(emptyList(), m.noteId) { value = books.model.pages(m.noteId, m.textbook) }
     val paper by produceState<Pair<Float, Float>?>(null, m.pageId) { value = books.model.paperSize(m.noteId, m.pageId!!) }
     val lines by produceState<List<Pair<List<PaperBox>, String>>?>(null, m.pageId) { value = if (m.textbook) books.model.sentences(context, m) else emptyList() }
-    var cut by rememberSaveable(m.textbook) { mutableStateOf(!m.textbook) }; var sel by remember(m.pageId, cut) { mutableStateOf<PaperBox?>(null) }; val whole = Thing.page(m.place())
-    fun part(): Thing? = sel?.let { Thing.page(m.copy(area = listOf(it).encodeArea()).place()) }
+    var cut by rememberSaveable(m.textbook) { mutableStateOf(!m.textbook) }; var sel by remember(m.pageId, cut) { mutableStateOf<String?>(null) }; var free by rememberSaveable { mutableStateOf(false) }; val scroll = rememberScrollState(); val whole = Thing.page(m.place())
+    fun part(): Thing? = sel?.let { Thing.page(m.copy(area = it).place()) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             IconTap(Glyph.LEFT, "쪽 고르기로", size = 18.dp, box = 42.dp, onClick = back); T("${m.title} ${m.page + 1}쪽", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
@@ -256,18 +258,15 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             if (m.textbook) Segments(listOf(false to "골라 오기", true to "오려 오기"), cut) { cut = it; i.pick = emptyList(); if (it && !wide) i.tall = true }
-            if (sel != null) Go(null, "조각 놓기") { part()?.let { i.place(listOf(it)) }; sel = null } else Quiet("통째로", g = Glyph.TRAY_IN, soft = true) { i.place(listOf(whole)) }
+            if (cut) Segments(kr.ocrnote.ui.note.CutShapes, free) { free = it; sel = null }
+            if (sel != null) Go(null, "조각 놓기") { part()?.let { i.place(listOf(it)) }; sel = null } else Quiet("이 쪽 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(listOf(whole)) }
         }
-        T(if (cut) "가져올 곳을 네모로 그리세요. 그린 조각을 판으로 끌어도 돼요" else if (lines?.isEmpty() == true) "이 쪽에는 고를 글자가 없어요. 오려 오기로 가져와 주세요" else "문장을 누르세요. 끌면 바로 놓여요", 13.sp, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), p.mut)
-        val (w, h) = paper ?: return@Column; val now by rememberUpdatedState(sel)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
-            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(w / h).then(if (!cut) Modifier else Modifier.semantics { contentDescription = "오려 올 쪽" }.pointerInput(m.pageId, w) { val k = size.width / w
-                awaitEachGesture { val down = awaitFirstDown(); val o = down.position / k; val s = now; if (s != null && o.x in s.x..s.x + s.w && o.y in s.y..s.y + s.h) return@awaitEachGesture; var moved = false
-                    while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; if (!c.pressed) break; if (!moved && (c.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
-                        if (moved) { c.consume(); val t = c.position / k; val x0 = minOf(o.x, t.x).coerceIn(0f, w); val y0 = minOf(o.y, t.y).coerceIn(0f, h); sel = PaperBox(x0, y0, maxOf(o.x, t.x).coerceIn(0f, w) - x0, maxOf(o.y, t.y).coerceIn(0f, h) - y0).takeIf { it.w > 12 && it.h > 12 } } }
-                    if (!moved) sel = null } }).drawWithContent { drawContent(); sel?.let { b -> val k = size.width / w; val o = Offset(b.x * k, b.y * k); val z = Size(b.w * k, b.h * k); drawRoundRect(p.tabs[4].copy(alpha = .1f), o, z, CornerRadius(5.dp.toPx())); drawRoundRect(p.tabs[4], o, z, CornerRadius(5.dp.toPx()), Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 4.dp.toPx())))) } }) {
+        T(if (cut) "가져올 곳을 끌어서 고르세요. 고른 조각을 판으로 끌어도 돼요" else if (lines?.isEmpty() == true) "이 쪽에는 고를 글자가 없어요. 오려 오기로 가져와 주세요" else "문장을 누르세요. 끌면 바로 놓여요", 13.sp, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), p.mut)
+        val (w, h) = paper ?: return@Column
+        Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 14.dp).padding(bottom = 18.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(w / h).then(if (!cut) Modifier else Modifier.semantics { contentDescription = "오려 올 쪽" }.cutting(m.pageId, w, h, free, sel, p.tabs[4], scroll) { sel = it })) {
                 TieCard(whole.place!!.tie(), Modifier.fillMaxSize()); val k = maxWidth / w
-                if (cut) sel?.let { b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).carry(i, "cut$b", wide, { listOfNotNull(part()) }, "오린 조각") {}) }
+                if (cut) sel?.let(::decodeArea)?.firstOrNull()?.let { b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).carry(i, "cut$b", wide, { listOfNotNull(part()) }, "오린 조각") {}) }
                 else lines.orEmpty().forEach { (boxes, text) -> val t = Thing.quote(text, m.copy(area = boxes.encodeArea()).place()); val on = i.pick.any { it.id == t.id }; boxes.forEachIndexed { n, b -> Box(Modifier.offset(k * b.x, k * b.y).size(k * b.w, k * b.h).clip(RoundedCornerShape(3.dp)).background(if (on) p.tabs[4].copy(alpha = .28f) else Color.Transparent).carry(i, t.id + n, wide, { i.with(t) }, if (n == 0) text else "") { i.flip(t) }) } }
             }
         }
