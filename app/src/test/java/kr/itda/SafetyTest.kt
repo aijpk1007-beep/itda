@@ -67,7 +67,7 @@ class SafetyTest {
 
     @Test fun `앱을 지웠다 깔아도 백업으로 모두 되돌아온다`() {
         fill(); val f = saved(); wipe()
-        ZipFile(f).use { z -> assertEquals(11, z.preview().version); assertTrue(CalendarBackup(app).describe(z).startsWith("일정 ${events.size}개, 할 일 1개")) }
+        ZipFile(f).use { z -> assertEquals(12, z.preview().version); assertTrue(CalendarBackup(app).describe(z).startsWith("일정 ${events.size}개, 할 일 1개")) }
         val before = CalendarBackup.restored.value
         io { notes.restore(app.filesDir, f, false, CalendarBackup(app)) }; check(); assertEquals(before + 1, CalendarBackup.restored.value)
     }

@@ -94,11 +94,12 @@ private suspend fun books(word: String, today: LocalDate, books: Books): Pair<Li
         val d = day(b.updatedAt); val near = if (d == today) "오늘" else if (d.year == today.year) "${d.monthValue}월 ${d.dayOfMonth}일" else "${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일"
         fun line(h: SearchHit): String { val w = ask?.word ?: word; val t = h.entry.text
             val part = (listOf(w) + w.split(' ')).firstNotNullOfOrNull { findMatch(t, it) }?.let { m -> snippetOf(t, m, 24).let { it.before + it.match + it.after } } ?: t.lines().first().take(60)
-            return (h.pageNumber?.let { "${it}쪽: " } ?: "") + part.trim() }
+            val how = when (h.entry.kind) { SearchKind.HAND, SearchKind.READ -> "손글씨"; SearchKind.OCR -> "사진 속 글"; SearchKind.LINK -> "이음"; else -> null }
+            return listOfNotNull(kind.label, h.pageNumber?.let { "${it}쪽" }, how).joinToString(" ") + ": " + part.trim() }
         val inside = l.filter { it.entry.kind != SearchKind.TITLE }.distinctBy { it.entry.pageId to it.entry.text }
         fun found(h: SearchHit) = Found(kind, b.id, null, books.name(b), line(h), page = h.entry.pageId, hit = h.entry.id)
         // 이름에서 찾았으면 이름만으로 충분하다. 안에서도 나왔으면 펼쳐서 본다
-        if (l.any { it.entry.kind == SearchKind.TITLE } || l.isEmpty()) Found(kind, b.id, null, books.name(b), if (b.tagNames.isNotBlank() && Find.hits(word, b.tagNames)) "$near, 태그 ${b.tagNames.replace(",", ", ")}" else near, inside.map(::found))
+        if (l.any { it.entry.kind == SearchKind.TITLE } || l.isEmpty()) Found(kind, b.id, null, books.name(b), if (b.tagNames.isNotBlank() && Find.hits(word, b.tagNames)) "${kind.label}, $near, 태그 ${b.tagNames.replace(",", ", ")}" else "${kind.label}, $near", inside.map(::found))
         else found(inside[0]).copy(more = inside.drop(1).map(::found))
     }
     return rows to hits.associateBy { it.entry.id }

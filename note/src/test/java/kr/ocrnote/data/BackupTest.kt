@@ -15,6 +15,40 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BackupTest {
+    /** 복습은 전체 백업에 들고, 더하기로 되돌리면 새 번호를 따라간다. 없는 것을 가리키는 복습은 버린다 */
+    @Test fun reviewsFollowTheirSource() {
+        val app = ApplicationProvider.getApplicationContext<Context>(); val root = File(app.cacheDir, "review-root").apply { mkdirs() }
+        fun database() = Room.inMemoryDatabaseBuilder(app, NoteDatabase::class.java).allowMainThreadQueries().build()
+        val none = object : BackupExtra {
+            override fun save(zip: ZipOutputStream, tick: () -> Unit) = 0
+            override fun load(zip: ZipFile, replace: Boolean, tick: () -> Unit) = 0
+            override fun describe(zip: ZipFile) = ""
+        }
+        val db = database(); val copy = database(); val file = File(root, "whole"); val one = File(root, "one"); val old = File(root, "old")
+        fun NoteDatabase.all(q: String) = openHelper.readableDatabase.query(q).use { buildList { while (it.moveToNext()) add((0 until it.columnCount).map(it::getString)) } }
+        try {
+            with(db.notes()) {
+                put(Note("book")); insert(Page("p", "book", 0, Paper.GRID)); insert(Layer("l", "p"))
+                insertHighlights(listOf(Highlight("h", "p", MarkStyle.FILL, 2, "1,2,3,4", "전류", "", 5)))
+                insertStrokes(listOf(Stroke("s", "l", 1, InkTool.TAPE, 1, 2f, InkPoints(listOf(InkPoint(1f, 2f))))))
+            }
+            with(db.reviews()) { select("h", true); rate("h", 100, Recall.KNOWN); save(Review("s", true, 50, 3)); save(Review("lost", true, 1, 1)) }
+            val due = db.reviews().get("h")!!
+            db.backup(root, BackupScope(), file.outputStream(), none); db.backup(root, BackupScope("book"), one.outputStream()); db.backup(root, BackupScope(), old.outputStream())
+            check(ZipFile(file).use { it.preview().version } == 12 && ZipFile(one).use { it.preview().version } == 9)
+            check(ZipFile(one).use { z -> z.getInputStream(z.getEntry("rows.jsonl")).reader().readText() }.let { "Review" !in it })
+            copy.restore(root, file, true, none)
+            check(copy.reviews().get("h") == due && copy.reviews().get("s") == Review("s", true, 50, 3) && copy.reviews().get("lost") == null)
+            check(copy.all("SELECT target, day, days FROM ReviewLog") == listOf(listOf("h", "100", "${due.days}")))
+            // 더하기: 칠한 글의 번호가 새로 붙어도 복습이 새 것을 가리킨다
+            copy.restore(root, file, false, none)
+            check(copy.all("SELECT r.id FROM Review r JOIN Highlight h ON h.id=r.id WHERE r.due=${due.due}").size == 2)
+            check(copy.all("SELECT r.id FROM ReviewLog l JOIN Highlight r ON r.id=l.target").size == 2)
+            // 복습이 들지 않은 파일로 바꾸면 지금의 복습 날짜가 남는다
+            copy.restore(root, old, true, none); check(copy.reviews().get("h") == due)
+        } finally { db.close(); copy.close(); root.deleteRecursively() }
+    }
+
     @Test fun roundTripAndRollback() {
         val app = ApplicationProvider.getApplicationContext<Context>()
         val root = File(app.cacheDir, "source")

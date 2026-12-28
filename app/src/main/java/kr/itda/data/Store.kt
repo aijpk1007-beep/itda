@@ -235,7 +235,7 @@ enum class TieWay { MARK, BODY, SIDE, OFF }
 /** 화면 밝기 */
 enum class Bright(val label: String) { AUTO("기기 따라"), LIGHT("밝게"), DARK("어둡게") }
 /** Home의 오늘에서 끌 수 있는 칸 */
-enum class HomePart(val label: String) { MEMO("메모"), DDAY("다가오는 D-day"), IEUM("하던 이음"), TODO("할 일"), LEFT("못 끝낸 것"), NEXT("다가오는 일정") }
+enum class HomePart(val label: String) { MEMO("메모"), DDAY("다가오는 D-day"), STUDY("이어서 공부"), IEUM("하던 이음"), TODO("할 일"), LEFT("못 끝낸 것"), NEXT("다가오는 일정") }
 
 /** 인터넷에서 말을 찾는 곳 */
 enum class Seek(val label: String, val home: String, val url: String) {

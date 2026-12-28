@@ -187,6 +187,20 @@ class IeumScreenTest {
         c.onNodeWithContentDescription("넣기 폭 바꾸기").performTouchInput { down(center); repeat(20) { moveBy(Offset(40f, 0f), 16) }; up() }; settle(); assertNull(ie.panel)
         label("넣기 펴기"); assertEquals(Source.NOTE, ie.panel)
     }
+    /** 자주 쓰는 것은 판 위에 있다. 접고 펴도 카드는 제자리다 */
+    @Test fun `휴대폰에서 도구 줄을 펴고 새 메모를 쓴다`() = shelf("p", false)
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 도구 줄로 새 메모를 쓴다`() = shelf("t", true)
+    private fun shelf(k: String, wide: Boolean) {
+        val s = open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false) }; settle()
+        fun top(t: String) = c.onAllNodesWithText(t).onFirst().fetchSemanticsNode().boundsInRoot.top
+        if (!wide) { c.onNodeWithText("새 메모").assertDoesNotExist(); shot("ie-$k-shelf-shut"); label("도구 줄 펴기") }
+        shot("ie-$k-shelf"); val was = top("11시까지 끝내기"); label("도구 줄 접기"); assertEquals(false, s.prefs.ties.tools); assertEquals(was, top("11시까지 끝내기"), 2f)
+        c.onNodeWithContentDescription("도구 줄 펴기").performTouchInput { down(center); repeat(10) { moveBy(Offset(0f, 12f), 16) }; up() }; settle(); assertEquals(true, s.prefs.ties.tools)
+        hit("누르면 크게"); assertFalse(s.prefs.ties.big); hit("누르면 크게"); assertTrue(s.prefs.ties.big)
+        val pans = ie.now!!.pans.size; hit("판 더하기"); assertEquals(pans + 1, ie.now!!.pans.size); c.runOnIdle { ie.turn(0) }; settle()
+        hit("보기만"); assertTrue(ie.quiet); c.onNodeWithText("새 메모").assertDoesNotExist(); c.runOnIdle { ie.quiet = false }; settle()
+        val n = ie.now!!.things.size; hit("새 메모"); assertEquals(n + 1, ie.now!!.things.size); assertNotNull(ie.naming); shot("ie-$k-shelf-memo")
+    }
     /** 홈을 정하면 인터넷을 펼 때 그곳이 먼저 열리고, 찾는 곳도 바뀐다 */
     @Test @Config(qualifiers = "ko-rKR-w390dp-h1400dp-port-320dpi") fun `인터넷 홈과 찾는 곳을 정한다`() {
         assertEquals("https://example.com", webHome("example.com")); assertNull(webHome("펌프 점검")); assertTrue(webAddress("펌프", kr.itda.data.Seek.GOOGLE)!!.startsWith("https://www.google.com/search?q="))

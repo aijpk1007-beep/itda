@@ -27,8 +27,12 @@ private val tables = linkedMapOf(
     "Tag" to "id IN (SELECT tagId FROM ExcerptTag WHERE excerptId IN clips)",
     "Excerpt" to "id IN clips",
     "ExcerptTag" to "excerptId IN clips",
-    "TableForm" to "0"
+    "TableForm" to "0",
+    "Review" to "0",
+    "ReviewLog" to "0"
 )
+/** 복습에 넣은 것과 다음 날짜. 전체 백업에만 들고, 12부터 들었다. 가리키는 발췌, 가리개, 칠한 글보다 뒤에 있어야 한다 */
+private val reviewed = setOf("Review", "ReviewLog")
 
 private const val selection = """WITH RECURSIVE options AS (SELECT ? AS root, ? AS grouped),
  target AS (SELECT root FROM options UNION SELECT noteId FROM Member, options WHERE grouped AND bookId=root),
@@ -67,11 +71,12 @@ fun NoteDatabase.backup(root: File, scope: BackupScope, output: OutputStream, ex
                 .use { it.moveToFirst(); it.getInt(0) }
             require(scope.note == null || count > 0)
             // 노트만 든 파일은 예전 앱도 열 수 있게 9로 적는다
-            zip.header(BackupInfo(System.currentTimeMillis(), count, if (extra != null) 11 else 9))
+            zip.header(BackupInfo(System.currentTimeMillis(), count, if (extra != null) 12 else 9))
             val files = linkedSetOf<String>()
             zip.part("rows.jsonl") { stream ->
                 val writer = stream.bufferedWriter()
                 for ((table, filter) in tables) {
+                    if (extra == null && table in reviewed) continue
                     val query = selection + "SELECT * FROM $table WHERE (SELECT root FROM options) IS NULL OR ($filter) ORDER BY rowid"
                     sql.query(query, args).use { cursor ->
                         while (cursor.moveToNext()) {
@@ -138,7 +143,8 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, extra: Back
                     sql.query("SELECT DISTINCT pdfId FROM Page WHERE pdfId IS NOT NULL").use {
                         while (it.moveToNext()) obsolete.add(pdfFile(root, it.getString(0)))
                     }
-                    tables.keys.reversed().forEach { sql.execSQL("DELETE FROM $it") }
+                    // 복습이 들지 않은 예전 파일이면 지금의 복습 날짜를 남긴다
+                    tables.keys.reversed().filter { info.version >= 12 || it !in reviewed }.forEach { sql.execSQL("DELETE FROM $it") }
                 }
                 val ids = BackupIds { table, id ->
                     (table == "Recording" && File(root, recordingPath(id)).exists()) ||
@@ -146,7 +152,7 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, extra: Back
                 }
                 val columns = tables.keys.associateWith { sql.columns(it) }
                 val inserts = columns.mapValues { (table, keys) ->
-                    "INSERT INTO $table (${keys.joinToString()}) VALUES (${keys.joinToString { "?" }})"
+                    "INSERT ${if (table == "Review") "OR REPLACE " else ""}INTO $table (${keys.joinToString()}) VALUES (${keys.joinToString { "?" }})"
                 }
                 var count = 0
                 val added = mutableListOf<String>()
@@ -162,10 +168,13 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, extra: Back
                         for ((key, default) in info.migrationDefaults(table)) {
                             row.put(key, default ?: JSONObject.NULL)
                         }
+                        // 원본이 없어진 복습은 되돌리지 않는다
+                        val target = if (table in reviewed) ids.known(row.getString(if (table == "Review") "id" else "target"), "Excerpt", "Stroke", "Highlight") ?: continue else null
                         val values = keys.map { key ->
                             val value = row.get(key)
                             when {
-                                value == JSONObject.NULL -> null
+                                value == JSONObject.NULL || key == "sequence" -> null
+                                target != null && (key == "id" || key == "target") -> target
                                 key == "points" -> Base64.decode(value as String, Base64.DEFAULT).also { decodeInk(it) }
                                 key == "id" && table == "SearchEntry" -> {
                                     if (!replace && sql.query("SELECT 1 FROM SearchEntry WHERE id=?", arrayOf(value))

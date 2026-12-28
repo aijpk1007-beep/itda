@@ -12,6 +12,8 @@ class BackupIds(private val occupied: (String, String) -> Boolean) {
     fun map(table: String, id: String): String = changes.getOrPut(table to id) {
         if (occupied(table, id)) UUID.randomUUID().toString() else id
     }
+    /** 앞에서 되돌린 것의 새 번호. 되돌린 적이 없으면 없다 */
+    fun known(id: String, vararg tables: String): String? = tables.firstNotNullOfOrNull { changes[it to id] }
 }
 
 fun InputStream.transferBackup(out: OutputStream, tick: () -> Unit) {
@@ -43,7 +45,7 @@ fun ZipFile.preview(): BackupInfo {
     return verified("format") { stream ->
         val input = DataInputStream(stream)
         val version = input.readInt()
-        require(version in 1..11)
+        require(version in 1..12)
         BackupInfo(input.readLong(), input.readInt(), version).also { require(it.count >= 0) }
     }
 }

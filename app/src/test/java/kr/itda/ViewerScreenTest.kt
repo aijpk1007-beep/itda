@@ -276,7 +276,7 @@ class ViewerScreenTest {
         tap("글자 찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("저항에 반비례"); waitFor { c.onAllNodesWithText("4곳").fetchSemanticsNodes().isNotEmpty() }
         tap("찾은 곳 모두 보기"); shot("v-scanlist"); c.onNodeWithContentDescription("2쪽, 전류는", substring = true).performClick(); settle(); shot("v-scanhit")
         tap("찾기 닫기"); c.runOnIdle { trail.restart() }; tap("뒤로"); tap("찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("반비례"); waitFor { c.onAllNodesWithContentDescription("3곳 더 보기").fetchSemanticsNodes().isNotEmpty() }; tap("3곳 더 보기"); shot("vh-words")
-        c.onNodeWithText("2쪽: 전류는", substring = true).performClick(); ready(); assertEquals("반비례", notes.reader.query())
+        c.onNodeWithText("문서 2쪽: 전류는", substring = true).performClick(); ready(); assertEquals("반비례", notes.reader.query())
     }
     @Test fun `몰입 보기와 더보기`() {
         open(); tap("더보기"); shot("v-more"); text("미색"); text("밀어서"); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; shot("v-sepia")

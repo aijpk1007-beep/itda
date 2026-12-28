@@ -109,6 +109,9 @@ import kr.itda.ui.Pill
 import kr.itda.ui.T
 import kr.itda.data.HomePart
 import kr.itda.ui.cal.CalState
+import kr.itda.ui.cal.LocalBooks
+import kr.itda.ui.cal.tie
+import kr.ocrnote.ui.note.lastStudy
 import kr.itda.ui.cal.DayRows
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.Target
@@ -178,6 +181,7 @@ private fun Today(s: CalState, pen: () -> Unit) {
                 if (day == s.today) {
                     val near = ddays(s.events, s.today).take(3)
                     if (near.isNotEmpty() && HomePart.DDAY !in off) Dday(s, near)
+                    if (HomePart.STUDY !in off) LastStudy(s)
                     if (HomePart.IEUM !in off) kr.itda.ui.ieum.LastIeum(s)
                 }
                 Spacer(Modifier.height(14.dp))
@@ -193,6 +197,23 @@ private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
     val p = LocalPalette.current
     FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         near.forEach { e -> Row(Modifier.height(44.dp).tap { s.edit(e) }.padding(start = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { T(e.ddayLabel(s.today).orEmpty(), 14.sp, color = p.home, weight = FontWeight.Bold, lines = 1); T(e.name, 14.sp, Modifier.widthIn(max = 170.dp), lines = 1) } }
+    }
+}
+
+/** 마지막에 보던 문서와 쓰던 노트. 누르면 보던 쪽으로 바로 간다 */
+@Composable
+private fun LastStudy(s: CalState) {
+    val p = LocalPalette.current; val books = LocalBooks.current ?: return; val all = books.all ?: return
+    val l by androidx.compose.runtime.produceState(emptyList<kr.ocrnote.ui.note.Material>(), all, books.texts, s.tab, books.model.editingBook) { value = books.model.lastStudy(all.values.filter { !it.trashed && it.formId == null }.map { it.id }, books.texts) }
+    if (l.isEmpty()) return
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+        l.forEach { m -> androidx.compose.runtime.key(m.noteId) {
+            val c = p.tabs[if (m.textbook) 3 else 2]
+            Row(Modifier.weight(1f).heightIn(min = 66.dp).clip(RoundedCornerShape(16.dp)).background(p.tabsB[if (m.textbook) 3 else 2]).tap(if (m.textbook) "보던 문서 열기" else "쓰던 노트 열기") { books.open(m.tie()) }.padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                kr.itda.ui.cal.TieCard(m.tie(), Modifier.size(38.dp, 50.dp))
+                Column(Modifier.weight(1f)) { T(all[m.noteId]?.let(books::name) ?: m.title, 15.sp, weight = FontWeight.Bold, lines = 1); T("${if (m.textbook) "문서" else "노트"} ${m.page + 1}쪽", 12.sp, color = c, lines = 1) }
+            }
+        } }
     }
 }
 

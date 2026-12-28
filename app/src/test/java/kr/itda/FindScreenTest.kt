@@ -64,7 +64,7 @@ class FindScreenTest {
     }
     @Test fun `Viewer와 Note에서 열면 그 탭 것이 먼저다`() {
         val s = open(); c.runOnIdle { s.tab = 3 }; settle(); tap("찾기"); assertEquals(3, s.find)
-        find(s, "옴의 법칙"); shot("fd-view"); c.onAllNodesWithText("2쪽:", substring = true).onFirst().performClick(); settle()
+        find(s, "옴의 법칙"); shot("fd-view"); c.onAllNodesWithText("문서 2쪽: ", substring = true).onFirst().performClick(); settle()
         waitFor { notes.reader.isOpen && !notes.reader.busy }; settle(); assertEquals("book", notes.reader.bookId); assertEquals("옴의 법칙", notes.reader.query()); shot("fd-read")
         back(); assertEquals(3, s.find); back(); assertNull(s.find); assertEquals(3, s.tab)
         c.runOnIdle { trail.restart(); s.tab = 2 }; settle(); tap("찾기"); assertEquals(2, s.find); find(s, "공부"); shot("fd-note")

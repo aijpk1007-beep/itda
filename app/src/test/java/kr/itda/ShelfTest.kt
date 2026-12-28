@@ -13,6 +13,7 @@ import kr.itda.ui.ItdaTheme
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Target
 import kr.ocrnote.ui.note.NotesModel
+import kr.ocrnote.ui.note.pages
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -59,6 +60,14 @@ class ShelfTest {
     }
     private fun dismiss() { c.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle() }
 
+    /** Home에서 마지막에 보던 문서와 쓰던 노트로 바로 간다. 연 적이 없으면 나오지 않는다 */
+    @Test fun `이어서 공부`() {
+        val s = open(); c.runOnIdle { s.tab = 0 }; settle(); c.onNodeWithContentDescription("보던 문서 열기").assertDoesNotExist()
+        kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", 5).putString("study.page", notes.pages("study", false)[1].pageId).putLong("book.opened", 6).putLong("b1.opened", 4).commit() }
+        c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 0 }; settle(); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("노트 2쪽").fetchSemanticsNodes().isNotEmpty() }; c.onNodeWithText("문서 1쪽").assertExists(); shot("h-study")
+        c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("노트 2쪽").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homeOff = emptySet())) }; settle()
+        c.onNodeWithText("노트 2쪽").performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
+    }
     @Test fun `표지를 꾹 눌렀다 떼면 메뉴만 열린다`() {
         open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long")
         c.onNodeWithText("고정").assertExists(); c.onNodeWithText("인쇄").assertExists()
