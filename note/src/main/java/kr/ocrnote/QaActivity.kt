@@ -22,7 +22,7 @@ class QaActivity:Activity(){
         
         val root=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL;setPadding(20,42,20,36);setBackgroundColor(0xffedf4f8.toInt())}
         fun title(s:String)=TextView(this).apply {text=s;textSize=16f;setTextColor(0xff153c50.toInt());setPadding(8,10,8,10)}
-        root.addView(title("it:da   /   QA  3     •     "+Build.MODEL+"     •     원본 5acc0d8"))
+        root.addView(title("it:da   /   QA  4     •     "+Build.MODEL+"     •     원본 5acc0d8"))
         val controls=LinearLayout(this)
         root.addView(controls)
         output=title("자동 검사로 합성 획을 검사하세요. 아래 흰 영역은 실제 펜 입력 측정 전용입니다.")
@@ -46,6 +46,10 @@ class QaActivity:Activity(){
         root.addView(pad,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         snapshot={stats.text.toString()}
+        if(intent.getBooleanExtra("mixed",false)){
+            startActivity(Intent().setClassName(packageName,"kr.itda.MixedActivity").putExtra("rounds",intent.getIntExtra("rounds",3)))
+            return
+        }
         if(intent.getBooleanExtra("runqa",false))start()
     }
     private var snapshot:()->String={""}
