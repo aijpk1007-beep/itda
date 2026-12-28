@@ -183,6 +183,26 @@ internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sen
     }
 }
 
+/**
+ * 지우는 동안 한 획에서 잘린 자리. 지우개가 지나온 길 전체를 장면마다 다시 닦으면 오래 문지를수록 느려진다.
+ * 이미 비운 곳은 다시 잘리지 않으므로 여기 쌓이는 것은 획의 길이를 넘지 않는다
+ */
+private class Wiped {
+    /** 잘릴 때마다 는다. 그리는 쪽이 이것을 보고 다시 그린다 */
+    val turn = mutableIntStateOf(0)
+    var box: PaperBox? = null
+    private val cuts = ArrayList<FloatArray>()
+    fun add(a: InkPoint, b: InkPoint, wide: Float) { cuts += floatArrayOf(a.x, a.y, b.x, b.y, wide); turn.intValue++ }
+    fun cut(canvas: android.graphics.Canvas, wipe: Paint) {
+        for ((x, y, r, b, w) in cuts) { wipe.strokeWidth = w; if (x == r && y == b) canvas.drawPoint(x, y, wipe) else canvas.drawLine(x, y, r, b, wipe) }
+    }
+}
+/** 지우개가 지나는 곳에서 가장 굵은 곳. 획은 가운데 선이 이만큼 더 떨어져 있어도 잘린다 */
+private fun Stroke.thickNear(from: InkPoint, to: InkPoint, radius: Float): Float { val nib = points.nib ?: return width; val far = radius + width * 3; var most = 0f; val p = points.samples
+    for (i in p.indices) { val b = p[i]; if (b.x < minOf(from.x, to.x) - far || b.x > maxOf(from.x, to.x) + far || b.y < minOf(from.y, to.y) - far || b.y > maxOf(from.y, to.y) + far) continue
+        most = maxOf(most, nib.diameter(width, points.sensitivity, p[maxOf(0, i - 1)], b, points.angle)) }
+    return if (most > 0f) most else width }
+
 private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolean, val selection: Picked?, val handle: Int?,
     view: PenSurface?, origin: IntOffset, chisel: ChiselSurface? = null) {
     val selecting = settings.lasso && !erase
@@ -362,16 +382,17 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
     }
 
     /**
-     * 부분 지우기는 지우는 동안 획의 모양을 새로 만들지 않는다. 처음 획을 그대로 그리고 지우개가 지나간 자리만 비운다.
+     * 부분 지우기는 지우는 동안 획의 모양을 새로 만들지 않는다. 처음 획을 그대로 그리고 실제로 잘린 자리만 비운다.
+     * 가리개에 덮여 지워지지 않은 글씨는 지우개가 지나가도 비우지 않는다.
      * 끝이 반듯한 형광펜과 가리개는 뗀 뒤와 모습이 달라지므로 그때그때 자른 것을 그린다.
      * 잘린 진짜 획은 [changed]에 있고 손을 떼면 그것으로 바뀐다. 조각의 번호로 처음 획을 찾는다
      */
     private val roots = HashMap<String, Stroke>()
-    private val wiped = HashMap<String, androidx.compose.runtime.MutableState<Boolean>>()
+    private val wiped = HashMap<String, Wiped>()
     /** 지우는 동안 화면에 그릴 획. 남은 획이 달라질 때만 바뀐다 */
     var shown by mutableStateOf<List<Stroke>?>(null)
         private set
-    private fun mark(id: String) = wiped.getOrPut(id) { mutableStateOf(false) }
+    private fun mark(id: String) = wiped.getOrPut(id) { Wiped() }
     private fun Stroke.wipes() = !whole && tool == InkTool.PEN && points.nib != null && points.figure == null && points.samples.size > 1
     private fun show(lines: List<Stroke>) {
         if (roots.isEmpty()) { shown = lines; return }
@@ -380,22 +401,17 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         val was = shown
         if (was == null || was.size != next.size || next.indices.any { was[it] !== next[it] }) shown = next
     }
-    /** [line]을 그린다. 지우개가 닿은 획이면 지나간 자리를 비운다 */
+    /** [line]을 그린다. 지우개가 닿은 획이면 잘린 자리를 비운다 */
     fun wiping(canvas: android.graphics.Canvas, line: Stroke, paint: () -> Unit) {
-        if (!erase || whole || !mark(line.id).value) return paint()
-        tip
-        val b = around.getOrPut(line.id) { inkBounds(line.points.samples, line.width * 4 + 8) }
+        // 획마다 따로 보므로 새로 잘린 획이 든 묶음만 다시 그린다
+        val w = if (!erase || whole) null else mark(line.id)
+        if (w == null || w.turn.intValue == 0) return paint()
+        val b = w.box ?: inkBounds(line.points.samples, line.width * 7 + 8).also { w.box = it }
         val layer = canvas.saveLayer(b.x, b.y, b.x + b.w, b.y + b.h, null)
-        paint()
-        for (i in path.indices) {
-            val p = path[maxOf(0, i - 1)]; val q = path[i]
-            if (maxOf(p.x, q.x) + radius < b.x || minOf(p.x, q.x) - radius > b.x + b.w || maxOf(p.y, q.y) + radius < b.y || minOf(p.y, q.y) - radius > b.y + b.h) continue
-            if (p.x == q.x && p.y == q.y) canvas.drawPoint(p.x, p.y, wipe) else canvas.drawLine(p.x, p.y, q.x, q.y, wipe)
-        }
+        paint(); w.cut(canvas, wipe)
         canvas.restoreToCount(layer)
     }
-    private val around = HashMap<String, PaperBox>()
-    private val wipe by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = radius * 2; strokeCap = Paint.Cap.ROUND; xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) } }
+    private val wipe by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) } }
 
     var rubbed: ((InkPoint) -> Unit)? = null
     private fun rub(raw: InkPoint) {
@@ -420,7 +436,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
                 // 뜯고 남은 가리개는 복습 기록이 이어지도록 가장 긴 조각이 번호를 지닌다
                 val keep = if (kind == Erase.TAPE) pieces.maxByOrNull { it.tapeBox(stroke.width).w } else null
                 val root = roots.remove(stroke.id) ?: stroke.takeIf { it.wipes() }
-                if (root != null) mark(root.id).value = true
+                if (root != null) mark(root.id).add(from, raw, radius * 2 + stroke.thickNear(from, raw, radius))
                 for (part in pieces) edits.add(stroke.copy(id = if (part === keep) stroke.id else UUID.randomUUID().toString(), points = part).also { if (root != null) roots[it.id] = root })
             }
         }
