@@ -444,7 +444,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     /** 카드의 날짜. 날짜가 없는 것은 날짜 카드에 묶은 날을 따른다 */
     private fun dayOf(t: Thing): LocalDate? = when (t.kind) { ThingKind.EVENT -> s.event(t.ref)?.day; ThingKind.TODO -> s.todo(t.ref)?.day; ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.day; ThingKind.MEMO -> s.memo(t.ref)?.let { it.day ?: it.written }; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }; else -> null }
         ?: pan.lines.firstNotNullOfOrNull { (a, b) -> (if (a == t.id) b else if (b == t.id) a else null)?.let { now?.get(it) }?.takeIf { it.kind == ThingKind.DATE }?.let(::dayOf) }
-    fun sorting(on: Boolean) { if (!on) { aid = null; return }; shape = null; cord = null; menu = ""; if (camera().size.width < 760 * camera().density) panel = null; aid = Aid.SORT }
+    fun sorting(on: Boolean) { hush(); if (!on) { aid = null; return }; shape = null; cord = null; menu = ""; if (camera().size.width < 760 * camera().density) panel = null; aid = Aid.SORT }
     fun sort(by: Order) { order = by; shape?.let(::arrange) }
     fun sort(n: Int) { cols = n.coerceIn(2, 8); arrange(Shape.GRID) }
     fun arrange(how: Shape) { val l = chosen; if (few(l)) return; shape = how; val m = lead.takeIf { it in l }; val k = known
@@ -452,7 +452,9 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     /** 정렬 창의 되돌리기. 고른 것은 그대로 둔다 */
     fun unsort() { val l = chosen; val was = pan.spots; shape = null; undo(); if (pan.spots != was) glide = was; if (l.isNotEmpty()) choose(l); fitAll() }
     /** 고르기를 켜고 끈다 */
-    fun ask(on: Boolean) { sel = null; cord = null; asking = on; if (on) { hand = Hand.MOVE; s.notice = Notice("카드를 눌러 고르세요") } }
+    fun ask(on: Boolean) { hush(); sel = null; cord = null; asking = on; if (on) { hand = Hand.MOVE; s.notice = Notice(PICK) } }
+    /** 고르기를 끝냈거나 다음으로 넘어가면 안내를 거둔다 */
+    private fun hush() { if (s.notice?.text == PICK) s.notice = null }
     fun everyone() { val all = pan.seen.filter { it !in pan.groups.keys.mapNotNull(::d_label) }; if (chosen.size >= all.size) { sel = null; if (!asking) firm = false } else choose(all) }
     fun whole() = fitAll()
     /** 이 판에서 [q]가 든 카드들 */
@@ -744,3 +746,4 @@ fun shared(text: String?, title: String?, id: String): Thing? {
     val name = title?.trim()?.ifEmpty { null } ?: t.replace(url, "").trim().ifEmpty { null }
     return Thing.web(id, webAddress(url) ?: url, (name ?: webHost(url)).take(200), webHost(url))
 }
+private const val PICK = "카드를 눌러 고르세요"

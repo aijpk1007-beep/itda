@@ -90,10 +90,10 @@ internal fun PenStrip(model: NotesModel, modifier: Modifier = Modifier, eraser: 
 internal fun ScratchStrip(model: NotesModel, modifier: Modifier) {
     val set = model.ink; val p = LocalPalette.current; fun leave() { model.clearSelection(); set.exitSpecial() }
     Strip(rememberStrip(), listOf<Pair<Any, @Composable () -> Unit>>(
+        // 좁은 창에서도 지우개는 밀지 않고 보인다
+        "지우개" to @Composable { BarTap(Glyph.ERASER, "지우개", on = set.erasing, box = 44.dp) { leave(); set.erasing = !set.erasing } },
         "펜" to @Composable { Pens(model, true, !set.erasing && !set.shapes && !set.lasso, false) },
-        "지우개" to @Composable {
-            BarTap(Glyph.ERASER, "지우개", on = set.erasing, box = 44.dp) { leave(); set.erasing = !set.erasing }
-            BarTap(Glyph.LASSO, "올가미", on = set.lasso, box = 44.dp) { val on = set.lasso; leave(); set.erasing = false; set.lasso = !on } },
+        "올가미" to @Composable { BarTap(Glyph.LASSO, "올가미", on = set.lasso, box = 44.dp) { val on = set.lasso; leave(); set.erasing = false; set.lasso = !on } },
         "색" to @Composable { QuickColors(set, true); if (!set.laser) QuickWidths(set, true) },
     ), modifier, 54.dp, ground = p.bg)
 }

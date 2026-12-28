@@ -111,6 +111,8 @@ object MemoText {
                 return renumber(new.substring(0, cursor) + add + new.substring(cursor), cursor + add.length)
             }
             val typed = new.substring(at, cursor)
+            // 네모가 된 뒤에 버릇대로 친 띄어쓰기는 넣지 않는다
+            if (typed == "☐  ") return new.removeRange(cursor - 1, cursor) to cursor - 1
             val turn = when (typed) { "- ", "* " -> "• "; "[]", "[ ]" -> "☐ "; else -> null }
             if (turn != null) return new.replaceRange(at, cursor, turn) to at + turn.length
         }

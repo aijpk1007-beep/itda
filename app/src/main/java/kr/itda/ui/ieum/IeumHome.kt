@@ -313,7 +313,7 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
                     .layout { m, c -> val end = if (i.full) c.maxWidth else wideOf.roundToPx(); val q = m.measure(c.copy(minWidth = end, maxWidth = end)); val w = (wideOf.toPx() + (c.maxWidth - wideOf.toPx()) * open.value).roundToInt(); layout(w, q.height) { q.place(0, 0) } }.background(p.bg)) {
                     if (!o.left) edge(); IeumPanel(i, true, Modifier.weight(1f).fillMaxHeight(), photos, last = last); if (o.left) edge()
                 } }
-                else if (!i.quiet) kr.ocrnote.ui.note.SideTab(o.left, "넣기 펴기", Modifier.align(androidx.compose.ui.BiasAlignment(if (o.left) -1f else 1f, -.5f)), stop = { v -> if ((if (o.left) v else -v) > 0) i.panel = last ?: Source.CAL }) { i.panel = last ?: Source.CAL }
+                else if (!i.quiet && (i.aid == null || o.left)) kr.ocrnote.ui.note.SideTab(o.left, "넣기 펴기", Modifier.align(androidx.compose.ui.BiasAlignment(if (o.left) -1f else 1f, -.5f)), stop = { v -> if ((if (o.left) v else -v) > 0) i.panel = last ?: Source.CAL }) { i.panel = last ?: Source.CAL }
             } else Narrow(i, Modifier, wide, photos, wide)
             }
             if (bar) Shelf(i, spread, wide)

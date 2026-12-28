@@ -52,6 +52,7 @@ class HomeTest {
         assertEquals("1. 가\n" to 5, MemoText.typed("1. 가\n2. ", "1. 가\n2. \n", 9))
         assertEquals("☑ 가\n☐ " to 6, MemoText.typed("☑ 가", "☑ 가\n", 4))
         assertEquals("1. 가\n2. \n3. 나" to 8, MemoText.typed("1. 가\n2. 나", "1. 가\n\n2. 나", 5))
+        assertEquals("☐ " to 2, MemoText.typed("☐ ", "☐  ", 3))
     }
     @Test fun `앞에 쓴 표시가 서식이 되고 지우면 풀린다`() {
         assertEquals("• " to 2, MemoText.typed("-", "- ", 2)); assertEquals("☐ " to 2, MemoText.typed("[", "[]", 2))

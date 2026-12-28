@@ -32,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,7 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.UUID
 import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kr.itda.core.Ieum
 import kr.itda.core.InkLine
 import kr.itda.core.MemoText
@@ -80,6 +79,7 @@ import kr.itda.core.Pt
 import kr.itda.core.Thing
 import kr.itda.core.ThingKind
 import kr.itda.core.clock
+import kr.itda.core.nearDay
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
@@ -89,7 +89,6 @@ import kr.itda.ui.T
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Notice
 import kr.itda.ui.cal.Sheet
-import kr.itda.ui.cal.nearDay
 import kr.itda.ui.hauls
 import kr.itda.ui.hold
 import kr.itda.ui.tap
@@ -113,9 +112,12 @@ class Scratch(private val i: IeumState, private val save: (Ieum) -> Unit) {
     /** 종이의 왼쪽 위가 (0, 0)이다 */
     val lines: List<BoardPen.Line> get() = row[INK]?.let(::linesOf).orEmpty()
     val empty: Boolean get() = text.isBlank() && row[INK] == null
-    fun show(x: Ieum?) { val n = x ?: blank; if (n.things == row.things) return; val was = text; row = n; if (text != was) turn++ }
-    private fun keep(x: Ieum) { row = x.copy(touched = System.currentTimeMillis()); save(row) }
-    fun write(t: String) { if (t != text) keep(row.with(Thing(TEXT, ThingKind.TEXT, t))) }
+    fun show(x: Ieum?) { val n = x ?: blank; if (late || n.things == row.things) return; val was = text; row = n; if (text != was) turn++ }
+    private fun keep(x: Ieum) { late = false; row = x.copy(touched = System.currentTimeMillis()); save(row) }
+    /** 친 글이 아직 저장되지 않았다. 글자마다 저장하지 않고 잠깐 멈추거나 창과 앱을 닫을 때 저장한다 */
+    private var late = false
+    fun write(t: String) { if (t != text) { row = row.with(Thing(TEXT, ThingKind.TEXT, t)); late = true } }
+    fun flush() { if (late) keep(row) }
 
     private val past = ArrayDeque<Thing?>(); private val ahead = ArrayDeque<Thing?>(); private var steps by mutableIntStateOf(0)
     fun can(undo: Boolean): Boolean { steps; return (if (undo) past else ahead).isNotEmpty() }
@@ -139,8 +141,8 @@ class Scratch(private val i: IeumState, private val save: (Ieum) -> Unit) {
     /** 창의 자리와 크기(dp). 크기가 0이면 아직 연 적이 없다 */
     var at by mutableStateOf(Offset.Zero); var wide by mutableStateOf(0f); var high by mutableStateOf(0f)
     fun toggle() { if (open) shut() else { open = true; mini = false } }
-    fun shut() { ask = null; open = false; if (!empty) i.s.notice = Notice("적은 것은 낙서장에 남아 있어요") }
-    fun fold() { ask = null; open = false; mini = true }
+    fun shut() { flush(); ask = null; open = false; if (!empty) i.s.notice = Notice("적은 것은 낙서장에 남아 있어요") }
+    fun fold() { flush(); ask = null; open = false; mini = true }
 
     // ---- 보내기
     /** 판에 놓을 카드. 글은 이 판의 메모, 손글씨는 손글씨 카드가 된다 */
@@ -170,7 +172,7 @@ fun ScratchWindow(i: IeumState, notes: NotesModel) {
         val w = maxWidth.value; val h = maxHeight.value; val big = w >= 600
         if (k.wide == 0f) SideEffect {
             val z = kept.getString("scratch", null)?.split(' ')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 4 && it[2] >= LEAST_W && it[3] >= LEAST_H }
-            if (z != null) { k.at = Offset(z[0], z[1]); k.wide = z[2]; k.high = z[3] } else { k.wide = if (big) 380f else minOf(330f, w - 24); k.high = if (big) 400f else 340f; k.at = if (big) Offset(w - k.wide - 30, 150f) else Offset((w - k.wide) / 2, 88f) }
+            if (z != null) { k.at = Offset(z[0], z[1]); k.wide = z[2]; k.high = z[3] } else { k.wide = if (big) 380f else minOf(330f, w - 24); k.high = if (big) 400f else 340f; k.at = if (big) Offset(w - k.wide - 30, 150f) else Offset((w - k.wide) / 2, 150f) }
         }
         fun store() = kept.edit().putString("scratch", "${k.at.x} ${k.at.y} ${k.wide} ${k.high}").apply()
         // 키보드가 올라오거나 화면이 돌아 좁아지면 그 안에 들어오게만 하고, 정한 자리와 크기는 그대로 둔다
@@ -207,10 +209,10 @@ private fun Body(i: IeumState, k: Scratch, pen: BoardPen, wide: Float, density: 
     val p = LocalPalette.current; val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val scroll = rememberScrollState()
     var v by remember(k.turn) { val t = MemoText.toScreen(k.text); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }; var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     fun put(n: TextFieldValue) { val same = n.text == v.text; v = n; if (!same) k.write(MemoText.toStore(n.text)) }
-    val lines = k.lines
+    val lines = k.lines; LaunchedEffect(k.text) { delay(400); k.flush() }
     SideEffect { pen.wrote = k::wrote; pen.replay = k::step; pen.can = k::can; pen.show(lines) }
     LaunchedEffect(k.writing) { if (k.writing) { focus.clearFocus(); pen.take(); pen.idle = false } else { pen.idle = true; pen.rest() } }
-    DisposableEffect(pen) { onDispose { pen.idle = true; pen.rest() } }
+    DisposableEffect(pen) { onDispose { k.flush(); pen.idle = true; pen.rest() } }
     // 종이는 다크에서도 밝다. 펜 색이 이음판이나 노트와 같게 보인다
     CompositionLocalProvider(LocalPalette provides Light) { val q = LocalPalette.current
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(0.dp)).background(q.bg).then(if (k.writing) Modifier.scrollable(scroll, Orientation.Vertical, reverseDirection = true) else Modifier)) {
@@ -253,7 +255,7 @@ private fun Foot(g: Glyph, t: String, on: Boolean, label: Boolean, able: Boolean
 /** 어디로 보낼지 묻고, 보낸 뒤에는 비울지 묻는다 */
 @Composable
 private fun Send(i: IeumState, k: Scratch, notes: NotesModel, at: Sending) {
-    val p = LocalPalette.current; val s: CalState = i.s; val scope = rememberCoroutineScope(); val pen = notes.scratchPen; val ink = k.lines.isNotEmpty(); val typed = k.text.isNotBlank()
+    val p = LocalPalette.current; val s: CalState = i.s; val pen = notes.scratchPen; val ink = k.lines.isNotEmpty(); val typed = k.text.isNotBlank()
     var heard by remember { mutableStateOf<String?>(null) }; var asked by remember { mutableStateOf(!ink) }
     // 메모와 flow에는 글만 들어간다. 손글씨는 기기 안에서 읽을 수 있을 때만 글로 바꿔 보낸다
     LaunchedEffect(Unit) { if (ink) { heard = pen.heard(); asked = true } }
