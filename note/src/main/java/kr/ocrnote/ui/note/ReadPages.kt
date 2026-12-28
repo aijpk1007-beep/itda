@@ -218,7 +218,8 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
             // 크게 볼 때 종이가 끝나는 곳이 보이게 자리를 남긴다
             val spare = if (phone && width > roomW) PAPER_END else 0.dp
             Box(Modifier.fillMaxSize().horizontalScroll(across, enabled = !pinned)) {
-                LazyColumn(Modifier.width(maxOf(width, roomW) + spare).fillMaxHeight().testTag("reader"), list, contentPadding = PaddingValues(start = side, end = side + spare, top = top + 10.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = !pinned) {
+                WarmPages(book)
+                CompositionLocalProvider(LocalFlowing provides remember(list) { { list.isScrollInProgress } }) { LazyColumn(Modifier.width(maxOf(width, roomW) + spare).fillMaxHeight().testTag("reader"), list, contentPadding = PaddingValues(start = side, end = side + spare, top = top + 10.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = !pinned) {
                     items(doc.sheets, key = { it.page.id }) { s ->
                         val l = parts(s.page); val h = hits[s.page.id].orEmpty()
                         if (l.size < 2) ReadPage(r, s, raw(s.page, width), h, taps)
@@ -227,7 +228,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                             Box(Modifier.size(width, k * b.h).clipToBounds()) { Box(Modifier.wrapContentSize(Alignment.TopStart, true).offset(-k * b.x, -k * b.y)) { ReadPage(r, s, k * s.page.width, h, taps, part = true) } }
                         } }
                     }
-                }
+                } }
             }
             seen = {
                 val info = list.layoutInfo; val rows = info.visibleItemsInfo

@@ -211,6 +211,9 @@ internal class PenSurface(val view: InProgressStrokesView, /** 막힌 층을 버
         else pending.second.draw(line.id) { render(if (pending.first == line) it else null) }
     }
 
+    /** 아직 젖은 층에서 넘어오지 않은 획 */
+    fun holds(id: String) = id in targets
+
     fun reconcile(visible: Map<String, Stroke>) {
         // An erased or hidden target no longer needs a visible handoff.
         for ((line, transfer) in targets.values.toList()) {

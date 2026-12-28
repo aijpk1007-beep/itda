@@ -497,6 +497,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     internal val export = NoteExport(app, viewModelScope, store, state)
     var document by mutableStateOf<Document?>(null)
         internal set
+    internal val traces = TraceShelf()
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)

@@ -172,6 +172,8 @@ internal class ChiselSurface(val view: SurfaceView) : CanvasFrontBufferedRendere
         if (ids.isEmpty()) clear() else waiting.addAll(ids)
     }
 
+    fun holds(id: String) = id in waiting
+
     fun drawn(id: String) {
         if (!waiting.remove(id) || waiting.isNotEmpty()) return
         val done = stroke

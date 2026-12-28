@@ -87,6 +87,10 @@ fun NotesScreen(model: NotesModel = viewModel(), startReview: Boolean = false) {
     }
 }
 
+private val photos = object : android.util.LruCache<String, android.graphics.Bitmap>(48 shl 20) {
+    override fun sizeOf(key: String, value: android.graphics.Bitmap) = value.byteCount
+}
+
 /** 앱 안의 사진을 [limit] 언저리로 줄여 읽는다 */
 internal suspend fun photoBitmap(file: File, limit: Int, linkedPng: Boolean = false): android.graphics.Bitmap? =
     withContext(Dispatchers.IO) {
@@ -111,7 +115,9 @@ internal suspend fun photoBitmap(file: File, limit: Int, linkedPng: Boolean = fa
 
 @Composable
 internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
-    val bitmap by produceState<android.graphics.Bitmap?>(null, file, limit) { value = photoBitmap(file, limit, linkedPng) }
+    // 넘겼다가 돌아온 쪽의 사진이 비었다가 나타나지 않게 최근 것을 지닌다
+    val key = remember(file, limit) { "${file.path}|${file.lastModified()}|$limit" }
+    val bitmap by produceState(photos.get(key), key) { if (value == null || photos.get(key) !== value) value = photos.get(key) ?: photoBitmap(file, limit, linkedPng)?.also { photos.put(key, it) } }
     val photo = bitmap
     LocalLoads.current?.let { l -> remember(l, file) { l.wait(file) }; LaunchedEffect(l, photo != null) { if (photo != null) l.done(file) } }
     if (photo == null) Muted("사진 미리보기 없음")
@@ -337,8 +343,9 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
             // 크게 보고 있어도 새 쪽 단추와 동그라미는 화면 가운데에 있다
             val whole = with(density) { (rowWidth + margin * 2 + spare).toPx() }; val seen = this@BoxWithConstraints.constraints.maxWidth.toFloat()
             val middle = { if (whole <= seen) 0f else horizontal.value + (seen - whole) / 2 }
+            WarmPages(model)
             Box(Modifier.width(rowWidth + margin * 2 + spare)) {
-            LazyColumn(Modifier.fillMaxWidth().graphicsLayer { translationY = -pull.far }, state = list, userScrollEnabled = !model.pinned,
+            androidx.compose.runtime.CompositionLocalProvider(LocalFlowing provides remember(list) { { list.isScrollInProgress } }) { LazyColumn(Modifier.fillMaxWidth().graphicsLayer { translationY = -pull.far }, state = list, userScrollEnabled = !model.pinned,
                 flingBehavior = if (paged) androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(list)
                     else ScrollableDefaults.flingBehavior(),
                 horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(end = spare, top = PAGE_GUTTER.dp, bottom = PAGE_GUTTER.dp + (kr.ocrnote.ui.photo.LocalPhotoDrawer.current?.cover ?: 0.dp)),
@@ -362,7 +369,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                     }
                 }
                 if (growing) item(key = "new-page") { NewPageFoot(model, pull, Modifier.offset { IntOffset(middle().roundToInt(), 0) }) }
-            }
+            } }
             if (growing && pull.far > 0f) ComingPage(middle, doc, model, pull, width, {
                 val info = list.layoutInfo; val foot = info.visibleItemsInfo.find { it.key == "new-page" }
                 (foot?.offset ?: info.viewportEndOffset) - info.viewportStartOffset - pull.far

@@ -2,7 +2,6 @@ package kr.ocrnote.core.note
 
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
@@ -137,13 +136,19 @@ object Chisel {
 
     // Andrew monotone chain.
     private fun hull(points: List<InkPoint>): List<InkPoint> {
-        val sorted = points.sortedWith(compareBy({ it.x }, { it.y }))
+        // 점은 많아야 스물넷이라 끼워 넣기가 가장 빠르다. 획마다 점의 수만큼 불려서 느리면 바로 티가 난다
+        val sorted = points.toTypedArray()
+        for (i in 1 until sorted.size) {
+            val p = sorted[i]; var k = i - 1
+            while (k >= 0) { val q = sorted[k]; val c = q.x.compareTo(p.x); if (c < 0 || c == 0 && q.y <= p.y) break; sorted[k + 1] = q; k-- }
+            sorted[k + 1] = p
+        }
         val result = ArrayList<InkPoint>(points.size + 1)
         fun add(p: InkPoint, floor: Int) {
             while (result.size >= floor + 2) {
                 val a = result[result.size - 2]
                 val b = result.last()
-                if (hypot(b.x - a.x, b.y - a.y) > 0f &&
+                if ((b.x != a.x || b.y != a.y) &&
                     (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) > 0f) break
                 result.removeAt(result.lastIndex)
             }

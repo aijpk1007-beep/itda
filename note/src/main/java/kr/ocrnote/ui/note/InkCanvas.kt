@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke as Outline
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.*
@@ -113,7 +114,7 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, priv
 }
 
 internal class TraceCache {
-    private val entries = mutableMapOf<String, Pair<Stroke, Trace>>()
+    private val entries = java.util.concurrent.ConcurrentHashMap<String, Pair<Stroke, Trace>>()
 
     fun retain(ids: Set<String>) { entries.keys.retainAll(ids) }
 
@@ -121,6 +122,41 @@ internal class TraceCache {
         val old = entries[line.id]
         if (old != null && old.first == line) return old.second
         return line.trace(finished).also { entries[line.id] = line to it }
+    }
+
+    /** 화면에 나오기 전에 뒤에서 미리 만든다. 그사이 화면이 만든 것은 덮지 않는다 */
+    fun warm(lines: List<Stroke>, go: () -> Boolean) {
+        for (line in lines) {
+            if (!go()) return
+            if (line.tool != InkTool.TAPE && !entries.containsKey(line.id)) runCatching { line.trace() }.onSuccess { entries.putIfAbsent(line.id, line to it) }
+        }
+    }
+}
+
+/** 최근에 본 쪽들의 획 모양. 쪽이 화면을 벗어났다 돌아올 때마다 다시 만들지 않는다 */
+internal class TraceShelf {
+    private val pages = object : LinkedHashMap<String, TraceCache>(12, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TraceCache>?) = size > 8
+    }
+    fun of(page: String) = pages.getOrPut(page) { TraceCache() }
+    /** 작은 그림은 있는 것만 빌려 쓴다. 쪽 목록을 넘긴다고 읽던 쪽이 밀려나지 않게 한다 */
+    fun peek(page: String) = pages[page]
+}
+
+/** 쪽을 넘기는 중인가. 그동안에는 무거운 것을 새로 만들지 않는다 */
+internal val LocalFlowing = staticCompositionLocalOf<() -> Boolean> { { false } }
+
+/** 보는 쪽과 앞뒤 쪽의 획 모양을 미리 만든다 */
+@Composable
+internal fun WarmPages(model: NotesModel) {
+    val at = model.current; val note = model.document?.note?.id
+    LaunchedEffect(at, note) {
+        delay(60)
+        for (i in listOf(0, 1, -1, 2, -2)) {
+            val sheet = model.document?.sheets?.getOrNull(at + i) ?: continue
+            val cache = model.traces.of(sheet.page.id)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { cache.warm(sheet.strokes) { coroutineContext[kotlinx.coroutines.Job]?.isActive != false } }
+        }
     }
 }
 
@@ -449,6 +485,8 @@ internal class PageInk {
     /** 막혀서 새로 만들면 획들을 다시 그려야 하므로 상태로 둔다 */
     private var surface by mutableStateOf<PenSurface?>(null)
     private var chisel: ChiselSurface? = null
+    /** 펜이 이 쪽에 다가온 적이 있다 */
+    private var near by mutableStateOf(false)
     // Compose owns the page-local coordinates and pointer identity. The spy supplies only
     // stylus metadata. Android pointer IDs are independent of Compose PointerIds.
     private class Axes(val time: Long, val pressure: Float, val tilt: Float)
@@ -487,7 +525,7 @@ internal class PageInk {
             }
             penEvent = index?.let { PenEvent(event, it) }
             if (index != null) {
-                if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) surface?.warm()
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_ENTER) { near = true; surface?.warm() }
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) host.requestUnbufferedDispatch(event)
             }
             canceledUpTime = event.eventTime.takeIf {
@@ -901,7 +939,7 @@ internal class PageInk {
                 InProgressStrokesView(context).also { surface = PenSurface(it) { round++ } }
             }, onRelease = { if (surface?.view === it) { surface?.release(); surface = null } })
             // 쓰던 사람이 바로 이어 쓰므로 새 층은 펜이 다시 다가오기를 기다리지 않고 데워 둔다
-            if (round > 0) LaunchedEffect(Unit) { surface?.warm() }
+            if (round > 0 || near) LaunchedEffect(Unit) { surface?.warm() }
         }
         // 붓만 미리 불러온다. 앞 버퍼까지 만들면 노트를 펴 놓은 내내 매 프레임 깨어 있어서, 그것은 펜이 가까이 올 때 만든다
         if (now) LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kr.ocrnote.warmPens() } }
@@ -947,14 +985,15 @@ internal class PageInk {
             else -> original
         }
         val strokes = current?.changed ?: sheet.strokes
-        val cache = remember { TraceCache() }
+        val holds = interactive || rubs
+        val cache = remember(original.page.id, holds) { if (holds) model.traces.of(original.page.id) else model.traces.peek(original.page.id) ?: TraceCache() }
         val ids = remember(strokes) { strokes.mapTo(hashSetOf()) { it.id } }
         val visible = remember(strokes, sheet.layers) {
             val layers = sheet.layers.filter { it.visible }.mapTo(hashSetOf()) { it.id }
             strokes.filter { it.layerId in layers }.associateBy { it.id }
         }
         SideEffect {
-            cache.retain(ids)
+            if (holds) cache.retain(ids)
             surface?.reconcile(visible)
             if (Build.VERSION.SDK_INT >= 29) chisel?.reconcile(visible.keys)
         }
@@ -1008,7 +1047,13 @@ internal class PageInk {
             }
         }
         if (interactive && LocalFrontBuffer.current && LocalView.current.isHardwareAccelerated) {
-            FrontBuffer(model.ink.brush.activeNib.outlined, model.document?.sheets?.getOrNull(model.current)?.page?.id == sheet.page.id)
+            // 쪽이 넘어가는 중에 만들면 화면이 멈칫한다. 멈춘 뒤나 펜이 다가올 때 만든다
+            val flowing = LocalFlowing.current
+            var set by remember { mutableStateOf(androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { !flowing() }) }
+            if (!set) LaunchedEffect(Unit) { snapshotFlow { flowing() }.collectLatest { if (!it) { delay(200); set = true } } }
+            // 보는 쪽이 바뀔 때 화면의 쪽이 모두 다시 짜이지 않게, 답이 달라진 쪽만 안다
+            val now by remember(model, original.page.id) { derivedStateOf { model.document?.sheets?.getOrNull(model.current)?.page?.id == original.page.id } }
+            if (set || near) FrontBuffer(model.ink.brush.activeNib.outlined, now)
         }
         val picture = (drag ?: picked?.elements?.singleOrNull())?.takeIf { it.type == BlockType.IMAGE && it.id == model.selected && !model.ink.lasso }
         val one = picture != null
@@ -1080,6 +1125,43 @@ internal class PageInk {
 internal inline fun androidx.compose.ui.graphics.drawscope.DrawScope.onPaper(s: PageScale, block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) =
     withTransform({ if (s.ox != 0f || s.oy != 0f) translate(s.ox, s.oy); scale(s.pixelsPerPoint, s.pixelsPerPoint, Offset.Zero) }, block)
 
+/** 자리 잡은 획의 목록. 지운 것은 바로 빠지고, 더한 것은 [settle]을 부를 때 들어온다 */
+internal class Rest(private var base: List<Stroke>) {
+    var round by mutableIntStateOf(0); private set
+    private var last = base
+    private fun set(list: List<Stroke>) = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Stroke, Boolean>(list.size * 2)).apply { addAll(list) }
+    fun settle(lines: List<Stroke>) { base = lines; round++ }
+    /** 앞은 자리 잡은 것, 뒤는 그 위에 따로 그릴 것. 앞이 그대로면 같은 목록을 돌려줘서 다시 그리지 않는다 */
+    fun split(lines: List<Stroke>, @Suppress("UNUSED_PARAMETER") round: Int): Pair<List<Stroke>, List<Stroke>> {
+        if (lines === base) { last = base; return base to emptyList() }
+        val there = set(lines); val still = base.filter { it in there }
+        if (still.size != last.size || still.indices.any { still[it] !== last[it] }) last = still
+        val old = set(last)
+        return last to lines.filter { it !in old }
+    }
+}
+
+// 화면 한 장보다 많이 큰 쪽은 기억해 두지 않는다. 한 점에 4바이트다
+private const val KEEP = 16_000_000f
+
+/**
+ * 자리 잡은 획. 획이 많으면 그린 결과를 기억해 두고, 쪽을 넘기거나 위에 쓰는 동안에는 그 그림만 옮긴다.
+ * 크기를 바꾸는 중에는 매번 새로 만들게 되므로 기억하지 않는다.
+ */
+@Composable
+private fun BoxScope.StillInk(lines: List<Stroke>, cache: TraceCache, transform: PageScale, renderer: CanvasStrokeRenderer, matrix: Matrix) {
+    val first = remember { transform }
+    var calm by remember(transform) { mutableStateOf(transform == first) }
+    if (!calm) LaunchedEffect(transform) { delay(250); calm = true }
+    // 바탕과 섞이는 형광펜은 따로 그려 두면 색이 달라진다
+    val heavy = remember(lines) { lines.none { it.flatMark } && lines.sumOf { it.points.samples.size * if (it.points.nib?.outlined == true) 4 else 1 } > 1200 }
+    Canvas(Modifier.matchParentSize().graphicsLayer {
+        compositingStrategy = if (heavy && calm && size.width * size.height <= KEEP) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+    }) {
+        onPaper(transform) { for (line in lines) cache.get(line).draw(drawContext.canvas.nativeCanvas, renderer, matrix) }
+    }
+}
+
 @Composable
 private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: PenSurface?, chisel: ChiselSurface?,
     transform: PageScale,
@@ -1094,9 +1176,21 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
     val matrix = remember(transform.pixelsPerPoint) {
         Matrix().apply { setScale(transform.pixelsPerPoint, transform.pixelsPerPoint) }
     }
-    if (lines.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
+    // 이미 자리 잡은 획은 따로 그려 두고, 막 쓴 것과 지우고 있는 것만 그때그때 그린다
+    val whole = dims != null || carry != null || lines.any { it.tool == InkTool.TAPE }
+    val waits = { id: String -> surface?.holds(id) == true || Build.VERSION.SDK_INT >= 29 && chisel?.holds(id) == true }
+    // 젖은 층에서 아직 넘어오지 않은 획은 아래에서 직접 그려야 그 층이 비워진다
+    val rest = remember { Rest(lines.filterNot { waits(it.id) }) }
+    val (still, moving) = if (whole) emptyList<Stroke>() to lines else rest.split(lines, rest.round)
+    if (!whole && moving.isNotEmpty()) LaunchedEffect(lines, live == null) {
+        if (live != null) return@LaunchedEffect
+        delay(700); while (lines.any { waits(it.id) }) delay(200)
+        rest.settle(lines)
+    }
+    if (still.isNotEmpty()) StillInk(still, cache, transform, renderer, matrix)
+    if (moving.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
         onPaper(transform) {
-            for (line in lines) {
+            for (line in moving) {
                 val canvas = drawContext.canvas.nativeCanvas
                 // 재생 중에는 아직 쓰지 않은 시점의 획을 흐리게 한다.
                 val faded = dims?.invoke(line) == true

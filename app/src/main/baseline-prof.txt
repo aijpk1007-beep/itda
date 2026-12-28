@@ -1,0 +1,6 @@
+HSPLkr/itda/**->**(**)**
+HSPLkr/ocrnote/**->**(**)**
+Lkr/itda/**;
+Lkr/ocrnote/**;
+HSPLandroidx/ink/**->**(**)**
+Landroidx/ink/**;
