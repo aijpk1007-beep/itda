@@ -113,6 +113,7 @@ import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.tie
 import kr.ocrnote.ui.note.lastStudy
+import kr.ocrnote.ui.note.recentTurn
 import kr.itda.ui.cal.DayRows
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.Target
@@ -205,7 +206,7 @@ private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
 @Composable
 private fun LastStudy(s: CalState) {
     val p = LocalPalette.current; val books = LocalBooks.current ?: return; val all = books.all ?: return
-    val l by androidx.compose.runtime.produceState(emptyList<kr.ocrnote.ui.note.Material>(), all, books.texts, s.tab, books.model.editingBook) { value = books.model.lastStudy(all.values.filter { !it.trashed && it.formId == null }.map { it.id }, books.texts) }
+    val l by androidx.compose.runtime.produceState(emptyList<kr.ocrnote.ui.note.Material>(), all, books.texts, s.tab, books.model.editingBook, books.model.recentTurn()) { value = books.model.lastStudy(all.values.filter { !it.trashed && it.formId == null }.map { it.id }, books.texts) }
     if (l.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
         l.forEach { m -> androidx.compose.runtime.key(m.noteId) {

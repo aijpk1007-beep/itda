@@ -15,6 +15,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -130,6 +131,16 @@ suspend fun NotesModel.recentPages(ids: List<Pair<String, Long>>, texts: Set<Str
 /** 마지막에 연 문서 하나와 노트 하나의 보던 쪽. 연 적이 없는 것은 넣지 않는다. [ids]는 지금 책장에 있는 것이다 */
 suspend fun NotesModel.lastStudy(ids: List<String>, texts: Set<String>): List<Material> =
     ids.map { it to views.getLong("$it.opened", 0) }.filter { it.second > 0 }.sortedByDescending { it.second }.distinctBy { it.first in texts }.mapNotNull { (id, _) -> material(id, true)?.copy(textbook = id in texts) }
+/** 다른 기기에서 연 것이 들어오면 바뀌는 수 */
+@Composable
+fun NotesModel.recentTurn(): Int {
+    var n by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.DisposableEffect(this) {
+        val l = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k?.endsWith(".opened") == true) n++ }
+        views.registerOnSharedPreferenceChangeListener(l); onDispose { views.unregisterOnSharedPreferenceChangeListener(l) }
+    }
+    return n
+}
 /** 이름과 쓴 글, 문서와 스캔에서 읽어 둔 글자로 쪽을 찾는다. 뷰어와 책장의 찾기와 같은 곳을 본다 */
 suspend fun NotesModel.findPages(word: String, texts: Set<String>, most: Int = 30): List<Material> =
     runCatching { search(word) }.getOrDefault(emptyList()).filter { it.entry.pageId != null && it.pageNumber != null }.distinctBy { it.entry.pageId }.take(most)

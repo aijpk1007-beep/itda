@@ -95,4 +95,16 @@ class EngineTest {
         try { b.sync(); fail() } catch (_: Vault.Newer) {}; assertEquals(0, b.count("event")) }
 
     @Test fun `설정은 나중에 바꾼 것이 남고 이 기기에서 막 바꾼 것을 덮지 않는다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); a.view.edit().putInt("lines", 1).commit(); settle(a, b); a.now += 10; a.view.edit().putInt("lines", 2).commit(); settle(a, b); assertEquals(2, b.view.getInt("lines", 0)); b.now += 20; b.view.edit().putInt("lines", 1).commit(); settle(b, a); assertEquals(1, a.view.getInt("lines", 0)) }
+
+    private fun Machine.pages() = context.getSharedPreferences("pageViews", 0)
+    private fun Machine.read(id: String, at: Long, page: String) { pages().edit().putLong("$id.opened", at).putString("$id.page", page).commit() }
+    private fun Machine.last() = pages().all.filterKeys { it.endsWith(".opened") }.maxByOrNull { it.value as Long }?.key?.removeSuffix(".opened")
+    @Test fun `마지막으로 연 책과 보던 쪽이 두 기기에서 같다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b")
+        a.read("x", 100, "x1"); b.read("y", 200, "y1"); settle(a, b); assertEquals("y", a.last()); assertEquals("y", b.last()); assertEquals("x1", b.pages().getString("x.page", null))
+        a.now += 100_000; a.read("x", 300, "x5"); settle(a, b); assertEquals("x", b.last()); assertEquals("x5", b.pages().getString("x.page", null))
+        // 먼저 연 것을 나중에 보내도 나중에 연 것이 이긴다
+        a.now += 100_000; b.now += 300_000; a.read("z", 500, "z1"); a.sync(); b.read("y", 400, "y9"); settle(b, a); assertEquals("z", b.last()); assertEquals("z", a.last()); assertEquals("y9", a.pages().getString("y.page", null))
+        assertFalse(a.view.contains(Recent.KEY)) }
+    @Test fun `쪽만 넘기면 일 분에 한 번만 보내고 떠날 때는 바로 적는다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); a.read("x", 100, "x1"); settle(a, b); a.now += 100_000; a.read("x", 200, "x2"); a.sync(); val n = cloud.items.size
+        a.now += 10_000; a.read("x", 300, "x3"); a.sync(); assertEquals(n, cloud.items.size); a.rows.leaving(); a.sync(); assertTrue(cloud.items.size > n); b.sync(); assertEquals("x3", b.pages().getString("x.page", null)) }
 }

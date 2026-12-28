@@ -65,6 +65,9 @@ class ShelfTest {
         val s = open(); c.runOnIdle { s.tab = 0 }; settle(); c.onNodeWithContentDescription("보던 문서 열기").assertDoesNotExist()
         kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", 5).putString("study.page", notes.pages("study", false)[1].pageId).putLong("book.opened", 6).putLong("b1.opened", 4).commit() }
         c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 0 }; settle(); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("노트 2쪽").fetchSemanticsNodes().isNotEmpty() }; c.onNodeWithText("문서 1쪽").assertExists(); shot("h-study")
+        // 다른 기기에서 연 것이 들어오면 홈을 켜 둔 채로 바뀐다
+        fun came(page: Int, at: Long) { kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", at).putString("study.page", notes.pages("study", false)[page].pageId).commit() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("노트 ${page + 1}쪽").fetchSemanticsNodes().isNotEmpty() } }
+        came(0, 50); came(1, 60)
         c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("노트 2쪽").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homeOff = emptySet())) }; settle()
         c.onNodeWithText("노트 2쪽").performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
     }

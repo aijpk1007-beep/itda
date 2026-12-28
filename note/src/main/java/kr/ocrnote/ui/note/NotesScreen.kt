@@ -170,6 +170,8 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val first = list.firstVisibleItemIndex * columns
         val active = model.current.takeIf { it in first until first + columns } ?: first
         val page = sheets.getOrNull(active)?.page ?: return
+        // 다른 기기에서도 보던 쪽을 따라오게 쪽이 바뀐 때를 적는다
+        if (page.id != prefs.getString("$id.page", null)) prefs.edit().putLong("$id.opened", System.currentTimeMillis()).apply()
         prefs.edit().putString("$id.view", model.pageView.name).putString("$id.page", page.id).putInt("$id.y", list.firstVisibleItemScrollOffset)
             .putInt("$id.x", horizontal.value).putFloat("$id.zoom", zoom).putBoolean("$id.whole", whole).apply()
     }

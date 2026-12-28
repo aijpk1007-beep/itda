@@ -50,10 +50,15 @@ class Rows(private val c: Context, private val db: Store = Store.get(c), private
 
     // ---- 설정
     private fun JSONObject.text() = toString()
-    private fun now(): Map<String, String> = view.all.filterKeys { it !in HERE }.mapNotNull { (k, v) -> when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is String -> "s"; else -> null }?.let { t -> k to JSONObject().put("t", t).put("v", v).text() } }.toMap()
+    private val recent = Recent(c); private var flipped: Long? = null
+    private fun wrap(t: String) = JSONObject().put("t", "s").put("v", t).text()
+    private fun now(): Map<String, String> = mine() + listOfNotNull(recent.text()?.let { Recent.KEY to wrap(it) })
+    private fun mine(): Map<String, String> = view.all.filterKeys { it !in HERE && it != Recent.KEY }.mapNotNull { (k, v) -> when (v) { is Boolean -> "b"; is Int -> "i"; is Long -> "l"; is String -> "s"; else -> null }?.let { t -> k to JSONObject().put("t", t).put("v", v).text() } }.toMap()
     private fun kept(): Map<String, String> = sql.query("SELECT id, value FROM sync_pref").use { l -> buildMap { while (l.moveToNext()) put(l.getString(0), l.getString(1)) } }
     /** 설정에서 바뀐 것을 표로 옮긴다. 처음에는 언제 고쳤는지 모르므로 고친 것으로 치지 않는다 */
-    fun mirror(at: Long = System.currentTimeMillis()) { val now = now(); val kept = kept(); if (now == kept) return; val first = kept.isEmpty() && ledger.empty
+    fun mirror(at: Long = System.currentTimeMillis(), leaving: Boolean = false) { val kept = kept(); val now = now().let { m -> val a = m[Recent.KEY]; val b = kept[Recent.KEY]
+            // 쪽을 넘길 때마다 보내지 않는다. 책이 그대로면 일 분에 한 번이다
+            if (b != null && (a == null || a != b && !leaving && flipped.let { it != null && at - it < 60_000 } && Recent.sameBooks(plain(a), plain(b)))) m + (Recent.KEY to b) else m.also { if (a != b) flipped = at } }; if (now == kept) return; val first = kept.isEmpty() && ledger.empty
         db.runInTransaction {
             for (k in now.keys + kept.keys) { val v = now[k]; if (v == kept[k]) continue
                 if (v == null) sql.execSQL("DELETE FROM sync_pref WHERE id = ?", arrayOf(k)) else sql.execSQL("INSERT OR REPLACE INTO sync_pref VALUES (?, ?)", arrayOf(k, v))
@@ -61,10 +66,14 @@ class Rows(private val c: Context, private val db: Store = Store.get(c), private
         } }
     /** 받은 설정을 앱에 적는다. 그 사이에 손으로 바꾼 것은 두었다가 다음에 보낸다. 바뀐 것이 있으면 true */
     fun reflect(before: Map<String, String>): Boolean { val kept = kept(); val now = now(); val e = view.edit(); var n = 0
-        for (k in kept.keys + before.keys) { val v = kept[k]; if (k in HERE || v == now[k] || now[k] != before[k]) continue; n++
+        kept[Recent.KEY]?.let { if (it != before[Recent.KEY]) recent.take(plain(it)) }
+        for (k in kept.keys + before.keys) { val v = kept[k]; if (k in HERE || k == Recent.KEY || v == now[k] || now[k] != before[k]) continue; n++
             if (v == null) e.remove(k) else JSONObject(v).let { o -> when (o.getString("t")) { "b" -> e.putBoolean(k, o.getBoolean("v")); "i" -> e.putInt(k, o.getInt("v")); "l" -> e.putLong(k, o.getLong("v")); else -> e.putString(k, o.getString("v")) } } }
         return n > 0 && e.commit() }
+    private fun plain(v: String) = JSONObject(v).getString("v")
     fun prefs() = kept()
+    /** 앱을 떠나기 전에 아직 보내지 않은 최근 책이 있으면 적어 둔다 */
+    fun leaving() = mirror(leaving = true)
 
     // ---- 휴대폰 달력에서 온 일정
     /** 휴대폰 달력의 번호는 기기마다 겹친다. 동기화를 켤 때 이 기기의 표를 끼워 다른 기기의 일정을 덮지 않게 한다 */

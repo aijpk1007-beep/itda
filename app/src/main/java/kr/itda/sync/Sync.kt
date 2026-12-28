@@ -127,7 +127,7 @@ class Sync(private val app: Context, private val scope: CoroutineScope, make: ()
             delay(if (asked) 100 else 2_000)
         } }
     /** 앱을 떠날 때 남은 것을 보낸다 */
-    fun leave() { if (on && halt?.fix != true) scope.launch { if (withContext(io) { rows.changed() > 0 || (notes?.changed() ?: 0) > 0 }) once() } }
+    fun leave() { if (on && halt?.fix != true) scope.launch { if (withContext(io) { rows.leaving(); rows.changed() > 0 || (notes?.changed() ?: 0) > 0 }) once() } }
     private fun big(): Boolean = !wifi || !(app.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true)
 
     /** 한 번 맞춘다 */

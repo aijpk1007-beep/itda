@@ -309,7 +309,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal fun save(at: Float) {
         val doc = book.document ?: return; val id = doc.note.id
         prefs.edit { putFloat("$id.at", at).putInt("$id.no", book.current) }
-        doc.sheets.getOrNull(book.current)?.let { book.views.edit { putString("$id.page", it.page.id) } }
+        doc.sheets.getOrNull(book.current)?.let { if (book.views.getString("$id.page", null) != it.page.id) book.views.edit { putString("$id.page", it.page.id).putLong("$id.opened", System.currentTimeMillis()) } }
     }
     /** 고른 곳을 공책 위에 놓았을 때 */
     internal var dropped: ((Pick, Offset) -> Unit)? = null
