@@ -27,6 +27,7 @@ import androidx.core.content.edit
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kr.ocrnote.core.note.MarkerReach
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.Point
 import kr.ocrnote.core.note.ReadText
@@ -36,6 +37,7 @@ import kr.ocrnote.core.note.TextPick
 import kr.ocrnote.core.note.around
 import kr.ocrnote.core.note.decodeArea
 import kr.ocrnote.core.note.encodeArea
+import kr.ocrnote.core.note.lineHeight
 import kr.ocrnote.core.note.readingParts
 import kr.ocrnote.data.Highlight
 import kr.ocrnote.data.MarkStyle
@@ -169,6 +171,13 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     internal val shade get() = Tint.of(tint, strength)
     internal fun thicken(value: Strength) { strength = value; prefs.edit { putInt("strength", value.ordinal) } }
     internal fun sweep(value: MarkWay) { way = value; prefs.edit { putInt("way", value.ordinal) } }
+    /** 자유롭게와 곧은 선의 두께를 글자 크기에 맞춘다. Note의 형광펜과 같다 */
+    internal var sized by mutableStateOf(prefs.getBoolean("sized", false))
+        private set
+    internal fun size(on: Boolean) { sized = on; prefs.edit { putBoolean("sized", on) } }
+    internal var cover by mutableStateOf(MarkerReach.entries.getOrElse(prefs.getInt("cover", 0)) { MarkerReach.FULL })
+        private set
+    internal fun reach(value: MarkerReach) { cover = value; prefs.edit { putInt("cover", value.ordinal) } }
     internal fun ownTint(color: Int) { ownTints = (listOf(color) + ownTints.filter { it != color }).take(4); prefs.edit { putString("ownTints", ownTints.joinToString(",")) }; paint(color) }
     /** 칠하는 법은 처음 한 번만 알려 준다 */
     internal val markHint: Boolean get() = !prefs.getBoolean("markHint", false)
@@ -408,7 +417,8 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
     /** 글자가 없는 곳에 그은 형광펜이나 밑줄. 긋는 동안과 떼고 난 뒤가 같은 획이다 */
     internal fun markStroke(sheet: Sheet, points: List<InkPoint>): Stroke {
         val under = way == MarkWay.UNDER; val u = sheet.page.unit
-        return Stroke(layerId = sheet.activeId, z = sheet.nextZ(), tool = if (under) InkTool.PEN else InkTool.HIGHLIGHTER, color = if (under) Tint.line(shade) else Tint.ink(shade), width = (if (under) 2 else 14) * u,
+        val fit = if (sized && (way == MarkWay.FREE || way == MarkWay.LINE)) texts[sheet.page.id]?.pieces()?.let { l -> points.firstNotNullOfOrNull { lineHeight(l, it) } }?.let { it * cover.fraction } else null
+        return Stroke(layerId = sheet.activeId, z = sheet.nextZ(), tool = if (under) InkTool.PEN else InkTool.HIGHLIGHTER, color = if (under) Tint.line(shade) else Tint.ink(shade), width = fit ?: ((if (under) 2 else 14) * u),
             points = InkPoints(points, 0, nib = if (under) Nib.BALL else null, smoothing = if (under) 30 else FLAT_MARK))
     }
 

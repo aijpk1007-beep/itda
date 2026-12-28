@@ -77,6 +77,51 @@ fun marks(ink: InkPoints, width: Float, mode: MarkerMode, rows: List<List<PdfBox
     return listOf(line(p.first().x, p.last().x, (p.first().y+p.last().y)/2, drawn))
 }
 
+/** 자유롭게 긋는 형광펜이 지나갈 줄. 손떨림을 [InkPoints.smoothing]만큼 고른다. 양 끝은 그대로 두고, 멀리 떨어진 점은 섞지 않아 모서리가 남는다 */
+fun InkPoints.markerLines(width: Float): List<List<InkPoint>> {
+    if (figure != null || samples.size < 4) return paths(width)
+    val time = LongArray(samples.size); for (i in 1..samples.lastIndex) time[i] = time[i - 1] + samples[i].dt.coerceAtLeast(1)
+    val half = 6L + smoothing.coerceIn(0, 100) * 3 / 10; val far = max(1f, width * .4f)
+    fun near(a: InkPoint, b: InkPoint) = hypot(a.x - b.x, a.y - b.y) <= far
+    val even = samples.mapIndexed { i, p ->
+        val reach = min(half, min(time[i] - time[0], time.last() - time[i])); var x = p.x; var y = p.y; var n = 1
+        // 앞뒤로 같은 수만큼만 섞어야 줄이 한쪽으로 쏠리지 않는다
+        var k = 1
+        while (i - k >= 0 && i + k <= samples.lastIndex) {
+            val a = samples[i - k]; val b = samples[i + k]
+            if (time[i] - time[i - k] > reach || time[i + k] - time[i] > reach || !near(a, p) || !near(b, p)) break
+            x += a.x + b.x; y += a.y + b.y; n += 2; k++
+        }
+        p.copy(x = x / n, y = y / n)
+    }
+    return copy(samples = even).paths(width)
+}
+
+/** 점들을 지나는 부드러운 곡선. 화면과 PDF가 같은 곡선을 쓴다. 점이 하나면 그 자리에 동그란 점을 남긴다 */
+inline fun List<InkPoint>.flow(sharp: Boolean, move: (Float, Float) -> Unit, line: (Float, Float) -> Unit, curve: (Float, Float, Float, Float) -> Unit) {
+    if (isEmpty()) return
+    move(first().x, first().y)
+    if (!sharp && size > 2) for (i in 1 until lastIndex) { val p = get(i); val q = get(i + 1); curve(p.x, p.y, (p.x + q.x) / 2, (p.y + q.y) / 2) }
+    else for (i in 1 until lastIndex) line(get(i).x, get(i).y)
+    line(last().x, last().y)
+}
+
+/** [at]에 있거나 바로 곁에 있는 글 한 줄의 높이. 형광펜이 글자 크기에 맞춰 굵기를 정하는 데 쓴다 */
+fun lineHeight(rows: List<PaperBox>, at: InkPoint): Float? {
+    var best: Float? = null; var least = Float.MAX_VALUE
+    for (r in rows) {
+        if (r.h < 2f) continue
+        val dx = max(0f, max(r.x - at.x, at.x - r.x - r.w)); val dy = max(0f, max(r.y - at.y, at.y - r.y - r.h))
+        if (dx > r.h * 1.5f || dy > r.h * .7f) continue
+        // 겹쳐 있으면 가운데가 가까운 줄이다
+        val d = dx + dy * 2 + abs(r.y + r.h / 2 - at.y) * .1f
+        if (d < least) { least = d; best = r.h }
+    }
+    return best
+}
+fun List<PdfBox>.around(): PaperBox? { val l = filter { it.text.isNotBlank() && it.right > it.left && it.bottom > it.top }.ifEmpty { return null }
+    val x = l.minOf { it.left }; val y = l.minOf { it.top }; return PaperBox(x, y, l.maxOf { it.right } - x, l.maxOf { it.bottom } - y) }
+
 // Arc length is continuous across input events, independent of stylus sampling rate.
 fun InkPoints.paths(width: Float): List<List<InkPoint>> {
     if (figure?.breaks?.isNotEmpty() == true) return contours().flatMapIndexed { index, path ->

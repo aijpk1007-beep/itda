@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -163,6 +164,23 @@ internal fun Toggle(label: String, hint: String?, on: Boolean, change: (Boolean)
         if (hint != null) T(hint, 12.sp, color = LocalPalette.current.mut)
     }
     Switch(on, change, Modifier.padding(start = 8.dp).semantics { contentDescription = label })
+}
+
+internal const val SIZED = "글자 크기에 맞춰 두께 조절"
+internal const val SIZED_HINT = "글자가 없는 곳은 정한 높이로 그어요"
+
+/** 형광펜이 글자를 얼마나 덮을지. 글자 위에 덮인 모양을 그려 보인다 */
+@Composable
+internal fun Reaches(value: MarkerReach, color: Color, modifier: Modifier = Modifier, pick: (MarkerReach) -> Unit) {
+    val p = LocalPalette.current
+    Row(modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.spacedBy(6.dp)) {
+        for (r in MarkerReach.entries) { val on = r == value
+            Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp)).background(p.s2).border(if (on) 2.dp else 0.dp, if (on) p.ink else Color.Transparent, RoundedCornerShape(12.dp))
+                .selectable(on, role = Role.RadioButton) { pick(r) }.semantics(mergeDescendants = true) { contentDescription = "덮는 높이 ${r.label}" }, Arrangement.Center, Alignment.CenterVertically) {
+                Box(Modifier.size(30.dp, 28.dp).drawBehind { val h = 24.dp.toPx() * r.fraction; val b = size.height - 2.dp.toPx(); drawRoundRect(color.copy(alpha = .45f), androidx.compose.ui.geometry.Offset(0f, b - h), androidx.compose.ui.geometry.Size(size.width, h), androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())) }, Alignment.Center) { T("가", 18.sp, weight = FontWeight.Bold) }
+                T(r.label, 12.sp, Modifier.padding(start = 5.dp), lines = 1) }
+        }
+    }
 }
 
 /** 이름, 줄, 값이 한 줄에 있는 막대 */
@@ -324,7 +342,10 @@ private fun PenPanel(settings: InkSettings, modifier: Modifier) {
             if (brush.tool != InkTool.PEN) Segments(if (brush.tool == InkTool.TAPE) listOf(MarkerMode.FIT to "글자 맞춤", MarkerMode.STRAIGHT to "띠", MarkerMode.BOX to "네모")
                 else listOf(MarkerMode.FIT to "글자 맞춤", MarkerMode.FREE to "자유", MarkerMode.STRAIGHT to "직선", MarkerMode.UNDERLINE to "밑줄"),
                 brush.mode, Modifier.fillMaxWidth().padding(top = 4.dp), fill = true) { save(brush.copy(mode = it)) }
-            if (brush.tool == InkTool.HIGHLIGHTER && more) Segments(MarkerReach.entries.map { it to it.label }, brush.reach, Modifier.fillMaxWidth().padding(top = 6.dp), fill = true) { save(brush.copy(reach = it)) }
+            if (brush.tool == InkTool.HIGHLIGHTER) {
+                if (brush.mode == MarkerMode.FREE || brush.mode == MarkerMode.STRAIGHT) Toggle(SIZED, SIZED_HINT, brush.sized) { save(brush.copy(sized = it)) }
+                if (more || brush.sizes || brush.mode == MarkerMode.FIT) Reaches(brush.reach, Color(brush.color)) { save(brush.copy(reach = it)) }
+            }
             if (brush.tool == InkTool.PEN && brush.nib in listOf(Nib.BALL, Nib.SIGN) || more && brush.tool != InkTool.TAPE) LineStyles(brush, ::save)
         }
         if (!pen.laser && brush.tool == InkTool.PEN) HandHelpRows(settings)

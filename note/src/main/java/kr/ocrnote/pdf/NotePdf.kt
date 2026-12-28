@@ -192,13 +192,19 @@ private fun PDPageContentStream.ink(line: Stroke, alpha: PDExtendedGraphicsState
         restoreGraphicsState()
     }
     color(if (line.flatMark) kr.ocrnote.data.flatColor(line.color) else line.color)
-    val marker = line.tool == InkTool.HIGHLIGHTER
+    val marker = line.tool == InkTool.HIGHLIGHTER || line.points.nib == Nib.HIGHLIGHT
     if (line.flatMark) setGraphicsStateParameters(PDExtendedGraphicsState().apply { blendMode = com.tom_roush.pdfbox.pdmodel.graphics.blend.BlendMode.DARKEN })
     else if (marker) setGraphicsStateParameters(if (kr.ocrnote.markerAlpha(line.color) == kr.ocrnote.HIGHLIGHT_ALPHA) alpha else PDExtendedGraphicsState().apply { (kr.ocrnote.markerAlpha(line.color) / 255f).let { nonStrokingAlphaConstant = it; strokingAlphaConstant = it } })
     val sensitivity = line.points.sensitivity
     val paths by lazy { line.points.paths(line.width) }
     val samples = line.points.samples
-    if (line.tool != InkTool.TAPE && line.points.nib != null) {
+    if (line.tool != InkTool.TAPE && line.points.nib == Nib.HIGHLIGHT) {
+        setLineWidth(line.width); setLineCapStyle(1); setLineJoinStyle(1)
+        for (list in line.points.markerLines(line.width)) { check(); var x = 0f; var y = 0f
+            list.flow(line.points.figure != null, { a, b -> moveTo(a, b); x = a; y = b }, { a, b -> lineTo(a, b); x = a; y = b },
+                { cx, cy, a, b -> curveTo(x + (cx - x) * 2 / 3, y + (cy - y) * 2 / 3, a + (cx - a) * 2 / 3, b + (cy - b) * 2 / 3, a, b); x = a; y = b }) }
+        stroke()
+    } else if (line.tool != InkTool.TAPE && line.points.nib != null) {
         val nib = line.points.nib!!
         var vertex = 0
         var drawn = false

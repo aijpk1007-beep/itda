@@ -22,7 +22,10 @@ internal data class Brush(
     val cover: Washi = Washi.STRIPE,
     /** 형광펜 진하기(%). 0이면 처음 진하기다 */
     val opacity: Int = 0,
+    /** 글자 크기에 맞춰 두께를 정한다. 자유와 직선에서만 듣는다 */
+    val sized: Boolean = false,
 ) {
+    val sizes get() = sized && tool == InkTool.HIGHLIGHTER && (mode == MarkerMode.FREE || mode == MarkerMode.STRAIGHT)
     /** 획에 남길 색 */
     val shade get() = if (tool != InkTool.HIGHLIGHTER || opacity == 0) color else (color and 0xffffff) or ((opacity * 255 / 100).coerceIn(1, 254) shl 24)
     val activeNib get() = if (tool == InkTool.HIGHLIGHTER) Nib.HIGHLIGHT else nib
@@ -50,7 +53,7 @@ private fun SharedPreferences.readBrush(key: String, default: Brush): Brush = Br
     MarkerReach.entries.firstOrNull { it.name == getString("$key.reach", null) } ?: MarkerReach.FULL,
     getInt("$key.angle", Chisel.DEFAULT_ANGLE).coerceIn(0, 90),
     Washi.entries.firstOrNull { it.name == getString("$key.cover", null) } ?: Washi.STRIPE,
-    getInt("$key.opacity", 0).coerceIn(0, 100),
+    getInt("$key.opacity", 0).coerceIn(0, 100), getBoolean("$key.sized", false),
 )
 
 private fun SharedPreferences.Editor.writeBrush(key: String, brush: Brush) =
@@ -59,7 +62,7 @@ private fun SharedPreferences.Editor.writeBrush(key: String, brush: Brush) =
         .putInt("$key.color", brush.color).putInt("$key.size", brush.size)
         .putInt("$key.angle", brush.angle).putString("$key.cover", brush.cover.name).putInt("$key.tenths", brush.tenths).putString("$key.reach", brush.reach.name)
         .putString("$key.nib", brush.nib.name)
-        .putInt("$key.opacity", brush.opacity).putString("$key.style", brush.style.name).putString("$key.mode", brush.mode.name)
+        .putInt("$key.opacity", brush.opacity).putBoolean("$key.sized", brush.sized).putString("$key.style", brush.style.name).putString("$key.mode", brush.mode.name)
         .putInt("$key.pressure", brush.sensitivity).putInt("$key.smoothing", brush.smoothing)
 
 /** 내 펜 하나. 종류, 색, 굵기, 압력, 안정화를 저마다 기억한다. 레이저는 공책에 남지 않는다 */

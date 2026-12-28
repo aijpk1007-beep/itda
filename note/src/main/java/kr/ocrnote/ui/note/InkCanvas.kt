@@ -63,24 +63,17 @@ import kr.ocrnote.core.note.DIM_ALPHA
 private const val TAP_SLOP = 14f
 
 // A single fill keeps a marker translucent even where its round segments overlap.
-internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, private val color: Int, private val softInk: Boolean = false) {
+internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, private val color: Int) {
     var interior: Pair<Path, Paint>? = null
     var meshes = emptyList<InkStroke>()
     var tape: PaperTape? = null
-    var reach: android.graphics.RectF? = null
     var sheets = emptyList<Pair<Path, Paint>>()
     fun draw(canvas: android.graphics.Canvas, renderer: CanvasStrokeRenderer, matrix: Matrix) {
         tape?.let { return it.draw(canvas) }
         interior?.let { (area, brush) -> canvas.drawPath(area, brush) }
         if (sheets.isNotEmpty()) for ((area, ink) in sheets) canvas.drawPath(area, ink)
         else if (meshes.isEmpty()) canvas.drawPath(path, paint)
-        else if (softInk) {
-            // 불투명하게 그린 획을 한 겹으로 합쳐 한 번만 반투명 처리한다. 한 획 안의 겹침은 진해지지 않는다.
-            // 쪽 전체가 아니라 그 획만큼만 합친다
-            val layer = canvas.saveLayerAlpha(reach, markerAlpha(color))
-            for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
-            canvas.restoreToCount(layer)
-        } else for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
+        else for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
     }
 
     val path = Path()
@@ -88,6 +81,13 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, priv
         // 그냥 color라고 쓰면 붓 자신의 색(검정)이 된다
         this.color = this@Trace.color
         if (tool == InkTool.HIGHLIGHTER) alpha = markerAlpha(this@Trace.color)
+    }
+
+    /** 자유롭게 긋는 형광펜. 굵은 선 한 줄이라 어느 쪽으로 꺾어도 굵기가 같고, 제 획과 겹쳐도 진해지지 않는다 */
+    fun ribbon(points: InkPoints) {
+        paint.style = Paint.Style.STROKE; paint.strokeWidth = width; paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND
+        paint.alpha = markerAlpha(color)
+        for (list in points.markerLines(width)) list.flow(points.figure != null, path::moveTo, path::lineTo, path::quadTo)
     }
 
     fun outline(corners: List<InkPoint>) {
@@ -163,7 +163,7 @@ internal fun WarmPages(model: NotesModel) {
     }
 }
 
-internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sensitivity, tool, color, softInk = points.nib == Nib.HIGHLIGHT).apply {
+internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sensitivity, tool, color).apply {
     if (flatMark) { paint.color = kr.ocrnote.data.flatColor(this@trace.color); paint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DARKEN) }
     points.interior(color)?.let { (polygon, argb) ->
         outline(polygon)
@@ -175,10 +175,9 @@ internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sen
         sheets = Lead.sheets(points.nib!!, color, chiselOutline())
         sheets.firstOrNull()?.let { path.set(it.first) }
     }
-    else if (points.nib != null) {
-        meshes = inkStrokes(finished)
-        if (points.nib == Nib.HIGHLIGHT && points.samples.isNotEmpty()) reach = inkBounds(points.samples, width * 2 + 4).let { android.graphics.RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
-    } else if (points.band && points.style == LineStyle.SOLID) outline(points.bandOutline(width))
+    else if (points.nib == Nib.HIGHLIGHT) ribbon(points)
+    else if (points.nib != null) meshes = inkStrokes(finished)
+    else if (points.band && points.style == LineStyle.SOLID) outline(points.bandOutline(width))
     else for (list in points.paths(width)) {
         for (i in list.indices) append(list[maxOf(0, i - 1)], list[i])
     }
@@ -230,6 +229,16 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         settings.brush.mode != MarkerMode.FREE
     var rows: () -> List<List<PdfBox>> = { emptyList() }
     private val reach get() = if (brush.tool == InkTool.HIGHLIGHTER) brush.reach else MarkerReach.FULL
+    /** 글자 크기에 맞출 때 긋기 시작한 곳의 글 높이. 친 글과 문서의 글이 먼저고, 없으면 손글씨를 본다. 한번 정하면 그 획이 끝날 때까지 같다 */
+    private var letter: Float? = null
+    private var looked = 0
+    private val hand by lazy { val a = samples.first(); sheet.strokes.filter { s -> s.tool == InkTool.PEN && s.points.samples.firstOrNull()?.let { kotlin.math.abs(it.x - a.x) < 200 && kotlin.math.abs(it.y - a.y) < 90 } == true }.takeLast(400).written(sheet.page).map { it.box } }
+    private val thick: Float get() {
+        if (!brush.sizes) return brush.width
+        if (letter == null && looked < samples.size) { val typed = rows().mapNotNull { it.around() }
+            while (letter == null && looked < samples.size) { val p = samples[looked++]; letter = lineHeight(typed, p) ?: lineHeight(hand, p) } }
+        return letter ?: brush.width
+    }
     private var cachedTraces: List<Trace> = emptyList()
     private var cachedCount = -1
 
@@ -239,7 +248,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             cachedCount = samples.size
             val ink = InkPoints(samples.toList(), brush.sensitivity, smoothing = brush.smoothing).copy(style = brush.style)
             val underline = brush.mode == MarkerMode.UNDERLINE
-            cachedTraces = marks(ink, if (underline) brush.width / 8 else brush.width, brush.mode, rows(), reach).map { mark ->
+            cachedTraces = marks(ink, if (underline) brush.width / 8 else thick, brush.mode, rows(), reach).map { mark ->
                 previewStroke.copy(tool = if (underline) InkTool.PEN else InkTool.HIGHLIGHTER,
                     width = mark.width, points = mark.points).trace()
             }
@@ -254,7 +263,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         if (brush.tool == InkTool.TAPE && snapped == null && samples.isNotEmpty()) marks(p, brush.width, if (brush.mode == MarkerMode.STRAIGHT) MarkerMode.STRAIGHT else MarkerMode.BOX, emptyList()).single().points else p
     }
     val trace get() = previewStroke.copy(points = shaped(),
-        width = if (boxed) maxOf(8f, kotlin.math.abs(samples.last().y - samples.first().y)) else brush.drawWidth,
+        width = if (boxed) maxOf(8f, kotlin.math.abs(samples.last().y - samples.first().y)) else if (brush.sizes) thick * brush.reach.fraction else brush.drawWidth,
         tool = if (snapped == null) brush.tool else InkTool.SHAPE).trace()
 
     private var pen: WetPen? = run {
@@ -457,7 +466,7 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
             val ink = stroke.points.copy(style = brush.style)
             val underline = stroke.tool == InkTool.HIGHLIGHTER && brush.mode == MarkerMode.UNDERLINE
             val parts = if (stroke.tool == InkTool.HIGHLIGHTER || stroke.tool == InkTool.TAPE)
-                marks(ink, if (underline) brush.width / 8 else brush.width, brush.mode, rows,
+                marks(ink, if (underline) brush.width / 8 else thick, brush.mode, rows,
                     if (stroke.tool == InkTool.HIGHLIGHTER) brush.reach else MarkerReach.FULL)
             else listOf(Mark(ink, stroke.width))
             if (model.ink.scrub && brush.tool == InkTool.PEN && shape == null && snapped == null && isScrub(samples)) {

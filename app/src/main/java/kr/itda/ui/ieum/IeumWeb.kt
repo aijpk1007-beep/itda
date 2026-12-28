@@ -153,12 +153,13 @@ private fun Home(go: () -> Unit, keep: () -> Unit) { val view = androidx.compose
     Box(Modifier.size(38.dp).combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = "지금 보는 곳을 홈으로", onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); keep() }, onClick = go).semantics { contentDescription = "인터넷 홈" }, Alignment.Center) { kr.itda.ui.Icon(Glyph.HOUSE, 19.dp) } }
 
 /**
- * 아래로 읽으면 줄을 비키고, 위로 올리거나 맨 위에 닿으면 돌려놓는다. 손가락이 닿아 있는 동안에는 바꾸지 않는다.
+ * 아래로 읽으면 줄을 비키고, 위로 올리거나 맨 위에 닿으면 돌려놓는다. 손가락이 닿아 있거나 화면이 미끄러지는 동안에는 바꾸지 않는다.
  * 그때 바꾸면 화면이 손가락 밑에서 움직여 글이 떨린다
  */
 @SuppressLint("ClickableViewAccessibility")
 private fun WebView.yieldTo(away: (Boolean) -> Unit, lift: WebLift) {
     val d = resources.displayMetrics.density; var finger = false; var sum = 0; var rest = 0L; var now = false
+    lateinit var calm: Runnable
     fun judge() {
         val t = android.os.SystemClock.uptimeMillis(); if (t < rest) { sum = 0; return }
         val to = if (scrollY < 4 * d) false else if (sum > 24 * d) true else if (sum < -24 * d) false else return
@@ -166,10 +167,27 @@ private fun WebView.yieldTo(away: (Boolean) -> Unit, lift: WebLift) {
         // 줄이 비키면 화면 높이가 바뀌어 한 번 더 움직인다. 그것은 세지 않는다
         now = to; rest = t + 450; away(to)
     }
+    // 줄이 비키면 쪽을 다시 짠다. 미끄러지는 중에 하면 뚝 끊기므로 멎은 뒤에 한다
+    calm = Runnable { if (!finger) judge() }
     setOnLongClickListener { lift.take(this) }
-    setOnTouchListener { _, e -> if (lift.follow(this, e)) return@setOnTouchListener true; when (e.actionMasked) { android.view.MotionEvent.ACTION_DOWN -> { finger = true; sum = 0 }; android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { finger = false; judge() } }; false }
-    setOnScrollChangeListener { _, _, y, _, old -> sum += y - old; if (!finger) judge() }
+    setOnTouchListener { _, e -> if (lift.follow(this, e)) return@setOnTouchListener true; when (e.actionMasked) { android.view.MotionEvent.ACTION_DOWN -> { finger = true; sum = 0; removeCallbacks(calm) }; android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { finger = false; postDelayed(calm, STILL) } }; false }
+    setOnScrollChangeListener { _, _, y, _, old -> sum += y - old; if (!finger) { removeCallbacks(calm); postDelayed(calm, STILL) } }
 }
+
+private const val STILL = 120L
+
+/**
+ * 웹을 보는 동안 화면을 기기가 낼 수 있는 가장 빠른 주사율로 돌린다. 따로 말하지 않으면 손을 뗀 뒤 미끄러질 때 60으로 떨어지는 기기가 있다.
+ * 해상도는 그대로 두고, 화면을 닫으면 돌려놓는다. 휴대폰 설정에서 60으로 묶어 두었으면 그것을 따른다
+ */
+@Composable
+private fun FastScreen() { val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view) { val w = (generateSequence(view.context) { (it as? android.content.ContextWrapper)?.baseContext }.firstOrNull { it is android.app.Activity } as? android.app.Activity)?.window; val d = view.display
+        val best = d?.let { fastest(it.mode, it.supportedModes.toList()) }
+        if (w != null && best != null) w.attributes = w.attributes.apply { preferredDisplayModeId = best.modeId }
+        onDispose { if (w != null && best != null) w.attributes = w.attributes.apply { preferredDisplayModeId = 0 } } } }
+/** 지금과 해상도가 같은 것 가운데 가장 빠른 것 */
+internal fun fastest(now: android.view.Display.Mode, all: List<android.view.Display.Mode>) = all.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate }
 
 /** 오린 그림을 저장한다 */
 private suspend fun Thing.keep(context: android.content.Context, b: Bitmap?): Boolean { if (b == null) return false
@@ -236,6 +254,7 @@ private fun shoot(v: WebView, r: Rect, loop: List<Offset> = emptyList()): Bitmap
 @Composable
 private fun Browser(ready: (WebView?) -> Unit, now: (String?, String?) -> Unit, busy: (Boolean) -> Unit, away: (Boolean) -> Unit, lift: WebLift, bad: (String?) -> Unit) {
     val held = remember { arrayOfNulls<WebView>(1) }
+    FastScreen()
     AndroidView({ c -> WebView(c).apply {
         layoutParams = ViewGroup.LayoutParams(-1, -1); held[0] = this
         settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false; setGeolocationEnabled(false); mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW; javaScriptCanOpenWindowsAutomatically = false; setSupportMultipleWindows(false); saveFormData = false; builtInZoomControls = true; displayZoomControls = false; useWideViewPort = true; loadWithOverviewMode = true
@@ -252,6 +271,7 @@ private fun Browser(ready: (WebView?) -> Unit, now: (String?, String?) -> Unit, 
         }
         // 위치, 카메라, 마이크를 달라는 요청은 모두 거절한다
         webChromeClient = object : WebChromeClient() { override fun onPermissionRequest(q: android.webkit.PermissionRequest) = q.deny(); override fun onReceivedTitle(v: WebView, t: String?) = now(v.url, t) }
+        if (android.os.Build.VERSION.SDK_INT >= 35) requestedFrameRate = android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
         yieldTo(away, lift)
         ready(this)
     } }, Modifier.fillMaxSize())

@@ -24,8 +24,6 @@ private const val PRESSURE_BLEND = .5f
 internal fun Nib.inkColor(color: Int) =
     when (this) {
         Nib.SIGN, Nib.PAINT -> (color and 0xffffff) or (alpha shl 24)
-        // 형광펜은 불투명으로 그린 뒤 한 획 단위로 한 번만 반투명 처리한다(HIGHLIGHT_ALPHA).
-        Nib.HIGHLIGHT -> color or (255 shl 24)
         else -> color
     }
 
@@ -44,16 +42,14 @@ private fun Nib.family(smoothing: Int): BrushFamily {
     }
     val tip = when (this) {
         Nib.FOUNTAIN -> BrushTip(scaleY = .55f, rotationDegrees = -35f, cornerRounding = .65f, behaviors = effects)
-        Nib.HIGHLIGHT -> BrushTip(scaleX = .58f, cornerRounding = .5f, behaviors = effects)
         Nib.MARKER -> BrushTip(scaleX = .38f, cornerRounding = .1f, rotationDegrees = 25f, behaviors = effects)
         Nib.SIGN -> BrushTip(cornerRounding = .6f, behaviors = effects)
         else -> BrushTip(behaviors = effects)
     }
     // Ink 1.0.0 uses the outline renderer for DISCARD on both live and finished ink.
     // Avoid packed GPU mesh precision artifacts, and never darken where one stroke covers itself.
-    // The highlighter is instead merged into one translucent layer per stroke (Trace.draw).
-    val overlap = if (this == Nib.HIGHLIGHT) SelfOverlap.ANY else SelfOverlap.DISCARD
-    return BrushFamily(tip, paint = BrushPaint(selfOverlap = overlap),
+    // 형광펜은 이 붓을 쓰지 않는다. 삼각형으로 나눠 그리면 기기에서 가시가 돋아서 굵은 선 한 줄로 긋는다(Trace.ribbon).
+    return BrushFamily(tip, paint = BrushPaint(selfOverlap = SelfOverlap.DISCARD),
         inputModel = BrushFamily.SlidingWindowModel(5L + smoothing / 3, 240))
 }
 
@@ -69,7 +65,7 @@ private fun Nib.pen(width: Float, color: Int, smoothing: Int): Brush {
 internal fun warmPens() {
     if (!warmedPens.compareAndSet(false, true)) return
     runCatching {
-        for (nib in Nib.entries) if (!nib.outlined) {
+        for (nib in Nib.entries) if (!nib.outlined && nib != Nib.HIGHLIGHT) {
             val inputs = PenInputs(nib, 50)
             InkStroke(nib.pen(2f, 0xff000000.toInt(), 0), MutableStrokeInputBatch().apply { for (i in 0..3) add(inputs.input(InkPoint(i * 3f, 0f, .5f, 4))) })
         }
@@ -285,7 +281,7 @@ internal fun Stroke.chiselOutline(): List<Chisel.Stream> {
 }
 
 internal fun Stroke.inkStrokes(finished: InkStroke? = null): List<InkStroke> {
-    val nib = points.nib?.takeUnless { it.outlined } ?: return emptyList()
+    val nib = points.nib?.takeUnless { it.outlined || it == Nib.HIGHLIGHT } ?: return emptyList()
     val brush = nib.pen(width, color, points.smoothing)
     if (finished != null && finished.matches(points, brush)) return listOf(finished)
     return points.paths(width).mapNotNull { path ->

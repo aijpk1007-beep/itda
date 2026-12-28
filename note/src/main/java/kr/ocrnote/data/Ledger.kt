@@ -195,7 +195,7 @@ class Ledger(private val db: RoomDatabase, private val tables: List<Kept>, /** �
     }
     /** 바뀌는 줄이 어느 노트의 것인지, 어떤 파일을 가리키는지 적어 둔다 */
     private fun seen(t: Kept, id: String, out: Landed) { when (t.name) {
-        "Note" -> { out.notes += id; ids("SELECT cover FROM Note WHERE id = ? AND cover LIKE 'photo:%'", id).forEach { c -> CoverShot.parse(c)?.path?.let { out.files += it } } }
+        "Note" -> { out.notes += id; ids("SELECT cover FROM Note WHERE id = ? AND cover LIKE 'photo:%'", id).forEach { c -> kr.ocrnote.core.note.CoverShot.parse(c)?.path?.let { out.files += it } } }
         "Page" -> sql.query("SELECT noteId, pdfId FROM Page WHERE id = ?", arrayOf(id)).use { if (it.moveToFirst()) { out.notes += it.getString(0); if (!it.isNull(1)) out.files += "pdfs/${it.getString(1)}.pdf" } }
         "Layer", "Highlight", "Shortcut" -> out.notes += ids("SELECT noteId FROM Page WHERE id = (SELECT pageId FROM `${t.name}` WHERE id = ?)", id)
         "Element", "Stroke" -> sql.query("SELECT p.id, p.noteId FROM Page p JOIN Layer l ON l.pageId = p.id WHERE l.id = (SELECT layerId FROM `${t.name}` WHERE id = ?)", arrayOf(id)).use { if (it.moveToFirst()) { out.notes += it.getString(1); if (t.name == "Stroke") out.pages += it.getString(0) else ids("SELECT imagePath FROM Element WHERE id = ? AND imagePath IS NOT NULL", id).forEach { p -> out.files += p } } }

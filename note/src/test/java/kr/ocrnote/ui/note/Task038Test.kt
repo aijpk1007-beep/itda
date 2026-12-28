@@ -51,6 +51,5 @@ class Task038Test {
 
     @Test fun otherPensKeepTheirBrushColor() {
         assertEquals(0xff112233.toInt(), Nib.FOUNTAIN.inkColor(0xff112233.toInt()))
-        assertEquals(0xff, Nib.HIGHLIGHT.inkColor(0x00112233) ushr 24)
     }
 }

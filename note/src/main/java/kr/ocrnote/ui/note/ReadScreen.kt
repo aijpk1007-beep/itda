@@ -525,6 +525,8 @@ private fun ColumnScope.MarkPanel(r: Reader) {
     }
     Segments(Strength.entries.map { it to it.label }, r.strength, Modifier.fillMaxWidth().padding(top = 6.dp), fill = true) { r.thicken(it) }
     Segments(MarkWay.entries.map { it to it.label }, r.way, Modifier.fillMaxWidth().padding(top = 8.dp), fill = true) { r.sweep(it) }
+    if (r.way == MarkWay.FREE || r.way == MarkWay.LINE) { Toggle(SIZED, "글자가 없는 곳은 늘 쓰던 두께예요", r.sized, r::size)
+        if (r.sized) Reaches(r.cover, Color(Tint.fill(r.shade)), pick = r::reach) }
     if (hint) T("줄 맞춤과 밑줄은 글자 위를 그으면 줄에 맞춰져요. 그림 위에서는 그은 대로 칠해요.", 13.sp, Modifier.padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 2.dp), p.mut)
 }
 

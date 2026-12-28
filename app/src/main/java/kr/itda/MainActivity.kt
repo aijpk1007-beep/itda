@@ -202,6 +202,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // 안드로이드 15부터는 말하지 않으면 전기를 아끼려고 넘길 때 주사율을 낮춘다. 멈춰 있을 때는 그대로 낮아진다
+        if (android.os.Build.VERSION.SDK_INT >= 35) window.isFrameRatePowerSavingsBalanced = false
         if (savedInstanceState == null) openDay(intent)
         if (!asked(intent)) resume()
         setContent {
