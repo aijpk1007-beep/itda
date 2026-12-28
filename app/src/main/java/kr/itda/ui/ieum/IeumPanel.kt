@@ -1,5 +1,6 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
@@ -192,15 +193,17 @@ fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Uni
     @Composable fun rail() { if (!solo) SourceRail(i, src, ::to) { FullTap(i, wide); IconTap(Glyph.CLOSE, "넣기 닫기", size = 18.dp, box = 40.dp) { i.panel = null; i.tying = null; i.tall = false; i.pick = emptyList() } } }
     LaunchedEffect(i.away) { i.aside.animateTo(if (i.away) 1f else 0f, androidx.compose.animation.core.tween(200)) }
     Column(modifier.background(p.bg).hold()) {
-        if (i.full) { if (!folded) rail() }
-        else if (!wide) Box(Modifier.fillMaxWidth().height(24.dp).then(grip).tap(if (i.tall) "패널 줄이기" else "패널 키우기") { i.tall = !i.tall }.semantics { contentDescription = if (i.tall) "패널 줄이기" else "패널 키우기" }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
+        val large = i.tall || i.full
+        if (i.full && wide) { if (!folded) rail() }
+        // 휴대폰의 손잡이. 밀어 올리면 화면 가득, 내리면 절반, 더 내리면 닫힌다
+        else if (!wide) Yield(i, 0) { Box(Modifier.fillMaxWidth().height(24.dp).then(grip).tap(if (large) "패널 줄이기" else "패널 키우기") { i.full = !large; i.tall = false }.semantics { contentDescription = if (large) "패널 줄이기" else "패널 키우기" }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) } }
         else if (!folded) Yield(i, 0) { Column { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) } }
         Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal", if (i.full && wide) 1100.dp else 720.dp) { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> androidx.compose.runtime.CompositionLocalProvider(LocalBig provides big) { IeumWeb(i, wide) }; Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
         if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
             if (i.pick.size > 1) Quiet("그룹으로 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
         }
-        if (!wide && !folded && !i.full) Yield(i, 2) { Column { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() } }
+        if (!wide && !folded && !solo) Yield(i, 2) { Column { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() } }
     }
 }
 private fun groupName(i: IeumState): String { val t = i.pick.first(); return if (t.kind == ThingKind.PAGE || t.kind == ThingKind.QUOTE) i.brief(t.from, 20) else if (i.panel == Source.CAL) "${i.day.monthValue}월 ${i.day.dayOfMonth}일" else "" }
@@ -221,14 +224,21 @@ internal fun ThingRow(i: IeumState, t: Thing, wide: Boolean) {
     }
 }
 
+/** 달을 옆으로 밀어 넘긴다 */
+@Composable
+private fun Modifier.sideways(go: (Long) -> Unit): Modifier { val to by rememberUpdatedState(go); return pointerInput(Unit) { var sum = 0f; detectHorizontalDragGestures({ sum = 0f }, { if (kotlin.math.abs(sum) > 45.dp.toPx()) to(if (sum < 0) 1 else -1) }) { c, x -> c.consume(); sum += x } } }
+
 @Composable
 private fun ColumnScope.Days(i: IeumState, wide: Boolean) {
-    val p = LocalPalette.current; val s = i.s; var month by remember { mutableStateOf(YearMonth.from(i.day)) }
+    val p = LocalPalette.current; val view = LocalView.current; val s = i.s; var month by remember { mutableStateOf(YearMonth.from(i.day)) }
     // 휴대폰은 한 주만 보여 그날 것이 바로 보인다. 크게 펴면 한 달이다
-    val short = !wide && !i.tall; val m = if (short) YearMonth.from(i.day) else month
+    val short = !wide && !i.tall && !i.full; val m = if (short) YearMonth.from(i.day) else month
     fun go(k: Long) { if (short) { i.day = i.day.plusDays(7 * k); i.pick = emptyList() } else month = month.plusMonths(k) }
     val month1: @Composable () -> Unit = {
-    Row(verticalAlignment = Alignment.CenterVertically) { T("${m.year}년 ${m.monthValue}월", 16.sp, Modifier.weight(1f).then(if (wide) Modifier else Modifier.tap(if (short) "한 달 보기" else "한 주 보기") { month = m; i.tall = short }).padding(start = 4.dp, top = 10.dp, bottom = 10.dp), weight = FontWeight.Bold); IconTap(Glyph.LEFT, if (short) "앞 주" else "앞 달", size = 17.dp, box = 42.dp) { go(-1) }; IconTap(Glyph.RIGHT, if (short) "다음 주" else "다음 달", size = 17.dp, box = 42.dp) { go(1) } }
+    Row(verticalAlignment = Alignment.CenterVertically) { T("${m.year}년 ${m.monthValue}월", 16.sp, Modifier.weight(1f).then(if (wide) Modifier else Modifier.tap(if (short) "한 달 보기" else "한 주 보기") { month = m; i.full = short; i.tall = false }).padding(start = 4.dp, top = 10.dp, bottom = 10.dp), weight = FontWeight.Bold); IconTap(Glyph.LEFT, if (short) "앞 주" else "앞 달", size = 17.dp, box = 42.dp) { go(-1) }; IconTap(Glyph.RIGHT, if (short) "다음 주" else "다음 달", size = 17.dp, box = 42.dp) { go(1) } }
+    // 한 주는 Home의 날짜 줄과 같다. 옆으로 밀면 한 주씩 넘어가고, 날짜를 꾹 누르면 판으로 끌 수 있다
+    if (short) kr.itda.ui.home.WeekStrip(s, i.day, { i.day = it; i.pick = emptyList() }, p.cal, p.calB, 0.dp) { d -> Modifier.carry(i, d, false, { listOf(Thing.day(d.toString())) }, "${d.monthValue}월 ${d.dayOfMonth}일 보기") { view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK); i.day = d; i.pick = emptyList() } }
+    else Column(if (wide) Modifier else Modifier.sideways(::go)) {
     val weeks = monthWeeks(m, s.prefs.mondayFirst).let { l -> if (short) l.filter { i.day in it } else l }
     Row { weeks[0].forEach { T(nameOf(it), 12.sp, Modifier.weight(1f), p.mut, align = TextAlign.Center) } }
     weeks.forEach { w -> Row { w.forEach { d -> val mine = short || YearMonth.from(d) == m; val on = d == i.day; val l = if (mine) i.ofDay(d) else emptyList()
@@ -237,7 +247,7 @@ private fun ColumnScope.Days(i: IeumState, wide: Boolean) {
             Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(3.dp)) { repeat(l.size.coerceAtMost(3)) { Box(Modifier.size(4.dp).clip(CircleShape).background(p.cal)) } }
         } }
     } } }
-    }
+    } }
     val list: @Composable () -> Unit = {
     val l = i.ofDay(i.day); if (i.tying != null) Say("‘${i.brief(i.now?.get(i.tying!!)?.let(i::title).orEmpty().ifBlank { "사진" })}’ 카드를 묶을 날을 고르세요")
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("${i.day.dayOfMonth}일 ${i.day.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN)}", 16.sp, Modifier.weight(1f).padding(start = 4.dp), weight = FontWeight.Bold); val tie = i.tying; if (tie != null) { Go(null, "이날에 묶기") { i.tieDay(tie, i.day) }; return@Row }; Quiet("날짜 놓기", soft = true) { i.place(listOf(Thing.day(i.day.toString()))) }; Box(Modifier.width(6.dp)); if (l.size > 1) Quiet("하루 통째로", g = Glyph.TRAY_IN, soft = true) { i.place(l, group = "${i.day.monthValue}월 ${i.day.dayOfMonth}일") } }

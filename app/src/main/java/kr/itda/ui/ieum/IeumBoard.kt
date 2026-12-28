@@ -102,6 +102,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -271,6 +272,9 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
                 val c = p.tabs[4]
                 if (rope.size > 1) lassoLine(rope, 1f, c, roping, 2.4.dp.toPx())
                 snap?.let { s -> val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())); s.x?.let { val x = it * cam.unit + cam.x; drawLine(c, Offset(x, 0f), Offset(x, size.height), 1.4.dp.toPx(), pathEffect = dash) }; s.y?.let { val y = it * cam.unit + cam.y; drawLine(c, Offset(0f, y), Offset(size.width, y), 1.4.dp.toPx(), pathEffect = dash) } }
+                if (i.picking && drag == null && i.big == null) { val on = i.chosen.toSet(); val e = 11.dp.toPx()
+                    for (id in pan.seen) { val r = desk.room(pan, id) ?: continue; val o = cam.on(Pt(r.x, r.y)) + Offset(e * .5f, e * .5f); if (o.x < -e || o.y < -e || o.x > size.width + e || o.y > size.height + e) continue
+                        drawCircle(Color(0x33000000), e + 1.5.dp.toPx(), o); if (id in on) { drawCircle(c, e, o); drawPath(Path().apply { moveTo(o.x - e * .45f, o.y + e * .02f); lineTo(o.x - e * .1f, o.y + e * .36f); lineTo(o.x + e * .48f, o.y - e * .32f) }, Color.White, style = Stroke(2.4.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) } else { drawCircle(Color.White, e, o); drawCircle(p.mut, e - 1.dp.toPx(), o, style = Stroke(1.6.dp.toPx())) } } }
                 tie?.let { (_, a, b) -> drawLine(c, a, cam.on(b), 3.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(9.dp.toPx(), 7.dp.toPx()))); drawCircle(c, 6.dp.toPx(), cam.on(b)) }
                 if (sel != null && i.hand == Hand.MOVE && !i.quiet && drag == null && i.big == null) { val t = ie[sel]; val r = desk.room(pan, sel); if (t != null && r != null) for (g in grips(t, r, cam, sel in pan.shut)) {
                     val o = g.at; fun dp(v: Float) = v.dp.toPx()
@@ -323,7 +327,7 @@ private fun Modifier.takes(i: IeumState): Modifier {
 private fun Placed(i: IeumState, cam: Camera, r: Room?, k: Float, moved: () -> Offset, id: String, t: Thing, body: @Composable (Modifier) -> Unit) {
     if (r == null) return; val name = i.title(t).ifBlank { "이름 없음" }
     Box(Modifier.wrapContentSize(Alignment.TopStart, true).graphicsLayer { val o = moved(); transformOrigin = TransformOrigin(0f, 0f); scaleX = cam.zoom * k; scaleY = cam.zoom * k; translationX = (r.x + o.x) * cam.unit + cam.x; translationY = (r.y + o.y) * cam.unit + cam.y }.size((r.w / k).dp, (r.h / k).dp)
-        .semantics(mergeDescendants = true) { contentDescription = (if (t.kind == ThingKind.GROUP) "그룹 " else "카드 ") + name; selected = i.sel == id || id in i.many; onClick { i.press(id); true } }) { body(Modifier.fillMaxSize()) }
+        .semantics(mergeDescendants = true) { contentDescription = (if (t.kind == ThingKind.GROUP) "그룹 " else "카드 ") + name; selected = i.sel == id || id in i.many; if (i.picking && t.kind != ThingKind.GROUP) stateDescription = if (id in i.chosen) "골랐음" else "안 골랐음"; onClick { i.press(id); true } }) { body(Modifier.fillMaxSize()) }
 }
 
 /** 화면 밖에 있는 카드의 수. 누르면 그쪽에서 가장 가까운 카드로 간다 */

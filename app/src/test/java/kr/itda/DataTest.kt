@@ -16,6 +16,9 @@ import kotlinx.coroutines.runBlocking
 import kr.itda.core.Event
 import kr.itda.core.Reminder
 import kr.itda.core.Show
+import kr.ocrnote.data.Change
+import kr.ocrnote.data.Journal
+import kr.ocrnote.data.changes
 import kr.itda.data.Reminders
 import kr.itda.data.Store
 import kr.itda.data.ViewPrefs
@@ -48,6 +51,21 @@ class DataTest {
             runBlocking { events().change(emptyList(), all.drop(1).map { it.id }) }
             assertEquals(listOf(all[0]), runBlocking { events().all().first() }.map { it.event() }); close()
         }
+    }
+
+    @Test fun `바뀐 때와 지운 것을 스스로 적어 둔다`() {
+        val name = "journal.db"; app.deleteDatabase(name); val e = Sample.events.first().row(); val m = kr.itda.core.Memo("m1", "전화하기", java.time.LocalDate.of(2026, 12, 28), 1).row(); val t0 = System.currentTimeMillis()
+        // 적기 전부터 쓰던 자료는 그대로 열리고, 그 뒤에 바뀐 것만 적힌다
+        Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { runBlocking { events().change(listOf(e, e.copy(id = "old")), emptyList()) }; close() }
+        fun open() = Room.databaseBuilder(app, Store::class.java, name).addCallback(Journal.calendar).allowMainThreadQueries().build()
+        open().run {
+            assertEquals(emptyList<Change>(), changes())
+            runBlocking { events().change(listOf(e.copy(name = "바뀜")), listOf("old"), memos = listOf(m)) }
+            assertEquals(setOf(Triple("event", e.id, false), Triple("event", "old", true), Triple("memo", "m1", false)), changes().map { Triple(it.kind, it.id, it.gone) }.toSet()); assertTrue(changes().all { it.at in t0..System.currentTimeMillis() })
+            close()
+        }
+        // 지운 것을 되살리면 지운 표시가 없어진다. 한 항목은 한 줄이다
+        open().run { Thread.sleep(5); val last = changes().last().at; runBlocking { events().change(listOf(e.copy(id = "old")), emptyList(), memosGone = listOf("m1")) }; assertEquals(setOf("old" to false, "m1" to true), changes(last).map { it.id to it.gone }.toSet()); assertEquals(3, changes().size); close() }
     }
 
     @Test fun `앞 판의 일정이 그대로 넘어오고 메모와 flow가 저장된다`() {

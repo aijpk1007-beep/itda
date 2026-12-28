@@ -2,7 +2,7 @@
 //! 기기 안에서만 돌고 인터넷에 닿지 않는다. 파일 이름과 내용을 기록에 남기지 않는다.
 use rhwp::{paint::RenderProfile, renderer::pdf::PdfExportOptions, DocumentCore};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// 앱에 알리는 까닭. 0 이상은 쪽수다
 pub const BROKEN: i32 = -1;
@@ -27,6 +27,20 @@ pub fn convert(data: &[u8], password: Option<&[u8]>, fonts: Vec<PathBuf>, serif:
     Ok((made.bytes, n as i32))
 }
 
+/// 나눔글꼴에 없는 한자와 기호(㎡)는 휴대폰의 글꼴로 적는다. 폴더째 주면 시계 숫자 같은 엉뚱한 글꼴이 골라지므로
+/// 쓸 것만 [room]에 이어 두고 나눔글꼴 뒤에 붙인다
+pub fn with_phone(own: PathBuf, system: &Path, room: &Path) -> Vec<PathBuf> {
+    let at = |n: &&str| Some(system.join(n)).filter(|p| p.is_file());
+    let mut found: Vec<PathBuf> = ["NotoSansCJK-Regular.ttc", "SECCJK-Regular.ttc", "DroidSansFallback.ttf"].iter().find_map(at).into_iter().collect();
+    found.extend(["NotoSansSymbols-Regular-Subsetted.ttf", "NotoSansSymbols-Regular-Subsetted2.ttf"].iter().filter_map(at));
+    let mut all = vec![own];
+    if found.is_empty() || std::fs::create_dir_all(room).is_err() { return all; }
+    for f in &found { let to = room.join(f.file_name().unwrap_or_default()); if !to.exists() { let _ = std::os::unix::fs::symlink(f, to); } }
+    all.push(room.into());
+    all.extend(found);
+    all
+}
+
 /// 잘못된 파일을 만나도 앱이 꺼지지 않게 막는다
 pub fn safely(data: &[u8], password: Option<&[u8]>, fonts: Vec<PathBuf>, serif: &str, sans: &str) -> Result<(Vec<u8>, i32), i32> {
     std::panic::set_hook(Box::new(|_| {}));
@@ -38,11 +52,8 @@ pub fn safely(data: &[u8], password: Option<&[u8]>, fonts: Vec<PathBuf>, serif: 
 pub extern "system" fn Java_kr_ocrnote_pdf_Hwp_native<'a>(mut env: jni::JNIEnv<'a>, _c: jni::objects::JClass<'a>, from: jni::objects::JString<'a>, out: jni::objects::JString<'a>, fonts: jni::objects::JString<'a>) -> jni::sys::jint {
     let mut text = |s: &jni::objects::JString<'a>| -> Option<String> { env.get_string(s).ok().map(|t| t.into()) };
     let (Some(from), Some(out), Some(fonts)) = (text(&from), text(&out), text(&fonts)) else { return BROKEN };
-    // 나눔글꼴에 없는 한자와 기호는 휴대폰의 글꼴로 적는다
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| std::env::set_var("RHWP_FONT_PATH", "/system/fonts"));
     let Ok(data) = std::fs::read(&from) else { return BROKEN };
-    match safely(&data, None, vec![fonts.into()], "NanumMyeongjo", "NanumGothic") {
+    match safely(&data, None, with_phone(fonts.into(), Path::new("/system/fonts"), &Path::new(&out).with_file_name("hwp-fonts")), "NanumMyeongjo", "NanumGothic") {
         Ok((pdf, n)) => if std::fs::write(&out, pdf).is_ok() { n } else { BROKEN },
         Err(e) => e,
     }

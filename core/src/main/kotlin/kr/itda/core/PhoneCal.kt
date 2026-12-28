@@ -45,7 +45,8 @@ object PhoneCal {
     fun plan(got: List<Event>, now: List<Event>, known: Map<String, String>, from: LocalDate, to: LocalDate, again: Boolean = false, tied: (Event) -> Boolean): Plan {
         val here = now.associateBy { it.id }; val next = known.toMutableMap(); var same = 0
         val add = mutableListOf<Event>(); val change = mutableListOf<Event>(); val skipped = mutableListOf<Event>()
-        fun key(e: Event) = listOf(e.name, e.day, e.lastDay, e.start, e.end, e.allDay); val typed = now.filterNot(::from).mapTo(HashSet(), ::key)
+        fun key(e: Event) = listOf(e.name, e.day, e.lastDay, e.start, e.end, e.allDay)
+        val typed = now.filterNot(::from).mapTo(HashSet(), ::key)
         for (g in got.distinctBy { it.id }) {
             val old = here[g.id]; val was = known[g.id]; val mark = mark(g)
             when {

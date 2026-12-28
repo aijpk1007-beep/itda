@@ -225,7 +225,7 @@ abstract class Store : RoomDatabase() {
     companion object {
         @Volatile private var one: Store? = null
         fun get(context: Context): Store = one ?: synchronized(this) {
-            one ?: Room.databaseBuilder(context.applicationContext, Store::class.java, "itda.db").build().also { one = it }
+            one ?: Room.databaseBuilder(context.applicationContext, Store::class.java, "itda.db").addCallback(kr.ocrnote.data.Journal.calendar).build().also { one = it }
         }
     }
 }

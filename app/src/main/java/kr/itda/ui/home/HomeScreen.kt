@@ -55,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -249,7 +250,8 @@ internal fun dayOnPage(page: Int, from: LocalDate, today: LocalDate): LocalDate 
 
 /** 한 주씩 밀리는 날짜 줄. 주가 바뀔 때와 날짜를 누를 때 짧게 울린다 */
 @Composable
-private fun WeekStrip(s: CalState, d: LocalDate) {
+internal fun WeekStrip(s: CalState, d: LocalDate, pick: (LocalDate) -> Unit = s::select, tint: Color = LocalPalette.current.home, soft: Color = LocalPalette.current.homeB, side: androidx.compose.ui.unit.Dp = 12.dp, /** 날짜 하나를 다루는 법. 없으면 누르기만 한다 */ cell: (@Composable (LocalDate) -> Modifier)? = null) {
+    val now by rememberUpdatedState(d); val go by rememberUpdatedState(pick)
     val p = LocalPalette.current; val view = LocalView.current
     // 휴대폰의 터치 진동을 꺼 두면 울리지 않는다
     fun tick() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
@@ -260,22 +262,22 @@ private fun WeekStrip(s: CalState, d: LocalDate) {
     if (held) mine = true
     LaunchedEffect(d) { if (weekPage(d) != pager.currentPage && !held) { mine = false; pager.animateScrollToPage(weekPage(d)) } }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { if (mine) tick() } }
-    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { if (mine && it != weekPage(s.home)) s.select(dayOnPage(it, s.home, s.today)); mine = false } }
+    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { if (mine && it != weekPage(now)) go(dayOnPage(it, now, s.today)); mine = false } }
     val used = s.book.used
-    HorizontalPager(pager, Modifier.keepSide().fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = 12.dp), pageSpacing = 12.dp) { page ->
+    HorizontalPager(pager, Modifier.keepSide().fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = side), pageSpacing = 12.dp) { page ->
         val monday = weekMonday(page)
         Row(Modifier.fillMaxWidth()) {
             repeat(7) { i ->
                 val x = monday.plusDays(i.toLong()); val on = x == d; val c = p.dateColor(x)
                 Column(
-                    Modifier.weight(1f).height(if (used) 88.dp else 68.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).tap { if (!on) tick(); s.select(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기"; selected = on },
+                    Modifier.weight(1f).height(if (used) 88.dp else 68.dp).padding(horizontal = 2.dp).clip(RoundedCornerShape(14.dp)).then(cell?.invoke(x) ?: Modifier.tap { if (!on) tick(); pick(x) }.semantics(mergeDescendants = true) { contentDescription = "${dateText(x)} 보기" }).semantics { selected = on },
                     Arrangement.Center, Alignment.CenterHorizontally,
                 ) {
-                    val text = if (c == p.sun) p.sun else if (on) p.home else p.mut
+                    val text = if (c == p.sun) p.sun else if (on) tint else p.mut
                     T(nameOf(x), 12.sp, color = text, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
                     // 고른 날은 진한 동그라미, 오늘은 옅은 동그라미
-                    Box(Modifier.padding(vertical = 1.dp).size(32.dp).clip(CircleShape).background(if (on) p.home else if (x == s.today) p.homeB else Color.Transparent), Alignment.Center) {
-                        T("${x.dayOfMonth}", 17.sp, color = if (on) p.bg else if (c == p.sun) p.sun else if (x == s.today) p.home else p.ink, weight = if (on || x == s.today) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
+                    Box(Modifier.padding(vertical = 1.dp).size(32.dp).clip(CircleShape).background(if (on) tint else if (x == s.today) soft else Color.Transparent), Alignment.Center) {
+                        T("${x.dayOfMonth}", 17.sp, color = if (on) p.bg else if (c == p.sun) p.sun else if (x == s.today) tint else p.ink, weight = if (on || x == s.today) FontWeight.Bold else FontWeight.Normal, lines = 1, tight = true)
                     }
                     if (used) { val w = s.work(x); T(w?.let { (if (it.works || it.away != null) it.label.take(1) else "") + if (it.duty) "★" else "" }.orEmpty(), 12.sp, Modifier.height(17.dp), p.tone(w), lines = 1, tight = true) }
                     Row(Modifier.height(5.dp), Arrangement.spacedBy(2.dp)) { s.on(x).map { p.of(it) }.distinct().take(4).forEach { Box(Modifier.size(5.dp).clip(CircleShape).background(it)) } }

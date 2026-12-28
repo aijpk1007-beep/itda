@@ -442,7 +442,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             if (r.pieces.isNotEmpty()) Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 T("조각 ${r.pieces.size}개에 이어 붙일 곳을 고르세요", 14.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1); IconTap(Glyph.CLOSE, "이어 오리기 그만", size = 18.dp, box = 44.dp) { r.unhold() }
             }
-            Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             Segments(CutShapes, if (r.tool == ReadTool.CLIP) r.cutFree else null) { r.cutFree(it); if (r.tool != ReadTool.CLIP) r.take(ReadTool.CLIP) }
             Box(Modifier.height(48.dp).clip(RoundedCornerShape(12.dp)).tap { r.pickPage() }.padding(horizontal = 12.dp), Alignment.Center) { T("이 쪽 통째로", 14.sp, color = p.view, weight = FontWeight.Bold, lines = 1) }
         } }

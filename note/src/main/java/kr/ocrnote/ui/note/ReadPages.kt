@@ -649,7 +649,10 @@ private fun Modifier.readInput(r: Reader, now: Sheet, size: PageScale, live: Mut
             down.consume()
             when (tool) {
                 ReadTool.HAND -> if (wait(down, slop) != null) select(down)
-                ReadTool.CLIP -> { if (r.pick != null && wait(down, slop) == null) return; r.pick = null; if (box(down)) r.take(ReadTool.HAND, keep = true) else if (r.full) r.immerse(false) }
+                ReadTool.CLIP -> {
+                    // 오리지 않고 톡 누르면 네모와 올가미를 고르는 줄도 닫힌다. 이어 오리는 중에는 두고 기다린다
+                    if (wait(down, slop) == null) { val c = currentEvent.changes.find { it.id == down.id }; if (c != null && !c.pressed && currentEvent.changes.none { it.pressed } && r.pick == null && r.pieces.isEmpty() && r.tool == ReadTool.CLIP) r.take(ReadTool.HAND); return }
+                    r.pick = null; if (box(down)) r.take(ReadTool.HAND, keep = true) else if (r.full) r.immerse(false) }
                 ReadTool.HIGHLIGHT -> {
                     // 줄 첫머리나 줄 사이의 빈 곳에서 시작해도 옆으로 그으면 그 줄을 칠한다
                     var aside = false

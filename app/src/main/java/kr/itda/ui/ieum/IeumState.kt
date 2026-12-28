@@ -138,7 +138,9 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     /** 함께 고른 카드. 둘 이상일 때만 쓴다 */
     var many by mutableStateOf(emptyList<String>()); private set
     /** 꾹 눌러 골랐다. 다른 카드를 누르면 크게 보지 않고 더한다 */
-    private var firm = false
+    private var firm by mutableStateOf(false)
+    /** 여러 개를 고르는 중. 판의 모든 카드에 체크 자리가 보인다 */
+    val picking get() = firm && !mapOn && !quiet && hand == Hand.MOVE && (many.isNotEmpty() || sel != null)
     /** 고른 이음 선 */
     var cords by mutableStateOf(emptyList<Pair<String, String>>())
     var cord: Pair<String, String>?
@@ -645,8 +647,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun press(x: String) {
         val i = now ?: return; val t = i[x] ?: return; cord = null; coloring = null
         if (menu == "star") { if (x in chosen || pan.groups[x]?.let { chosen.containsAll(it) } == true) star(x) else s.notice = Notice("고른 카드 가운데서 하나를 누르세요"); return }
-        // 꾹 눌러 고르는 중이면 더하거나 뺀다. 고른 하나를 또 누르면 크게 보인다
-        if (firm && (many.isNotEmpty() || sel != null && sel != x) && !mapOn) { toggle(x); return }
+        // 꾹 눌러 고르는 중이면 더하거나 뺀다
+        if (picking) { toggle(x); return }
         val again = sel == x
         if (t.kind == ThingKind.GROUP) { sel = if (again) null else x; return }
         sel = x; if (!again && (tapped?.invoke(t) == true || !s.prefs.ties.big)) return

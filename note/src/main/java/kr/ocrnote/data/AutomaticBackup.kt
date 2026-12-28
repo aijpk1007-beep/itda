@@ -10,7 +10,7 @@ import java.util.concurrent.TimeUnit
 
 const val BACKUP_MIME = "application/vnd.ocrnote"
 
-internal fun Context.notesDatabase() = Room.databaseBuilder(this, NoteDatabase::class.java, "notes.db")
+internal fun Context.notesDatabase() = Room.databaseBuilder(this, NoteDatabase::class.java, "notes.db").addCallback(Journal.notes)
     .addMigrations(PaperMigration(filesDir), FolderMigration, StrokeMigration, TextScaleMigration,
         PdfMigration, LinkMigration, SearchMigration, PracticeMigration, ReviewMigration, RecordingMigration, FormattingMigration, LibraryMigration, SetMigration, HighlightMigration, TiltMigration, NestMigration).build()
 

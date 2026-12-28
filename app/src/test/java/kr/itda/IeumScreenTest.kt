@@ -174,9 +174,33 @@ class IeumScreenTest {
         grip.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)); repeat(4) { moveBy(androidx.compose.ui.geometry.Offset(0f, -step)); } }; settle()
         val b = top(); assertTrue("$a $b", a - b in step * 3..step * 5); assertFalse(ie.tall)
         // 창이 움직이는 동안에도 잡은 손잡이는 그대로다
-        c.onNodeWithContentDescription("패널 키우기").performTouchInput { repeat(3) { moveBy(androidx.compose.ui.geometry.Offset(0f, -step)) }; advanceEventTime(400); up() }; settle(); assertTrue(ie.tall); assertTrue(top() < b)
+        c.onNodeWithContentDescription("패널 키우기").performTouchInput { repeat(3) { moveBy(androidx.compose.ui.geometry.Offset(0f, -step)) }; advanceEventTime(400); up() }; settle(); assertTrue(ie.full); assertTrue(top() < b)
         shot("ie-p-net5"); val low = top(); c.runOnIdle { ie.away = true }; settle(); shot("ie-p-net6"); c.runOnIdle { ie.away = false }; settle(); assertEquals(low, top(), 1f)
-        label("패널 줄이기"); assertFalse(ie.tall); assertEquals(a, top(), 2f)
+        label("패널 줄이기"); assertFalse(ie.full); assertEquals(a, top(), 2f)
+        // 전체 화면에서도 손잡이를 내리면 절반이 되고, 더 내리면 닫힌다
+        fun pull(t: String, y: Float) { c.onNodeWithContentDescription(t).performTouchInput { down(center); repeat(12) { moveBy(androidx.compose.ui.geometry.Offset(0f, y / 12), 30) }; advanceEventTime(400); up() }; settle() }
+        pull("패널 키우기", -900f); assertTrue(ie.full); pull("패널 줄이기", 600f); assertFalse(ie.full); assertEquals(Source.NET, ie.panel); assertEquals(a, top(), 2f); pull("패널 키우기", 700f); assertNull(ie.panel)
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿은 경계를 끝까지 밀면 전체 화면이 되고 되밀면 돌아온다`() {
+        open(); c.runOnIdle { ie.open("i1"); ie.panel = Source.CAL }; settle(); val left = c.onNodeWithContentDescription("넣기 폭 바꾸기").fetchSemanticsNode().positionInRoot.x < 1200
+        fun pull(x: Float) { c.onNodeWithContentDescription("넣기 폭 바꾸기").performTouchInput { down(center); repeat(24) { moveBy(Offset((if (left) x else -x) / 24, 0f), 30) }; advanceEventTime(400); up() }; settle() }
+        pull(1500f); assertTrue(ie.full); shot("ie-t-edge-full"); pull(-900f); assertFalse(ie.full); assertEquals(Source.CAL, ie.panel); shot("ie-t-edge-back")
+    }
+    /** Home의 날짜 줄과 같다. 옆으로 밀면 한 주씩 넘어가고 요일은 그대로다 */
+    @Test fun `넣기의 달력은 한 주씩 밀어 넘긴다`() {
+        val s = open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false); ie.panel = Source.CAL; ie.day = s.today }; settle(); shot("ie-p-week")
+        c.onNodeWithContentDescription("날짜 줄").performTouchInput { swipeLeft() }; settle(); assertEquals(s.today.plusWeeks(1), ie.day); shot("ie-p-week2")
+        c.onNodeWithContentDescription("날짜 줄").performTouchInput { swipeRight() }; settle(); assertEquals(s.today, ie.day); assertNotNull(ie.panel)
+        val d = s.today.plusDays(if (s.today.dayOfWeek.value < 7) 1 else -1); label("${d.monthValue}월 ${d.dayOfMonth}일 보기"); assertEquals(d, ie.day)
+    }
+    /** 꾹 누르면 모든 카드에 동그라미가 나와 여러 개를 고르는 중임을 보인다 */
+    @Test fun `꾹 누르면 카드마다 고르는 동그라미가 나온다`() {
+        open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false) }; settle(); c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 40f, 40f) }; settle(); assertFalse(ie.picking)
+        fun on(id: String) = ie.camera().on(IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, id)!!.mid) + ie.desk.topLeft
+        val a = on("x"); c.onRoot().performTouchInput { down(a); advanceEventTime(700); up() }; settle(); assertTrue(ie.picking); shot("ie-p-picking")
+        val b = on("w"); c.onRoot().performTouchInput { click(b) }; settle(); assertEquals(setOf("x", "w"), ie.chosen.toSet()); assertNull(ie.big); shot("ie-p-picking2")
+        // 하나 남은 것도 다시 누르면 빠지고, 고르기가 끝난다
+        c.runOnIdle { ie.press("w") }; c.runOnIdle { ie.press("x") }; settle(); assertFalse(ie.picking); assertTrue(ie.chosen.isEmpty()); assertNull(ie.big)
     }
 
     /** 넣기도 파일 줄과 같다. 손잡이를 누르거나 밀면 접히고, 얇은 손잡이로 보던 것을 다시 편다 */
