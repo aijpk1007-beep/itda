@@ -1,0 +1,52 @@
+# itda 개인정보처리방침
+
+시행일: 2026년 12월 29일
+
+itda(it:da, 잇다)는 자료를 사용자의 기기에 저장합니다. 개발자는 서버를 두지 않으며, 사용자의 자료를 모으거나 볼 수 없습니다. 광고와 이용 분석 도구를 넣지 않았습니다.
+
+## 기기에 저장하는 것
+
+일정, 할 일, 근무표, 메모, 노트와 필기, 가져온 문서와 사진, 녹음, 앱 설정을 앱의 저장 공간에 둡니다. 문서 변환, 글자 인식, 손글씨 인식은 기기 안에서 합니다.
+
+## 동기화와 구글 드라이브
+
+동기화는 처음에 꺼져 있습니다. 사용자가 켜고 구글 계정에서 허락해야 작동합니다.
+
+- **받는 권한:** `drive.appdata` 하나입니다. 드라이브 안에서 이 앱만 쓰는 폴더를 읽고 씁니다. 드라이브의 다른 파일은 볼 수 없습니다.
+- **쓰는 목적:** 사용자의 기기끼리 자료를 맞추는 데에만 씁니다.
+- **보내는 방식:** 내용과 파일 이름을 기기에서 암호로 잠근 뒤(AES-256-GCM) 사용자 본인의 드라이브로 바로 보냅니다. 동기화 비밀번호는 보내지 않습니다.
+- **나누지 않습니다:** 구글에서 받은 자료를 개발자나 다른 곳에 보내지 않고, 팔지 않으며, 광고나 인공지능 학습에 쓰지 않습니다.
+
+itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사용' 요건을 포함한 [Google API 서비스 사용자 데이터 정책](https://developers.google.com/terms/api-services-user-data-policy)을 따릅니다.
+
+## 그 밖에 인터넷을 쓰는 때
+
+- **한국어 손글씨 자료:** 사용자가 `받기`를 누르면 구글에서 인식 자료를 내려받습니다. 필기 내용은 보내지 않습니다.
+- **글자 인식과 문서 스캔 부품:** 기기의 Google Play 서비스가 제공하며, 필요한 자료를 Play 서비스가 내려받을 수 있습니다. 인식은 기기 안에서 합니다.
+- **앱 안의 인터넷:** 사용자가 켜면 웹 페이지를 볼 수 있습니다. 여는 주소와 찾는 말은 해당 사이트로 전달되며, 그 사이트의 방침을 따릅니다. 앱의 노트와 일정은 보내지 않습니다.
+- **공유와 내보내기:** 사용자가 직접 고른 자료만 사용자가 고른 앱이나 위치로 보냅니다.
+
+## 기기 권한
+
+| 권한 | 쓰는 곳 |
+|---|---|
+| 사진 | 사진을 골라 노트와 일정에 넣기 |
+| 캘린더 읽기 | 기기에 있는 일정 가져오기 |
+| 마이크 | 노트에서 녹음하기 |
+| 알림, 알람 | 일정과 할 일 알리기 |
+
+사진, 캘린더, 마이크, 알림 권한은 기기 설정에서 끌 수 있습니다.
+
+## 지우기
+
+- **드라이브의 자료:** `설정 > 전체 > 동기화`의 `드라이브의 자료 지우기`로 모두 지울 수 있습니다. 동기화를 끄기만 하면 올려 둔 자료는 남습니다.
+- **구글 권한:** [구글 계정의 연결된 앱](https://myaccount.google.com/connections)에서 끊을 수 있습니다.
+- **기기의 자료:** 앱에서 지우거나, 앱을 삭제하면 함께 지워집니다. 사용자가 따로 저장한 백업과 내보낸 파일은 남습니다.
+
+## 문의와 바뀐 내용
+
+문의는 [저장소의 Issues](https://github.com/aijpk1007-beep/itda/issues)에 남겨 주세요. 누구나 볼 수 있으니 개인정보는 적지 마세요. 방침이 바뀌면 이 페이지에 적습니다.
+
+## In English
+
+itda stores data on the user's device. The developer runs no server and cannot see user data. There are no ads or analytics. If the user turns on sync, data is encrypted on the device and stored in the app's private folder in the user's own Google Drive (`drive.appdata` scope only); it is used solely to sync the user's own devices, is never sold or shared, and is not used for advertising or AI training. Users can delete it in the app's sync settings. itda's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
