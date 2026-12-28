@@ -643,7 +643,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         if (firm && (many.isNotEmpty() || sel != null && sel != x) && !mapOn) { toggle(x); return }
         val again = sel == x
         if (t.kind == ThingKind.GROUP) { sel = if (again) null else x; return }
-        sel = x; if (!again && tapped?.invoke(t) == true) return
+        sel = x; if (!again && (tapped?.invoke(t) == true || !s.prefs.ties.big)) return
         val c = camera(); see(t, IeumDesk(i.things, sizes).room(pan, x)?.let { r -> androidx.compose.ui.geometry.Rect(c.on(Pt(r.x, r.y)), c.on(Pt(r.right, r.bottom))).translate(desk.topLeft) })
     }
     /** 고칠 것이 있는 카드. 쪽과 옮겨 온 글은 원본에서 고친다 */

@@ -446,7 +446,8 @@ internal class PageInk {
     private var bufferOrigin = IntOffset.Zero
     /** 종이의 (0, 0)에서 앞 버퍼의 왼쪽 위까지 */
     private fun origin(s: PageScale) = if (s.ox == 0f && s.oy == 0f) bufferOrigin else bufferOrigin - Offset(s.ox, s.oy).round()
-    private var surface: PenSurface? = null
+    /** 막혀서 새로 만들면 획들을 다시 그려야 하므로 상태로 둔다 */
+    private var surface by mutableStateOf<PenSurface?>(null)
     private var chisel: ChiselSurface? = null
     // Compose owns the page-local coordinates and pointer identity. The spy supplies only
     // stylus metadata. Android pointer IDs are independent of Compose PointerIds.
@@ -894,9 +895,14 @@ internal class PageInk {
                     child.place(bufferOrigin)
                 }
             }
-        AndroidView(modifier = modifier, factory = { context ->
-            InProgressStrokesView(context).also { surface = PenSurface(it) }
-        }, onRelease = { if (surface?.view === it) surface = null })
+        var round by remember { mutableIntStateOf(0) }
+        key(round) {
+            AndroidView(modifier = modifier, factory = { context ->
+                InProgressStrokesView(context).also { surface = PenSurface(it) { round++ } }
+            }, onRelease = { if (surface?.view === it) { surface?.release(); surface = null } })
+            // 쓰던 사람이 바로 이어 쓰므로 새 층은 펜이 다시 다가오기를 기다리지 않고 데워 둔다
+            if (round > 0) LaunchedEffect(Unit) { surface?.warm() }
+        }
         // 붓만 미리 불러온다. 앞 버퍼까지 만들면 노트를 펴 놓은 내내 매 프레임 깨어 있어서, 그것은 펜이 가까이 올 때 만든다
         if (now) LaunchedEffect(Unit) { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { kr.ocrnote.warmPens() } }
         // 화면 크기 버퍼를 하나 더 쓰므로 서예펜을 고른 동안에만 만든다.

@@ -132,11 +132,50 @@ internal class StrokeHandoff<T>(targets: Collection<String>, private val remove:
     }
 }
 
-internal class PenSurface(val view: InProgressStrokesView) : InProgressStrokesFinishedListener {
+/**
+ * 젖은 획을 띄우는 층이 막혔는지 본다. Ink는 획을 넘긴 뒤 0.5초쯤 다음 넘김을 멈추는데, 그 사이 층의 크기가 바뀌면
+ * 멈춤이 풀리지 않는다. 그러면 그 뒤에 쓴 글씨가 모두 층에 남아, 지워도 보이고 쪽을 밀면 종이 밖까지 따라 나온다.
+ */
+internal class WetWatch {
+    private var open = false
+    private var waiting = 0
+    private var first = 0L
+    private var lifted = 0L
+    private var handed: Long? = null
+    private var doubted: Long? = null
+    /** 막혔을지 모른다. 새 층을 만들 때까지 보통 그리기로 쓴다 */
+    val doubtful get() = doubted != null
+
+    fun begin() { open = true }
+    fun cancel() { open = false }
+    fun lift(now: Long) { open = false; if (waiting++ == 0) first = now; lifted = now }
+    fun handed(now: Long, count: Int) { waiting = maxOf(0, waiting - count); first = now; handed = now }
+    fun resized(now: Long) { if (doubted != null || waiting > 0 || handed?.let { now - it < SETTLE } == true) doubted = now }
+    /** 층을 새로 만들 때다. 쓰는 중에는 건드리지 않는다 */
+    fun due(now: Long) = !open && (doubted?.let { now - it >= CALM } == true || waiting > 0 && (now - lifted >= STUCK || now - first >= LONG))
+
+    companion object { const val SETTLE = 1500L; const val CALM = 150L; const val STUCK = 1200L; const val LONG = 5000L }
+}
+
+internal class PenSurface(val view: InProgressStrokesView, /** 막힌 층을 버리고 새로 만든다 */ private val renew: () -> Unit = {}) : InProgressStrokesFinishedListener {
     private val waiting = mutableMapOf<InProgressStrokeId, StrokeHandoff<InkStroke>>()
     private val targets = mutableMapOf<String, Pair<Stroke, StrokeHandoff<InkStroke>>>()
 
-    init { view.addFinishedStrokesListener(this) }
+    private val watch = WetWatch()
+    private var gone = false
+    private val now get() = android.os.SystemClock.uptimeMillis()
+    private val check = Runnable { if (!gone && watch.due(now)) { gone = true; renew() } }
+
+    init {
+        view.addFinishedStrokesListener(this)
+        view.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+            if (r - l != or - ol || b - t != ob - ot) { watch.resized(now); if (watch.doubtful) view.postDelayed(check, WetWatch.CALM + 10) }
+        }
+    }
+
+    fun begin() = watch.begin()
+    fun cancel() { watch.cancel(); if (watch.doubtful) view.postDelayed(check, WetWatch.CALM + 10) }
+    fun release() { gone = true; view.removeCallbacks(check) }
 
     private var warmed = 0L
     /** 앞 버퍼를 미리 만든다. 첫 획에서 만들면 그 획의 앞부분이 늦게 보인다 */
@@ -146,7 +185,7 @@ internal class PenSurface(val view: InProgressStrokesView) : InProgressStrokesFi
         warmed = android.os.SystemClock.uptimeMillis()
     }
     /** 막 만들었거나 아직이면 그 획은 보통 그리기로 보인다. 그래서 첫 점부터 빠지지 않는다 */
-    val ready get() = warmed != 0L && android.os.SystemClock.uptimeMillis() - warmed > 300
+    val ready get() = !gone && !watch.doubtful && warmed != 0L && android.os.SystemClock.uptimeMillis() - warmed > 300
 
     fun finish(id: InProgressStrokeId, input: StrokeInput, added: List<Stroke>) {
         val transfer = StrokeHandoff<InkStroke>(added.map { it.id }) {
@@ -156,9 +195,13 @@ internal class PenSurface(val view: InProgressStrokesView) : InProgressStrokesFi
         waiting[id] = transfer
         added.forEach { targets[it.id] = it to transfer }
         view.finishStroke(input, id)
+        watch.lift(now)
+        view.postDelayed(check, WetWatch.CALM + 10)
+        view.postDelayed(check, WetWatch.STUCK + 10)
     }
 
     override fun onStrokesFinished(strokes: Map<InProgressStrokeId, InkStroke>) {
+        watch.handed(now, strokes.size)
         strokes.forEach { (id, stroke) -> waiting.remove(id)?.finish(stroke) }
     }
 
@@ -195,6 +238,7 @@ internal class LivePen(private val surface: PenSurface, private val nib: Nib, se
         val input = stream.input(point)
         val stroke = id
         if (stroke == null) {
+            surface.begin()
             id = view.startStroke(input, nib.pen(width, color, smoothing), Matrix().apply {
                 setScale(zoom, zoom)
                 postTranslate(-origin.x.toFloat(), -origin.y.toFloat())
@@ -215,7 +259,7 @@ internal class LivePen(private val surface: PenSurface, private val nib: Nib, se
     }
 
     override fun clear() {
-        id?.let { view.cancelStroke(it) }
+        id?.let { view.cancelStroke(it); surface.cancel() }
         id = null
     }
 }
