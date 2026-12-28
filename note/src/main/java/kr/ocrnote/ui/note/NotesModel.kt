@@ -754,7 +754,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
                                 }
                             }
                         }
-                        val hwp = kr.ocrnote.pdf.Papers.turn(app, file)
+                        val hwp = kr.ocrnote.pdf.Papers.turn(app, file, kr.ocrnote.pdf.Papers.name(app, uri))
                         val header = ByteArray(5)
                         file.inputStream().use { it.read(header) }
                         if (header.decodeToString() == "%PDF-" || !hwp && resolver.getType(uri) == "application/pdf") {

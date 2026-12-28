@@ -334,7 +334,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         incoming = emptyList(); if (uris.isEmpty()) return
         fun note(uri: Uri): Note {
             val name = runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
-            return Note(title = name?.replace(Regex("\\.(pdf|hwpx?)$", RegexOption.IGNORE_CASE), "")?.take(60)?.ifBlank { null } ?: "PDF 문서", cover = "none", shelfId = folder)
+            return Note(title = kr.ocrnote.pdf.Papers.title(name), cover = "none", shelfId = folder)
         }
         stay?.invoke()
         if (uris.size == 1 && stay == null) { leaveBook(); importing = true; book.bookPdf(uris[0], note(uris[0]), fresh = true) }

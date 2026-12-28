@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 # 타입스트에 딸린 글꼴은 빼고 앱의 나눔글꼴을 쓴다. 인터넷에 닿는 부분은 없다
 [dependencies]
-office2pdf = { version = "=0.12.1", default-features = false, features = ["pdf-ops"] }
+office2pdf = { version = "=0.12.1", default-features = false }
 jni = { version = "0.21", default-features = false }
 
 [profile.release]
@@ -25,3 +25,7 @@ strip = "symbols"
 name = "office2pdf-try"
 path = "src/bin/try.rs"
 [workspace]
+
+# build.sh가 원본을 받아 patches를 입혀 여기에 둔다. 저장소에는 넣지 않는다
+[patch.crates-io]
+office2pdf = { path = "vendor/office2pdf" }

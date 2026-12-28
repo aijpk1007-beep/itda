@@ -19,7 +19,7 @@ internal fun Context.openBookPdf(file: File): PDDocument {
     return PDDocument.load(file, MemoryUsageSetting.setupMixed(8L shl 20).setTempDir(cacheDir))
 }
 
-/** 고른 파일을 앱 안에 복사하고 이름표를 돌려준다. 한글, 워드, 엑셀이면 PDF로 바꾼다 */
+/** 고른 파일을 앱 안에 복사하고 이름표를 돌려준다. PDF가 아닌 문서면 PDF로 바꾼다 */
 internal suspend fun Context.stagePdf(uri: Uri, temp: File, say: (String) -> Unit = {}): String {
     val digest = MessageDigest.getInstance("SHA-256")
     checkNotNull(contentResolver.openInputStream(uri)).use { input ->
@@ -34,7 +34,7 @@ internal suspend fun Context.stagePdf(uri: Uri, temp: File, say: (String) -> Uni
             }
         }
     }
-    if (Papers.turn(this, temp, say)) {
+    if (Papers.turn(this, temp, Papers.name(this, uri), say)) {
         currentCoroutineContext().ensureActive()
         digest.reset(); temp.inputStream().use { i -> val b = ByteArray(65536); while (true) { val n = i.read(b); if (n < 0) break; digest.update(b, 0, n) } }
     }

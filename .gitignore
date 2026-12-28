@@ -19,3 +19,4 @@ node_modules/
 .kotlin/
 hwp/target/
 office/target/
+office/vendor/

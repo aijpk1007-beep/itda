@@ -11,8 +11,7 @@ pub const LOCKED: i32 = -2;
 
 /// [kind]는 0이 워드, 1이 엑셀, 2가 파워포인트다
 pub fn convert(data: &[u8], kind: i32, fonts: Vec<PathBuf>, last: &str) -> Result<Vec<u8>, i32> {
-    // 줄이 많은 엑셀은 나눠서 그린다. 한꺼번에 그리면 메모리가 모자란다
-    let options = ConvertOptions { font_paths: fonts, last_resort_font_family: Some(last.into()), streaming: kind == 1, ..Default::default() };
+    let options = ConvertOptions { font_paths: fonts, last_resort_font_family: Some(last.into()), ..Default::default() };
     office2pdf::convert_bytes(data, match kind { 1 => Format::Xlsx, 2 => Format::Pptx, _ => Format::Docx }, &options).map(|r| r.pdf).map_err(|e| match e { ConvertError::UnsupportedEncryption => LOCKED, _ => BROKEN })
 }
 
