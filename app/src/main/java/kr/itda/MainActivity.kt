@@ -389,7 +389,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         made.isNotEmpty()
     })
     /** 이음판에 사진을 놓는 서랍. 넣은 것은 복사본이다 */
-    fun shoot() = drawer.show(DrawerPlace("ieum ${ie.id}", ie.now?.name ?: "이음", has = { x -> ie.now?.things?.values?.any { it.kind == kr.itda.core.ThingKind.PHOTO && it.ref?.let(origins::of) == x.key } == true }) { shots, _ ->
+    fun shoot() { ie.panel = null; ie.tall = false; ie.tying = null; ie.pick = emptyList(); drawer.show(DrawerPlace("ieum ${ie.id}", ie.now?.name ?: "이음", rail = { kr.itda.ui.ieum.SourceRail(ie, kr.itda.ui.ieum.Source.PHOTO, { x -> if (x != kr.itda.ui.ieum.Source.PHOTO) { drawer.close(); ie.panel = x } }) }, has = { x -> ie.now?.things?.values?.any { it.kind == kr.itda.core.ThingKind.PHOTO && it.ref?.let(origins::of) == x.key } == true }) { shots, _ ->
         val made = shots.mapNotNull { shot ->
             val id = java.util.UUID.randomUUID().toString(); val x = kr.itda.core.Tie(id, kr.itda.core.Tie.PHOTO + id, null, 0, "", false, 0); val f = x.picture(context)
             val ok = if (shot.cut == null) savePhoto(context, shot.photo.uri, f) else runCatching { savePhoto(drawer.shelf.bytes(shot), f) }.getOrDefault(false)
@@ -398,7 +398,9 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         ie.place(made)
         if (made.size < shots.size) s.notice = kr.itda.ui.cal.Notice(if (made.isEmpty()) "사진을 넣지 못했어요" else "${shots.size}장 가운데 ${made.size}장만 넣었어요")
         made.isNotEmpty()
-    })
+    }) }
+    // 넣기와 사진 서랍은 하나만 열린다
+    LaunchedEffect(ie.panel) { if (ie.panel != null && drawer.place?.key?.startsWith("ieum") == true) drawer.close() }
     LaunchedEffect(tab, ie.id) { if (drawer.place?.key?.startsWith("ieum") == true && (tab != 4 || drawer.place?.key != "ieum ${ie.id}")) drawer.close() }
     SideEffect {
         ie.photoRatio = { x -> kr.itda.ui.ieum.ratioOf(x.picture(context)) }
@@ -459,7 +461,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val fold = short && s.sheet == null && !s.writing && (editing && notes.typing || viewing && notes.reader.folds || project && ie.naming == null && (if (ie.deskOn) (if (ie.noteOnly) notes.typing else notes.reader.folds || ie.panel != null) else ie.panel != null))
         val space = kr.itda.ui.Space(low, short, fold)
         // 눕힌 휴대폰의 책상에서는 맨 윗줄을 책상의 줄과 합친다
-        val bare = fold || low && wide && desking || low && short && project
+        val bare = fold || low && wide && desking || low && short && project || project && !ie.deskOn && !ie.mapOn && ie.full
         CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !spacious) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)

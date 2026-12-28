@@ -37,6 +37,8 @@ internal fun ImportDialog(model: NotesModel) {
     val scanner = rememberLauncherForActivityResult(StartIntentSenderForResult()) {
         model.readImport(GmsDocumentScanningResult.fromActivityResultIntent(it.data)?.pages?.firstOrNull()?.imageUri)
     }
+    // 숨은 탭에 살려 둔 화면까지 창을 띄우지 않는다
+    if (!kr.itda.ui.LocalShown.current) return
     val step = model.importing ?: return
     val cancelable = step !is ImportStep.Progress || step.cancelable
     fun launchPicker(start: () -> Unit) {

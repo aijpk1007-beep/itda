@@ -43,6 +43,10 @@ fun Reader.besideNote(note: String, doc: String?) = useNote(note, doc)
 @Composable
 fun deskImport(r: Reader, /** 문서 화면이 떠 있으면 진행 창은 그 화면이 보인다 */ shown: Boolean): () -> Unit { if (!shown) ImportDialog(r.book); return pdfImport(r) }
 
+/** 이음판의 넣기에서 PDF를 불러온다. 문서를 펴지 않고 목록에만 넣는다. [begin]은 가져오기 시작할 때 부른다 */
+@Composable
+fun panelImport(r: Reader, begin: () -> Unit): () -> Unit { ImportDialog(r.book); return pdfImport(r, begin) }
+
 /** 노트 안의 표나 오려 붙인 조각 */
 data class Piece(val pageId: String, val page: Int, val table: Boolean, val text: String)
 suspend fun NotesModel.pieces(id: String): List<Piece> = withContext(Dispatchers.IO) {

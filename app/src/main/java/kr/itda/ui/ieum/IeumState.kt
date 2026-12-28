@@ -134,7 +134,13 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     var pen by mutableStateOf<BoardPen?>(null)
     /** 단추를 모두 숨기고 보기만 한다 */
     var quiet by mutableStateOf(false)
-    var panel by mutableStateOf<Source?>(null)
+    private var source by mutableStateOf<Source?>(null)
+    /** 넣기에서 보고 있는 곳. 닫으면 전체 화면도 풀린다 */
+    var panel: Source?
+        get() = source
+        set(x) { if (x == null) full = false; source = x }
+    /** 넣기를 화면 가득 폈다. 무엇을 끌면 비켜나고, 놓으면 원래 크기로 돌아온다 */
+    var full by mutableStateOf(false)
     /** 휴대폰에서 가져오기를 크게 편다 */
     var tall by mutableStateOf(false)
     var pick by mutableStateOf(emptyList<Thing>())
@@ -188,6 +194,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
             quiet -> quiet = false
             pick.isNotEmpty() -> pick = emptyList()
             panel == Source.NET && webBack?.invoke() == true -> {}
+            full -> full = false
             panel != null -> { panel = null; tall = false; tying = null }
             coloring != null -> coloring = null
             sel != null || cord != null -> { sel = null; cord = null }
@@ -292,7 +299,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         flash = lit; showFlash()
         did(if (lit.size > 1) "판에 ${lit.size}개 놓음" else "판에 ‘${brief(title(l.first()).ifBlank { l.first().from.ifBlank { "카드" } })}’ 놓음")
         val name = tied?.let { i.things[it] ?: now?.things?.get(it) }
-        s.notice = Notice(when { name != null -> "‘${brief(title(name))}’에 이어서 놓았어요"; g != null -> "${new.size}개를 묶어서 놓았어요"; lit.size > 1 -> "${lit.size}개를 놓았어요"; else -> "판에 놓았어요" }) { undo() }
+        s.notice = Notice(when { name != null -> "‘${brief(title(name))}’에 이어서 놓았어요"; g != null -> "${new.size}개를 묶어서 놓았어요"; lit.size > 1 -> "${lit.size}개를 놓았어요"; else -> "판에 놓았어요" }, if (full) "판 보기" to { full = false; flash = lit; showFlash() } else null) { undo() }
     }
     /** 새로 놓은 것이 화면 밖이면 보이게 한다 */
     private fun showFlash() {
@@ -301,7 +308,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         if (r.w > v.w || r.h > v.h) c.fit(d.whole(pan), 60f, 90f) else c.show(r)
     }
     /** 끌던 것을 놓는다 */
-    fun drop() { val (l, at) = held ?: return; held = null; over = null; if (!desk.contains(at)) return; val c = camera(); val o = at - desk.topLeft; if (o.y > c.size.height - c.cover) return; place(l, c.at(o)) }
+    fun drop() { val (l, at) = held ?: return; held = null; over = null; if (!desk.contains(at)) return; val c = camera(); val o = at - desk.topLeft; if (o.y > c.size.height - c.cover) return; full = false; place(l, c.at(o)) }
     fun hover(l: List<Thing>, at: Offset) { held = l to at; val c = camera(); val o = at - desk.topLeft; over = if (!desk.contains(at) || o.y > c.size.height - c.cover) null else now?.let { IeumDesk(it.things, sizes).hit(pan, c.at(o)) } }
 
     /** 다른 화면에서 고른 이음에 넣는다 */
@@ -554,7 +561,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         else -> goTo(t)
     } }
     /** 보던 웹 주소 */
-    var url: String? = null
+    var url by mutableStateOf<String?>(null)
     /** 노트와 문서 위의 이음을 접었는지 */
     var folded by mutableStateOf(false)
     /** 온 길로 돌아왔을 때. 보던 판과 자리를 그대로 둔다 */

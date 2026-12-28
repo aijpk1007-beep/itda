@@ -162,10 +162,42 @@ class IeumScreenTest {
         hit("주소"); assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.ref == "https://example.com/pump" })
     }
 
-    @Test fun `브라우저를 고르면 그 앱에서 열고 찾기에서 프로젝트가 나온다`() {
+    @Test fun `찾기에서 프로젝트가 나온다`() {
         val s = open(); shot("ie-p-list2"); label("찾기"); c.onNodeWithContentDescription("찾을 말").performTextInput("설비 점검"); settle(); shot("ie-p-find"); c.onNodeWithContentDescription("프로젝트 전기설비 점검 준비").performClick(); settle(); assertEquals("i1", ie.id); assertNull(s.find)
-        c.runOnIdle { ie.turnDesk(false); ie.panel = Source.NET }; settle(); shot("ie-p-webs"); hit("네이버"); assertEquals(kr.itda.data.WebIn.NAVER, s.prefs.ties.browser); shot("ie-p-naver"); c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); settle()
-        val x = org.robolectric.Shadows.shadowOf(c.activity.application).nextStartedActivity; assertEquals("https://example.com/pump", x.dataString); assertEquals("com.nhn.android.search", x.`package`); assertFalse(s.prefs.ties.web)
+    }
+    /** 넣기를 크게 폈다가 되돌리고, 크게 편 채로 놓고, 끌면 비켜나는지 본다 */
+    private fun fullPanel(n: String) {
+        val s = open(); c.runOnIdle { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))); ie.open("i1"); ie.turnDesk(false); ie.panel = Source.CAL }; settle(); shot("ie-$n-37a")
+        label("넣기 크게 펴기"); assertTrue(ie.full); shot("ie-$n-37b"); hit("날짜 놓기"); assertTrue(ie.full); assertTrue("date:${s.today}" in ie.pan || ie.pan.spots.keys.any { ie.now!![it]?.kind == ThingKind.DATE })
+        label("인터넷"); c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); shot("ie-$n-37c"); assertTrue(ie.full)
+        c.onNodeWithContentDescription("넣기 닫기").assertDoesNotExist(); hit("오려 오기"); shot("ie-$n-37d"); hit("그만"); hit("작게"); assertFalse(ie.full); shot("ie-$n-37e"); label("노트"); label("넣기 크게 펴기"); shot("ie-$n-37f"); c.onAllNodesWithText("전기 공부").onLast().performClick(); shot("ie-$n-37g"); label("1쪽 펼치기"); shot("ie-$n-37h"); label("쪽 고르기로")
+        c.runOnIdle { ie.back() }; settle(); assertFalse(ie.full); assertEquals(Source.NOTE, ie.panel); c.runOnIdle { ie.full = true; ie.panel = null }; assertFalse(ie.full)
+    }
+    @Test @Config(qualifiers = "ko-rKR-w390dp-h800dp-port-320dpi") fun `휴대폰에서 넣기를 화면 가득 편다`() = fullPanel("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 넣기를 화면 가득 편다`() = fullPanel("t")
+
+    /** 날짜를 꾹 눌러 판에 놓는다 */
+    private fun dayDrag(full: Boolean) {
+        val s = open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false); ie.panel = Source.CAL; ie.full = full }; settle(); val d = s.today.withDayOfMonth(if (s.today.dayOfMonth > 14) 7 else 21); val a = at("${d.monthValue}월 ${d.dayOfMonth}일 보기").center; val desk = ie.desk; val to = Offset(desk.left + desk.width * .4f, desk.top + desk.height * .7f)
+        c.onRoot().performTouchInput { down(a); advanceEventTime(500); moveBy(Offset(2f, 2f)) }; c.mainClock.advanceTimeBy(500); c.waitForIdle(); c.onRoot().performTouchInput { for (k in 1..8) moveTo(a + (to - a) * (k / 8f)) }; shot("ie-t-37day$full"); c.onRoot().performTouchInput { up() }; settle()
+        assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.let { t -> t.kind == ThingKind.DATE && t.ref == d.toString() } == true }); assertFalse(ie.full); assertEquals(Source.CAL, ie.panel); shot("ie-t-37dayPut$full")
+    }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `날짜를 꾹 눌러 판에 놓는다`() = dayDrag(false)
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `전체 화면에서 날짜를 끌면 패널이 비켜난다`() = dayDrag(true)
+
+    private fun onePanel(n: String) {
+        open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false); ie.panel = Source.WRITE }; settle(); label("사진"); assertNull(ie.panel); c.onNodeWithContentDescription("사진 서랍 닫기").assertExists(); c.onNodeWithContentDescription("넣기 닫기").assertDoesNotExist(); shot("ie-$n-37photo")
+        label("메모"); assertEquals(Source.WRITE, ie.panel); c.onNodeWithContentDescription("사진 서랍 닫기").assertDoesNotExist(); shot("ie-$n-37back")
+    }
+    @Test fun `휴대폰에서 사진을 누르면 앞의 패널이 닫힌다`() = onePanel("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 사진을 누르면 앞의 패널이 닫힌다`() = onePanel("t")
+    @Test fun `넣기에서 새 노트를 만들고 문서를 불러온다`() {
+        open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false); ie.panel = Source.VIEW }; settle(); hit("문서 불러오기"); val x = org.robolectric.Shadows.shadowOf(c.activity.application).nextStartedActivity ?: org.robolectric.Shadows.shadowOf(c.activity).nextStartedActivity; assertNotNull(x); shot("ie-p-37doc")
+        val pdf = java.io.File(c.activity.cacheDir, "sample.pdf"); com.tom_roush.pdfbox.pdmodel.PDDocument().use { d -> repeat(3) { d.addPage(com.tom_roush.pdfbox.pdmodel.PDPage()) }; d.save(pdf) }
+        org.robolectric.Shadows.shadowOf(c.activity).receiveResult(x, android.app.Activity.RESULT_OK, android.content.Intent().setData(android.net.Uri.fromFile(pdf))); settle()
+        if (c.onAllNodesWithText("어느 폴더에 넣을까요?").fetchSemanticsNodes().isNotEmpty()) { c.onAllNodesWithText("어느 폴더에 넣을까요?").assertCountEquals(1); shot("ie-p-37folder"); hit("폴더 없이") }
+        c.waitUntil(20000) { c.waitForIdle(); c.onAllNodesWithContentDescription("3쪽 펼치기").fetchSemanticsNodes().isNotEmpty() }; assertFalse(ie.deskOn); assertTrue(notes.reader.home); shot("ie-p-37docIn")
+        c.runOnIdle { ie.panel = Source.NOTE }; settle(); shot("ie-p-37note"); hit("새 노트"); settle(); assertTrue(ie.deskOn); assertTrue(ie.noteOnly); assertTrue(ie.now!!.desk.note != null)
     }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `넣기 폭을 끌어서 바꾼다`() {
         val s = open(); c.runOnIdle { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))); ie.open("i1"); ie.panel = Source.NET }; settle(); val a = at("넣기 폭 바꾸기"); val d = ie.camera().density; val way = if (s.prefs.ties.left) 1 else -1

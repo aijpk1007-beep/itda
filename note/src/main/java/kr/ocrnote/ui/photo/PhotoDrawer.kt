@@ -65,6 +65,8 @@ class DrawerPlace(
     /** 휴대폰에서 뒤의 화면을 서랍 위로 올린다. 노트는 올리지 않고 밀어서 본다 */
     val raise: Boolean = true,
     val has: (ShelfPhoto) -> Boolean = { false },
+    /** 서랍에 함께 두는 줄. 이음판에서는 다른 가져올 곳으로 가는 줄이다 */
+    val rail: (@Composable () -> Unit)? = null,
     /** 놓일 자리(화면 좌표). 놓을 수 없으면 빈 목록이다 */
     val spots: ((List<Shot>, Offset) -> List<Rect>)? = null,
     /** 넣는다. 자리가 없으면 알아서 놓는다. 넣지 못했으면 거짓이다 */
@@ -282,15 +284,16 @@ private fun Panel(d: PhotoDrawer, to: DrawerPlace, side: DrawerSide, grab: Modif
         Box((if (side == DrawerSide.BOTTOM) Modifier.size(40.dp, 5.dp) else Modifier.size(5.dp, 44.dp)).background(LocalPalette.current.mut.copy(alpha = .45f), CircleShape))
     } }
     val body = @Composable { m: Modifier -> Column(m) {
-        val big = d.big
+        val big = d.big; if (side != DrawerSide.BOTTOM && big == null) to.rail?.invoke()
         Row(Modifier.fillMaxWidth().then(grab).padding(top = if (side == DrawerSide.BOTTOM) 0.dp else 10.dp, end = 4.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) { if (d.access == Access.NONE) Title(to.label?.let { "${it}에 넣을 사진" } ?: "사진") else if (big != null) BigHead(d, big) else Albums(d, to, side); IconTap(Glyph.CLOSE, "사진 서랍 닫기", box = 44.dp) { d.close() } }
-        if (d.access == Access.NONE) Ask(blocked, { ask.launch(PHOTO_PERMISSIONS) }, { try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { } }, system)
+        if (d.access == Access.NONE) Box(Modifier.weight(1f)) { Ask(blocked, { ask.launch(PHOTO_PERMISSIONS) }, { try { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { } }, system) }
         else if (big != null) Cutting(d, big, side)
         else {
             if (to.label != null) T("${to.label}에 넣습니다", 13.sp, Modifier.padding(start = 16.dp, bottom = 4.dp), LocalPalette.current.mut, lines = 1)
             if (d.access == Access.SOME) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) { T("고른 사진만 보입니다", 14.sp, Modifier.weight(1f), LocalPalette.current.mut); TextTap("더 고르기") { ask.launch(PHOTO_PERMISSIONS) } }
-            Shelf(d, to, side, system)
+            Box(Modifier.weight(1f)) { Shelf(d, to, side, system) }
         }
+        if (side == DrawerSide.BOTTOM && big == null) to.rail?.invoke()
     } }
     when (side) {
         DrawerSide.BOTTOM -> Column(Modifier.fillMaxSize()) { handle(Modifier.fillMaxWidth().then(grab).height(24.dp)); body(Modifier.weight(1f)) }

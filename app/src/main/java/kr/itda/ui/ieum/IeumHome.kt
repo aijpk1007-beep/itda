@@ -1,5 +1,7 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
@@ -105,7 +107,7 @@ fun IeumScreen(i: IeumState, pen: BoardPen? = null, photos: () -> Unit) = BoxWit
 internal fun Narrow(i: IeumState, modifier: Modifier, beside: Boolean, photos: () -> Unit, /** 폭은 넉넉하지 않지만 태블릿이다 */ wide: Boolean = false) = BoxWithConstraints(modifier) {
     val high = if (i.panel == null) 0.dp else maxHeight * if (kr.itda.ui.LocalSpace.current.fold) 1f else if (i.tall) .9f else .56f; val px = with(LocalDensity.current) { high.toPx() }
     IeumBoard(i, wide && i.panel == null, beside = beside, photos = photos); SideEffect { i.camera().cover = px }
-    if (i.panel != null) IeumPanel(i, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(high).shadow(14.dp, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)), photos)
+    if (i.panel != null) IeumPanel(i, false, Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (i.full) Modifier.fillMaxHeight().graphicsLayer { translationY = if (i.held != null) size.height - px else 0f } else Modifier.height(high)).shadow(14.dp, RoundedCornerShape(if (i.full) 0.dp else 22.dp).copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))).clip(RoundedCornerShape(if (i.full) 0.dp else 22.dp).copy(bottomStart = CornerSize(0), bottomEnd = CornerSize(0))), photos)
 }
 /** 어느 화면에서든 위에 뜨는 것: 글 고치기와 크게 보기 */
 @Composable
@@ -206,7 +208,7 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
     val p = LocalPalette.current; val x = i.now ?: return; val o = i.s.prefs.ties
     Column(Modifier.fillMaxSize()) {
         // 판에서는 줄을 더 두지 않는다. 드문 일은 ⋯에 있다
-        if (!i.quiet && (i.mapOn || x.pans.size > 1)) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Arrangement.Center) {
+        if (!i.quiet && !i.full && (i.mapOn || x.pans.size > 1)) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Arrangement.Center) {
             if (i.mapOn) Box(Modifier.height(48.dp), Alignment.Center) { Segments(listOf(false to "판", true to "마인드맵"), i.mapOn) { if (it != i.mapOn) i.look(it) } }
             if (i.mapOn && x.map != null) { IconTap(if (i.list) Glyph.BRANCH else Glyph.DOTS, if (i.list) "그림으로" else "목록으로", size = 20.dp, box = tap) { i.list = !i.list; i.sel = null }; IconTap(Glyph.EYE, "가리기", size = 20.dp, box = tap, color = if (i.shown != null) p.tabs[4] else p.ink) { i.sel = null; if (i.shown == null) i.shown = emptySet() else { i.shown = null; i.onlyUnsure = false } }
                 Quiet(if (wide) "모두 판에 펼치기" else "펼치기", g = Glyph.PAGES, soft = true) { i.spreading = x.map!!.tree.it } }
@@ -214,12 +216,16 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (i.mapOn) IeumMap(i, wide)
-            else if (wide && (LocalConfiguration.current.screenWidthDp >= 720 || kr.itda.ui.LocalSpace.current.low)) Row(Modifier.fillMaxSize()) {
+            else if (wide && (LocalConfiguration.current.screenWidthDp >= 720 || kr.itda.ui.LocalSpace.current.low)) Box(Modifier.fillMaxSize()) {
                 // 경계를 끌면 폭이 바뀐다. 다음에 열 때도 그 폭이다
                 var room by remember { mutableFloatStateOf(o.room.toFloat()) }; val most = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * .62f; val now = room.coerceIn(300f, maxOf(300f, most)).dp; val density = LocalDensity.current.density
                 val edge = @Composable { Box(Modifier.width(14.dp).fillMaxHeight().background(p.bg).draggable(rememberDraggableState { d -> room = (room.coerceIn(300f, most) + d / density * if (o.left) 1 else -1).coerceIn(300f, most) }, Orientation.Horizontal, onDragStopped = { i.s.set(i.s.prefs.copy(ties = i.s.prefs.ties.copy(room = room.roundToInt()))) }).semantics { contentDescription = "넣기 폭 바꾸기" }, Alignment.Center) { Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); Box(Modifier.size(5.dp, 44.dp).clip(RoundedCornerShape(3.dp)).background(p.mut.copy(alpha = .5f))) } }
-                val side = @Composable { if (i.panel != null) { IeumPanel(i, true, Modifier.width(now).fillMaxHeight(), photos); edge() } }
-                if (o.left) side(); Box(Modifier.weight(1f)) { IeumBoard(i, true, photos = photos); SideEffect { i.camera().cover = 0f } }; if (!o.left && i.panel != null) { edge(); IeumPanel(i, true, Modifier.width(now).fillMaxHeight(), photos) }
+                val on = i.panel != null; val gap = if (on) now + 14.dp else 0.dp
+                Box(Modifier.fillMaxSize().padding(start = if (o.left) gap else 0.dp, end = if (o.left) 0.dp else gap)) { IeumBoard(i, true, photos = photos); SideEffect { i.camera().cover = 0f } }
+                // 전체 화면이어도 판은 제자리에 있다. 무엇을 끌면 패널이 원래 자리로 비켜나 판이 보인다
+                if (on) Row(Modifier.align(if (o.left) Alignment.CenterStart else Alignment.CenterEnd).fillMaxHeight().then(if (i.full) Modifier.fillMaxWidth().graphicsLayer { translationX = if (i.held == null) 0f else (size.width - gap.toPx()) * if (o.left) -1 else 1 } else Modifier.width(gap))) {
+                    if (!o.left && !i.full) edge(); IeumPanel(i, true, Modifier.weight(1f).fillMaxHeight(), photos); if (o.left && !i.full) edge()
+                }
             } else Narrow(i, Modifier, wide, photos, wide)
             val fresh = i.fresh
             if (x.map != null && !i.mapOn && fresh.isNotEmpty() && i.panel == null && !i.quiet && i.sel == null) Row(Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 10.dp).shadow(6.dp, RoundedCornerShape(15.dp)).background(p.bg).hold().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { T("새로 넣은 ${fresh.size}개", 14.sp, lines = 1); Quiet("마인드맵에도 넣기") { i.grow() }; IconTap(Glyph.CLOSE, "넣지 않기", size = 15.dp, box = 42.dp) { i.later() } }

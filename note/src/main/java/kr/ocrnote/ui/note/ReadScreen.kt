@@ -736,10 +736,10 @@ internal fun BookRow(b: Note, model: NotesModel, on: Boolean, book: Boolean = tr
 
 /** PDF를 고르고, 폴더가 있으면 넣을 폴더도 고른다. 폴더 안에서 가져오면 그 폴더에 바로 넣는다 */
 @Composable
-internal fun pdfImport(r: Reader): () -> Unit {
+internal fun pdfImport(r: Reader, /** 주면 문서를 펴지 않는다 */ stay: (() -> Unit)? = null): () -> Unit {
     val outside = LocalOutside.current; val folders by r.root.readFolders.seen(emptyList()); val tree = remember(folders) { kr.ocrnote.data.FolderTree(folders) }
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
-    val file = rememberLauncherForActivityResult(OpenMultipleDocuments()) { l -> when { l.isEmpty() -> Unit; r.home && r.folder in tree -> r.import(l, r.folder, say); folders.isEmpty() -> r.import(l, null, say); else -> r.incoming = l } }
-    if (r.incoming.isNotEmpty()) ShelfSheet(if (r.incoming.size == 1) "어느 폴더에 넣을까요?" else "${r.incoming.size}권을 어느 폴더에 넣을까요?", { r.incoming = emptyList() }) { FolderPick(tree, r.root, true, null, false) { r.import(r.incoming, it, say) } }
+    val file = rememberLauncherForActivityResult(OpenMultipleDocuments()) { l -> when { l.isEmpty() -> Unit; stay == null && r.home && r.folder in tree -> r.import(l, r.folder, say); folders.isEmpty() -> r.import(l, null, say, stay); else -> r.incoming = l } }
+    if (r.incoming.isNotEmpty() && kr.itda.ui.LocalShown.current) ShelfSheet(if (r.incoming.size == 1) "어느 폴더에 넣을까요?" else "${r.incoming.size}권을 어느 폴더에 넣을까요?", { r.incoming = emptyList() }) { FolderPick(tree, r.root, true, null, false) { r.import(r.incoming, it, say, stay) } }
     return { r.sheet = null; file.launch(arrayOf("application/pdf")) }
 }
