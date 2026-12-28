@@ -32,4 +32,19 @@ class TearTapeTest {
         assertFalse(InkPoints(listOf(InkPoint(200f, 50f))).touchedOutside(cover, 2f, InkPoint(200f, 50f), InkPoint(200f, 50f), 5f))
         assertTrue(line.touchedOutside(emptyList(), 2f, InkPoint(200f, 50f), InkPoint(200f, 50f), 5f))
     }
+
+    @Test fun `덮인 곳은 남기고 보이는 곳만 자른다`() {
+        val cover = listOf(TapeCover(tape, 20f)); val line = InkPoints(List(61) { InkPoint(50f + it * 5, 50f, .5f, 4) }, nib = Nib.BALL)
+        val box = tape.tapeBox(20f)
+        // 가리개 왼쪽 끝에 걸쳐 지운다. 잘린 뒤쪽 조각은 가리개가 시작하는 곳부터 이어진다
+        val cut = line.eraseOutside(cover, 2f, InkPoint(box.x - 5, 50f), InkPoint(box.x + 40, 50f), 10f)!!
+        assertEquals(2, cut.size); assertEquals(box.x, cut[1].samples.first().x, 3f); assertEquals(350f, cut[1].samples.last().x, .01f)
+        assertTrue(cut[0].samples.last().x < box.x - 14)
+        assertNull(line.eraseOutside(cover, 2f, InkPoint(200f, 50f), InkPoint(210f, 50f), 5f))
+        assertNull(line.eraseOutside(cover, 2f, InkPoint(200f, 200f), InkPoint(210f, 200f), 5f))
+        // 가리개가 멀면 그냥 지운 것과 같은 자리가 잘린다
+        val far = line.eraseOutside(listOf(TapeCover(tape.copy(samples = tape.samples.map { it.copy(y = 500f) }), 20f)), 2f, InkPoint(200f, 50f), InkPoint(210f, 50f), 5f)!!
+        val plain = eraseInk(line, 2f, InkPoint(200f, 50f), InkPoint(210f, 50f), 5f, false)!!
+        assertEquals(plain.size, far.size); assertEquals(plain[0].samples.last().x, far[0].samples.last().x, .1f); assertEquals(plain[1].samples.first().x, far[1].samples.first().x, .1f)
+    }
 }

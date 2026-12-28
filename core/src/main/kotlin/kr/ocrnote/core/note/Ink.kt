@@ -201,9 +201,14 @@ fun eraseInk(ink: InkPoints, width: Float, from: InkPoint, to: InkPoint, radius:
     val parts = mutableListOf<InkPoints>()
     var part = mutableListOf<InkPoint>()
     var start = 0
+    // 굵기를 셈하기 전에 먼 마디부터 넘긴다. 긴 획은 거의 모든 마디가 멀다
+    val margin = radius + width * 6
+    val left = minOf(from.x, to.x) - margin; val right = maxOf(from.x, to.x) + margin
+    val top = minOf(from.y, to.y) - margin; val bottom = maxOf(from.y, to.y) + margin
     for (i in 0 until maxOf(1, pts.lastIndex)) {
         val a = pts[i]
         val b = pts.getOrElse(i + 1) { a }
+        if (a.x < left && b.x < left || a.x > right && b.x > right || a.y < top && b.y < top || a.y > bottom && b.y > bottom) continue
         val diameter = ink.nib?.let { nib ->
             nib.diameter(width, ink.sensitivity, a, b, ink.angle)
         } ?: segmentWidth(width, ink.sensitivity, a, b)

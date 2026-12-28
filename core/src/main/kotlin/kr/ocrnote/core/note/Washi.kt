@@ -158,6 +158,11 @@ class TapeCover(points: InkPoints, width: Float) {
     private val box = points.tapeBox(width); private val turn = points.tapeTurn(); private val o = points.tapeCentre()
     // 가운데에서 이보다 멀면 돌려 보지 않아도 밖이다
     private val reach = (box.w * box.w + box.h * box.h) / 4 + 1
+    /** 이 네모에 걸칠 수 있는가. 기운 것은 넉넉히 본다 */
+    fun within(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+        val r = kotlin.math.sqrt(reach); val x = box.x + box.w / 2; val y = box.y + box.h / 2
+        return x + r >= left && x - r <= right && y + r >= top && y - r <= bottom
+    }
     fun holds(p: InkPoint): Boolean {
         val dx = p.x - (box.x + box.w / 2); val dy = p.y - (box.y + box.h / 2)
         return dx * dx + dy * dy <= reach && box.containsPoint(if (turn == 0f) p else p.around(o, -turn))
@@ -196,4 +201,51 @@ fun InkPoints.touchedOutside(covers: List<TapeCover>, width: Float, from: InkPoi
         if (hit()) return true
     }
     return false
+}
+
+/**
+ * 지우개로 지우되 가리개 [covers]에 덮인 곳은 남긴다. 화면에서 비우는 자리와 저장되는 자리가 같아야
+ * 손을 뗄 때 글씨가 달라져 보이지 않는다. 닿지 않았으면 null이다
+ */
+fun InkPoints.eraseOutside(covers: List<TapeCover>, width: Float, from: InkPoint, to: InkPoint, radius: Float): List<InkPoints>? {
+    if (covers.isEmpty() || figure?.breaks?.isNotEmpty() == true) return eraseInk(this, width, from, to, radius, whole = false)
+    val margin = radius + width * 3
+    if (samples.isEmpty() || eraseInk(this, width, from, to, radius, whole = true) == null) return null
+    fun hidden(p: InkPoint) = covers.any { it.holds(p) }
+    if (samples.size == 1) return if (hidden(samples[0])) null else eraseInk(this, width, from, to, radius, whole = false)
+    val left = min(from.x, to.x) - margin; val right = max(from.x, to.x) + margin
+    val top = min(from.y, to.y) - margin; val bottom = max(from.y, to.y) + margin
+    // 덮인 토막과 보이는 토막으로 번갈아 나눈다. 이웃한 토막은 끝 점을 함께 가진다
+    val runs = ArrayList<Pair<Boolean, MutableList<InkPoint>>>()
+    fun put(a: InkPoint, b: InkPoint, under: Boolean) {
+        val last = runs.lastOrNull()
+        if (last != null && last.first == under) last.second.add(b) else runs.add(under to mutableListOf(if (last == null) a else a.copy(dt = 0), b))
+    }
+    for (i in 1..samples.lastIndex) {
+        val a = samples[i - 1]; val b = samples[i]
+        // 지우개에서 먼 곳은 어차피 남으므로 덮인 것으로 친다
+        if (max(a.x, b.x) < left || min(a.x, b.x) > right || max(a.y, b.y) < top || min(a.y, b.y) > bottom) { put(a, b, true); continue }
+        val steps = max(1, ceil(kotlin.math.hypot(b.x - a.x, b.y - a.y) / 3f).toInt())
+        fun at(k: Float) = InkPoint(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.pressure + (b.pressure - a.pressure) * k, 0, a.tilt + (b.tilt - a.tilt) * k)
+        val under = BooleanArray(steps) { hidden(at((it + .5f) / steps)) }
+        var start = 0
+        while (start < steps) {
+            var end = start + 1; while (end < steps && under[end] == under[start]) end++
+            val p = if (start == 0) a else at(start / steps.toFloat())
+            val q = (if (end == steps) b else at(end / steps.toFloat())).copy(dt = b.dt * end / steps - b.dt * start / steps)
+            put(p, q, under[start]); start = end
+        }
+    }
+    var cut = false
+    val out = ArrayList<MutableList<InkPoint>>()
+    for ((under, run) in runs) {
+        val kept = if (under) null else eraseInk(copy(samples = run, figure = null), width, from, to, radius, whole = false)
+        if (kept != null) cut = true
+        for (part in kept?.map { it.samples } ?: listOf(run)) {
+            val last = out.lastOrNull(); val head = part.first()
+            // 잘리지 않은 이음매는 다시 붙인다
+            if (last != null && head === run.first() && last.last().let { it.x == head.x && it.y == head.y }) last.addAll(part.subList(1, part.size)) else out.add(part.toMutableList())
+        }
+    }
+    return if (cut) out.filter { it.size >= 2 }.map { copy(samples = it, figure = null) } else null
 }

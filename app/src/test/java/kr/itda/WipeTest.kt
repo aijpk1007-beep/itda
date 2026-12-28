@@ -49,6 +49,7 @@ class WipeTest {
         log.append("PERF $name 가운데 ${"%.1f".format(o[o.size / 2])}ms p90 ${"%.1f".format(o[o.size * 9 / 10])}ms 최대 ${"%.1f".format(o.last())}\n")
         for ((k, v) in seen.entries.sortedByDescending { it.value }.filter { "TOP" !in it.key }.take(90)) log.append("PERF    ${v * 100 / maxOf(1, n)}% $k\n")
     }
+    private fun back(undo: Boolean) { val m = ViewModelProvider(c.activity)[NotesModel::class.java]; m.javaClass.methods.first { it.name.startsWith("replay") && it.parameterCount == 1 }.invoke(m, undo) }
     private fun taped(note: Note, i: Int): Sheet { val base = Sheet(Page(noteId = note.id, position = i, paper = note.paper)); val l = base.activeId; var z = 0
         val marks = List(5) { r -> Stroke(layerId = l, z = z++, tool = InkTool.HIGHLIGHTER, color = 0xfff4c0d0.toInt(), width = 14f, points = InkPoints(List(40) { j -> InkPoint(60 + 340f * j / 40, 156f + r * 30, .5f, 4) }, nib = Nib.HIGHLIGHT)) }
         // 가리개 밖까지 이어진 글씨. 밖은 지워지고 덮인 곳은 남는다
@@ -92,8 +93,12 @@ class WipeTest {
         fun gap(a: android.graphics.Bitmap, b: android.graphics.Bitmap): Int { var k = 0; for (py in top.toInt() - 40 until (y(n)).toInt() - 60 step 2) for (px in left.toInt() until (box.right - 60).toInt() step 2) { val p = a.getPixel(px, py); val q = b.getPixel(px, py); if (listOf(16, 8, 0).any { abs((p shr it and 255) - (q shr it and 255)) > 60 }) k++ }; return k }
         val wiped = gap(first, during); val off = gap(during, after); println("PERF 지운 점 $wiped 다른 점 $off")
         org.junit.Assert.assertTrue("$wiped", wiped > 500)
-        // 떼고 나면 잘린 끝이 펜답게 뾰족해져 끝에서만 조금 다르다
-        org.junit.Assert.assertTrue("$off/$wiped", off < wiped / 8)
+        org.junit.Assert.assertTrue("$off/$wiped", off < wiped / 50)
+        // 되돌리면 처음 모습이고, 다시 하면 지운 모습이다. 되돌린 뒤 다른 곳을 지워도 앞에 지웠던 자리가 비지 않는다
+        c.runOnUiThread { back(true) }; val undone = gap(first, look("wipe-3")); println("PERF 되돌림 다른 점 $undone 가리개 ${before.count { it.tool == InkTool.TAPE }} ${notes.document!!.sheets[0].strokes.count { it.tool == InkTool.TAPE }} 같은 획 ${before.toSet() == notes.document!!.sheets[0].strokes.toSet()}"); org.junit.Assert.assertEquals(0, undone)
+        c.runOnUiThread { back(false) }; val again = gap(after, look("wipe-4")); org.junit.Assert.assertEquals(0, again)
+        c.runOnUiThread { back(true); repeat(3) { frame() }; send(MotionEvent.ACTION_DOWN, x(0), y(0)); frame(); send(MotionEvent.ACTION_MOVE, x(3), y(3)); frame(); send(MotionEvent.ACTION_UP, x(3), y(3)); repeat(3) { frame() } }
+        val small = gap(first, look("wipe-5")); println("PERF 조금 지운 점 $small"); org.junit.Assert.assertTrue("$small", small in 1..wiped / 4)
     }
     /** 가리개에 덮인 글씨는 지워지지 않는다. 지우는 동안에도 사라져 보이지 않고, 오래 문질러도 느려지지 않는다 */
     @Test fun `가리개와 글씨를 함께 오래 문질러도 덮인 글씨가 그대로 보이고 느려지지 않는다`() {
@@ -138,7 +143,7 @@ class WipeTest {
             val p = during.getPixel(px, py); val q = after.getPixel(px, py); if ((q shr 16 and 255) < 120 && (q and 255) > 150) kept++
             if (listOf(16, 8, 0).any { abs((p shr it and 255) - (q shr it and 255)) > 60 }) off++ }
         println("PERF 남은 글씨 $kept 다른 점 $off")
-        Assert.assertTrue("$kept", kept > 300); Assert.assertTrue("$off/$kept", off < kept / 5)
+        Assert.assertTrue("$kept", kept > 300); Assert.assertTrue("$off/$kept", off < kept / 100)
         Assert.assertTrue("$early $late", late < early * 1.6 + 3)
     }
 }
