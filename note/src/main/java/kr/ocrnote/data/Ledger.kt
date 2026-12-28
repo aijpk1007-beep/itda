@@ -1,5 +1,6 @@
 package kr.ocrnote.data
 
+import kr.ocrnote.core.note.CoverShot
 import android.util.Base64
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
