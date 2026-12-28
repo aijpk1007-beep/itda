@@ -67,6 +67,7 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, priv
     var interior: Pair<Path, Paint>? = null
     var meshes = emptyList<InkStroke>()
     var tape: PaperTape? = null
+    var reach: android.graphics.RectF? = null
     var sheets = emptyList<Pair<Path, Paint>>()
     fun draw(canvas: android.graphics.Canvas, renderer: CanvasStrokeRenderer, matrix: Matrix) {
         tape?.let { return it.draw(canvas) }
@@ -75,7 +76,8 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, priv
         else if (meshes.isEmpty()) canvas.drawPath(path, paint)
         else if (softInk) {
             // 불투명하게 그린 획을 한 겹으로 합쳐 한 번만 반투명 처리한다. 한 획 안의 겹침은 진해지지 않는다.
-            val layer = canvas.saveLayerAlpha(null, markerAlpha(color))
+            // 쪽 전체가 아니라 그 획만큼만 합친다
+            val layer = canvas.saveLayerAlpha(reach, markerAlpha(color))
             for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
             canvas.restoreToCount(layer)
         } else for (mesh in meshes) renderer.draw(canvas, mesh, matrix)
@@ -83,8 +85,9 @@ internal class Trace(val width: Float, val sensitivity: Int, tool: InkTool, priv
 
     val path = Path()
     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        this.color = color
-        if (tool == InkTool.HIGHLIGHTER) alpha = markerAlpha(color)
+        // 그냥 color라고 쓰면 붓 자신의 색(검정)이 된다
+        this.color = this@Trace.color
+        if (tool == InkTool.HIGHLIGHTER) alpha = markerAlpha(this@Trace.color)
     }
 
     fun outline(corners: List<InkPoint>) {
@@ -174,6 +177,7 @@ internal fun Stroke.trace(finished: InkStroke? = null) = Trace(width, points.sen
     }
     else if (points.nib != null) {
         meshes = inkStrokes(finished)
+        if (points.nib == Nib.HIGHLIGHT && points.samples.isNotEmpty()) reach = inkBounds(points.samples, width * 2 + 4).let { android.graphics.RectF(it.x, it.y, it.x + it.w, it.y + it.h) }
     } else if (points.band && points.style == LineStyle.SOLID) outline(points.bandOutline(width))
     else for (list in points.paths(width)) {
         for (i in list.indices) append(list[maxOf(0, i - 1)], list[i])
@@ -1125,40 +1129,68 @@ internal class PageInk {
 internal inline fun androidx.compose.ui.graphics.drawscope.DrawScope.onPaper(s: PageScale, block: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) =
     withTransform({ if (s.ox != 0f || s.oy != 0f) translate(s.ox, s.oy); scale(s.pixelsPerPoint, s.pixelsPerPoint, Offset.Zero) }, block)
 
-/** 자리 잡은 획의 목록. 지운 것은 바로 빠지고, 더한 것은 [settle]을 부를 때 들어온다 */
-internal class Rest(private var base: List<Stroke>) {
-    var round by mutableIntStateOf(0); private set
-    private var last = base
-    private fun set(list: List<Stroke>) = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Stroke, Boolean>(list.size * 2)).apply { addAll(list) }
-    fun settle(lines: List<Stroke>) { base = lines; round++ }
-    /** 앞은 자리 잡은 것, 뒤는 그 위에 따로 그릴 것. 앞이 그대로면 같은 목록을 돌려줘서 다시 그리지 않는다 */
-    fun split(lines: List<Stroke>, @Suppress("UNUSED_PARAMETER") round: Int): Pair<List<Stroke>, List<Stroke>> {
-        if (lines === base) { last = base; return base to emptyList() }
-        val there = set(lines); val still = base.filter { it in there }
-        if (still.size != last.size || still.indices.any { still[it] !== last[it] }) last = still
-        val old = set(last)
-        return last to lines.filter { it !in old }
-    }
+/** 이어 쓴 획 몇 개. [id]는 획이 바뀌어도 그대로다 */
+internal class Bundle(val id: Int, val lines: List<Stroke>) {
+    val weight = lines.sumOf { it.load }
+    /** 따로 그려 둘 만큼 무거운가. 바탕과 섞이는 형광펜은 색이 달라져서, 도형은 점 밖까지 그려져서 뺀다 */
+    val heavy = weight > 150 && lines.none { it.points.samples.isEmpty() || it.tool != InkTool.TAPE && (it.flatMark || it.points.nib == null || it.points.figure != null) }
+    /** 획의 굵기까지 넉넉히 담는 네모 */
+    val box by lazy { lines.map { if (it.tool == InkTool.TAPE) it.points.tapeAround(it.width).let { b -> PaperBox(b.x - 12, b.y - 12, b.w + 24, b.h + 24) } else inkBounds(it.points.samples, it.width * 4 + 8) }.let { b ->
+        val x = b.minOf { it.x }; val y = b.minOf { it.y }; PaperBox(x, y, b.maxOf { it.x + it.w } - x, b.maxOf { it.y + it.h } - y) } }
 }
-
-// 화면 한 장보다 많이 큰 쪽은 기억해 두지 않는다. 한 점에 4바이트다
-private const val KEEP = 16_000_000f
+/** 그리는 데 드는 품. 가리개는 무늬와 그림자 때문에 한 장으로도 무겁다 */
+private val Stroke.load get() = if (tool == InkTool.TAPE) Bundles.FULL else points.samples.size * if (points.nib?.outlined == true) 4 else 1
 
 /**
- * 자리 잡은 획. 획이 많으면 그린 결과를 기억해 두고, 쪽을 넘기거나 위에 쓰는 동안에는 그 그림만 옮긴다.
- * 크기를 바꾸는 중에는 매번 새로 만들게 되므로 기억하지 않는다.
+ * 쪽의 획을 차례대로 작은 묶음으로 나눈다. 쓰거나 지우면 그 획이 든 묶음만 바뀌고
+ * 나머지는 같은 묶음을 돌려줘서 다시 그리지 않는다. 겹친 차례는 늘 그대로다.
  */
+internal class Bundles {
+    private var last: List<Stroke>? = null
+    private var made = emptyList<Bundle>()
+    private var count = 0
+    fun of(lines: List<Stroke>): List<Bundle> {
+        if (lines === last) return made
+        val home = HashMap<String, Int>(); made.forEachIndexed { i, b -> for (l in b.lines) home[l.id] = i }
+        val next = List(made.size) { ArrayList<Stroke>() }.toMutableList()
+        var at = 0
+        for (line in lines) {
+            val was = home[line.id]
+            if (was != null) at = maxOf(at, was)
+            else if (next.isEmpty() || at == next.lastIndex && next[at].let { it.size >= SIZE || it.sumOf { l -> l.load } + line.load > FULL }) { next += ArrayList<Stroke>(); at = next.lastIndex }
+            next[at] += line
+        }
+        made = next.flatMapIndexed { i, list ->
+            val old = made.getOrNull(i)
+            when {
+                list.isEmpty() -> emptyList()
+                old != null && old.lines.size == list.size && list.indices.all { old.lines[it] === list[it] } -> listOf(old)
+                list.size > 1 && (list.size > SIZE * 2 || list.sumOf { it.load } > FULL * 2) -> split(list).mapIndexed { k, l -> Bundle(if (k == 0) old?.id ?: count++ else count++, l) }
+                else -> listOf(Bundle(old?.id ?: count++, list))
+            }
+        }
+        last = lines
+        return made
+    }
+    private fun split(list: List<Stroke>): List<List<Stroke>> {
+        val out = ArrayList<ArrayList<Stroke>>(); var sum = 0
+        for (l in list) { if (out.isEmpty() || out.last().size >= SIZE || sum + l.load > FULL) { out += ArrayList<Stroke>(); sum = 0 }; out.last() += l; sum += l.load }
+        return out
+    }
+    companion object { const val SIZE = 16; const val FULL = 2400 }
+}
+
+/** 한 묶음. [spot](화면 픽셀)이 있으면 그 자리에 그린 그림을 기억해 두고 옮기기만 한다 */
 @Composable
-private fun BoxScope.StillInk(lines: List<Stroke>, cache: TraceCache, transform: PageScale, renderer: CanvasStrokeRenderer, matrix: Matrix) {
-    val first = remember { transform }
-    var calm by remember(transform) { mutableStateOf(transform == first) }
-    if (!calm) LaunchedEffect(transform) { delay(250); calm = true }
-    // 바탕과 섞이는 형광펜은 따로 그려 두면 색이 달라진다
-    val heavy = remember(lines) { lines.none { it.flatMark } && lines.sumOf { it.points.samples.size * if (it.points.nib?.outlined == true) 4 else 1 } > 1200 }
-    Canvas(Modifier.matchParentSize().graphicsLayer {
-        compositingStrategy = if (heavy && calm && size.width * size.height <= KEEP) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
-    }) {
-        onPaper(transform) { for (line in lines) cache.get(line).draw(drawContext.canvas.nativeCanvas, renderer, matrix) }
+private fun BoxScope.BundleInk(bundle: Bundle, spot: androidx.compose.ui.unit.IntRect?, transform: PageScale, shift: ((String) -> Float)?,
+    draw: androidx.compose.ui.graphics.drawscope.DrawScope.(List<Stroke>) -> Unit) {
+    if (spot == null) return Canvas(Modifier.matchParentSize().graphicsLayer {}) { onPaper(transform) { draw(bundle.lines) } }
+    Box(Modifier.matchParentSize()) {
+        Canvas(Modifier.layout { m, _ -> val p = m.measure(Constraints.fixed(spot.width, spot.height)); layout(0, 0) { p.place(spot.left, spot.top) } }.graphicsLayer {
+            // 미끄러지는 동안에는 네모 밖으로 나갈 수 있다
+            val still = shift == null || bundle.lines.none { shift(it.id) != 0f }
+            compositingStrategy = if (still) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+        }) { onPaper(transform.copy(ox = transform.ox - spot.left, oy = transform.oy - spot.top)) { draw(bundle.lines) } }
     }
 }
 
@@ -1176,36 +1208,41 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
     val matrix = remember(transform.pixelsPerPoint) {
         Matrix().apply { setScale(transform.pixelsPerPoint, transform.pixelsPerPoint) }
     }
-    // 이미 자리 잡은 획은 따로 그려 두고, 막 쓴 것과 지우고 있는 것만 그때그때 그린다
-    val whole = dims != null || carry != null || lines.any { it.tool == InkTool.TAPE }
-    val waits = { id: String -> surface?.holds(id) == true || Build.VERSION.SDK_INT >= 29 && chisel?.holds(id) == true }
-    // 젖은 층에서 아직 넘어오지 않은 획은 아래에서 직접 그려야 그 층이 비워진다
-    val rest = remember { Rest(lines.filterNot { waits(it.id) }) }
-    val (still, moving) = if (whole) emptyList<Stroke>() to lines else rest.split(lines, rest.round)
-    if (!whole && moving.isNotEmpty()) LaunchedEffect(lines, live == null) {
-        if (live != null) return@LaunchedEffect
-        delay(700); while (lines.any { waits(it.id) }) delay(200)
-        rest.settle(lines)
+    val draw: androidx.compose.ui.graphics.drawscope.DrawScope.(List<Stroke>) -> Unit = { list ->
+        for (line in list) {
+            val canvas = drawContext.canvas.nativeCanvas
+            // 재생 중에는 아직 쓰지 않은 시점의 획을 흐리게 한다.
+            val faded = dims?.invoke(line) == true
+            if (faded) canvas.saveLayerAlpha(null, DIM_ALPHA)
+            val down = shift?.invoke(line.id) ?: 0f
+            val by = carry?.get(line.id) ?: Offset.Zero; val moved = down != 0f || by != Offset.Zero
+            if (moved) { canvas.save(); canvas.translate(by.x, by.y + down) }
+            val covered = if (line.tool == InkTool.TAPE) shut(line.id) else 1f
+            if (covered < 1f) cache.get(line).tape?.draw(canvas, covered)
+            else if (surface == null) cache.get(line).draw(canvas, renderer, matrix)
+            else surface.draw(line) { cache.get(line, it).draw(canvas, renderer, matrix) }
+            if (Build.VERSION.SDK_INT >= 29) chisel?.drawn(line.id)
+            if (moved) canvas.restore()
+            if (faded) canvas.restore()
+        }
     }
-    if (still.isNotEmpty()) StillInk(still, cache, transform, renderer, matrix)
-    if (moving.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
-        onPaper(transform) {
-            for (line in moving) {
-                val canvas = drawContext.canvas.nativeCanvas
-                // 재생 중에는 아직 쓰지 않은 시점의 획을 흐리게 한다.
-                val faded = dims?.invoke(line) == true
-                if (faded) canvas.saveLayerAlpha(null, DIM_ALPHA)
-                val down = shift?.invoke(line.id) ?: 0f
-                val by = carry?.get(line.id) ?: Offset.Zero; val moved = down != 0f || by != Offset.Zero
-                if (moved) { canvas.save(); canvas.translate(by.x, by.y + down) }
-                val covered = if (line.tool == InkTool.TAPE) shut(line.id) else 1f
-                if (covered < 1f) cache.get(line).tape?.draw(canvas, covered)
-                else if (surface == null) cache.get(line).draw(canvas, renderer, matrix)
-                else surface.draw(line) { cache.get(line, it).draw(canvas, renderer, matrix) }
-                if (Build.VERSION.SDK_INT >= 29) chisel?.drawn(line.id)
-                if (moved) canvas.restore()
-                if (faded) canvas.restore()
-            }
+    val bundles = remember { Bundles() }
+    if (dims != null || carry != null) Canvas(Modifier.matchParentSize()) { onPaper(transform) { draw(lines) } }
+    else if (lines.isNotEmpty()) {
+        // 크기를 바꾸는 중에는 그림을 매번 새로 만들게 되므로 기억하지 않는다
+        val first = remember { transform }
+        var calm by remember(transform) { mutableStateOf(transform == first) }
+        if (!calm) LaunchedEffect(transform) { delay(250); calm = true }
+        // 한 쪽에서 기억해 두는 그림은 모두 합쳐 화면 넷 만큼까지다. 한 점에 4바이트다
+        val screen = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+        var room = 4f * screen.widthPixels * screen.heightPixels
+        for (bundle in bundles.of(lines)) key(bundle.id) {
+            val spot = if (calm && bundle.heavy) bundle.box.let { b ->
+                val x = kotlin.math.floor(transform.sx(b.x)).toInt(); val y = kotlin.math.floor(transform.sy(b.y)).toInt()
+                androidx.compose.ui.unit.IntRect(x, y, kotlin.math.ceil(transform.sx(b.x + b.w)).toInt(), kotlin.math.ceil(transform.sy(b.y + b.h)).toInt())
+            }.takeIf { it.width in 1..8192 && it.height in 1..8192 && it.width.toFloat() * it.height <= room } else null
+            if (spot != null) room -= spot.width.toFloat() * spot.height
+            BundleInk(bundle, spot, transform, shift, draw)
         }
     }
     if (live != null && !live.frontBuffered && !live.editingShape) Canvas(Modifier.matchParentSize()) {

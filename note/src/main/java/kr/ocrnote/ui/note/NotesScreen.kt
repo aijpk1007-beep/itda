@@ -129,6 +129,9 @@ internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
     )
 }
 
+/** 보는 쪽. 쪽이 줄거나 노트가 바뀌는 사이에도 있는 쪽을 준다 */
+internal fun Document.at(i: Int) = sheets[i.coerceIn(sheets.indices)]
+
 /** 커서의 자리(쪽 좌표) */
 data class Caret(val pageId: String, val x: Float, val top: Float, val bottom: Float, val at: Int)
 
@@ -152,7 +155,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
     // A split layout can recreate both panes before the old panes are disposed.
     // Use the live page in that case, applying saved offsets only to their own page.
     val restoreOffset = remember {
-        model.scrollTo == null && doc.sheets[model.current].page.id == prefs.getString("$id.page", null)
+        model.scrollTo == null && doc.at(model.current).page.id == prefs.getString("$id.page", null)
     }
     val list = androidx.compose.foundation.lazy.rememberLazyListState(
         model.current / columns, if (restoreOffset) prefs.getInt("$id.y", 0) else 0)
@@ -194,7 +197,9 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 minOf(it.offset + it.size, info.viewportEndOffset) - maxOf(it.offset, info.viewportStartOffset)
             }?.index
         }.collect { row ->
-            if (row != null && row * columns in sheets.indices && model.current / columns != row)
+            // 자리를 잡는 사이에 다른 노트로 바뀌었으면, 앞 노트의 쪽 번호를 새 노트에 쓰지 않는다
+            val now = model.document?.takeIf { it.note.id == id } ?: return@collect
+            if (row != null && row * columns in now.sheets.indices && model.current / columns != row)
                 model.current = row * columns
         }
     }
@@ -244,7 +249,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 }
             }
         }) {
-        val page = doc.sheets[model.current].page
+        val page = doc.at(model.current).page
         // 두 쪽 보기에서도 바깥 여백은 양끝에 한 번씩만 둔다.
         // 옆 패널을 접어도 쓰던 글씨가 움직이거나 커지지 않게 접기 전 너비로 놓는다. 쪽을 다시 맞추면 넓어진 자리를 쓴다
         val room = LocalSideRoom.current
@@ -351,6 +356,10 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 horizontalAlignment = Alignment.CenterHorizontally, contentPadding = PaddingValues(end = spare, top = PAGE_GUTTER.dp, bottom = PAGE_GUTTER.dp + (kr.ocrnote.ui.photo.LocalPhotoDrawer.current?.cover ?: 0.dp)),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items((doc.sheets.size + columns - 1) / columns, key = { doc.sheets[it * columns].page.id }) { row ->
+                    // 보는 쪽의 바로 앞뒤는 화면 밖에 나가도 버리지 않는다. 돌아올 때 새로 만들지 않아 끊기지 않는다
+                    val beside by remember(row, columns) { derivedStateOf { kotlin.math.abs(model.current / columns - row) <= 1 } }
+                    val hold = androidx.compose.ui.layout.LocalPinnableContainer.current
+                    if (beside) DisposableEffect(hold) { val h = hold?.pin(); onDispose { h?.release() } }
                     Row(if (paged) Modifier.heightIn(min = viewport.coerceAtLeast(0.dp)) else Modifier,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         repeat(columns) { col ->

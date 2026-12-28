@@ -99,7 +99,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val enabled = !model.busy
-    val sheet = doc.sheets[model.current]
+    val sheet = doc.at(model.current)
     var more by remember { mutableStateOf(false) }
     var layers by remember { mutableStateOf(false) }
     var browse by remember { mutableStateOf(false) }
@@ -668,7 +668,7 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
     val p = LocalPalette.current
     val book = bookPicker(model)
     val enabled = !model.busy
-    val sheet = doc.sheets[model.current]
+    val sheet = doc.at(model.current)
     val page = sheet.page
     val links = root.links
     val outside = LocalOutside.current

@@ -156,19 +156,35 @@ fun InkPoints.spanTape(left: Float, right: Float, y: Float) = copy(samples = lis
 /** 덮고 있는 가리개 한 장 */
 class TapeCover(points: InkPoints, width: Float) {
     private val box = points.tapeBox(width); private val turn = points.tapeTurn(); private val o = points.tapeCentre()
-    fun holds(p: InkPoint) = box.containsPoint(p.around(o, -turn))
+    // 가운데에서 이보다 멀면 돌려 보지 않아도 밖이다
+    private val reach = (box.w * box.w + box.h * box.h) / 4 + 1
+    fun holds(p: InkPoint): Boolean {
+        val dx = p.x - (box.x + box.w / 2); val dy = p.y - (box.y + box.h / 2)
+        return dx * dx + dy * dy <= reach && box.containsPoint(if (turn == 0f) p else p.around(o, -turn))
+    }
 }
 
 /** 덮인 자리 [covers] 밖으로 보이는 부분에 지우개가 닿았는지 본다. 덮인 답은 지우지 않는다 */
 fun InkPoints.touchedOutside(covers: List<TapeCover>, width: Float, from: InkPoint, to: InkPoint, radius: Float): Boolean {
+    // 지우개가 움직일 때마다 모든 획에 부르는 계산이라 멀리 있는 것은 먼저 뺀다
+    val margin = radius + width * 2
+    if (!near(from, to, margin)) return false
+    val left = min(from.x, to.x) - margin; val right = max(from.x, to.x) + margin
+    val top = min(from.y, to.y) - margin; val bottom = max(from.y, to.y) + margin
     fun hidden(p: InkPoint) = covers.any { it.holds(p) }
     val paths = if (figure?.breaks?.isNotEmpty() == true) contours() else listOf(samples)
     for (path in paths) {
         var run = ArrayList<InkPoint>()
         fun hit() = run.isNotEmpty() && eraseInk(copy(samples = run, figure = null), width, from, to, radius, whole = true) != null
+        var skipped = false
         for (i in path.indices) {
             val a = path[max(0, i - 1)]
             val b = path[i]
+            if (max(a.x, b.x) < left || min(a.x, b.x) > right || max(a.y, b.y) < top || min(a.y, b.y) > bottom) {
+                if (hit()) return true
+                run = ArrayList(); skipped = true; continue
+            }
+            if (skipped) { skipped = false; if (!hidden(a)) run.add(a) }
             // 형광펜처럼 점이 둘뿐인 획도 가운데가 덮였는지 보도록 잘게 나눈다
             val steps = max(1, ceil(kotlin.math.hypot(b.x - a.x, b.y - a.y) / 6f).toInt())
             for (s in 1..steps) {
