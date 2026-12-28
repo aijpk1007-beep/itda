@@ -521,6 +521,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             }
         }
         AnimatedVisibility(s.setting != null, enter = slideInHorizontally(tween(260, easing = Ease)) { it }, exit = slideOutHorizontally(tween(240, easing = Ease)) { it }) { kr.itda.ui.settings.SettingsScreen(s, ie, notes) }
+        if (s.setting == null && s.find == null && !s.writing) kr.itda.ui.ieum.ScratchWindow(ie, notes)
+        if (ie.pad.ask != null && s.sheet == null) BackHandler { ie.pad.ask = null }
         // 내려가는 동안에도 내용이 남아 있어야 한다
         var sheet by remember { mutableStateOf(s.sheet) }
         s.sheet?.let { sheet = it }

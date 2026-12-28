@@ -368,6 +368,8 @@ internal class InkSettings(context: Context) {
     var erasing by mutableStateOf(false)
     var anchor by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
     var panel by mutableStateOf(false)
+    /** 떠 있는 낙서장에서 펜을 쥐고 있으면 그 화면. 펜 줄에서 연 창은 그 화면에만 뜬다 */
+    internal var guest by mutableStateOf<NotesModel?>(null)
     var shapePanel by mutableStateOf(false)
     var selectionOption by mutableStateOf<SelectionOption?>(null)
 

@@ -152,10 +152,29 @@ class IeumTest {
         val l = desk.clumps(pan, listOf("p", "d", "x")); assertEquals(3, l.size)
         desk.lined(pan, l, Tidy.LEFT).let { q -> assertEquals(setOf(300f), setOf(at(q, "p").x, at(q, "d").x, at(q, "x").x)); apart(q, listOf("p", "d", "x")); assertEquals(pan.spots["e"], q.spots["e"]) }
         desk.lined(pan, l, Tidy.TOP).let { q -> assertEquals(setOf(0f), setOf(at(q, "p").y, at(q, "d").y, at(q, "x").y)); apart(q, listOf("p", "d", "x")) }
-        desk.lined(pan, l, Tidy.GAP).let { q -> val r = listOf("p", "d", "x").map { at(q, it) }.sortedBy { it.x }; assertEquals(r[1].x - r[0].right, r[2].x - r[1].right, .1f); assertEquals(at(pan, "x").y, at(q, "x").y) }
+        desk.lined(pan, l, Tidy.GAP_X).let { q -> val r = listOf("p", "d", "x").map { at(q, it) }.sortedBy { it.x }; assertEquals(r[1].x - r[0].right, r[2].x - r[1].right, .1f); assertEquals(at(pan, "x").y, at(q, "x").y) }
         desk.lined(pan, l, Tidy.NEAT).let { q -> assertEquals(at(q, "p").x, at(q, "d").x); assertEquals(14f, at(q, "d").y - at(q, "p").bottom, .1f); assertEquals(at(q, "p").y, at(q, "x").y); apart(q, listOf("p", "d", "x")) }
         // 그룹은 한 덩어리로 움직이고, 그룹만 골랐으면 든 카드를 맞춘다
         val both = desk.clumps(pan, listOf("a", "b", "c", "x")); assertEquals(listOf("g", "x"), both.map { it.id }); desk.lined(pan, both, Tidy.TOP).let { q -> assertEquals(100f, q.spots.getValue("b").y - q.spots.getValue("a").y) }; assertEquals(listOf("a", "b", "c"), desk.clumps(pan, listOf("a", "b", "c")).map { it.id })
+    }
+    @Test fun `줄 맞춤 여덟 가지와 세우는 모양`() {
+        val ids = listOf("p", "d", "x"); val l = desk.clumps(pan, ids)
+        desk.lined(pan, l, Tidy.RIGHT).let { q -> assertEquals(1, ids.map { at(q, it).right }.distinct().size); apart(q, ids) }
+        desk.lined(pan, l, Tidy.BOTTOM).let { q -> assertEquals(1, ids.map { at(q, it).bottom }.distinct().size); apart(q, ids) }
+        desk.lined(pan, l, Tidy.MIDDLE).let { q -> assertEquals(1, ids.map { at(q, it).mid.y }.distinct().size); apart(q, ids) }
+        desk.lined(pan, l, Tidy.GAP_Y).let { q -> val r = ids.map { at(q, it) }.sortedBy { it.y }; assertEquals(r[1].y - r[0].bottom, r[2].y - r[1].bottom, .1f) }
+        // 판 전체를 세워도 겹치지 않고, 그룹 안의 자리는 그대로이고, 선도 그대로다
+        val whole = desk.clumps(pan); val left = desk.whole(pan)!!
+        for (s in Shape.entries) for (o in Order.entries) desk.arranged(pan, whole, s, o, 3).let { q -> apart(q, whole.map { it.id }); assertEquals(100f, q.spots.getValue("b").y - q.spots.getValue("a").y, .01f); assertEquals(pan.lines, q.lines); assertEquals(left.x, desk.whole(q)!!.x, .5f); assertEquals(left.y, desk.whole(q)!!.y, .5f) }
+        // 한 줄이면 순서대로 놓이고, 날짜를 모르는 것은 뒤로 간다
+        val k = Known(day = { mapOf("x" to 1L, "d" to 2L)[it] }); assertEquals(listOf("x", "d", "p"), desk.ordered(pan, l, Order.DATE, k).map { it.id })
+        desk.arranged(pan, l, Shape.ROW, Order.DATE, k = k).let { q -> assertTrue(at(q, "x").right < at(q, "d").x && at(q, "d").right < at(q, "p").x); assertEquals(at(q, "x").y, at(q, "p").y) }
+        desk.arranged(pan, l, Shape.GRID, Order.DATE, 2, k = k).let { q -> assertEquals(at(q, "x").x, at(q, "p").x); assertEquals(at(q, "x").y, at(q, "d").y); assertTrue(at(q, "p").y > at(q, "x").bottom) }
+        // 둥글게는 고른 카드가 가운데다. 이어진 순서는 선을 따라간다
+        desk.arranged(pan, l, Shape.RING, mid = "d").let { q -> val m = at(q, "d").mid; assertTrue(at(q, "p").mid.y < m.y || at(q, "x").mid.y < m.y) }
+        val line = Pan("판", mapOf("p" to Pt(0f, 0f), "d" to Pt(0f, 900f), "x" to Pt(0f, 400f)), listOf("p" to "d", "d" to "x")); assertEquals("d", desk.ordered(line, desk.clumps(line), Order.LINK).first().id)
+        // 하나뿐이면 그대로다
+        assertEquals(pan, desk.arranged(pan, l.take(1), Shape.GRID))
     }
     @Test fun `폭을 맞추고 처음 크기로 되돌린다`() {
         val d = IeumDesk(all) { t -> when (t.id) { "p" -> 150f to 100f; "d" -> 260f to 50f; else -> 205f to 58f } }; val q = d.evened(pan, listOf("p", "d", "x"), false)

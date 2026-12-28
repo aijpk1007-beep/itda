@@ -35,3 +35,22 @@ fun Modifier.pulls(upright: Boolean, start: () -> Unit = {}, stop: (Float) -> Un
         }
     }
 }
+
+/** [pulls]와 같지만 어느 쪽으로나 끈다. 떠 있는 창의 띠와 모서리에 쓴다 */
+@Composable
+fun Modifier.hauls(start: () -> Unit = {}, stop: () -> Unit = {}, move: (Offset) -> Unit): Modifier {
+    val here = remember { arrayOfNulls<LayoutCoordinates>(1) }; val began by rememberUpdatedState(start); val ended by rememberUpdatedState(stop); val moved by rememberUpdatedState(move)
+    return onGloballyPositioned { here[0] = it }.pointerInput(Unit) {
+        fun on(o: Offset) = here[0]?.takeIf { it.isAttached }?.localToRoot(o) ?: o
+        awaitEachGesture {
+            val down = awaitFirstDown(false); var last = on(down.position); val from = last; var going = false
+            try { while (true) {
+                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break; val now = on(c.position)
+                if (!going && c.isConsumed) break
+                if (!going && (now - from).getDistance() > viewConfiguration.touchSlop) { going = true; last = now; began() }
+                if (going) { c.consume(); val d = now - last; last = now; if (d != Offset.Zero) moved(d) }
+                if (!c.pressed) break
+            } } finally { if (going) ended() }
+        }
+    }
+}

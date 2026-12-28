@@ -160,13 +160,25 @@ class BoardPen internal constructor(internal val model: NotesModel) {
     @Composable
     fun Bar(modifier: Modifier = Modifier) = Worn(4) { PenStrip(model, modifier) }
 
+    /** 떠 있는 낙서장의 펜 줄. 쥐고 있는 동안 펜 줄에서 연 창은 낙서장의 것이다 */
+    @Composable
+    fun Slim(modifier: Modifier = Modifier) = Worn(4) {
+        DisposableEffect(this) { model.ink.closePanel(); model.ink.guest = model; onDispose { if (model.ink.guest === model) { model.ink.closePanel(); model.ink.guest = null } } }
+        ScratchStrip(model, modifier)
+    }
+    /** 쓴 글씨를 기기 안에서 글로 읽는다. 읽을 준비가 안 됐거나 읽지 못하면 null */
+    suspend fun heard(): String? {
+        val hand = model.hand; val ink = model.document?.sheets?.firstOrNull()?.strokes.orEmpty(); if (hand.pack != HandWork.Pack.READY || ink.isEmpty()) return null
+        return try { joined(hand.read(ink.map { it.copy(points = it.points.shift(-FAR, -FAR)) }, page.copy(width = 600f, height = 2000f)).map { it.row to it.all.first() }).takeIf { it.isNotBlank() } } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { null }
+    }
+
     /** 펜 줄에서 연 창과 에어 커맨드 */
     @Composable
     fun Panels() {
         val set = model.ink
         Worn(4) { PenPanels(model, !idle, Emptying("쓴 것", if (model.canEmpty(page.id, false)) ({ set.closePanel(); empty(); Unit }) else null, null)) }
         // 손을 고른 채 에어 커맨드에서 펜을 고르면 바로 쓸 수 있게 펜으로 바뀐다
-        LaunchedEffect(Unit) { var first = true; snapshotFlow { listOf(set.penAt, set.brush, set.laser) }.collect { if (!first && idle) chosen(); first = false } }
+        LaunchedEffect(Unit) { var first = true; snapshotFlow { listOf(set.penAt, set.brush, set.laser) }.collect { if (!first && idle && set.guest.let { it == null || it === model }) chosen(); first = false } }
     }
 
     companion object {
@@ -180,6 +192,22 @@ class BoardPen internal constructor(internal val model: NotesModel) {
         private fun Stroke.line(): Line {
             val o = points.samples.first(); val b = inkBounds(points.samples, width / 2)
             return Line(id, o.x - FAR, o.y - FAR, "${tool.name}|$color|$width|" + Base64.encodeToString(encodeInk(points.shift(-o.x, -o.y)), Base64.NO_WRAP), floatArrayOf(b.x - FAR, b.y - FAR, b.x + b.w - FAR, b.y + b.h - FAR), simple(), color)
+        }
+        /** 획을 쪽에 옮겨 놓는다. 첫 쪽의 글 아래에서 시작하고, 넓으면 줄이고, 쪽을 넘는 줄은 다음 쪽에 놓는다 */
+        internal fun laid(sheets: List<Sheet>, lines: List<Line>): List<Sheet> {
+            val ink = lines.mapNotNull { l -> runCatching { l.stroke("", 0) }.getOrNull()?.let { it to inkBounds(it.points.samples, it.width / 2) } }; if (ink.isEmpty()) return sheets
+            val last = sheets.last(); val page = last.page; val x = ink.minOf { it.second.x }; val edge = 28f; val k = minOf(1f, (page.width - edge * 2) / (ink.maxOf { it.second.x + it.second.w } - x).coerceAtLeast(1f)); val out = sheets.toMutableList()
+            // 이어진 획이 갈라지지 않게 세로로 겹치는 것끼리 묶어 옮긴다
+            val rows = ArrayList<MutableList<Pair<Stroke, kr.ocrnote.core.note.PaperBox>>>(); var low = 0f
+            ink.sortedBy { it.second.y }.forEach { l -> if (rows.isEmpty() || l.second.y > low) { rows += mutableListOf(l); low = l.second.y + l.second.h } else { rows.last() += l; low = maxOf(low, l.second.y + l.second.h) } }
+            var base = (last.elements.maxOfOrNull { it.y + it.h } ?: 0f) + edge - ink.minOf { it.second.y } * k
+            for (r in rows) {
+                val a = r.minOf { it.second.y } * k; val b = r.maxOf { it.second.y + it.second.h } * k
+                if (b + base > page.height - edge && (out.last().strokes.isNotEmpty() || out.last().elements.isNotEmpty())) { out += Sheet(page.copy(id = java.util.UUID.randomUUID().toString(), position = out.size)); base = edge - a }
+                val s = out.last(); var z = s.nextZ()
+                out[out.lastIndex] = s.copy(strokes = s.strokes + r.map { (q, _) -> q.copy(id = java.util.UUID.randomUUID().toString(), layerId = s.activeId, z = z++, width = q.width * k, createdAt = System.currentTimeMillis(), points = q.points.copy(samples = q.points.samples.map { it.copy(x = (it.x - x) * k + edge, y = it.y * k + base) })) })
+            }
+            return out
         }
         /** 작은 그림에 쓸 줄. 모양을 알아볼 만큼만 남긴다 */
         private fun Stroke.simple(): List<Float> {

@@ -170,6 +170,8 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
     companion object {
         /** 어느 판에도 놓지 않고 모아 둔 것이 들어 있는 줄 */
         const val BOX = "box"
+        /** 떠 있는 낙서장에 적은 것이 들어 있는 줄 */
+        const val SCRATCH = "scratch"
         private fun cells(l: String): List<String> = l.split('\t').map { s -> if ('\\' !in s) s else buildString { var i = 0; while (i < s.length) { val c = s[i++]; if (c != '\\' || i == s.length) append(c) else when (val d = s[i++]) { 't' -> append('\t'); 'n' -> append('\n'); else -> append(d) } } } }
         /** 모르는 줄은 건너뛴다. 새 판본이 적은 것을 옛 판본이 읽어도 멈추지 않는다 */
         fun read(id: String, name: String, body: String, pinned: Boolean = false, trashed: Long? = null, made: Long = 0, touched: Long = made): Ieum {

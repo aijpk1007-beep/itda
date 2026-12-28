@@ -93,6 +93,7 @@ import kr.itda.core.IeumDesk
 import kr.itda.core.ThingKind
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
+import kr.itda.data.BoardTool
 import kr.itda.ui.IconTap
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.Segments
@@ -251,10 +252,19 @@ private fun androidx.compose.foundation.layout.BoxScope.Shelf(i: IeumState, open
     AnimatedVisibility(open, enter = slideInVertically(tween(200)) { -it }, exit = slideOutVertically(tween(200)) { -it }) {
         Row(Modifier.fillMaxWidth().height(ShelfHigh).background(p.bg).pulls(true, stop = { v -> if (by < -far || v < -900) set(false); by = 0f }) { by += it }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-                Tool(Glyph.MEMO, "새 메모") { if (!wide) i.panel = null; i.newMemo() }; Split()
-                Tool(Glyph.NEAT, "가지런히", able = i.pan.spots.size > 1) { i.tidy() }; Tool(Glyph.BRANCH, "마인드맵") { if (x.map == null) i.sketch() else i.look(true) }; Tool(Glyph.ENLARGE, "판 더하기") { i.addPan() }; Split()
-                Tool(Glyph.EYE, "보기만") { i.watch() }; Tool(Glyph.FULL, "누르면 크게", on = o.big) { i.s.set(i.s.prefs.copy(ties = i.s.prefs.ties.copy(big = !o.big))) }
+                for ((t, on) in o.kit) if (on) when (t) {
+                    BoardTool.PAD -> Tool(Glyph.PAD, t.label, on = i.pad.open || i.pad.mini) { i.pad.toggle() }
+                    BoardTool.PICK -> Tool(Glyph.PICK, t.label, on = i.asking, able = i.pan.spots.isNotEmpty()) { i.aid = null; i.ask(!i.asking) }
+                    BoardTool.SORT -> Tool(Glyph.NEAT, t.label, on = i.aid == Aid.SORT, able = i.pan.spots.size > 1) { i.sorting(i.aid != Aid.SORT) }
+                    BoardTool.FIND -> Tool(Glyph.FIND, t.label, on = i.aid == Aid.FIND, able = i.pan.spots.isNotEmpty()) { i.panel = null; i.aid = if (i.aid == Aid.FIND) null else Aid.FIND }
+                    BoardTool.WHOLE -> Tool(Glyph.WHOLE, t.label, able = i.pan.spots.isNotEmpty()) { i.fitAll() }
+                    BoardTool.MAP -> Tool(Glyph.BRANCH, t.label) { if (x.map == null) i.sketch() else i.look(true) }
+                    BoardTool.PAN -> Tool(Glyph.ENLARGE, t.label) { i.addPan() }
+                    BoardTool.VIEW -> Tool(Glyph.EYE, t.label) { i.watch() }
+                    BoardTool.BIG -> Tool(Glyph.FULL, t.label, on = o.big) { i.s.set(i.s.prefs.copy(ties = i.s.prefs.ties.copy(big = !o.big))) }
+                }
             }
+            IconTap(Glyph.GEAR, "도구 줄 고치기", size = 19.dp, box = 42.dp, color = if (i.aid == Aid.TOOLS) p.tabs[4] else p.ink) { i.panel = null; i.aid = if (i.aid == Aid.TOOLS) null else Aid.TOOLS }
             IconTap(Glyph.UP, "도구 줄 접기", size = 16.dp, box = 42.dp, color = p.mut) { set(false) }
         }
     }

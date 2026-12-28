@@ -85,6 +85,19 @@ internal fun PenStrip(model: NotesModel, modifier: Modifier = Modifier, eraser: 
     }
 }
 
+/** 낙서장의 펜 줄. 한 줄뿐이고 옆으로 밀면 펜 줄과 같은 도구가 다 있다 */
+@Composable
+internal fun ScratchStrip(model: NotesModel, modifier: Modifier) {
+    val set = model.ink; val p = LocalPalette.current; fun leave() { model.clearSelection(); set.exitSpecial() }
+    Strip(rememberStrip(), listOf<Pair<Any, @Composable () -> Unit>>(
+        "펜" to @Composable { Pens(model, true, !set.erasing && !set.shapes && !set.lasso, false) },
+        "지우개" to @Composable {
+            BarTap(Glyph.ERASER, "지우개", on = set.erasing, box = 44.dp) { leave(); set.erasing = !set.erasing }
+            BarTap(Glyph.LASSO, "올가미", on = set.lasso, box = 44.dp) { val on = set.lasso; leave(); set.erasing = false; set.lasso = !on } },
+        "색" to @Composable { QuickColors(set, true); if (!set.laser) QuickWidths(set, true) },
+    ), modifier, 54.dp, ground = p.bg)
+}
+
 /** 짧은 펜 줄에 보일 네 자루. 쥔 펜은 늘 보인다 */
 internal fun InkSettings.front(): List<Int> {
     val room = if (penAt < 0) 3 else 4; val l = pens.indices.take(room)
@@ -110,7 +123,8 @@ internal fun PenLine(r: Reader, modifier: Modifier) {
 /** 펜 줄에서 연 창과 에어 커맨드 */
 @Composable
 internal fun PenPanels(model: NotesModel, on: Boolean, empty: Emptying?, table: (() -> Unit)? = null) {
-    val set = model.ink; var from by remember { mutableStateOf(Offset.Zero) }
+    val set = model.ink; if (set.guest.let { it != null && it !== model }) return
+    var from by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { from = it.positionInRoot() }) {
         if (on && (set.panel || set.shapePanel || set.popup == Popup.CASE || set.popup == Popup.HAND || set.popup == Popup.ADD && table != null)) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { set.closePanel() } })

@@ -405,13 +405,13 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
         doing("${nearDay(d, today)}에 일정 ${put.size}개를 넣었어요", Change(put, ties = if (link) put.map { x.material.tie().copy(eventId = it.id) } else emptyList()))
     }
     /** 공책의 목록을 flow에 넣고 그 공책을 이음으로 남긴다 */
-    fun flowInto(lines: List<Step>, x: Tie, e: Event) {
+    fun flowInto(lines: List<Step>, x: Tie?, e: Event): Int {
         val to = Flow.append(e.steps, lines); val n = to.size - e.steps.size
-        if (n == 0) { notice = Notice(if (e.steps.size >= MAX_STEPS) "한 일정에 여덟 줄까지 넣을 수 있어요" else "이미 flow에 있어요"); return }
+        if (n == 0) { notice = Notice(if (e.steps.size >= MAX_STEPS) "한 일정에 여덟 줄까지 넣을 수 있어요" else "이미 flow에 있어요"); return 0 }
         sheet = null
         doing("${nearDay(e.day, today)} ${e.name} flow에 " + (if (n < lines.size) "${lines.size}줄 중 " else "") + "${n}줄 넣었어요", Change(listOf(e.copy(steps = to)),
-            ties = if (links.any { it.eventId == e.id && it.noteId == x.noteId }) emptyList() else listOf(x.copy(eventId = e.id, day = null))))
-        open(e)
+            ties = if (x == null || links.any { it.eventId == e.id && it.noteId == x.noteId }) emptyList() else listOf(x.copy(eventId = e.id, day = null))))
+        open(e); return n
     }
-    fun flowNew(lines: List<Step>, x: Tie) { eventFrom(x); draft = draft?.let { it.copy(event = it.event.copy(steps = Flow.append(emptyList(), lines))) } }
+    fun flowNew(lines: List<Step>, x: Tie?) { if (x == null) { sheet = null; create(today) } else eventFrom(x); draft = draft?.let { it.copy(event = it.event.copy(steps = Flow.append(emptyList(), lines))) } }
 }

@@ -242,6 +242,17 @@ enum class Seek(val label: String, val home: String, val url: String) {
     NAVER("네이버", "https://m.naver.com", "https://m.search.naver.com/search.naver?query="), GOOGLE("구글", "https://www.google.com", "https://www.google.com/search?q="), DAUM("다음", "https://m.daum.net", "https://m.search.daum.net/search?q=")
 }
 
+/** 이음판 위의 도구 줄에 놓는 것 */
+enum class BoardTool(val label: String) {
+    PAD("낙서장"), PICK("고르기"), SORT("정렬"), FIND("카드 찾기"), WHOLE("한눈에 보기"), MAP("마인드맵"), PAN("판 더하기"), VIEW("보기만"), BIG("누르면 크게");
+    companion object {
+        val first = entries.map { it to true }
+        fun write(l: List<Pair<BoardTool, Boolean>>) = l.joinToString(",") { (t, on) -> if (on) t.name else "-" + t.name }
+        /** 모르는 이름은 버리고, 저장한 뒤에 새로 생긴 것은 뒤에 켜 둔다 */
+        fun read(x: String?): List<Pair<BoardTool, Boolean>> { if (x == null) return first; val l = x.split(',').mapNotNull { n -> entries.firstOrNull { it.name == n.removePrefix("-") }?.let { it to !n.startsWith("-") } }.distinctBy { it.first }; return l + first.filter { (t, _) -> l.none { it.first == t } } }
+    }
+}
+
 /** 이음 탭의 설정과, 이음을 다른 탭에 보이는 방식 */
 data class TiePrefs(
     val cal: TieWay = TieWay.BODY, /** 할 일만 볼지, 이은 것을 모두 볼지 */ val calAll: Boolean = false,
@@ -254,6 +265,7 @@ data class TiePrefs(
     /** 이음판의 카드를 누르면 바로 크게 보인다. 끄면 고르기만 하고, 고른 카드를 한 번 더 눌러야 크게 보인다 */ val big: Boolean = true,
     /** 인터넷을 펴면 먼저 열 주소. 비면 빈 화면이다 */ val site: String = "", /** 주소가 아닌 말을 찾을 곳 */ val seek: Seek = Seek.NAVER,
     /** 이음판 위의 도구 줄을 펴 둘지. 정하기 전에는 넓은 화면에서만 편다 */ val tools: Boolean? = null,
+    /** 도구 줄에 놓는 차례와 켜 둔 것 */ val kit: List<Pair<BoardTool, Boolean>> = BoardTool.first,
 )
 
 /** 캘린더 보기 설정 */
@@ -325,7 +337,7 @@ data class ViewPrefs(
                     fun way(k: String, x: TieWay) = getString(k, null)?.let { n -> TieWay.entries.firstOrNull { it.name == n } } ?: x
                     TiePrefs(way("tieCal", d.cal), getBoolean("tieCalAll", d.calAll), way("tieNote", d.note), getBoolean("tieNoteAll", d.noteAll), way("tieView", d.view), getBoolean("tieViewAll", d.viewAll),
                         getBoolean("iePanel", d.panel), getBoolean("ieLeft", d.left), getBoolean("ieWeb", d.web), getBoolean("ieMap", d.mapFirst), getBoolean("ieApart", d.apart), getBoolean("ieWhole", d.fit), getBoolean("ieMemoHome", d.memoHome), getInt("ieRoom", d.room), getBoolean("ieBig", d.big),
-                        getString("ieSite", d.site)!!, Seek.entries.firstOrNull { it.name == getString("ieSeek", null) } ?: d.seek, if (contains("ieTools")) getBoolean("ieTools", true) else null)
+                        getString("ieSite", d.site)!!, Seek.entries.firstOrNull { it.name == getString("ieSeek", null) } ?: d.seek, if (contains("ieTools")) getBoolean("ieTools", true) else null, BoardTool.read(getString("ieKit", null)))
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
@@ -341,7 +353,7 @@ data class ViewPrefs(
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
-            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools) }
+            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools); putString("ieKit", BoardTool.write(t.kit)) }
         putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(","))
     }.apply()
 }

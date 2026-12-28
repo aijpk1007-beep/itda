@@ -158,6 +158,10 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         val factory = androidx.lifecycle.viewmodel.viewModelFactory { initializer { NotesModel(getApplication(), SavedStateHandle(), db, this@NotesModel) } }
         BoardPen(androidx.lifecycle.ViewModelProvider(children, factory)["board", NotesModel::class.java])
     }
+    private val scratchModel = lazy {
+        val factory = androidx.lifecycle.viewmodel.viewModelFactory { initializer { NotesModel(getApplication(), SavedStateHandle(), db, this@NotesModel) } }
+        BoardPen(androidx.lifecycle.ViewModelProvider(children, factory)["scratch", NotesModel::class.java])
+    }
     /** Viewer. 펜과 저장소는 함께 쓰고, 연 교재는 따로다 */
     val reader: Reader by lazy { Reader(this, readerModel.value) }
     /** 교재 옆에서 함께 쓰는 공책일 때만 이어 적을 곳을 묻는다 */
@@ -1118,6 +1122,15 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     /** 이음판의 펜. 노트에 저장하지 않고 판에 알린다 */
     internal var board: BoardPen? = null
     val boardPen: BoardPen by boardModel
+    /** 떠 있는 낙서장의 펜 */
+    val scratchPen: BoardPen by scratchModel
+    /** 낙서장에 적은 것으로 새 노트를 만든다. 글은 위에, 손글씨는 그 아래에 놓인다. [done]에 노트와 첫 쪽을 넘긴다 */
+    fun noteFrom(title: String, text: String, lines: List<BoardPen.Line>, done: (note: String, page: String) -> Unit) = perform("노트를 만들 수 없습니다.") {
+        val note = Note(title = title, paper = kr.ocrnote.data.Paper.LINED, cover = "none")
+        var doc = Document(note, listOf(firstPage(note))); if (text.isNotBlank()) doc = doc.insert(0, listOf(kr.ocrnote.core.note.Content(text))).first
+        withContext(Dispatchers.IO) { withCover(note) { n -> store.save(doc.copy(note = n, sheets = BoardPen.laid(doc.sheets, lines))) } }
+        done(note.id, doc.sheets.first().page.id)
+    }
     /** 노트나 문서에서 무엇을 했는지 듣는다. 프로젝트의 책상이 쓴다 */
     var worked: ((Work) -> Unit)? = null
 

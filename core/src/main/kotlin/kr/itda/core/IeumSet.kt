@@ -5,7 +5,7 @@ import kotlin.math.atan2
 
 /** 함께 움직이는 덩어리. 그룹이면 [id]가 그룹이고 [cards]는 든 카드(손으로 쓴 이름까지)다 */
 class Clump(val id: String, val cards: List<String>)
-enum class Tidy { LEFT, CENTER, TOP, GAP, NEAT }
+enum class Tidy(val label: String) { LEFT("왼쪽"), CENTER("가운데"), RIGHT("오른쪽"), GAP_X("가로 간격"), TOP("위"), MIDDLE("세로 가운데"), BOTTOM("아래"), GAP_Y("세로 간격"), NEAT("가지런히") }
 
 /** 두 상자의 가장자리를 잇는 굽은 선. 점 넷으로 정한다 */
 class Wire(val from: Pt, val a: Pt, val b: Pt, val to: Pt) {
@@ -40,15 +40,60 @@ fun IeumDesk.lined(p: Pan, l: List<Clump>, how: Tidy): Pan {
     val c = l.mapNotNull { u -> room(p, u.id)?.let { u to it } }; if (c.size < 2) return p; val all = around(c.map { it.second }); var q = p
     fun put(u: Clump, x: Float, y: Float) { q = set(q, u, x, y) }
     when (how) {
-        Tidy.LEFT, Tidy.CENTER -> { var y = -Float.MAX_VALUE; c.sortedBy { it.second.y }.forEach { (u, r) -> val at = maxOf(r.y, y); put(u, if (how == Tidy.LEFT) all.x else all.mid.x - r.w / 2, at); y = at + r.h + 12 } }
-        Tidy.TOP -> { var x = -Float.MAX_VALUE; c.sortedBy { it.second.x }.forEach { (u, r) -> val at = maxOf(r.x, x); put(u, at, all.y); x = at + r.w + 16 } }
-        Tidy.GAP -> { val down = all.h >= all.w; val s = c.sortedBy { if (down) it.second.y else it.second.x }; val gap = maxOf(12f, ((if (down) all.h else all.w) - s.sumOf { (if (down) it.second.h else it.second.w).toDouble() }.toFloat()) / (s.size - 1)); var at = if (down) all.y else all.x
+        Tidy.LEFT, Tidy.CENTER, Tidy.RIGHT -> { var y = -Float.MAX_VALUE; c.sortedBy { it.second.y }.forEach { (u, r) -> val at = maxOf(r.y, y); put(u, when (how) { Tidy.LEFT -> all.x; Tidy.CENTER -> all.mid.x - r.w / 2; else -> all.right - r.w }, at); y = at + r.h + 12 } }
+        Tidy.TOP, Tidy.MIDDLE, Tidy.BOTTOM -> { var x = -Float.MAX_VALUE; c.sortedBy { it.second.x }.forEach { (u, r) -> val at = maxOf(r.x, x); put(u, at, when (how) { Tidy.TOP -> all.y; Tidy.MIDDLE -> all.mid.y - r.h / 2; else -> all.bottom - r.h }); x = at + r.w + 16 } }
+        Tidy.GAP_X, Tidy.GAP_Y -> { val down = how == Tidy.GAP_Y; val s = c.sortedBy { if (down) it.second.y else it.second.x }; val gap = maxOf(12f, ((if (down) all.h else all.w) - s.sumOf { (if (down) it.second.h else it.second.w).toDouble() }.toFloat()) / (s.size - 1)); var at = if (down) all.y else all.x
             s.forEach { (u, r) -> if (down) put(u, r.x, at) else put(u, at, r.y); at += (if (down) r.h else r.w) + gap } }
         // 옆으로 겹치는 것끼리 한 줄이 된다
         Tidy.NEAT -> { class Col(var x: Float, var r: Float) { val l = ArrayList<Pair<Clump, Room>>() }; val cols = ArrayList<Col>()
             c.sortedBy { it.second.mid.x }.forEach { e -> val r = e.second; val k = cols.lastOrNull(); if (k != null && minOf(k.r, r.right) - maxOf(k.x, r.x) > .2f * minOf(k.r - k.x, r.w)) k.l += e else cols += Col(r.x, r.right).apply { this.l += e } }
             val big = l.any { it.id in p.groups }; var x = all.x
             cols.forEach { k -> var y = all.y; k.l.sortedBy { it.second.y }.forEach { (u, r) -> put(u, x, y); y += r.h + if (big) 28 else 14 }; x += k.l.maxOf { it.second.w } + if (big) 36 else 22 } }
+    }
+    return q
+}
+/** 세우는 모양 */
+enum class Shape(val label: String) { NEAT("가지런히"), GRID("바둑판"), ROW("옆으로 한 줄"), COLUMN("아래로 한 줄"), RING("둥글게"), LANES("나누어 세우기") }
+/** 세우는 순서 */
+enum class Order(val label: String) { NOW("지금 자리"), DATE("날짜순"), KIND("종류별"), COLOR("색별"), LINK("이어진 순서") }
+private val KINDS = listOf(ThingKind.DATE, ThingKind.EVENT, ThingKind.WORK, ThingKind.TODO, ThingKind.MEMO, ThingKind.TEXT, ThingKind.INK, ThingKind.PAGE, ThingKind.QUOTE, ThingKind.WEB, ThingKind.CLIP, ThingKind.PHOTO, ThingKind.GROUP)
+/** 날짜나 색처럼 화면이 아는 값. 모르면 null이고 뒤로 간다 */
+class Known(val day: (String) -> Long? = { null }, val color: (String) -> Int? = { null })
+private fun IeumDesk.key(p: Pan, u: Clump, how: Order, k: Known): Long = when (how) {
+    Order.DATE -> u.cards.mapNotNull(k.day).minOrNull() ?: Long.MAX_VALUE
+    Order.COLOR -> (k.color(u.id) ?: u.cards.firstNotNullOfOrNull(k.color))?.toLong() ?: Long.MAX_VALUE
+    else -> KINDS.indexOf(kind(u.id)).let { if (it < 0) KINDS.size else it }.toLong()
+}
+/** 이어진 덩어리끼리의 이웃 */
+private fun near(p: Pan, l: List<Clump>): Map<String, Set<String>> {
+    val home = HashMap<String, String>(); l.forEach { u -> home[u.id] = u.id; u.cards.forEach { home[it] = u.id } }; val out = l.associate { it.id to LinkedHashSet<String>() }
+    for ((a, b) in p.lines) { val x = home[a]; val y = home[b]; if (x != null && y != null && x != y) { out.getValue(x) += y; out.getValue(y) += x } }; return out
+}
+/** 정한 순서로 늘어놓은 덩어리 */
+fun IeumDesk.ordered(p: Pan, l: List<Clump>, how: Order, k: Known = Known()): List<Clump> {
+    val at = l.associate { u -> u.id to (room(p, u.id) ?: Room(0f, 0f, 0f, 0f)) }; val now = l.sortedWith(compareBy({ kotlin.math.round(at.getValue(it.id).y / 90) }, { at.getValue(it.id).x }))
+    if (how == Order.NOW) return now; if (how != Order.LINK) return now.sortedBy { key(p, it, how, k) }
+    val e = near(p, l); val by = l.associateBy { it.id }; val done = LinkedHashSet<String>()
+    fun go(x: String) { if (done.add(x)) now.filter { it.id in e.getValue(x) }.forEach { go(it.id) } }
+    now.sortedByDescending { e.getValue(it.id).size }.forEach { go(it.id) }; return done.map(by::getValue)
+}
+/** 고른 것을 모양대로 세운다. 왼쪽 위는 그대로다. [mid]는 둥글게 놓을 때 가운데에 둘 카드, [cols]는 바둑판의 칸 수다 */
+fun IeumDesk.arranged(p: Pan, l: List<Clump>, shape: Shape, order: Order = Order.NOW, cols: Int = 3, mid: String? = null, k: Known = Known()): Pan {
+    if (shape == Shape.NEAT) return lined(p, l, Tidy.NEAT)
+    val c = ordered(p, l.filter { room(p, it.id) != null }, order, k); if (c.size < 2) return p; val r = c.associate { it.id to room(p, it.id)!! }; val all = around(r.values.toList()); val gap = if (c.any { it.id in p.groups }) 28f else 18f; var q = p
+    fun put(u: Clump, x: Float, y: Float) { q = set(q, u, x, y) }
+    fun down(col: List<Clump>, x: Float): Float { var y = all.y; col.forEach { put(it, x, y); y += r.getValue(it.id).h + gap }; return col.maxOf { r.getValue(it.id).w } }
+    when (shape) {
+        Shape.GRID -> { val n = cols.coerceIn(1, c.size); val wide = FloatArray(n); c.forEachIndexed { i, u -> wide[i % n] = maxOf(wide[i % n], r.getValue(u.id).w) }; var y = all.y
+            c.chunked(n).forEach { row -> var x = all.x; row.forEachIndexed { i, u -> put(u, x, y); x += wide[i] + gap }; y += row.maxOf { r.getValue(it.id).h } + gap } }
+        Shape.ROW -> { var x = all.x; c.forEach { put(it, x, all.y); x += r.getValue(it.id).w + gap } }
+        Shape.COLUMN -> down(c, all.x)
+        Shape.LANES -> { var x = all.x; c.groupBy { key(p, it, order, k) }.values.forEach { col -> x += down(col, x) + gap * 2 } }
+        else -> { val e = near(p, c); val m = c.firstOrNull { mid != null && (it.id == mid || mid in it.cards) } ?: c.maxBy { e.getValue(it.id).size }; val rest = c - m; val b = r.getValue(m.id); var far = 90f
+            // 서로 닿지 않을 때까지 넓힌다
+            while (true) { val spots = rest.mapIndexed { i, u -> val t = -Math.PI / 2 + i * 2 * Math.PI / rest.size; val z = r.getValue(u.id); u to Room(all.mid.x + (kotlin.math.cos(t) * far * 1.35).toFloat() - z.w / 2, all.mid.y + (kotlin.math.sin(t) * far).toFloat() - z.h / 2, z.w, z.h) } + (m to Room(all.mid.x - b.w / 2, all.mid.y - b.h / 2, b.w, b.h))
+                if (far < 6000 && spots.indices.any { i -> (0 until i).any { spots[i].second.near(spots[it].second, 14f) } }) { far *= 1.08f; continue }
+                val x = spots.minOf { it.second.x } - all.x; val y = spots.minOf { it.second.y } - all.y; spots.forEach { (u, z) -> put(u, z.x - x, z.y - y) }; break } }
     }
     return q
 }

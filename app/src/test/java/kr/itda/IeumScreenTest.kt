@@ -261,7 +261,7 @@ class IeumScreenTest {
         val s = open(); c.runOnIdle { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))); ie.open("i1"); ie.turnDesk(false); ie.panel = Source.CAL }; settle(); shot("ie-$n-37a")
         label("넣기 크게 펴기"); assertTrue(ie.full); shot("ie-$n-37b"); hit("날짜 놓기"); assertTrue(ie.full); assertTrue("date:${s.today}" in ie.pan || ie.pan.spots.keys.any { ie.now!![it]?.kind == ThingKind.DATE })
         label("인터넷"); c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); shot("ie-$n-37c"); assertTrue(ie.full)
-        c.onNodeWithContentDescription("넣기 닫기").assertDoesNotExist(); hit("오려 오기"); shot("ie-$n-37d"); hit("그만"); hit("작게"); assertFalse(ie.full); shot("ie-$n-37e"); label("노트"); label("넣기 크게 펴기"); shot("ie-$n-37f"); c.onAllNodesWithText("전기 공부").onLast().performClick(); shot("ie-$n-37g"); label("1쪽 펼치기"); shot("ie-$n-37h"); label("쪽 고르기로")
+        c.onNodeWithContentDescription("넣기 닫기").assertDoesNotExist(); hit("오려 오기"); shot("ie-$n-37d"); hit("그만"); hit("작게"); assertFalse(ie.full); shot("ie-$n-37e"); label("노트"); label("넣기 크게 펴기"); shot("ie-$n-37f"); c.runOnIdle { s.notice = null }; settle(); c.onAllNodesWithText("전기 공부").onLast().performClick(); shot("ie-$n-37g"); label("1쪽 펼치기"); shot("ie-$n-37h"); label("쪽 고르기로")
         c.runOnIdle { ie.back() }; settle(); assertFalse(ie.full); assertEquals(Source.NOTE, ie.panel); c.runOnIdle { ie.full = true; ie.panel = null }; assertFalse(ie.full)
     }
     @Test @Config(qualifiers = "ko-rKR-w390dp-h800dp-port-320dpi") fun `휴대폰에서 넣기를 화면 가득 편다`() = fullPanel("p")

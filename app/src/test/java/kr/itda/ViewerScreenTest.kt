@@ -95,7 +95,7 @@ class ViewerScreenTest {
     }
     /** 어디서 열든 같은 보내기 창이다. Viewer 책장에서도 열린다 */
     @Test fun `보내기는 한 창에 모여 있다`() {
-        open(); tap("더보기"); text("보내기"); waitFor { c.onAllNodesWithText("다른 앱으로").fetchSemanticsNodes().isNotEmpty() }; shot("v-send")
+        open(); tap("더보기"); c.onNodeWithText("보내기").performScrollTo().performClick(); settle(); waitFor { c.onAllNodesWithText("다른 앱으로").fetchSemanticsNodes().isNotEmpty() }; shot("v-send")
         c.onNodeWithText("지금 2쪽").performClick(); settle(); text("다른 앱으로")
         fun sent(): android.content.Intent? { val go = org.robolectric.Shadows.shadowOf(c.activity).nextStartedActivity ?: return null; @Suppress("DEPRECATION") return go.getParcelableExtra(android.content.Intent.EXTRA_INTENT) }
         fun file(i: android.content.Intent): java.io.File { @Suppress("DEPRECATION") val u = i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)!!; return java.io.File(c.activity.cacheDir, "backup-share").walk().single { it.isFile && it.name == u.lastPathSegment!!.substringAfterLast('/') } }
