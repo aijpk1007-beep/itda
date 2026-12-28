@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:label="it:da QA Lab" tools:replace="android:label">
+        <activity android:name="kr.itda.MainActivity" tools:node="replace" android:exported="false" android:windowSoftInputMode="adjustResize" android:launchMode="singleTask"/>
+        <receiver tools:node="removeAll"/>
+        <activity android:name="kr.ocrnote.QaActivity" android:exported="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:configChanges="orientation|screenSize|smallestScreenSize">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+    </application>
+</manifest>
