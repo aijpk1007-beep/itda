@@ -221,16 +221,16 @@ class IeumScreenTest {
         // 이음 점을 다른 카드까지 끈다
         c.runOnIdle { ie.sel = "x" }; settle(); b = at("카드 11시까지 끝내기"); val n = ie.pan.lines.size; val to = at("카드 작업 전 안전 확인").center; drag(Offset(b.right + 30 * d, b.center.y), to); assertEquals(n + 1, ie.pan.lines.size); assertTrue("x" to "w" in ie.pan.lines)
         // 선을 눌러 푼다
-        val desk = IeumDesk(ie.now!!.things, ie.sizes); val p = kr.itda.ui.ieum.curve(desk.room(ie.pan, "event:d")!!.mid, desk.room(ie.pan, "p")!!.mid, .5f); val o = ie.camera().on(p) + at("이음판").topLeft; c.runOnIdle { ie.sel = null; ie.cord = null }; settle(); c.onRoot().performTouchInput { click(o) }; settle(); assertNotNull(ie.cord); shot("ie-t-cord"); hit("이음 풀기"); assertEquals(n, ie.pan.lines.size)
-        // 묶음을 키우면 든 것이 함께 커진다
-        c.runOnIdle { ie.sel = "g1" }; settle(); b = at("묶음 챙길 것"); val t1 = wide(ie, "todo:t1").first; drag(b.bottomRight, b.bottomRight + Offset(b.width * .5f, b.height * .5f)); assertEquals(t1 * 1.5f, wide(ie, "todo:t1").first, t1 * .08f); shot("ie-t-group"); c.runOnIdle { ie.sel = "g1"; ie.coloring = "g1" }; shot("ie-t-color")
+        val desk = IeumDesk(ie.now!!.things, ie.sizes); val p = desk.wires(ie.pan).first { it.first == "event:d" to "p" }.second.at(.5f); val o = ie.camera().on(p) + at("이음판").topLeft; c.runOnIdle { ie.sel = null; ie.cord = null }; settle(); c.onRoot().performTouchInput { click(o) }; settle(); assertNotNull(ie.cord); shot("ie-t-cord"); hit("이음 풀기"); assertEquals(n, ie.pan.lines.size)
+        // 그룹을 키우면 든 것이 함께 커진다
+        c.runOnIdle { ie.sel = "g1" }; settle(); b = at("그룹 챙길 것"); val t1 = wide(ie, "todo:t1").first; drag(b.bottomRight, b.bottomRight + Offset(b.width * .5f, b.height * .5f)); assertEquals(t1 * 1.5f, wide(ie, "todo:t1").first, t1 * .08f); shot("ie-t-group"); c.runOnIdle { ie.sel = "g1"; ie.coloring = "g1" }; shot("ie-t-color")
     }
 
     @Test fun `넣기에서 올가미로 오려 판에 놓는다`() = cut("p")
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 넣기에서 올가미로 오려 판에 놓는다`() = cut("t")
     private fun cut(k: String) {
         open(); c.runOnIdle { ie.open("i1"); ie.panel = Source.NOTE }; settle(); c.onAllNodesWithText("업무 회의").onLast().performClick(); settle(); label("1쪽 펼치기"); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("오려 올 쪽").fetchSemanticsNodes().isNotEmpty() }
-        c.onNodeWithText("이 쪽 통째로").assertExists(); hit("올가미"); val had = ie.pan.spots.keys.toSet()
+        c.onNodeWithText("이 쪽 통째로").assertExists(); c.onAllNodesWithText("올가미").onLast().performClick(); settle(); assertEquals(kr.itda.ui.ieum.Hand.MOVE, ie.hand); val had = ie.pan.spots.keys.toSet()
         // 쪽이 다 보이지 않아도 끝까지 끌면 따라 내려간다
         val n = c.onNodeWithContentDescription("오려 올 쪽"); val b = n.fetchSemanticsNode().let { it.boundsInRoot to it.size }; val far = b.first.height < b.second.height - 2
         n.performTouchInput { down(Offset(width * .5f, 20f)); for (i in 1..10) moveTo(Offset(width * (.5f + .04f * i), 20f + (b.first.height - 24f) * i / 10), 16) }; repeat(200) { c.mainClock.advanceTimeByFrame() }; c.waitForIdle(); shot("ie-$k-cutting")
@@ -281,11 +281,65 @@ class IeumScreenTest {
         for (x in listOf("event:d", "todo:t1", "p", "q", "w", "ph")) { fit(); press(x); assertEquals(x, 1, big()); assertNull(x, s.sheet); assertNull(ie.panel); shot("lk-$k-${x.substringBefore(':')}"); c.runOnIdle { ie.big = null }; settle() }
         // 사진은 두 번 톡톡 치면 더 커진다
         press("ph"); c.onNodeWithContentDescription("큰 그림").performTouchInput { doubleClick(Offset(width * .3f, height * .3f)) }; settle(); assertEquals("250%", c.onNodeWithContentDescription("큰 그림").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.StateDescription]); shot("lk-$k-zoom"); hit("설명 고치기"); assertEquals("ph", ie.naming); c.runOnIdle { ie.unname() }; settle()
-        // 꾹 누르면 고르기만 하고, 묶음도 고르기만 한다
+        // 꾹 누르면 고르기만 하고, 그룹도 고르기만 한다
         fit(); val o = ie.camera().on(IeumDesk(ie.now!!.things, ie.sizes).room(ie.pan, "x")!!.mid) + ie.desk.topLeft; c.onRoot().performTouchInput { down(o); advanceEventTime(700); up() }; settle(); assertEquals("x", ie.sel); assertEquals(0, big())
-        c.onNodeWithContentDescription("묶음 챙길 것").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(); assertEquals("g1", ie.sel); assertEquals(0, big())
+        c.runOnIdle { ie.sel = null }; settle(); c.onNodeWithContentDescription("그룹 챙길 것").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick); settle(); assertEquals("g1", ie.sel); assertEquals(0, big())
         // 마인드맵에서는 고른 가지를 한 번 더 누르면 크게 보인다
         c.runOnIdle { ie.sketch(); ie.adopt() }; settle(); assertTrue(ie.mapOn); fun leaf() = c.onAllNodes(hasContentDescription("가지 펌프 소음", substring = true)).onFirst().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         leaf(); settle(); assertEquals("memo:n2", ie.sel); assertEquals(0, big()); leaf(); settle(); assertEquals(1, big()); shot("lk-$k-map")
+    }
+
+    // ---- 여러 개 고르기와 그룹
+    private fun longOn(name: String) { val b = at(name).center; c.onRoot().performTouchInput { down(b); advanceEventTime(700) }; c.mainClock.advanceTimeBy(700); c.waitForIdle(); c.onRoot().performTouchInput { up() }; settle() }
+    private fun press(name: String) { val b = at(name).center; c.onRoot().performTouchInput { down(b); up() }; settle() }
+    /** 카드들을 둥글게 두른다 */
+    private fun rope(vararg names: String, live: String? = null) {
+        val l = names.map(::at); val x0 = l.minOf { it.left } - 14; val y0 = l.minOf { it.top } - 14; val x1 = l.maxOf { it.right } + 14; val y1 = l.maxOf { it.bottom } + 14
+        val p = listOf(Offset(x0, y0), Offset(x1, y0), Offset(x1, y1), Offset(x0, y1), Offset(x0, y0 + 9))
+        c.onRoot().performTouchInput { down(p[0]); p.zipWithNext().take(2).forEach { (a, b) -> for (i in 1..8) moveTo(a + (b - a) * (i / 8f), 16) } }; if (live != null) shot(live)
+        c.onRoot().performTouchInput { p.zipWithNext().drop(2).forEach { (a, b) -> for (i in 1..8) moveTo(a + (b - a) * (i / 8f), 16) }; up() }; settle()
+    }
+    @Test fun `휴대폰에서 올가미로 골라 그룹으로 만든다`() = group("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 올가미로 골라 그룹으로 만든다`() = group("t")
+    private fun group(k: String) {
+        open(); c.runOnIdle { ie.open("i1") }; settle(); c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 150f) }; settle()
+        // 올가미로 메모와 웹을 두른다
+        val memo = "카드 " + ie.title(ie.now!!["memo:n2"]!!); val web = "카드 작업 전 안전 확인"; hit("올가미"); assertEquals(kr.itda.ui.ieum.Hand.LASSO, ie.hand); shot("ie-$k-lasso"); rope(memo, web, live = "ie-$k-roping"); assertEquals(setOf("memo:n2", "w"), ie.many.toSet()); assertEquals(kr.itda.ui.ieum.Hand.MOVE, ie.hand); shot("ie-$k-many")
+        // 다른 카드를 누르면 더해지고 또 누르면 빠진다
+        press("카드 11시까지 끝내기"); assertEquals(3, ie.many.size); press("카드 11시까지 끝내기"); assertEquals(2, ie.many.size); assertNull(ie.big)
+        hit("정렬"); shot("ie-$k-tidy"); hit("왼쪽"); assertEquals(ie.pan.spots.getValue("memo:n2").x, ie.pan.spots.getValue("w").x); label("앞 메뉴"); hit("크기"); hit("폭 맞추기"); ie.pan.let { q -> val d = IeumDesk(ie.now!!.things, ie.sizes); assertEquals(d.size(q, "memo:n2").first, d.size(q, "w").first, .1f) }; shot("ie-$k-size"); label("앞 메뉴")
+        hit("그룹"); assertNotNull(ie.naming); c.onNodeWithContentDescription("이름").performTextInput("살펴볼 것"); hit("저장"); val g = ie.pan.groups.entries.first { it.key != "g1" }; assertEquals(setOf("memo:n2", "w"), g.value.toSet()); assertEquals("살펴볼 것", ie.now!!.things.getValue(g.key).text); assertEquals(g.key, ie.sel); shot("ie-$k-grouped")
+        // 접으면 카드가 숨고 펼치면 돌아온다
+        hit("접기"); assertTrue(g.key in ie.pan.shut); c.onAllNodesWithContentDescription(web).assertCountEquals(0); shot("ie-$k-shut"); hit("펼치기"); c.onAllNodesWithContentDescription(web).assertCountEquals(1)
+        c.onNodeWithText("줄 서기").performScrollTo(); hit("줄 서기"); assertTrue(g.key in ie.pan.rows); shot("ie-$k-rows"); c.runOnIdle { ie.sel = null }; settle()
+        // 줄 서는 그룹에 끌어다 넣으면 줄이 맞는다
+        val to = at("그룹 살펴볼 것").let { Offset(it.center.x, it.bottom - 14) }; val from = at("카드 11시까지 끝내기").center; c.onRoot().performTouchInput { down(from); for (i in 1..12) moveTo(from + (to - from) * (i / 12f), 20); up() }; settle()
+        assertTrue("x" in ie.pan.groups.getValue(g.key)); assertEquals(1, ie.pan.groups.getValue(g.key).map { ie.pan.spots.getValue(it).x }.toSet().size); shot("ie-$k-ranked")
+        assertEquals(ie.now, Ieum.read("i1", ie.now!!.name, ie.now!!.body(), ie.now!!.pinned, null, ie.now!!.made, ie.now!!.touched))
+        // 끝낸 뒤에는 누르면 예전처럼 크게 보인다
+        c.runOnIdle { ie.sel = null }; settle(); press("카드 점검표 가져오기"); assertNotNull(ie.big)
+    }
+    @Test fun `휴대폰에서 한꺼번에 잇고 선을 꾸민다`() = wires("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 한꺼번에 잇고 선을 꾸민다`() = wires("t")
+    private fun wires(k: String) {
+        open(); c.runOnIdle { ie.open("i1") }; settle(); c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 150f) }; settle()
+        val n = ie.pan.lines.size; longOn("카드 11시까지 끝내기"); assertEquals("x", ie.sel); press("카드 작업 전 안전 확인"); press("카드 절연저항은 1MΩ보다 커야 한다"); assertEquals(3, ie.many.size); hit("잇기"); shot("ie-$k-link"); hit("하나에 모두"); shot("ie-$k-star"); press("카드 작업 전 안전 확인"); assertEquals(n + 2, ie.pan.lines.size); assertTrue(ie.pan.lines.containsAll(listOf("w" to "x", "w" to "q")))
+        hit("잇기"); c.onNodeWithText("서로 이은 것 풀기").performScrollTo(); hit("서로 이은 것 풀기"); assertEquals(n, ie.pan.lines.size); hit("잇기"); hit("차례대로"); assertEquals(n + 2, ie.pan.lines.size); assertTrue(ie.pan.lines.takeLast(2).all { ie.pan.look(it).arrow }); c.runOnIdle { ie.sel = null }; settle()
+        // 선을 눌러 고친다
+        val w = IeumDesk(ie.now!!.things, ie.sizes).wires(ie.pan).first { it.first == "event:d" to "p" }; val o = at("이음판").topLeft + ie.camera().on(w.second.at(.5f)); c.onRoot().performTouchInput { down(o); up() }; settle(); assertEquals(w.first, ie.cord); shot("ie-$k-wire")
+        hit("굵기 2"); assertEquals(3, ie.pan.look(w.first).w); hit("실선"); hit("화살표"); assertTrue(ie.pan.look(w.first).let { it.dash && it.arrow }); hit("색"); shot("ie-$k-wirecolor"); label("분홍"); assertNotNull(ie.pan.look(w.first).color); label("앞 메뉴"); c.onNodeWithText("이름").performScrollTo(); hit("이름"); shot("ie-$k-wirename"); hit("근거"); assertEquals("근거", ie.pan.look(w.first).name); shot("ie-$k-dressed")
+        // 꾹 누르면 같은 쪽 선이 함께 골라진다
+        c.runOnIdle { ie.cord = null }; settle(); c.onRoot().performTouchInput { down(o); advanceEventTime(700) }; c.mainClock.advanceTimeBy(700); c.waitForIdle(); c.onRoot().performTouchInput { up() }; settle(); assertTrue("${ie.cords}", ie.cords.size > 1); shot("ie-$k-kin"); val had = ie.pan.lines.size; val m = ie.cords.size
+        c.onNodeWithText("이음 풀기").performScrollTo(); hit("이음 풀기"); assertEquals(had - m, ie.pan.lines.size); assertTrue(ie.pan.looks.keys.all { it in ie.pan.lines }); c.runOnIdle { ie.undo() }; settle(); assertEquals(had, ie.pan.lines.size); assertEquals("근거", ie.pan.look(w.first).name)
+        // 그룹 둘을 골라 선 하나로
+        c.runOnIdle { ie.choose(listOf("q", "w")); ie.bunch(); ie.unname(); ie.choose(listOf("q", "w", "todo:t1", "todo:t2")) }; settle(); hit("잇기"); val z = ie.pan.lines.size; hit("그룹끼리"); assertEquals(z + 1, ie.pan.lines.size); shot("ie-$k-bridge")
+    }
+    @Test fun `휴대폰에서 겹친 카드를 펼치고 모은다`() = spread("p")
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 겹친 카드를 펼치고 모은다`() = spread("t")
+    private fun spread(k: String) {
+        open(); c.runOnIdle { ie.open("i1"); ie.edit { i -> i.pan(0) { p -> p.copy(groups = emptyMap(), lines = emptyList(), spots = p.spots.keys.mapIndexed { n, x -> x to Pt(60f + n * 37 % 130, 40f + n * 46) }.toMap()) } }; ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 60f, 150f) }; settle(); val was = ie.pan.spots
+        c.onNodeWithText("펼치기").assertDoesNotExist(); hit("올가미"); shot("ie-$k-pile"); hit("펼치기"); val d = IeumDesk(ie.now!!.things, ie.sizes); val r = ie.pan.spots.keys.map { d.room(ie.pan, it)!! }; for (i in r.indices) for (j in 0 until i) assertFalse(r[i].near(r[j], 20f)); shot("ie-$k-open")
+        rope("카드 11시까지 끝내기"); assertEquals("x", ie.sel); c.runOnIdle { ie.choose(listOf("x", "q", "w")) }; settle(); hit("그룹"); c.onNodeWithContentDescription("이름").performTextInput("기준"); hit("저장"); assertEquals(kr.itda.ui.ieum.Hand.LASSO, ie.hand); assertNull(ie.sel); shot("ie-$k-again")
+        hit("모으기"); assertTrue(ie.pan.home.isEmpty()); assertEquals(1, ie.pan.groups.size); assertEquals(kr.itda.ui.ieum.Hand.MOVE, ie.hand); shot("ie-$k-gathered"); repeat(4) { c.runOnIdle { ie.undo() } }; settle(); assertEquals(was, ie.pan.spots)
     }
 }

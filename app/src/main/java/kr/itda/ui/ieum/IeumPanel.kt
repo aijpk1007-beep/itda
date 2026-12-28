@@ -171,7 +171,7 @@ fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Uni
         Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal", if (i.full && wide) 1100.dp else 720.dp) { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> IeumWeb(i, wide); Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
         if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
-            if (i.pick.size > 1) Quiet("묶어서 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
+            if (i.pick.size > 1) Quiet("그룹으로 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
         }
         if (!wide && !folded && !i.full) { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() }
     }
@@ -316,7 +316,7 @@ private fun ColumnScope.Write(i: IeumState, wide: Boolean) {
     LaunchedEffect(on, short) { if (on) { delay(60); seen.bringIntoView() } }
     Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).onFocusChanged { on = it.hasFocus }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(14.dp)) {
-            if (text.isEmpty()) T(if (kind == ThingKind.TODO) "할 일을 쓰세요" else "가지나 묶음의 제목", 16.sp, color = p.mut)
+            if (text.isEmpty()) T(if (kind == ThingKind.TODO) "할 일을 쓰세요" else "가지나 그룹의 제목", 16.sp, color = p.mut)
             BasicTextField(text, { text = it.replace("\n", " ") }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))
         }
         Go(null, "놓기", enabled = text.isNotBlank()) { i.place(listOf(i.written(kind, text.trim()))); text = "" }

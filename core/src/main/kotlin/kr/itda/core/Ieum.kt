@@ -48,8 +48,18 @@ typealias Sizes = (Thing) -> Pair<Float, Float>
 /** 폭을 정하면 글이 다시 접히는 카드의 높이까지 재는 것. [Sizes]와 함께 지닌다 */
 interface Folds { /** 폭이 [w]일 때 글이 다 보이는 높이. 그림처럼 글이 없으면 가장 작은 높이다 */ fun tall(t: Thing, w: Float): Float }
 
+/** 이은 선의 모습. [color]가 null이면 그룹의 색을 따라간다. [w]는 굵기 1, 2, 3이고 [arrow]는 뒤에 적은 카드 쪽에 붙는다 */
+data class Look(val color: Int? = null, val w: Int = 2, val dash: Boolean = false, val arrow: Boolean = false, val name: String = "")
+
 /** 판 한 장. 묶음은 자리를 따로 적지 않고 든 카드의 둘레로 정한다 */
-data class Pan(val name: String, val spots: Map<String, Pt> = emptyMap(), val lines: List<Pair<String, String>> = emptyList(), val groups: Map<String, List<String>> = emptyMap(), /** 주제의 가운데로 정한 카드 */ val mids: List<String> = emptyList(), /** 손으로 크기를 바꾼 카드 */ val dims: Map<String, Dim> = emptyMap()) {
+data class Pan(val name: String, val spots: Map<String, Pt> = emptyMap(), val lines: List<Pair<String, String>> = emptyList(), val groups: Map<String, List<String>> = emptyMap(), /** 주제의 가운데로 정한 카드 */ val mids: List<String> = emptyList(), /** 손으로 크기를 바꾼 카드 */ val dims: Map<String, Dim> = emptyMap(),
+    /** 모습을 바꾼 선. 없으면 처음 모습이다 */ val looks: Map<Pair<String, String>, Look> = emptyMap(), /** 접은 그룹 */ val shut: Set<String> = emptySet(), /** 든 카드가 알아서 줄을 서는 그룹 */ val rows: Set<String> = emptySet(),
+    /** 펼치기 전의 자리. 비어 있지 않으면 펼쳐 둔 판이다. 그때 있던 그룹의 번호도 든다 */ val home: Map<String, Pt> = emptyMap()) {
+    fun look(l: Pair<String, String>) = looks[l] ?: Look()
+    /** 접은 그룹에 들어서 보이지 않는 카드면 그 그룹 */
+    fun shown(id: String): String = if (shut.isEmpty() || id !in spots) id else groups.entries.firstOrNull { it.key in shut && id in it.value }?.key ?: id
+    /** 보이는 카드 */
+    val seen: List<String> get() = if (shut.isEmpty()) spots.keys.toList() else spots.keys.filter { shown(it) == it }
     operator fun contains(id: String) = id in spots || id in groups
     val empty get() = spots.isEmpty()
     fun groupOf(id: String) = groups.entries.firstOrNull { id in it.value }?.key
@@ -58,13 +68,14 @@ data class Pan(val name: String, val spots: Map<String, Pt> = emptyMap(), val li
     /** 이 카드와 건너서라도 이어진 모든 것 */
     fun reachOf(id: String): Set<String> = reach(id)
     /** 카드가 다른 것으로 바뀌었다. 자리와 이음은 그대로다 */
-    fun renamed(a: String, b: String): Pan { fun f(x: String): String { return if (x == a) b else x }; return copy(spots = spots.mapKeys { f(it.key) }, lines = lines.map { (x, y) -> f(x) to f(y) }, groups = groups.map { (g, l) -> f(g) to l.map(::f) }.toMap(), mids = mids.map(::f), dims = dims.mapKeys { f(it.key) }).tidy() }
+    fun renamed(a: String, b: String): Pan { fun f(x: String): String { return if (x == a) b else x }; return copy(spots = spots.mapKeys { f(it.key) }, lines = lines.map { (x, y) -> f(x) to f(y) }, looks = looks.mapKeys { (k, _) -> f(k.first) to f(k.second) }, home = home.mapKeys { f(it.key) }, groups = groups.map { (g, l) -> f(g) to l.map(::f) }.toMap(), mids = mids.map(::f), dims = dims.mapKeys { f(it.key) }).tidy() }
     fun without(id: String) = copy(spots = spots - id, groups = groups - id, lines = lines.filterNot { it.first == id || it.second == id }, mids = mids - id, dims = dims - id).let { p -> p.copy(groups = p.groups.mapValues { it.value - id }) }.tidy()
     /** 빈 묶음과 끊어진 선을 치운다 */
     fun tidy(): Pan {
         val g = groups.mapValues { (_, l) -> l.filter { it in spots } }.filterValues { it.isNotEmpty() }
         val seen = HashSet<Set<String>>()
-        return copy(groups = g, lines = lines.filter { (a, b) -> a != b && (a in spots || a in g) && (b in spots || b in g) && seen.add(setOf(a, b)) }, mids = mids.filter { it in spots || it in g }, dims = if (dims.keys.all { it in spots }) dims else dims.filterKeys { it in spots })
+        val left = lines.filter { (a, b) -> a != b && (a in spots || a in g) && (b in spots || b in g) && seen.add(setOf(a, b)) }
+        return copy(groups = g, lines = left, looks = looks.filterKeys { it in left }, shut = shut.filterTo(LinkedHashSet()) { it in g }, rows = rows.filterTo(LinkedHashSet()) { it in g }, home = home.filterKeys { it in spots || it in g }, mids = mids.filter { it in spots || it in g }, dims = if (dims.keys.all { it in spots }) dims else dims.filterKeys { it in spots })
     }
 }
 
@@ -148,7 +159,8 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
         fun row(vararg v: Any?) { append(v.joinToString("\t") { x -> x?.toString().orEmpty().replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "") }); append('\n') }
         row("v", 1)
         things.values.forEach { t -> row("t", t.id, t.kind.name, t.text, t.ref, t.pageId, t.page, if (t.doc) 1 else 0, t.area, t.from, t.ratio, t.color, t.label, t.ink.joinToString(";") { s -> s.joinToString(",") }); t.lines.forEach { l -> row("k", t.id, l.id, l.dx, l.dy, l.data) } }
-        pans.forEach { p -> row("p", p.name); p.spots.forEach { (k, v) -> row("s", k, v.x, v.y) }; p.lines.forEach { (a, b) -> row("l", a, b) }; p.groups.forEach { (k, l) -> row("g", k, *l.toTypedArray()) }; p.mids.forEach { row("m", it) }; p.dims.forEach { (k, d) -> row("z", k, d.w, d.h, d.k) } }
+        pans.forEach { p -> row("p", p.name); p.spots.forEach { (k, v) -> row("s", k, v.x, v.y) }; p.lines.forEach { (a, b) -> row("l", a, b) }; p.groups.forEach { (k, l) -> row("g", k, *l.toTypedArray()) }; p.mids.forEach { row("m", it) }; p.dims.forEach { (k, d) -> row("z", k, d.w, d.h, d.k) }
+            p.looks.forEach { (l, k) -> row("y", l.first, l.second, k.color, k.w, if (k.dash) 1 else 0, if (k.arrow) 1 else 0, k.name) }; p.shut.forEach { row("h", it) }; p.rows.forEach { row("w", it) }; p.home.forEach { (k, v) -> row("o", k, v.x, v.y) } }
         map?.let { m -> row("M", if (m.apart) 1 else 0); m.tree.walk { n, _, d -> row("n", d, n.it, n.label, if (n.out) 1 else 0) }; m.cross.forEach { (a, b) -> row("x", a, b) }
             m.seen.forEach { row("e", it) }; m.folded.forEach { row("f", it) }; m.unsure.forEach { row("u", it) } }
         desk.folders.forEach { row("F", it.id, it.name, it.parent) }; desk.items.forEach { row("I", it.ref, if (it.doc) 1 else 0, it.name, it.folder, it.at) }; desk.put.forEach { (k, v) -> row("P", k, v) }
@@ -180,6 +192,9 @@ data class Ieum(val id: String, val name: String, val things: Map<String, Thing>
                     "s" -> { val x = at(2).toFloatOrNull(); val y = at(3).toFloatOrNull(); if (x != null && y != null && x.isFinite() && y.isFinite()) last { it.copy(spots = it.spots + (at(1) to Pt(x, y))) } }
                     "l" -> last { it.copy(lines = it.lines + (at(1) to at(2))) }
                     "g" -> last { it.copy(groups = it.groups + (at(1) to c.drop(2))) }
+                    "y" -> last { it.copy(looks = it.looks + ((at(1) to at(2)) to Look(at(3).toIntOrNull(), (at(4).toIntOrNull() ?: 2).coerceIn(1, 3), at(5) == "1", at(6) == "1", at(7)))) }
+                    "h" -> last { it.copy(shut = it.shut + at(1)) }; "w" -> last { it.copy(rows = it.rows + at(1)) }
+                    "o" -> { val x = at(2).toFloatOrNull(); val y = at(3).toFloatOrNull(); if (x != null && y != null && x.isFinite() && y.isFinite()) last { it.copy(home = it.home + (at(1) to Pt(x, y))) } }
                     "m" -> last { it.copy(mids = it.mids + at(1)) }
                     "M" -> apart = at(1) == "1"
                     "n" -> { val d = at(1).toIntOrNull() ?: continue; val n = Open(at(2), opt(3), at(4) == "1"); while (path.size > d) path.removeAt(path.lastIndex); if (path.isEmpty()) { if (root == null) root = n } else path.last().kids += n; path += n }

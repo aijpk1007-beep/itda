@@ -2,7 +2,7 @@ package kr.itda.core
 
 /** 판의 카드 자리와 마인드맵의 모양을 셈한다. 카드의 크기는 화면에서 받는다 */
 class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) {
-    private fun kind(id: String) = things[id]?.kind
+    internal fun kind(id: String) = things[id]?.kind
     fun size(id: String): Pair<Float, Float> = things[id]?.let(size) ?: (0f to 0f)
     /** 손으로 바꾼 크기가 있으면 그것 */
     fun size(p: Pan, id: String): Pair<Float, Float> = p.dims[id]?.takeIf { kind(id) != ThingKind.INK }?.let { it.w to maxOf(it.h, tall(id, it.w, it.k)) } ?: size(id)
@@ -26,25 +26,26 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
     fun snap(p: Pan, ids: Set<String>, dx: Float, dy: Float, reach: Float): Snap {
         val l = ids.mapNotNull { room(p, it) }; if (l.isEmpty()) return Snap(dx, dy)
         val x0 = l.minOf { it.x }; val x1 = l.maxOf { it.right }; val y0 = l.minOf { it.y }; val y1 = l.maxOf { it.bottom }
-        val near = p.spots.keys.filter { it !in ids && kind(it) != ThingKind.INK }.mapNotNull { room(p, it) }
+        val near = p.seen.filter { it !in ids && kind(it) != ThingKind.INK }.mapNotNull { room(p, it) }
         fun best(mine: List<Float>, theirs: List<List<Float>>): Pair<Float, Float>? { var b: Pair<Float, Float>? = null; for (t in theirs) for (i in mine.indices) { val d = t[i] - mine[i]; if (kotlin.math.abs(d) <= reach && (b == null || kotlin.math.abs(d) < kotlin.math.abs(b!!.first))) b = d to t[i] }; return b }
         val sx = best(listOf(x0 + dx, (x0 + x1) / 2 + dx, x1 + dx), near.map { listOf(it.x, it.mid.x, it.right) }); val sy = best(listOf(y0 + dy, (y0 + y1) / 2 + dy, y1 + dy), near.map { listOf(it.y, it.mid.y, it.bottom) })
         return Snap(dx + (sx?.first ?: 0f), dy + (sy?.first ?: 0f), sx?.second, sy?.second)
     }
-    private fun labels(p: Pan) = p.groups.keys.mapNotNull { g -> things[g]?.label?.takeIf { it in p.spots }?.let { g to it } }.toMap()
+    internal fun labels(p: Pan) = p.groups.keys.mapNotNull { g -> things[g]?.label?.takeIf { it in p.spots }?.let { g to it } }.toMap()
     /** 카드나 묶음의 둘레 */
     fun room(p: Pan, id: String): Room? {
         p.spots[id]?.let { s -> val (w, h) = size(p, id); return Room(s.x, s.y, w, h) }
         val l = p.groups[id].orEmpty().mapNotNull { m -> p.spots[m]?.let { s -> val (w, h) = size(p, m); Room(s.x, s.y, w, h) } }; if (l.isEmpty()) return null
         var x = l.minOf { it.x } - 18; var y = l.minOf { it.y } - 50; var r = l.maxOf { it.right } + 18; var b = l.maxOf { it.bottom } + 18
+        if (id in p.shut) { r = x + maxOf(120f, size(id).first + 92); b = y + 50 }
         val name = things[id]?.label?.let { n -> p.spots[n]?.let { s -> val (w, h) = size(p, n); Room(s.x, s.y, w, h) } }
-        if (name != null) { x = minOf(x, name.x - 16); y = minOf(y, name.y - 8); r = maxOf(r, name.right + 14); b = maxOf(b, name.bottom + 12) } else r = maxOf(r, x + size(id).first + 40)
+        if (name != null) { x = minOf(x, name.x - 16); y = minOf(y, name.y - 8); r = maxOf(r, name.right + 14); b = maxOf(b, name.bottom + 12) } else r = maxOf(r, x + size(id).first + if (id in p.rows) 96 else 40)
         return Room(x, y, r - x, b - y)
     }
     /** 묶음까지 모두 담는 둘레 */
-    fun whole(p: Pan): Room? { val l = (p.spots.keys + p.groups.keys).mapNotNull { room(p, it) }; if (l.isEmpty()) return null; val x = l.minOf { it.x }; val y = l.minOf { it.y }; return Room(x, y, l.maxOf { it.right } - x, l.maxOf { it.bottom } - y) }
+    fun whole(p: Pan): Room? { val l = (p.seen + p.groups.keys).mapNotNull { room(p, it) }; if (l.isEmpty()) return null; val x = l.minOf { it.x }; val y = l.minOf { it.y }; return Room(x, y, l.maxOf { it.right } - x, l.maxOf { it.bottom } - y) }
     /** 이 자리에 있는 것. 카드가 묶음보다 먼저다 */
-    fun hit(p: Pan, at: Pt): String? = p.spots.keys.reversed().firstOrNull { room(p, it)?.has(at) == true } ?: p.groups.keys.reversed().firstOrNull { room(p, it)?.has(at) == true }
+    fun hit(p: Pan, at: Pt): String? = p.seen.reversed().firstOrNull { room(p, it)?.has(at) == true } ?: p.groups.keys.reversed().firstOrNull { room(p, it)?.has(at) == true }
 
     // ---- 놓기
     class Put(val pan: Pan, /** 새로 놓인 것 */ val placed: List<String>, /** 이어진 카드 */ val tied: String?)
@@ -59,7 +60,7 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
         val cell = new.map { id -> val (w, h) = size(p, id); val c = tall.indices.minBy { tall[it] }; val y = tall[c]; tall[c] += h + 16; wide[c] = maxOf(wide[c], w); c to y }
         val px = if (g != null) 18f else 0f; val py = if (g != null) 54f else 0f
         val w = wide.sum() + 16 * (n - 1) + px * 2; val h = tall.max() - 16 + py + if (g != null) 18f else 0f
-        val taken = (p.spots.keys + p.groups.keys).mapNotNull { room(p, it) }
+        val taken = (p.seen + p.groups.keys).mapNotNull { room(p, it) }
         fun free(x: Float, y: Float) = Room(x, y, w, h).let { r -> taken.none { it.near(r, 12f) } }
         val spot = when {
             tie != null -> {
@@ -210,7 +211,7 @@ class IeumDesk(private val things: Map<String, Thing>, private val size: Sizes) 
                 node.kids.forEach { k -> if (has(k.it)) return@forEach; val t = col(k, x0 + z.first + 80, y); tie(node.it, k.it); y += t.second }
                 if (mine) put(node.it, x0, maxOf(y0, minOf(y0 + 240, (y0 + y) / 2 - 40))) }
         }
-        return Spread(Pan(p.name, spots, lines, groups, mids, p.dims).tidy(), placed.distinct(), things + turned)
+        return Spread(p.copy(spots = spots, lines = lines, groups = groups, mids = mids).tidy(), placed.distinct(), things + turned)
     }
 
     /** 이은 것끼리 모아 줄을 맞춘다 */

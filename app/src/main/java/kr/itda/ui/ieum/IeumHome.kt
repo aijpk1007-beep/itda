@@ -113,6 +113,7 @@ internal fun Narrow(i: IeumState, modifier: Modifier, beside: Boolean, photos: (
 @Composable
 fun IeumOver(i: IeumState, span: androidx.compose.ui.unit.Dp) {
     i.naming?.let { NameThing(i, it) }
+    if (i.lining) NameLine(i)
     IeumLook(i)
 }
 
@@ -126,8 +127,8 @@ fun Thumb(i: IeumState, x: Ieum, modifier: Modifier) {
         val all = rooms.first ?: return@Canvas; val k = minOf(size.width / (all.w + 60), size.height / (all.h + 60)); val at = Offset((size.width - all.w * k) / 2 - all.x * k, (size.height - all.h * k) / 2 - all.y * k)
         withTransform({ translate(at.x, at.y); scale(k, k, Offset.Zero) }) {
             pan.groups.keys.forEach { g -> rooms.second[g]?.let { r -> drawRoundRect(p.hueSoft(x[g]?.color ?: 0), Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(20f)); drawRoundRect(p.hue(x[g]?.color ?: 0).copy(alpha = .5f), Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(20f), Stroke(1.dp.toPx() / k)) } }
-            pan.lines.forEach { (a, b) -> val u = rooms.second[a]?.mid; val w = rooms.second[b]?.mid; if (u != null && w != null) { val m = (u.x + w.x) / 2; drawPath(Path().apply { moveTo(u.x, u.y); cubicTo(m, u.y, m, w.y, w.x, w.y) }, p.mut.copy(alpha = .6f), style = Stroke(1.2.dp.toPx() / k)) } }
-            pan.spots.keys.forEach { c -> rooms.second[c]?.let { r -> val t = x[c] ?: return@let; val fill = when (t.kind) { ThingKind.EVENT, ThingKind.TODO, ThingKind.WORK -> p.calB; ThingKind.MEMO -> p.slip; ThingKind.TEXT -> p.tabsB[4]; ThingKind.INK -> Color.Transparent; ThingKind.PAGE, ThingKind.QUOTE -> if (t.web) p.tabsB[4] else if (t.doc) p.viewB else p.noteB; else -> p.homeB }
+            pan.lines.forEach { (a, b) -> val u = rooms.second[pan.shown(a)]?.mid; val w = rooms.second[pan.shown(b)]?.mid; if (u != null && w != null && u != w) { val m = (u.x + w.x) / 2; drawPath(Path().apply { moveTo(u.x, u.y); cubicTo(m, u.y, m, w.y, w.x, w.y) }, p.mut.copy(alpha = .6f), style = Stroke(1.2.dp.toPx() / k)) } }
+            pan.seen.forEach { c -> rooms.second[c]?.let { r -> val t = x[c] ?: return@let; val fill = when (t.kind) { ThingKind.EVENT, ThingKind.TODO, ThingKind.WORK -> p.calB; ThingKind.MEMO -> p.slip; ThingKind.TEXT -> p.tabsB[4]; ThingKind.INK -> Color.Transparent; ThingKind.PAGE, ThingKind.QUOTE -> if (t.web) p.tabsB[4] else if (t.doc) p.viewB else p.noteB; else -> p.homeB }
                 drawRoundRect(fill, Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(14f)); if (t.kind != ThingKind.INK) drawRoundRect(p.mut.copy(alpha = .35f), Offset(r.x, r.y), Size(r.w, r.h), CornerRadius(14f), Stroke(.8.dp.toPx() / k)) } }
         }
     }
@@ -185,18 +186,29 @@ fun ColumnScope.IeumTrashSheet(i: IeumState) {
 fun ColumnScope.IeumNameSheet(i: IeumState, id: String) { val x = i.all.firstOrNull { it.id == id } ?: return; Title("이음 이름"); Naming(x.name, false) { i.rename(id, it); i.s.sheet = null } }
 
 @Composable
-internal fun Naming(old: String, lines: Boolean, done: (String) -> Unit) {
+internal fun Naming(old: String, lines: Boolean, /** 비워도 된다 */ blank: Boolean = false, done: (String) -> Unit) {
     val p = LocalPalette.current; var v by remember { mutableStateOf(TextFieldValue(old, TextRange(0, old.length))) }; val f = remember { FocusRequester() }
     LaunchedEffect(Unit) { f.requestFocus() }
     BasicTextField(v, { v = if (lines) it else it.copy(text = it.text.replace("\n", " ")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).focusRequester(f).semantics { contentDescription = "이름" }.padding(14.dp), textStyle = TextStyle(p.ink, 17.sp), singleLine = !lines, maxLines = 8, cursorBrush = SolidColor(p.tabs[4]), keyboardOptions = if (lines) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done(v.text) }))
-    Go(null, "저장", Modifier.fillMaxWidth().padding(top = 12.dp), v.text.isNotBlank()) { done(v.text) }
+    Go(null, "저장", Modifier.fillMaxWidth().padding(top = 12.dp), blank || v.text.isNotBlank()) { done(v.text) }
 }
 /** 카드나 가지, 묶음의 글을 고친다 */
 @Composable
 private fun NameThing(i: IeumState, id: String) {
     val tight = kr.itda.ui.LocalSpace.current.let { it.short || it.low }; val p = LocalPalette.current; val t = i.now?.get(id) ?: return
     Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { i.unname() }.padding(if (tight) 6.dp else 20.dp), Alignment.TopCenter) { Column(Modifier.padding(top = if (tight) 0.dp else 60.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(22.dp)).background(p.bg).hold().verticalScroll(rememberScrollState()).padding(if (tight) 12.dp else 18.dp)) {
-        T(when (t.kind) { ThingKind.GROUP -> "묶음 이름"; ThingKind.MEMO -> "메모"; ThingKind.TODO -> "할 일"; ThingKind.PHOTO -> "설명"; else -> "가지 이름" }, 17.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold); Naming(if (t.own) t.text else if (t.kind == ThingKind.MEMO) i.s.memo(t.ref)?.text.orEmpty() else i.title(t), t.kind == ThingKind.MEMO) { i.name(id, it) } } }
+        T(when (t.kind) { ThingKind.GROUP -> "그룹 이름"; ThingKind.MEMO -> "메모"; ThingKind.TODO -> "할 일"; ThingKind.PHOTO -> "설명"; else -> "가지 이름" }, 17.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold); Naming(if (t.own) t.text else if (t.kind == ThingKind.MEMO) i.s.memo(t.ref)?.text.orEmpty() else i.title(t), t.kind == ThingKind.MEMO) { i.name(id, it) } } }
+}
+
+/** 이은 선에 붙이는 짧은 이름 */
+@Composable
+private fun NameLine(i: IeumState) {
+    val tight = kr.itda.ui.LocalSpace.current.let { it.short || it.low }; val p = LocalPalette.current; val l = i.cord ?: return
+    fun done(t: String) { i.dress { it.copy(name = t.trim().take(20)) }; i.lining = false }
+    Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기") { i.lining = false }.padding(if (tight) 6.dp else 20.dp), Alignment.TopCenter) { Column(Modifier.padding(top = if (tight) 0.dp else 60.dp).widthIn(max = 420.dp).clip(RoundedCornerShape(22.dp)).background(p.bg).hold().verticalScroll(rememberScrollState()).padding(if (tight) 12.dp else 18.dp)) {
+        T("선 이름", 17.sp, Modifier.padding(bottom = 10.dp), weight = FontWeight.Bold)
+        Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) { listOf("원인", "근거", "다음").forEach { t -> Quiet(t, soft = true) { done(t) } } }
+        Naming(i.pan.look(l).name, false, blank = true) { done(it) } } }
 }
 
 // ---- 판과 마인드맵

@@ -42,7 +42,7 @@ import kr.itda.ui.tap
 
 /** 파스텔 열두 가지를 여섯씩 두 줄로 */
 @Composable
-fun ColorDots(now: EventColor, modifier: Modifier = Modifier, onPick: (EventColor) -> Unit) = Column(modifier) {
+fun ColorDots(now: EventColor?, modifier: Modifier = Modifier, onPick: (EventColor) -> Unit) = Column(modifier) {
     val p = LocalPalette.current
     EventColor.entries.chunked(6).forEach { row ->
         Row(Modifier.fillMaxWidth()) {

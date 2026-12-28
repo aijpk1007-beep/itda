@@ -136,4 +136,56 @@ class IeumTest {
         val d = IeumDesk(mapOf("a" to Thing("a", ThingKind.MEMO, "글")), z); val p = d.resized(Pan("판", mapOf("a" to Pt(0f, 0f))), "a", 100f, 50f, false); assertEquals(100f to 100f, d.size(p, "a"))
         val q = d.resized(p, "a", 200f, 200f, true); assertEquals(200f to 200f, d.size(q, "a")); assertEquals(2f, q.dims["a"]!!.k)
     }
+
+    // ---- 여러 개 고르기와 그룹
+    private fun at(p: Pan, id: String) = desk.room(p, id)!!
+    private fun apart(p: Pan, l: List<String>) { for (i in l.indices) for (j in 0 until i) assertTrue(!at(p, l[i]).near(at(p, l[j]), 0f), "${l[i]} ${l[j]}") }
+    @Test fun `선의 모습과 접은 그룹과 펼친 자리를 적었다가 읽는다`() {
+        val p = pan.copy(looks = mapOf(("e" to "p") to Look(7, 3, true, true, "원인\t하나")), shut = setOf("g"), rows = setOf("g"), home = mapOf("x" to Pt(1f, 2.5f), "g" to Pt(0f, 0f))); val i = Ieum("i", "점검", all, listOf(p))
+        assertEquals(i, Ieum.read("i", "점검", i.body()))
+        // 0.1.38까지 적은 것에는 이런 줄이 없다. 그대로 읽히고 처음 모습이다
+        val old = Ieum("i", "점검", all, listOf(pan)); assertTrue(old.body().lines().none { it.take(2) in listOf("y\t", "h\t", "w\t", "o\t") }); Ieum.read("i", "점검", old.body()).pans[0].let { assertEquals(pan, it); assertEquals(Look(), it.look("e" to "p")) }
+        // 선과 그룹이 없어지면 함께 치운다
+        assertTrue(p.line("p", "e").tidy().looks.isEmpty()); p.without("g").let { assertTrue(it.shut.isEmpty() && it.rows.isEmpty()) }; assertEquals(7, p.renamed("p", "z").look("e" to "z").color)
+    }
+    @Test fun `여러 개를 정렬한다`() {
+        val l = desk.clumps(pan, listOf("p", "d", "x")); assertEquals(3, l.size)
+        desk.lined(pan, l, Tidy.LEFT).let { q -> assertEquals(setOf(300f), setOf(at(q, "p").x, at(q, "d").x, at(q, "x").x)); apart(q, listOf("p", "d", "x")); assertEquals(pan.spots["e"], q.spots["e"]) }
+        desk.lined(pan, l, Tidy.TOP).let { q -> assertEquals(setOf(0f), setOf(at(q, "p").y, at(q, "d").y, at(q, "x").y)); apart(q, listOf("p", "d", "x")) }
+        desk.lined(pan, l, Tidy.GAP).let { q -> val r = listOf("p", "d", "x").map { at(q, it) }.sortedBy { it.x }; assertEquals(r[1].x - r[0].right, r[2].x - r[1].right, .1f); assertEquals(at(pan, "x").y, at(q, "x").y) }
+        desk.lined(pan, l, Tidy.NEAT).let { q -> assertEquals(at(q, "p").x, at(q, "d").x); assertEquals(14f, at(q, "d").y - at(q, "p").bottom, .1f); assertEquals(at(q, "p").y, at(q, "x").y); apart(q, listOf("p", "d", "x")) }
+        // 그룹은 한 덩어리로 움직이고, 그룹만 골랐으면 든 카드를 맞춘다
+        val both = desk.clumps(pan, listOf("a", "b", "c", "x")); assertEquals(listOf("g", "x"), both.map { it.id }); desk.lined(pan, both, Tidy.TOP).let { q -> assertEquals(100f, q.spots.getValue("b").y - q.spots.getValue("a").y) }; assertEquals(listOf("a", "b", "c"), desk.clumps(pan, listOf("a", "b", "c")).map { it.id })
+    }
+    @Test fun `폭을 맞추고 처음 크기로 되돌린다`() {
+        val d = IeumDesk(all) { t -> when (t.id) { "p" -> 150f to 100f; "d" -> 260f to 50f; else -> 205f to 58f } }; val q = d.evened(pan, listOf("p", "d", "x"), false)
+        assertEquals(setOf(260f), listOf("p", "d", "x").map { d.size(q, it).first }.toSet()); assertEquals(100f * 260 / 150, d.size(q, "p").second, .1f); assertTrue(!d.room(q, "p")!!.near(d.room(q, "d")!!, 0f))
+        d.evened(pan, listOf("d", "x"), true).let { r -> assertEquals(d.size(r, "d").second, d.size(r, "x").second) }; assertTrue(d.plain(q, listOf("p", "d", "x")).dims.isEmpty())
+    }
+    @Test fun `하나에 모두, 차례대로, 그룹끼리 잇는다`() {
+        val p = pan.copy(lines = emptyList()); val l = desk.clumps(p, listOf("e", "p", "x")); assertEquals(setOf("e" to "p", "e" to "x"), desk.starred(p, l, "e").lines.toSet()); assertEquals(2, desk.starred(desk.starred(p, l, "e"), l, "e").lines.size)
+        desk.chained(p, l).let { q -> assertEquals(listOf("e" to "p", "p" to "x"), q.lines); assertTrue(q.look("e" to "p").arrow) }
+        val two = p.copy(groups = p.groups + ("h" to listOf("p", "d"))); val w = IeumDesk(all + ("h" to t("h", ThingKind.GROUP)), size); assertEquals(listOf("g" to "h"), w.bridged(two, w.clumps(two, listOf("a", "b", "c", "p", "d"))).lines)
+        assertEquals(3, pan.kin("e" to "p").size); assertEquals("g", pan.hueOf("e" to "g")); assertEquals("g", pan.hueOf("b" to "p")); assertNull(pan.hueOf("e" to "p"))
+        assertEquals(listOf("e" to "p"), desk.wires(pan, listOf("e", "p"), true)); assertEquals(4, desk.wires(pan, listOf("e", "a", "b", "c"), false).size)
+    }
+    @Test fun `접은 그룹은 이름만 남고 선은 그룹에서 나간다`() {
+        val q = pan.copy(shut = setOf("g")); assertEquals(listOf("e", "p", "d", "x"), q.seen); assertTrue(at(q, "g").h <= 50f); assertNotEquals("b", desk.hit(q, at(pan, "b").mid)); assertEquals("g", desk.hit(q, at(q, "g").mid))
+        val w = desk.wires(q); assertEquals(4, w.size); val b = w.first { it.first == "b" to "p" }.second; assertTrue(at(q, "g").has(b.from, 1f)); assertEquals(4, desk.wires(pan).size)
+        // 그룹 안에서만 이은 선은 숨는다
+        assertEquals(4, desk.wires(q.copy(lines = q.lines + ("a" to "c"))).size)
+    }
+    @Test fun `알아서 줄 서는 그룹은 넣고 빼도 줄이 맞는다`() {
+        val p = desk.ranked(pan.copy(rows = setOf("g")), pan); assertEquals(listOf(300f, 370f, 440f), listOf("a", "b", "c").map { p.spots.getValue(it).y })
+        val more = p.copy(spots = p.spots + ("x" to Pt(80f, 350f)), groups = mapOf("g" to listOf("a", "b", "c", "x"))); desk.ranked(more, p).let { q -> assertEquals(listOf("a", "x", "b", "c"), q.groups.getValue("g").sortedBy { q.spots.getValue(it).y }); assertEquals(1, q.groups.getValue("g").map { q.spots.getValue(it).x }.toSet().size); assertEquals(Pt(0f, 300f), q.spots["a"]); assertEquals(q, desk.ranked(q, q)) }
+        // 그룹을 통째로 옮기면 옮긴 자리에 선다
+        val gone = p.copy(spots = p.spots.mapValues { (k, v) -> if (k in "abc") Pt(v.x + 50, v.y + 9) else v }); assertEquals(gone, desk.ranked(gone, p))
+    }
+    @Test fun `펼치면 겹치지 않고 모으면 그룹끼리 모인다`() {
+        val l = listOf("e", "p", "d", "a", "b", "c", "x"); val pile = Pan("판 1", l.mapIndexed { n, k -> k to Pt(n * 30f, n * 24f % 90) }.toMap()); val o = desk.opened(pile, 1.2f); apart(o, l); assertEquals(pile.spots, o.home); assertEquals(o, desk.opened(o, 1.2f))
+        val g = o.copy(groups = mapOf("g" to listOf("a", "c"))); val q = desk.gathered(g, 1.2f); assertTrue(q.home.isEmpty()); apart(q, listOf("e", "p", "d", "b", "x", "g")); assertEquals(q.spots.getValue("a").x, q.spots.getValue("c").x)
+        assertTrue(desk.whole(q)!!.let { it.w * it.h } < desk.whole(o)!!.let { it.w * it.h }); assertEquals(q, desk.gathered(q, 1.2f))
+        // 자리가 똑같이 겹쳐도 떨어진다
+        val same = Pan("판 1", l.associateWith { Pt(5f, 5f) }); apart(desk.opened(same, 2.6f), l)
+    }
 }
