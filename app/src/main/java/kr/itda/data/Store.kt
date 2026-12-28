@@ -237,6 +237,11 @@ enum class Bright(val label: String) { AUTO("기기 따라"), LIGHT("밝게"), D
 /** Home의 오늘에서 끌 수 있는 칸 */
 enum class HomePart(val label: String) { MEMO("메모"), DDAY("다가오는 D-day"), IEUM("하던 이음"), TODO("할 일"), LEFT("못 끝낸 것"), NEXT("다가오는 일정") }
 
+/** 인터넷에서 말을 찾는 곳 */
+enum class Seek(val label: String, val home: String, val url: String) {
+    NAVER("네이버", "https://m.naver.com", "https://m.search.naver.com/search.naver?query="), GOOGLE("구글", "https://www.google.com", "https://www.google.com/search?q="), DAUM("다음", "https://m.daum.net", "https://m.search.daum.net/search?q=")
+}
+
 /** 이음 탭의 설정과, 이음을 다른 탭에 보이는 방식 */
 data class TiePrefs(
     val cal: TieWay = TieWay.BODY, /** 할 일만 볼지, 이은 것을 모두 볼지 */ val calAll: Boolean = false,
@@ -247,6 +252,7 @@ data class TiePrefs(
     /** 이음판에서 쓴 메모를 Home에도 보인다 */ val memoHome: Boolean = false,
     /** 태블릿에서 넣기 패널의 폭 */ val room: Int = 368,
     /** 이음판의 카드를 누르면 바로 크게 보인다. 끄면 고르기만 하고, 고른 카드를 한 번 더 눌러야 크게 보인다 */ val big: Boolean = true,
+    /** 인터넷을 펴면 먼저 열 주소. 비면 빈 화면이다 */ val site: String = "", /** 주소가 아닌 말을 찾을 곳 */ val seek: Seek = Seek.NAVER,
 )
 
 /** 캘린더 보기 설정 */
@@ -317,7 +323,8 @@ data class ViewPrefs(
                 TiePrefs().let { d ->
                     fun way(k: String, x: TieWay) = getString(k, null)?.let { n -> TieWay.entries.firstOrNull { it.name == n } } ?: x
                     TiePrefs(way("tieCal", d.cal), getBoolean("tieCalAll", d.calAll), way("tieNote", d.note), getBoolean("tieNoteAll", d.noteAll), way("tieView", d.view), getBoolean("tieViewAll", d.viewAll),
-                        getBoolean("iePanel", d.panel), getBoolean("ieLeft", d.left), getBoolean("ieWeb", d.web), getBoolean("ieMap", d.mapFirst), getBoolean("ieApart", d.apart), getBoolean("ieWhole", d.fit), getBoolean("ieMemoHome", d.memoHome), getInt("ieRoom", d.room), getBoolean("ieBig", d.big))
+                        getBoolean("iePanel", d.panel), getBoolean("ieLeft", d.left), getBoolean("ieWeb", d.web), getBoolean("ieMap", d.mapFirst), getBoolean("ieApart", d.apart), getBoolean("ieWhole", d.fit), getBoolean("ieMemoHome", d.memoHome), getInt("ieRoom", d.room), getBoolean("ieBig", d.big),
+                        getString("ieSite", d.site)!!, Seek.entries.firstOrNull { it.name == getString("ieSeek", null) } ?: d.seek)
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
@@ -333,7 +340,7 @@ data class ViewPrefs(
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
-            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big) }
+            putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name) }
         putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(","))
     }.apply()
 }

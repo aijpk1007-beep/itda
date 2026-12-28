@@ -21,6 +21,8 @@ import kr.itda.ui.ieum.Source
 import kr.itda.ui.ieum.shared
 import kr.itda.ui.ieum.lookup
 import kr.itda.ui.ieum.webBox
+import kr.itda.ui.ieum.webHome
+import androidx.compose.ui.test.performTextClearance
 import kr.itda.ui.ieum.webAddress
 import kr.itda.ui.ieum.webAllowed
 import kr.ocrnote.ui.note.NotesModel
@@ -184,6 +186,16 @@ class IeumScreenTest {
         label("넣기 펴기"); assertEquals(Source.NOTE, ie.panel); shot("ie-t-back"); c.onNodeWithContentDescription("넣기 펴기").assertDoesNotExist()
         c.onNodeWithContentDescription("넣기 폭 바꾸기").performTouchInput { down(center); repeat(20) { moveBy(Offset(40f, 0f), 16) }; up() }; settle(); assertNull(ie.panel)
         label("넣기 펴기"); assertEquals(Source.NOTE, ie.panel)
+    }
+    /** 홈을 정하면 인터넷을 펼 때 그곳이 먼저 열리고, 찾는 곳도 바뀐다 */
+    @Test @Config(qualifiers = "ko-rKR-w390dp-h1400dp-port-320dpi") fun `인터넷 홈과 찾는 곳을 정한다`() {
+        assertEquals("https://example.com", webHome("example.com")); assertNull(webHome("펌프 점검")); assertTrue(webAddress("펌프", kr.itda.data.Seek.GOOGLE)!!.startsWith("https://www.google.com/search?q="))
+        val s = open(); c.runOnIdle { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))); ie.open("i1"); ie.turnDesk(false); ie.panel = Source.NET }; settle(); assertNull(ie.url); shot("ie-p-home0")
+        hit("홈 화면과 찾는 곳 정하기"); hit("직접"); c.onNodeWithContentDescription("홈으로 쓸 주소").performTextInput("example.com/start"); hit("이 주소로 정하기"); assertEquals("https://example.com/start", s.prefs.ties.site); shot("ie-p-home1")
+        c.runOnIdle { ie.panel = null; s.setting = null }; settle(); c.runOnIdle { ie.panel = Source.NET }; settle(); assertEquals("https://example.com/start", ie.url); shot("ie-p-home2")
+        c.onNodeWithContentDescription("찾을 말이나 주소").performTextClearance(); c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); settle(); assertEquals("https://example.com/pump", ie.url)
+        label("인터넷 홈"); assertEquals("https://example.com/start", ie.url)
+        s.prefs.save(c.activity); val kept = kr.itda.data.ViewPrefs.load(c.activity).ties; assertEquals(s.prefs.ties.site, kept.site); assertEquals(s.prefs.ties.seek, kept.seek)
     }
     /** 웹에서 찾은 자리는 화면 안으로 자르고, 끌어 온 글은 주소와 제목으로 나눈다 */
     @Test fun `웹에서 든 것의 자리와 이름`() {

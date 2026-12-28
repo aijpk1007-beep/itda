@@ -58,6 +58,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kr.itda.core.Thing
+import kr.itda.data.Seek
+import kr.itda.ui.cal.SetTab
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.size
 import kr.itda.core.ThingKind
 import kr.itda.ui.Glyph
 import kr.itda.ui.IconTap
@@ -65,11 +69,15 @@ import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
 
 /** 적은 것이 주소면 그 주소, 아니면 찾기 주소. http는 https로 올린다 */
-fun webAddress(text: String): String? {
+fun webAddress(text: String, seek: Seek = Seek.NAVER): String? {
     val t = text.trim(); if (t.isEmpty()) return null
     val url = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE); val bare = Regex("^[\\w-]+(\\.[\\w-]+)+(:\\d+)?(/\\S*)?$")
-    return when { url.matches(t) -> "https://" + t.substringAfter("://"); bare.matches(t) && !t.first().isDigit() -> "https://$t"; else -> "https://m.search.naver.com/search.naver?query=" + Uri.encode(t) }
+    return when { url.matches(t) -> "https://" + t.substringAfter("://"); bare.matches(t) && !t.first().isDigit() -> "https://$t"; else -> seek.url + Uri.encode(t) }
 }
+/** 찾은 결과를 보는 쪽인지. 주소 대신 찾은 말을 그대로 둔다 */
+private fun found(url: String) = Seek.entries.any { url.startsWith(it.url.substringBefore('?')) }
+/** 홈으로 삼을 주소. 주소가 아닌 말이면 없다 */
+fun webHome(text: String): String? = webAddress(text)?.takeIf { !it.startsWith(Seek.NAVER.url) }
 /** 웹 화면이 갈 수 있는 곳. 다른 앱을 여는 주소와 기기 안의 파일은 막는다 */
 fun webAllowed(url: String?) = url != null && url.startsWith("https://", true)
 fun webHost(url: String) = Uri.parse(url).host.orEmpty().removePrefix("www.").removePrefix("m.")
@@ -84,10 +92,16 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
         Go(Glyph.WEB, "켜기") { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))) }
         T("켜지 않아도 돼요. 쓰던 브라우저에서 공유를 누르고 it:da를 고르면 ‘모은 것’에 들어와요.", 14.sp, Modifier.padding(top = 14.dp), p.mut)
     }; return }
-    var word by remember { mutableStateOf(i.url?.let { if ("search.naver.com" in it) "" else webHost(it) }.orEmpty()) }; var view by remember { mutableStateOf<WebView?>(null) }; var url by remember { mutableStateOf(i.url) }; var title by remember { mutableStateOf("") }
+    var word by remember { mutableStateOf((i.url ?: s.prefs.ties.site).let { if (found(it)) "" else webHost(it) }) }; var view by remember { mutableStateOf<WebView?>(null) }; var url by remember { mutableStateOf(i.url ?: s.prefs.ties.site.takeIf(::webAllowed)) }; var fore by remember { mutableStateOf(false) }; var title by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }; var bad by remember { mutableStateOf<String?>(null) }; var cut by remember { mutableStateOf(false) }; var take by remember { mutableStateOf(false) }; var sel by remember { mutableStateOf<Rect?>(null) }; var free by remember { mutableStateOf(false) }; var live by remember { mutableStateOf(false) }; var loop by remember { mutableStateOf(emptyList<Offset>()) }; val scope = rememberCoroutineScope(); val context = LocalContext.current
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
-    fun go(t: String) { val a = webAddress(t) ?: return; focus.clearFocus(); bad = null; url = a; i.url = a; view?.loadUrl(a) }
+    LaunchedEffect(Unit) { if (i.url == null) i.url = url }
+    fun go(t: String) { val a = webAddress(t, s.prefs.ties.seek) ?: return; focus.clearFocus(); bad = null; url = a; i.url = a; view?.loadUrl(a) }
+    fun blank() { url = null; i.url = null; word = ""; fore = false; view?.loadUrl("about:blank"); view?.clearHistory() }
+    /** 정해 둔 홈으로 간다. 정하지 않았으면 빈 화면이다 */
+    fun home() { val h = s.prefs.ties.site; focus.clearFocus(); if (webAllowed(h)) { word = webHost(h); go(h) } else blank() }
+    /** 지금 보는 곳을 홈으로 삼는다 */
+    fun settle() { val was = s.prefs.ties.site; val u = url ?: return; s.set(s.prefs.copy(ties = s.prefs.ties.copy(site = u))); s.notice = kr.itda.ui.cal.Notice("지금 보는 곳을 홈으로 정했어요") { s.set(s.prefs.copy(ties = s.prefs.ties.copy(site = was))) } }
     fun thing(kind: ThingKind) = Thing.web(i.newId(), url!!, title.ifBlank { webHost(url!!) }, webHost(url!!)).copy(kind = kind)
     DisposableEffect(Unit) { val f = { if (cut) { cut = false; sel = null; true } else if (take) { take = false; true } else if (url != null && view?.canGoBack() == true) { view?.goBack(); true } else false }; i.webBack = f; onDispose { if (i.webBack === f) i.webBack = null; i.away = false } }
     LaunchedEffect(url, cut, take, bad, i.full) { i.away = false }
@@ -109,17 +123,20 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
         Yield(i, 1) { Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = if (url == null) 14.dp else 4.dp, end = 10.dp), Arrangement.spacedBy(if (one) 4.dp else 0.dp), Alignment.CenterVertically) {
             if (url != null && !solo && (cut || take)) Row(Modifier.weight(1f).padding(start = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { acts(); if (!cut) IconTap(Glyph.CLOSE, "가져오기 접기", size = 16.dp, box = 42.dp) { take = false } }
             else if (!(one && cut)) {
-            if (url != null) IconTap(Glyph.LEFT, "앞 화면", size = 18.dp, box = 42.dp) { if (view?.canGoBack() == true) view?.goBack() else { url = null; i.url = null; word = ""; view?.loadUrl("about:blank"); view?.clearHistory() } }
-            Find(word, "찾을 말이나 주소", Modifier.weight(1f), { go(word) }) { word = it }
-            if (url != null) IconTap(Glyph.LOOP, if (busy) "여는 중" else "새로 고침", size = 18.dp, box = 42.dp, color = if (busy) p.tabs[4] else p.ink) { bad = null; view?.reload() }
-            if (url != null && !solo) Quiet("가져오기", soft = true) { focus.clearFocus(); take = true }
+            if (url != null) IconTap(Glyph.LEFT, "앞 화면", size = 18.dp, box = 38.dp) { if (view?.canGoBack() == true) view?.goBack() else blank() }
+            if (url != null && fore) IconTap(Glyph.RIGHT, "다음 화면", size = 18.dp, box = 38.dp) { view?.goForward() }
+            if (url != null) Home(::home, ::settle)
+            val kept = url?.let { if (found(it)) null else webHost(it) }
+            Find(word, "찾을 말이나 주소", Modifier.weight(1f), { go(word) }, url != null, if (url == null) null else ({ if (word.isNotEmpty() && kept != null && word != kept) IconTap(Glyph.CLOSE, "지우기", size = 14.dp, box = 36.dp) { word = "" }
+                else IconTap(Glyph.LOOP, if (busy) "여는 중" else "새로 고침", size = 17.dp, box = 36.dp, color = if (busy) p.tabs[4] else p.ink) { bad = null; view?.reload() } })) { word = it }
+            if (url != null && !solo) Quiet("가져오기", Modifier.padding(start = 6.dp), soft = true) { focus.clearFocus(); take = true }
             }
             if (one) acts(); if (solo) FullTap(i, wide)
         } }
-        if (url == null) Column(Modifier.padding(horizontal = 18.dp)) { Say("찾는 말은 네이버로 나가요. 주소를 적으면 그 사이트로 바로 가요."); Say("글 제목이나 사진을 꾹 눌러 끌면 판에 놓여요."); Say("쓰던 브라우저에서 공유를 누르고 it:da를 골라도 ‘모은 것’에 들어와요.") }
+        if (url == null) Column(Modifier.padding(horizontal = 18.dp)) { Say("찾는 말은 ${s.prefs.ties.seek.label}에서 찾아요. 주소를 적으면 그 사이트로 바로 가요."); Say("글 제목이나 사진을 꾹 눌러 끌면 판에 놓여요."); Say("쓰던 브라우저에서 공유를 누르고 it:da를 골라도 ‘모은 것’에 들어와요."); Quiet("홈 화면과 찾는 곳 정하기", soft = true) { s.setting = SetTab.TIE } }
         Box(Modifier.weight(1f).fillMaxWidth().steady(i, LocalBig.current)) {
             // 다른 탭에 가 있는 동안에는 웹 화면을 돌리지 않는다
-            if (url != null && s.tab == 4) Browser({ view = it; it?.loadUrl(url!!) }, { u, t -> if (webAllowed(u)) { url = u; i.url = u; word = if ("search.naver.com" in u!!) word else webHost(u) }; if (t != null) title = t }, { busy = it }, { i.away = it }, lift) { bad = it }
+            if (url != null && s.tab == 4) Browser({ view = it; it?.loadUrl(url!!) }, { u, t -> if (webAllowed(u)) { url = u; i.url = u; word = if (found(u!!)) word else webHost(u) }; if (t != null) title = t; fore = view?.canGoForward() == true }, { busy = it }, { i.away = it }, lift) { bad = it }
             if (bad != null) Box(Modifier.fillMaxSize().background(p.bg).padding(24.dp), Alignment.TopCenter) { T(bad!!, 15.sp, color = p.mut) }
             if (cut) Box(Modifier.fillMaxSize().semantics { contentDescription = "오려 올 화면" }.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val o = d.position; sel = null; loop = listOf(o); live = true
                 while (true) { val c = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; c.consume(); val t = Offset(c.position.x.coerceIn(0f, size.width.toFloat()), c.position.y.coerceIn(0f, size.height.toFloat())); if (free) loop = loop + c.trail().map { Offset(it.x.coerceIn(0f, size.width.toFloat()), it.y.coerceIn(0f, size.height.toFloat())) }; sel = (if (free) Rect(loop.minOf { it.x }, loop.minOf { it.y }, loop.maxOf { it.x }, loop.maxOf { it.y }) else Rect(minOf(o.x, t.x), minOf(o.y, t.y), maxOf(o.x, t.x), maxOf(o.y, t.y))).takeIf { it.width > 40 && it.height > 40 }; if (!c.pressed) break }; live = false } }
@@ -129,6 +146,12 @@ fun IeumWeb(i: IeumState, wide: Boolean) {
         if (solo && !one) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically, acts)
     }
 }
+/** 홈. 꾹 누르면 지금 보는 곳이 홈이 된다 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Home(go: () -> Unit, keep: () -> Unit) { val view = androidx.compose.ui.platform.LocalView.current
+    Box(Modifier.size(38.dp).combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onLongClickLabel = "지금 보는 곳을 홈으로", onLongClick = { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); keep() }, onClick = go).semantics { contentDescription = "인터넷 홈" }, Alignment.Center) { kr.itda.ui.Icon(Glyph.HOUSE, 19.dp) } }
+
 /**
  * 아래로 읽으면 줄을 비키고, 위로 올리거나 맨 위에 닿으면 돌려놓는다. 손가락이 닿아 있는 동안에는 바꾸지 않는다.
  * 그때 바꾸면 화면이 손가락 밑에서 움직여 글이 떨린다

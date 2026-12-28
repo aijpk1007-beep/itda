@@ -288,12 +288,12 @@ private fun Books(i: IeumState, wide: Boolean, doc: Boolean) {
 fun Material.place() = Place(noteId, pageId, page, title, textbook, area)
 
 @Composable
-internal fun Find(v: String, hint: String, modifier: Modifier = Modifier, done: (() -> Unit)? = null, change: (String) -> Unit) {
+internal fun Find(v: String, hint: String, modifier: Modifier = Modifier, done: (() -> Unit)? = null, /** 돋보기 없이 적을 자리를 넓힌다 */ slim: Boolean = false, end: (@Composable () -> Unit)? = null, change: (String) -> Unit) {
     val p = LocalPalette.current
-    Row(modifier.fillMaxWidth().padding(vertical = 5.dp).height(46.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Icon(Glyph.FIND, 17.dp, p.mut)
+    Row(modifier.fillMaxWidth().padding(vertical = 5.dp).height(46.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).padding(start = 12.dp, end = if (slim) 2.dp else 12.dp), Arrangement.spacedBy(if (slim) 2.dp else 8.dp), Alignment.CenterVertically) {
+        if (!slim) Icon(Glyph.FIND, 17.dp, p.mut)
         Box(Modifier.weight(1f), Alignment.CenterStart) { if (v.isEmpty()) T(hint, 15.sp, color = p.mut, lines = 1); BasicTextField(v, change, Modifier.fillMaxWidth().semantics { contentDescription = hint }, textStyle = TextStyle(p.ink, 15.sp), singleLine = true, cursorBrush = SolidColor(p.tabs[4]), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = if (done == null) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Go), keyboardActions = if (done == null) androidx.compose.foundation.text.KeyboardActions.Default else androidx.compose.foundation.text.KeyboardActions(onGo = { done() })) }
-        if (v.isNotEmpty()) IconTap(Glyph.CLOSE, "지우기", size = 14.dp, box = 34.dp) { change("") }
+        if (end != null) end() else if (v.isNotEmpty()) IconTap(Glyph.CLOSE, "지우기", size = 14.dp, box = 34.dp) { change("") }
     }
 }
 

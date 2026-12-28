@@ -136,12 +136,25 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("이음판에서 쓴 메모", "메모장 Home") { One("이음판에서 쓴 메모") { Segments(listOf(false to "이음판에만", true to "Home에도 보이기"), t.memoHome, Modifier.fillMaxWidth(), true) { tie(t.copy(memoHome = it)) } } },
             SettingItem("넣기 자리", "가져오기 패널 왼쪽 오른쪽") { One("넣기 자리 (태블릿)") { Segments(listOf(true to "왼쪽", false to "오른쪽"), t.left, Modifier.fillMaxWidth(), true) { tie(t.copy(left = it)) } } },
             SettingItem("인터넷", "브라우저 웹") { Flip("인터넷", t.web, "여는 쪽의 주소와 찾는 말만 그 사이트로 나가요. 노트와 일정은 나가지 않아요") { tie(t.copy(web = it)) } },
+            SettingItem("인터넷 홈 화면", "홈페이지 네이버 구글 다음 주소 브라우저") { One("인터넷 홈 화면") { WebHome(t.site, i.url) { tie(t.copy(site = it)) } } },
+            SettingItem("인터넷에서 찾는 곳", "검색 네이버 구글 다음 브라우저") { One("인터넷에서 찾는 곳") { Segments(kr.itda.data.Seek.entries.map { it to it.label }, t.seek, Modifier.fillMaxWidth(), true) { tie(t.copy(seek = it)) } } },
             SettingItem("이음을 열면", "처음 화면 판 마인드맵") { One("이음을 열면") { Segments(listOf(false to "판", true to "마인드맵"), t.mapFirst, Modifier.fillMaxWidth(), true) { tie(t.copy(mapFirst = it)) } } },
             SettingItem("주제가 여러 개면", "마인드맵 하나로") { One("주제가 여러 개면") { Segments(listOf(true to "주제마다 따로", false to "하나로 모으기"), t.apart, Modifier.fillMaxWidth(), true) { tie(t.copy(apart = it)) } } },
             SettingItem("휴대폰은 전체 크기로 열기", "확대") { Flip("휴대폰은 전체 크기로 열기", t.fit, "끄면 마지막에 만지던 카드를 읽을 수 있는 크기로 열어요") { tie(t.copy(fit = it)) } },
         )
     }
 }
+/** 인터넷을 펴면 먼저 열 곳. 잘 쓰는 곳에서 고르거나 주소를 적는다 */
+@Composable
+private fun WebHome(site: String, seen: String?, set: (String) -> Unit) { val p = LocalPalette.current; val known = kr.itda.data.Seek.entries.map { it.home }
+    var own by remember { mutableStateOf(site.isNotEmpty() && site !in known) }; var word by remember(site) { mutableStateOf(if (site in known) "" else site.removePrefix("https://")) }; val good = kr.itda.ui.ieum.webHome(word)
+    Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp)) {
+        Segments(listOf("" to "없음") + kr.itda.data.Seek.entries.map { it.home to it.label } + listOf("own" to "직접"), if (own) "own" else site, Modifier.fillMaxWidth(), true) { own = it == "own"; if (!own) set(it) }
+        if (own) { kr.itda.ui.ieum.Find(word, "홈으로 쓸 주소", done = { good?.let(set) }) { word = it }
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { kr.itda.ui.ieum.Quiet(if (good != null && good == site) "정했어요" else "이 주소로 정하기", soft = good != null) { good?.let(set) }
+                if (seen != null && seen != site) kr.itda.ui.ieum.Quiet("지금 보던 곳", soft = true) { set(seen) } } }
+        T("인터넷에서 집 단추를 누르면 이곳으로 가요. 집 단추를 꾹 누르면 보고 있는 곳이 홈이 돼요.", 13.sp, color = p.mut)
+    } }
 private fun look(i: IeumState, at: TieAt) = SettingItem("이음 보이기", "표시 옆에 숨기기") { One("이음 보이기") { Column { TieChoice(i, at) } } }
 
 /** 메인탭의 차례. 그림을 옆으로 끌면 비켜나고, 손을 떼면 그대로 놓인다 */
