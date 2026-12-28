@@ -249,8 +249,8 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
             var shown by remember { mutableStateOf(false) }; LaunchedEffect(cam) { var last = -1f; snapshotFlow { cam.zoom }.collect { if (last > 0 && it != last && !cam.whole) shown = true; last = it } }; LaunchedEffect(shown, cam.zoom) { if (shown) { delay(2600); shown = false } }
             if (shown) ZoomBar(cam, Modifier.align(Alignment.TopStart).padding(10.dp)) { cam.fit(desk.whole(pan), 30f, 90f) }
             if (i.hand == Hand.MOVE && i.sel == null && i.cord == null && !busy && i.tying == null && (i.panel == null || wide)) Edges(cam, desk, pan, !hint)
-            if (i.panel == null || wide) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                if (hint && !pan.empty && i.hand == Hand.MOVE && i.sel == null) T("누르면 고르고, 끌면 움직이고, 점을 끌면 이어져요", 13.5.sp, Modifier.shadow(6.dp, RoundedCornerShape(13.dp)).background(p.bg).tap("알겠어요") { learnt() }.padding(horizontal = 14.dp, vertical = 9.dp), p.ink)
+            if ((i.panel == null || wide) && !kr.itda.ui.LocalSpace.current.short) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                if (hint && !kr.itda.ui.LocalSpace.current.low && !pan.empty && i.hand == Hand.MOVE && i.sel == null) T("누르면 고르고, 끌면 움직이고, 점을 끌면 이어져요", 13.5.sp, Modifier.shadow(6.dp, RoundedCornerShape(13.dp)).background(p.bg).tap("알겠어요") { learnt() }.padding(horizontal = 14.dp, vertical = 9.dp), p.ink)
                 if (i.hand == Hand.PEN && pen != null) OcrNoteTheme(p.dark) { pen.Bar(Modifier.widthIn(max = 900.dp).fillMaxWidth()) }
                 Dock(i, wide, beside)
             }

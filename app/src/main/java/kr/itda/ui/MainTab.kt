@@ -127,7 +127,7 @@ fun MainBar(tab: Int, /** 탭을 놓는 차례 */ order: List<Int>, open: Boolea
             Modifier.padding(start = shift + if (wide) 310.dp else 54.dp).height(64.dp).alpha(shown).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (title != null) T(title.first, 18.sp, Modifier.widthIn(max = if (wide) 420.dp else (this@BoxWithConstraints.maxWidth - room - 54.dp - 14.dp - with(density) { used.toDp() }).coerceAtLeast(72.dp)).tap("이름 바꾸기", onClick = title.second).padding(vertical = 12.dp), weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1)
+            if (title != null) T(title.first, 18.sp, Modifier.widthIn(max = if (wide) (this@BoxWithConstraints.maxWidth - shift - 310.dp - 16.dp - with(density) { used.toDp() }).coerceIn(0.dp, 420.dp) else (this@BoxWithConstraints.maxWidth - room - 54.dp - 14.dp - with(density) { used.toDp() }).coerceAtLeast(72.dp)).tap("이름 바꾸기", onClick = title.second).padding(vertical = 12.dp), weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1)
             else Text(TabNames[tab], color = p.ink, style = TextStyle(fontSize = 23.sp, fontStyle = if (tab == 4) FontStyle.Normal else FontStyle.Italic, letterSpacing = (-.6).sp), maxLines = 1)
             if (!wide && title == null) Icon(Glyph.DOWN, 15.dp, p.mut)
         }

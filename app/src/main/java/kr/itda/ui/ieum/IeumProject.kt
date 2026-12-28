@@ -121,19 +121,23 @@ fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, pen: BoardPen?, p
         }
     }
     DisposableEffect(i.id) { notes.worked = { w -> if (i.deskOn && i.now?.desk?.get(w.note) != null) i.did("‘${i.brief(w.title)}’에 ${w.what}", w.note, w.page, w.doc) }; onDispose { notes.worked = null } }
+    val space = kr.itda.ui.LocalSpace.current; val back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    // 파일을 늘 펴 둘 만큼 넓지 않으면 위에 잠깐 덮는다
+    val dock = wide && span >= 720.dp && !space.low
     val lead: @Composable () -> Unit = {
-        val on = if (wide) side else i.files
-        Row(Modifier.padding(start = 6.dp, end = 4.dp).height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) p.tabsB[4] else p.s2).tap(if (on) "파일 접기" else "파일 펴기") { if (wide) side = !side else i.files = !i.files }.semantics { contentDescription = if (on) "파일 접기" else "파일 펴기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.SIDE, 20.dp, if (on) p.tabs[4] else p.ink); if (wide) T("파일", 14.sp, color = if (on) p.tabs[4] else p.ink, weight = FontWeight.Medium) }
+        val on = if (dock) side else i.files
+        if (space.low && wide) { kr.itda.ui.BackTile("뒤로", p.tabs[4], p.tabsB[4], Modifier.padding(start = 6.dp)) { back?.onBackPressed() }; Pair2(listOf(true to "책상", false to "판"), true, p.tabs[4], Modifier.padding(start = 6.dp)) { i.turnDesk(it) } }
+        Row(Modifier.padding(start = 6.dp, end = 4.dp).height(44.dp).clip(RoundedCornerShape(13.dp)).background(if (on) p.tabsB[4] else p.s2).tap(if (on) "파일 접기" else "파일 펴기") { if (dock) side = !side else i.files = !i.files }.semantics { contentDescription = if (on) "파일 접기" else "파일 펴기" }.padding(horizontal = 11.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.SIDE, 20.dp, if (on) p.tabs[4] else p.ink); if (wide) T("파일", 14.sp, color = if (on) p.tabs[4] else p.ink, weight = FontWeight.Medium) }
     }
     val at = if (i.noteOnly) 2 else if (r.both) 1 else 0
     val views: @Composable () -> Unit = { Pair2(listOf(0 to "문서", 1 to "나란히", 2 to "노트"), at, if (at == 2) p.note else p.view, Modifier.padding(horizontal = if (wide) 6.dp else 2.dp)) { v ->
         when (v) { 0 -> { i.noteOnly = false; r.both = false }; 2 -> i.noteOnly = true
             else -> { i.noteOnly = false; if (doc == null) i.s.notice = Notice("먼저 볼 문서를 펴세요") else { if (note != null && board == null) { r.besideNote(note, doc); if (notes.document?.note?.id != note) notes.openSoon(note) }; r.both = true } } }
     } }
-    val doors = remember(i, wide, side, i.files, at, doc, note, p, board) { DeskDoors(lead, views, board, if (wide) i::turnBeside else null) }
+    val doors = remember(i, wide, dock, space.low, side, i.files, at, doc, note, p, board) { DeskDoors(lead, views, board, if (wide) i::turnBeside else null) }
     val reading = !i.noteOnly && doc != null && r.bookId == doc && !r.home; val import = deskImport(r, reading); SideEffect { i.importPdf = import }
     Row(Modifier.fillMaxSize()) {
-        val tree = if (wide && side) (if (span < 900.dp) 252.dp else 288.dp) else 0.dp
+        val tree = if (dock && side) (if (span < 900.dp) 252.dp else 288.dp) else 0.dp
         if (tree > 0.dp) Tree(i, notes, Modifier.width(tree).fillMaxHeight())
         val config = LocalConfiguration.current; val left = (span - tree).value.toInt()
         val fit = remember(config, left) { Configuration(config).apply { if (tree > 0.dp) { screenWidthDp = left } } }
@@ -143,14 +147,14 @@ fun DeskScreen(i: IeumState, notes: NotesModel, wide: Boolean, pen: BoardPen?, p
             else { Blank(doors, doc != null, "볼 문서를 펴세요", "원본은 Viewer에 그대로 있어요", listOf(Triple(Glyph.PDF, "휴대폰에서 PDF 불러오기", import), Triple(Glyph.BOOK, "Viewer에서 꺼내기") { i.s.sheet = Sheet.DeskPick(true) })) }
         } }
     }
-    if (!wide && i.files) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("파일 접기") { i.files = false }) { Tree(i, notes, Modifier.width(minOf(320.dp, span - 48.dp)).fillMaxHeight().shadow(14.dp).hold()) }
+    if (!dock && i.files) Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("파일 접기") { i.files = false }) { Tree(i, notes, Modifier.width(minOf(320.dp, span - 48.dp)).fillMaxHeight().shadow(14.dp).hold()) }
     IeumOver(i, span)
 }
 /** 문서와 나란히 편 이음판. 머리줄은 옆에 편 노트와 같다 */
 @Composable
 private fun BoardPane(i: IeumState, modifier: Modifier, close: () -> Unit, choose: () -> Unit, photos: () -> Unit) = Column(modifier) {
     val p = LocalPalette.current; val x = i.now ?: return@Column
-    Row(Modifier.fillMaxWidth().height(48.dp).background(if (p.dark) Color(0xff343b46) else Color(0xffe4e8ef)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (!kr.itda.ui.LocalSpace.current.fold) Row(Modifier.fillMaxWidth().height(48.dp).background(if (p.dark) Color(0xff343b46) else Color(0xffe4e8ef)).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).height(48.dp).tap("옆에 펼 것 고르기", onClick = choose), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.BRANCH, 18.dp, p.tabs[4]); T("이음판", 15.sp, weight = FontWeight.Bold, lines = 1); Icon(Glyph.DOWN, 13.dp, p.mut) }
         IconTap(Glyph.UNDO, "판 되돌리기", size = 20.dp, box = 46.dp, color = if (i.canUndo) p.ink else p.mut.copy(alpha = .4f)) { i.undo() }
         IconTap(Glyph.REDO, "판 다시 하기", size = 20.dp, box = 46.dp, color = if (i.canRedo) p.ink else p.mut.copy(alpha = .4f)) { i.redo() }
@@ -208,6 +212,7 @@ private fun Tree(i: IeumState, notes: NotesModel, modifier: Modifier) {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Segments(listOf(false to "파일", true to "한 일"), log, Modifier.weight(1f), true) { log = it }
                 IconTap(Glyph.ADD, "이 프로젝트에 새로 만들기", size = 22.dp, color = p.tabs[4]) { i.s.sheet = Sheet.DeskAdd() }
+                if (kr.itda.ui.LocalSpace.current.low && LocalConfiguration.current.screenWidthDp >= 600) IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { i.s.sheet = Sheet.IeumMenu(x.id) }
             }
             if (log) Done(i, notes, Modifier.weight(1f)) else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
                 line("", 0, Glyph.BRANCH, p.tabs[4], "이음판", end = "카드 ${x.pans.sumOf { it.spots.size }}") { i.files = false; i.turnDesk(false) }

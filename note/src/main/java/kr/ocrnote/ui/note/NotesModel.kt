@@ -1033,6 +1033,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     // 공책 안 찾기 상태. 공책을 닫아도 검색어는 남겨 둔다.
     internal val finder = NoteFinder()
+    /** 치고 있는 커서의 자리(쪽 좌표). 화면이 따라간다 */
+    var caret by mutableStateOf<Caret?>(null)
 
     // 발췌 만들기: 대상이 정해지면 태그 고르기 창이 뜬다.
     internal var excerptTarget by mutableStateOf<Pair<String, Picked>?>(null)

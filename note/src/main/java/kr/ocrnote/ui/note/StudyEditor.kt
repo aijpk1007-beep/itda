@@ -222,6 +222,8 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
     LaunchedEffect(doc.note.id) {
         val ink = root.ink
         ink.text = doc.sheets.none { it.page.pdfId != null } && when (ink.opening) { WriteFirst.AUTO -> phone && !inPane; WriteFirst.TEXT -> true; WriteFirst.PEN -> false }
+        // 다른 자리로 옮겨 편 것이면 치던 글을 마친다. 키보드가 문서를 가리지 않는다
+        if (root.editing != null) root.clearSelection()
         if (ink.text && doc.sheets.all { it.isBlank() }) { ink.exitSpecial(); ink.erasing = false; root.write() }
     }
     val other = partner.document.takeIf { root.paired }

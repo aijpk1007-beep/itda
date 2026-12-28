@@ -263,7 +263,7 @@ fun BoxScope.BottomSheet(open: Boolean, onClose: () -> Unit, content: @Composabl
         BoxWithConstraints(contentAlignment = Alignment.BottomCenter) {
             val far = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
             Column(
-                Modifier.offset { IntOffset(0, drag.roundToInt()) }.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * .88f)
+                Modifier.offset { IntOffset(0, drag.roundToInt()) }.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * if (LocalSpace.current.let { it.short || it.low }) .98f else .88f)
                     .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).hold().padding(horizontal = 18.dp),
             ) {
                 Box(

@@ -123,6 +123,9 @@ internal fun Photo(file: File, limit: Int = 1600, linkedPng: Boolean = false) {
     )
 }
 
+/** 커서의 자리(쪽 좌표) */
+data class Caret(val pageId: String, val x: Float, val top: Float, val bottom: Float, val at: Int)
+
 /** 옆 패널을 접기 전의 너비를 기억한다 */
 private class Stay(var room: androidx.compose.ui.unit.Dp, var width: androidx.compose.ui.unit.Dp, var zoom: Float, var whole: Boolean) { var hold: androidx.compose.ui.unit.Dp? = null }
 
@@ -130,7 +133,8 @@ internal enum class PageView(val label: String) { SINGLE("한 쪽"), DOUBLE("두
 
 @Composable
 internal fun Pages(doc: Document, model: NotesModel, shield: @Composable BoxScope.() -> Unit) {
-    val mode = model.pageView
+    // 옆에 편 좁은 칸에서는 두 쪽을 나란히 놓지 않는다. 고른 보기는 그대로 남는다
+    val mode = model.pageView.let { if (it == PageView.DOUBLE && LocalPane.current != null) PageView.CONTINUOUS else it }
     key(mode) { PageRows(doc, model, mode, shield) }
 }
 
@@ -154,7 +158,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         val first = list.firstVisibleItemIndex * columns
         val active = model.current.takeIf { it in first until first + columns } ?: first
         val page = sheets.getOrNull(active)?.page ?: return
-        prefs.edit().putString("$id.view", mode.name).putString("$id.page", page.id).putInt("$id.y", list.firstVisibleItemScrollOffset)
+        prefs.edit().putString("$id.view", model.pageView.name).putString("$id.page", page.id).putInt("$id.y", list.firstVisibleItemScrollOffset)
             .putInt("$id.x", horizontal.value).putFloat("$id.zoom", zoom).putBoolean("$id.whole", whole).apply()
     }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { saveView() }
@@ -294,6 +298,24 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 }
             }
         }
+        // 커서가 가려지면 보이는 자리로 옮긴다. 글을 치거나 키보드가 올라올 때만이고, 손으로 넘긴 자리는 건드리지 않는다
+        val caret = model.caret
+        LaunchedEffect(caret, width, constraints.maxHeight) {
+            if (caret == null) return@LaunchedEffect
+            val index = doc.sheets.indexOfFirst { it.page.id == caret.pageId }; if (index < 0) return@LaunchedEffect
+            withFrameNanos { }
+            val room = constraints.maxHeight; val factor = with(density) { width.toPx() } / doc.sheets[index].page.width
+            val low = minOf(with(density) { 56.dp.toPx() }, room * .3f); val high = minOf(with(density) { 20.dp.toPx() }, room * .12f)
+            val item = list.layoutInfo.visibleItemsInfo.find { it.index == index / columns }
+            if (item == null) list.scrollToItem(index / columns, maxOf(0, (caret.bottom * factor - room + low).toInt()))
+            else {
+                val y = item.offset - list.layoutInfo.viewportStartOffset
+                val under = y + caret.bottom * factor - (room - low); val over = y + caret.top * factor - high
+                if (under > 0) list.dispatchRawDelta(minOf(under, over)) else if (over < 0) list.dispatchRawDelta(over)
+            }
+            val x = with(density) { (margin + (width + 6.dp) * (index % columns)).toPx() } + caret.x * factor - horizontal.value; val side = with(density) { 32.dp.toPx() }
+            if (x > constraints.maxWidth - side) horizontal.dispatchRawDelta(x - constraints.maxWidth + side) else if (x < side / 2) horizontal.dispatchRawDelta(x - side)
+        }
         val bring = model.tables.bring
         LaunchedEffect(bring, width) {
             if (bring == null) return@LaunchedEffect
@@ -354,7 +376,7 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
                 horizontal.dispatchRawDelta((horizontal.value + center.x) * factor - pan.x)
                 list.dispatchRawDelta((list.firstVisibleItemScrollOffset + center.y - list.layoutInfo.beforeContentPadding) * factor - pan.y)
             } }
-            PhonePaperLayer(model, !model.ink.text && !model.locked, bottom = 60.dp)
+            PhonePaperLayer(model, !model.ink.text && !model.locked, bottom = 60.dp, always = !kr.itda.ui.LocalSpace.current.fold)
         }
         shield()
         BackChip(model.cameFrom, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp), gone = { model.cameFrom = null }) { model.scrollTo = it }
@@ -535,6 +557,9 @@ internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: Notes
                 keyboard?.show()
             }
             val end = field.selection.end
+            val line = measured?.takeIf { it.layoutInput.text.length == field.text.length && pending == null }?.getCursorRect(end.coerceAtMost(field.text.length))
+            LaunchedEffect(line, end, field.text, scale, e.x, e.y) { if (line != null) model.caret = Caret(page.id, e.x + scale.points(line.left), e.y + scale.points(line.top), e.y + scale.points(line.bottom), end) }
+            DisposableEffect(e.id) { onDispose { if (model.caret?.pageId == page.id) model.caret = null } }
             measured?.takeIf { writing && field.selection.collapsed && end > 0 && end <= it.layoutInput.text.length && field.text[end - 1] == '/' && (end == 1 || field.text[end - 2] == '\n') && (end == field.text.length || field.text[end] == '\n') }?.let {
                 val r = it.getCursorRect(end)
                 SlashMenu(model, e, end, IntOffset(0, r.bottom.roundToInt() + 6)) { java.time.LocalTime.now().hour + 1 }

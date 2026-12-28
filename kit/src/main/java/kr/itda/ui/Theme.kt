@@ -78,3 +78,11 @@ val LocalBarBack = staticCompositionLocalOf { false }
 val LocalBarRoom = staticCompositionLocalOf { 0.dp }
 /** 휴대폰에서 메인탭을 펼친 동안 그 자리의 단추를 가린다 */
 val LocalBarOpen = staticCompositionLocalOf { false }
+
+/**
+ * 지금 화면에 남은 자리. 기종 이름이 아니라 폭과 높이로 정한다.
+ * [low]는 눕힌 휴대폰처럼 세로가 낮은 화면, [short]는 키보드가 올라와 세로가 좁아진 때,
+ * [fold]는 그때 쪽이나 패널에 글을 쓰고 있어 위의 줄을 접은 때다
+ */
+data class Space(val low: Boolean = false, val short: Boolean = false, val fold: Boolean = false)
+val LocalSpace = androidx.compose.runtime.compositionLocalOf { Space() }

@@ -74,7 +74,7 @@ fun WorkEntry(s: CalState, w: WorkDraft, keyboard: Boolean) {
         if (w.isNew) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 14.dp, end = 14.dp, top = 4.dp)) {
             RecordKind.entries.forEach { k -> Small(k.label, r.kind == k) { focus.clearFocus(); s.workKind(k) } }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+        FormBody(focused && keyboard, { WorkPicker(s, w, base, ::field) }) {
             // 이름
             val hint = when (r.kind) { RecordKind.LEAVE -> "무슨 휴가인가요?"; RecordKind.TRAINING -> "무슨 교육인가요?"; else -> "어디로, 무슨 일로 가나요?" }
             val pick = when (r.kind) { RecordKind.LEAVE -> if (w.free) null else WorkField.KIND; RecordKind.COVER, RecordKind.SWAP -> WorkField.SHIFT; RecordKind.OVERTIME -> WorkField.END; else -> null }
@@ -146,8 +146,6 @@ fun WorkEntry(s: CalState, w: WorkDraft, keyboard: Boolean) {
             if (w.isNew && r == w.from) s.work(r.day)?.records.orEmpty().forEach { o -> Line(Glyph.PEN, "넣은 복무: ${o.title}", { s.openWork(o.day, o.kind, o.id) }) { T("고치기", 14.sp, color = p.cal) } }
             if (!w.isNew) Line(Glyph.TRASH, "기록 지우기", { focus.clearFocus(); s.dropRecord(w.from) }, p.sun) {}
         }
-        // 글을 쓰는 동안에는 자판이 이 자리를 쓴다
-        if (!(focused && keyboard)) WorkPicker(s, w, base, ::field)
     }
 }
 

@@ -253,6 +253,9 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
     val spread = wide && flat && !both && !r.window
     var origin by remember { mutableStateOf(Offset.Zero) }
     val p = LocalPalette.current
+    val folded = kr.itda.ui.LocalSpace.current.fold
+    val ime = WindowInsets.ime; val dense = LocalDensity.current; val keys by remember(ime, dense) { derivedStateOf { root.typing && ime.getBottom(dense) > 0 } }
+    var tall by remember { mutableIntStateOf(600) }
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         val menus = @Composable {
@@ -283,20 +286,25 @@ fun ViewerScreen(r: Reader, wide: Boolean) {
             }
             AnimatedVisibility(!r.full, enter = slideInVertically(tween(220)) { -it } + fadeIn(tween(160)), exit = slideOutVertically(tween(220)) { -it } + fadeOut(tween(200))) {
                 Column(Modifier.onSizeChanged { high = with(density) { it.height.toDp() } }) {
-                    Column(Modifier.background(p.bg).hold()) { ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready); if (r.finding) FindBar(r, hits, seeking, side) }
-                    Row { Column(Modifier.weight(1f).background(p.bg).hold()) { menus() }; if (side) Spacer(Modifier.width(room)) }
+                    Column(Modifier.background(p.bg).hold()) { if (!folded) ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready); if (r.finding) FindBar(r, hits, seeking, side) }
+                    Row { Column(Modifier.weight(1f).background(p.bg).hold()) { if (!folded) menus() }; if (side) Spacer(Modifier.width(room)) }
                 }
             }
         } else Column(Modifier.fillMaxSize()) {
-            ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready)
+            if (!folded) ReadHeader(r, doc, wide, side, outside, ::toNote, ::ready)
             if (r.finding) FindBar(r, hits, seeking, side)
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 8.dp, end = 8.dp).clip(RoundedCornerShape(16.dp))) {
-                    menus()
+                    if (!folded && !(keys && !flat)) menus()
                     val stage = @Composable { m: Modifier -> Stage(r, doc, m, spread, wide, byPage, outside, target, recent, { x, n -> attach(x, n) }, ::pickNote, ::ready, 0.dp) }
                     val note = @Composable { m: Modifier -> if (beside != null) beside.pane(m.clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)), { r.mode = ReadMode.BOOK }, ::pickNote) else CompositionLocalProvider(LocalDropPages provides drops) { NotePane(r, m, Modifier, null, { r.mode = ReadMode.BOOK }, ::pickNote) } }
                     if (flat) Row(Modifier.weight(1f)) { stage(Modifier.weight(1f).fillMaxHeight()); Spacer(Modifier.width(6.dp)); note(Modifier.weight(1f).fillMaxHeight()) }
-                    else { stage(Modifier.weight(1f).fillMaxWidth()); Spacer(Modifier.height(6.dp)); note(Modifier.weight(1f).fillMaxWidth()) }
+                    else {
+                        // 위아래로 편 채 글을 치면 쓰는 쪽이 넓어진다. 좁으면 문서를 잠깐 접었다가 키보드가 내려가면 그 자리로 돌려놓는다
+                        val away = folded && !r.finding
+                        stage(if (away) Modifier.weight(.001f).fillMaxWidth().layout { m, c -> val it = m.measure(c.copy(minHeight = tall, maxHeight = tall)); layout(it.width, 0) { } } else Modifier.weight(if (keys) .7f else 1f).fillMaxWidth().onSizeChanged { if (!keys) tall = it.height })
+                        if (!away) Spacer(Modifier.height(6.dp)); note(Modifier.weight(1f).fillMaxWidth())
+                    }
                 }
             }
         }
@@ -422,6 +430,7 @@ private fun Stage(r: Reader, doc: Document, modifier: Modifier, spread: Boolean,
             Box(Modifier.height(44.dp).clip(RoundedCornerShape(12.dp)).tap { r.leaveStops(true) }.semantics(mergeDescendants = true) { contentDescription = "보던 곳으로 돌아가기" }.padding(horizontal = 10.dp), Alignment.Center) { T("돌아가기", 14.sp, weight = FontWeight.Medium, lines = 1) }
             BarTap(Glyph.CLOSE, "표시 넘겨 보기 끝내기") { r.leaveStops(false) }
         }
+        else if (kr.itda.ui.LocalSpace.current.fold && !r.finding) Unit
         else if (!r.full) PagePillRead(r, doc, wide, ready, Modifier.align(Alignment.BottomCenter))
         // 메뉴가 없을 때도 몇 쪽인지는 보인다
         else Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).height(40.dp).tap("목차와 쪽 보기") { r.sheet = ReadSheet.Contents }.padding(horizontal = 14.dp), Alignment.Center) {

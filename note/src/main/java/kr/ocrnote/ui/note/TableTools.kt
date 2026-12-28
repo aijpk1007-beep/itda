@@ -203,6 +203,10 @@ private fun CellField(desk: TableDesk, e: Element, g: Grid, at: Grid.Spot, scale
     fun dp(v: Float) = with(density) { scale.screen(v).toDp() }
     fun sp(v: Float) = with(density) { scale.screen(v).toSp() }
     val b = g.box(at.row, at.col)
+    // 치는 칸이 키보드에 가리지 않게 쪽이 따라간다
+    val spot = desk.typing?.spot?.pageId
+    LaunchedEffect(spot, value.text, b.x, b.y, b.h) { if (spot != null) desk.model.caret = Caret(spot, e.x + b.x + b.w / 2, e.y + b.y, e.y + b.y + b.h, value.selection.end) }
+    DisposableEffect(spot) { onDispose { if (desk.model.caret?.pageId == spot) desk.model.caret = null } }
     BasicTextField(value, { value = it; desk.typed(it.text) }, Modifier.offset { IntOffset(scale.screen(e.x + b.x).roundToInt(), scale.screen(e.y + b.y).roundToInt()) }
         .width(maxOf(dp(b.w), 90.dp)).heightIn(min = maxOf(dp(b.h), 30.dp)).background(Color.White).border(2.dp, tint).padding(horizontal = dp(6 * u), vertical = dp(3 * u))
         .focusRequester(focus).onFocusChanged { if (it.isFocused) had = true else if (had) desk.stopTyping() }.semantics { contentDescription = "칸에 글 쓰기" },

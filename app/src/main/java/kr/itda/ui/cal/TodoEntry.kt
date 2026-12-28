@@ -63,7 +63,7 @@ fun TodoEntry(s: CalState, d: TodoDraft, keyboard: Boolean) {
     fun save() { focus.clearFocus(); if (s.saveTask() && t.ringAt() != null) ask() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         FormTop(s, null, Form.TODO, "넣기", ::save)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+        FormBody(focused && keyboard, { TodoPicker(s, d, ::field) }) {
             BasicTextField(d.text, { v -> s.writeTodo(v.replace("\n", "").take(80)) }, Modifier.fillMaxWidth().focusRequester(first).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "할 일 적기" },
                 textStyle = TextStyle(p.ink, 22.sp, FontWeight.Bold), cursorBrush = SolidColor(p.cal), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { save() },
@@ -90,8 +90,6 @@ fun TodoEntry(s: CalState, d: TodoDraft, keyboard: Boolean) {
             if (t.time != null && d.before != null) Line(Glyph.CLOCK, "크게 울리기", { s.changeTodo { it.copy(loud = !it.loud) }; ask() }) { T(if (d.loud) "켬" else "끔", 14.sp, color = if (d.loud) p.cal else p.mut, weight = if (d.loud) FontWeight.Bold else FontWeight.Normal) }
             Line(Glyph.CALENDAR, "반복", { field(TodoField.REPEAT) }) { T(t.repeat.label, 14.sp, color = if (t.repeat == TodoRepeat.NONE) p.mut else p.cal) }
         }
-        // 글을 쓰는 동안에는 자판이 이 자리를 쓴다
-        if (!(focused && keyboard)) TodoPicker(s, d, ::field)
     }
     LaunchedEffect(d.id) { if (d.quick) runCatching { first.requestFocus() } }
 }

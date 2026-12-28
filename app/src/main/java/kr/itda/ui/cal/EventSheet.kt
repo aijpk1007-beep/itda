@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -79,7 +80,7 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
     fun save() { focus.clearFocus(); s.save() }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         FormTop(s, if (!d.isNew) "일정 고치기" else if (d.memoId != null || d.material != null) "새 일정" else null, Form.EVENT, if (d.isNew) "넣기" else "고치기", ::save)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)) {
+        FormBody(typing, { Picker(s, d, ::field) }) {
             val face = kr.itda.core.emojiOf(e.name); var choosing by remember(e.id) { mutableStateOf(false) }
             if (choosing) androidx.compose.material3.ModalBottomSheet({ choosing = false }, sheetState = androidx.compose.material3.rememberModalBottomSheetState(true), containerColor = p.bg) {
                 kr.itda.ui.EmojiPicker(face, Modifier.padding(horizontal = 18.dp).padding(bottom = 20.dp)) { x -> s.change { it.copy(name = kr.itda.core.withEmoji(x, it.name)) }; choosing = false }
@@ -125,8 +126,19 @@ fun EventSheet(s: CalState, d: Draft, keyboard: Boolean, askNotify: () -> Unit) 
                 }
             }
         }
-        // 글을 쓰는 동안에는 자판이 이 자리를 쓴다
-        if (!typing) Picker(s, d, ::field)
+    }
+}
+
+/** 적는 곳과 고르는 판. 글을 쓰는 동안에는 자판이 판의 자리를 쓴다. 세로가 낮은 화면에서는 판이 옆에 선다 */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.FormBody(typing: Boolean, picker: @Composable () -> Unit, form: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val pad = Modifier.padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 8.dp)
+    if (kr.itda.ui.LocalSpace.current.low) Row(Modifier.weight(1f).fillMaxWidth()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).then(pad), content = form)
+        if (!typing) Box(Modifier.weight(1f).fillMaxHeight().background(Board).verticalScroll(rememberScrollState())) { picker() }
+    } else {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).then(pad), content = form)
+        if (!typing) picker()
     }
 }
 

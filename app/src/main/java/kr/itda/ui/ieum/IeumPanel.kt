@@ -1,5 +1,9 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
@@ -136,7 +140,7 @@ fun IeumState.flip(t: Thing) { pick = if (pick.any { it.id == t.id }) pick.filte
 /** 가져오기. 휴대폰은 아래에서 올라오고 태블릿은 옆에 선다 */
 @Composable
 fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Unit) {
-    val p = LocalPalette.current; val src = i.panel ?: return; val swipe = remember { floatArrayOf(0f) }
+    val folded = kr.itda.ui.LocalSpace.current.fold; val p = LocalPalette.current; val src = i.panel ?: return; val swipe = remember { floatArrayOf(0f) }
     fun to(x: Source) { i.pick = emptyList(); if (x == Source.PHOTO) photos() else i.panel = x }
     @Composable fun rail() = Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f)) { Source.entries.filter { it != Source.BOX || i.waiting.isNotEmpty() || src == Source.BOX }.forEach { x -> Column(Modifier.weight(1f).tap { to(x) }.semantics { selected = x == src }.padding(vertical = 3.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { SourceIcon(x, 38.dp, x == src); T(x.label, 11.5.sp, weight = if (x == src) FontWeight.Bold else FontWeight.Normal, color = if (x == src) p.ink else p.mut, lines = 1, tight = true) } } }
@@ -144,13 +148,13 @@ fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Uni
     }
     Column(modifier.background(p.bg).hold()) {
         if (!wide) Box(Modifier.fillMaxWidth().height(24.dp).draggable(rememberDraggableState { swipe[0] += it }, Orientation.Vertical, onDragStarted = { swipe[0] = 0f }, onDragStopped = { if (swipe[0] < -30) i.tall = true else if (swipe[0] > 30) { if (i.tall) i.tall = false else i.panel = null } }).tap(if (i.tall) "패널 줄이기" else "패널 키우기") { i.tall = !i.tall }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
-        else { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) }
+        else if (!folded) { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) }
         Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal") { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> IeumWeb(i, wide); Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
         if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
             if (i.pick.size > 1) Quiet("묶어서 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
         }
-        if (!wide) { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() }
+        if (!wide && !folded) { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() }
     }
 }
 private fun groupName(i: IeumState): String { val t = i.pick.first(); return if (t.kind == ThingKind.PAGE || t.kind == ThingKind.QUOTE) i.brief(t.from, 20) else if (i.panel == Source.CAL) "${i.day.monthValue}월 ${i.day.dayOfMonth}일" else "" }
@@ -279,7 +283,10 @@ private fun ColumnScope.Write(i: IeumState, wide: Boolean) {
     if (l.isNotEmpty()) { T("쓰던 메모", 15.sp, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp), weight = FontWeight.Bold); l.take(40).forEach { ThingRow(i, Thing.of(ThingKind.MEMO, it.id, it.title), wide) } }
     T("할 일과 제목", 15.sp, Modifier.padding(start = 4.dp, top = 14.dp, bottom = 2.dp), weight = FontWeight.Bold)
     Segments(listOf(ThingKind.TODO to "할 일", ThingKind.TEXT to "제목"), kind, Modifier.padding(vertical = 6.dp)) { kind = it }
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    // 키보드가 올라와 자리가 줄면 적는 칸을 통째로 보이는 곳에 둔다
+    val seen = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }; var on by remember { mutableStateOf(false) }; val short = kr.itda.ui.LocalSpace.current.let { it.short || it.fold }
+    LaunchedEffect(on, short) { if (on) { delay(60); seen.bringIntoView() } }
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).onFocusChanged { on = it.hasFocus }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(14.dp)) {
             if (text.isEmpty()) T(if (kind == ThingKind.TODO) "할 일을 쓰세요" else "가지나 묶음의 제목", 16.sp, color = p.mut)
             BasicTextField(text, { text = it.replace("\n", " ") }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))

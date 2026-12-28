@@ -29,6 +29,10 @@ val LocalDesk = compositionLocalOf<DeskDoors?> { null }
 var Reader.both: Boolean
     get() = mode == ReadMode.BOTH
     set(on) { window = false; pick = null; mode = if (on) ReadMode.BOTH else ReadMode.BOOK }
+/** 쪽의 글이나 표의 칸을 치고 있거나 노트에서 찾고 있다. 키보드가 올라오면 위의 줄을 접는다 */
+val NotesModel.typing get() = editing != null || tables.typing != null || finder.open
+/** 문서를 보며 글을 치는 중이라 위의 줄을 접어도 된다 */
+val Reader.folds get() = finding || (both || window || beside) && root.typing
 /** 열던 문서가 다 열렸는지와 그 이름 */
 val Reader.settled get() = coming == null || coming == bookId
 val Reader.title get() = book.document?.note?.displayTitle.orEmpty()

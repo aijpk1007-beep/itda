@@ -109,6 +109,7 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, root: NotesMod
             drag.size = it.size
         }) {
             Column {
+                val typed = kr.itda.ui.LocalSpace.current.fold && model.editing != null
                 if (!model.full) Column(Modifier.fillMaxWidth().zIndex(1f).onSizeChanged { drag.head = it.height.toFloat() }.background(MaterialTheme.colorScheme.background)) { header() }
                 Box(Modifier.weight(1f).fillMaxWidth()) { side {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -129,9 +130,9 @@ internal fun DockLayout(settings: InkSettings, model: NotesModel, root: NotesMod
                     }
                 }
                 } }
-                if (!model.full && bar.dock == Dock.BOTTOM) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { horizontal() }
+                if (!model.full && !typed && bar.dock == Dock.BOTTOM) Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) { horizontal() }
             }
-            if (!model.full && bar.dock == Dock.FLOAT) {
+            if (!model.full && !(kr.itda.ui.LocalSpace.current.fold && model.editing != null) && bar.dock == Dock.FLOAT) {
                 BoxWithConstraints(Modifier.matchParentSize()) {
                     val closed = settings.folded
                     val width = minOf(maxWidth - 16.dp, if (few) 344.dp else 600.dp)

@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
@@ -332,11 +333,14 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     val tables = model.tables
     val tabling = tables.on != null && !tables.inked && !model.locked && !ink.lasso && !ink.shapes && tables.find() != null
     val low = LocalConfiguration.current.screenHeightDp < 480
+    // 키보드가 올라와 좁으면 글 도구 한 줄만 남긴다. 되돌리기와 다 썼어요는 그 줄에 있다
+    val folded = kr.itda.ui.LocalSpace.current.fold && (model.editing != null || model.tables.typing != null)
     val toolRow: @Composable () -> Unit = {
         val whole = dock == Dock.TOP && !ink.folded
         val parts = ink.strip.filter { whole || it != StripPart.PENS && it != StripPart.INK }
-        val named = whole && !low && !ink.text && !model.locked && !tabling
+        val named = whole && !low && !folded && !ink.text && !model.locked && !tabling
         val groups = parts.map { k -> (k as Any) to @Composable { part(k) } }
+        val done: @Composable () -> Unit = { BarTap(Glyph.OK, "키보드 내리기", Modifier.padding(start = 4.dp), box = 46.dp, tint = p.onAccent, fill = p.note) { focus.clearFocus(); model.clearSelection() } }
         val write: @Composable () -> Unit = {
             WriteMode(ink.text || model.editing != null, enabled) { text ->
                 if (!text) { leave(); ink.text = false; ink.erasing = false }
@@ -351,12 +355,12 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
             }
             Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) { BarGrip(root.ink, false); Strip(strip, groups, Modifier.weight(1f)) }
         }
-        else BoxWithConstraints(Modifier.fillMaxWidth().height(if (ink.text || model.locked) 54.dp else 60.dp)) {
+        else BoxWithConstraints(Modifier.fillMaxWidth().height(if (folded) 50.dp else if (ink.text || model.locked) 54.dp else 60.dp)) {
             if (model.locked) Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                 Icon(Glyph.LOCK, 20.dp, p.note); T("필기 잠금 중이에요", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
                 Box(Modifier.height(40.dp).clip(RoundedCornerShape(12.dp)).background(p.noteB).tap("필기 잠금 풀기") { model.lock(false) }.padding(horizontal = 14.dp), Alignment.Center) { T("풀기", 14.sp, color = p.note, weight = FontWeight.Bold) }
             } else Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                write()
+                if (!folded || !ink.text) write()
                 if (ink.text) {
                     WriteTools(model, letters, { letters = !letters }, Modifier.weight(1f), if (phone) 35.dp else 44.dp)
                     addTap()
@@ -365,7 +369,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                         Box(Modifier.padding(start = 4.dp).height(44.dp).clip(RoundedCornerShape(12.dp)).background(if (ready) p.calB else Color.Transparent).tap {
                             outside.flow(model.listToSend(), root.materials().last { !it.textbook }) }.padding(horizontal = if (phone) 9.dp else 12.dp), Alignment.Center) { T("flow로", 14.sp, color = if (ready) p.cal else p.mut, weight = FontWeight.Bold, lines = 1) }
                     }
-                    if (!phone && LocalPane.current == null) history()
+                    if (folded) { BarTap(Glyph.UNDO, "되돌리기", enabled = enabled && model.history.canUndo, box = 42.dp) { model.replay(true) }; if (!phone) BarTap(Glyph.REDO, "다시 하기", enabled = enabled && model.history.canRedo, box = 42.dp) { model.replay(false) }; done() }
+                    else if (!phone && LocalPane.current == null) history()
                     return@Row
                 }
                 // 지우개와 넣기와 되돌리기는 오른쪽 끝에 늘 있고, 펜 줄은 남는 자리를 다 쓴다
@@ -383,12 +388,12 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     val pill: @Composable BoxScope.() -> Unit = {
         // 휴대폰에서는 시간을 쓴 줄을 아래 단추로 일정에 넣는다
         val lines = if (ink.text && !(rail && roomy)) outside?.lines?.invoke(pageText) ?: 0 else 0
-        if (lines > 0) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(p.noteB).tap { focus.clearFocus(); outside?.addLines?.invoke(pageText) }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (lines > 0 && !folded) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(48.dp).background(p.noteB).tap { focus.clearFocus(); outside?.addLines?.invoke(pageText) }.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Icon(Glyph.CALENDAR, 19.dp, p.note); T("시간을 쓴 줄 ${lines}개", 14.sp, Modifier.weight(1f), p.note); T("일정으로", 14.sp, color = p.note, weight = FontWeight.Bold)
         } else PagePill(model, doc, { browse = true }, Modifier.align(if (besides) Alignment.BottomStart else Alignment.BottomCenter).padding(start = if (besides) 14.dp else 0.dp))
     }
     DockLayout(root.ink, model, root, header = {
-        header()
+        if (!folded && !(kr.itda.ui.LocalSpace.current.fold && model.finder.open)) header()
         toolRow()
         PracticeTools(model, sheet, taping, practice) { practice = it }
         if (!ink.text || letters) model.editing?.takeIf { it.id == model.selected }?.let { request ->
@@ -425,7 +430,8 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     }, pill = {
         // 나란히 볼 때는 지금 쓰는 칸 안에 둔다
         if (!root.paired) pill()
-        if (besides && !model.full) BesideBook(r, drops) }, pages = { CompositionLocalProvider(LocalDropPages provides if (besides) drops else LocalDropPages.current, LocalPagePill provides pill) { pages() } })
+        // 낮은 화면에서 글을 치는 동안에는 띄운 문서를 잠깐 치운다. 닫지는 않는다
+        if (besides && !model.full) Box(if (folded && low) Modifier.layout { m, c -> m.measure(c); layout(0, 0) { } } else Modifier) { BesideBook(r, drops) } }, pages = { CompositionLocalProvider(LocalDropPages provides if (besides) drops else LocalDropPages.current, LocalPagePill provides pill) { pages() } })
 
     if (more) MoreSheet(doc, model, root, { more = false }, layers = ::openLayers, browse = { browse = true }, side = { show(Side.BOTH) }, rename = { rename = true },
         bundle = menu, settings = { root.prepareBackup(settings) }, arrange = { root.ink.arranging = true }, practice = { practice = it })

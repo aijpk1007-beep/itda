@@ -59,7 +59,7 @@ internal fun Sheet.scaled(e: Element, by: Float): Pair<Picked, Picked> {
 internal enum class TableGrip { MOVE, SIZE, WIDE, TALL, ROWS, COLS, COL, ROW }
 
 /** 표를 만들고 고치는 일. 화면은 손짓만 넘긴다 */
-internal class TableDesk(private val model: NotesModel) {
+internal class TableDesk(internal val model: NotesModel) {
     data class Spot(val pageId: String, val id: String)
     class Draft(val pageId: String, val grid: Grid, val element: Element, val carry: Map<String, Offset>, /** 크기가 바뀐 글씨 */ val ink: List<Stroke> = emptyList())
     class Offer(val pageId: String, val found: DrawnTable, val ids: Set<String>)
