@@ -39,7 +39,7 @@ internal object Hwp {
     }
 
     private val FACES = listOf("NanumGothic-Regular.ttf", "NanumGothic-Bold.ttf", "NanumMyeongjo-Regular.ttf", "NanumMyeongjo-Bold.ttf")
-    private fun fonts(context: Context) = File(context.cacheDir, "hwpfonts").also { dir ->
+    fun fonts(context: Context) = File(context.cacheDir, "hwpfonts").also { dir ->
         dir.mkdirs()
         for (f in FACES) { val to = File(dir, f); if (to.length() > 0) continue; val part = File(dir, "$f.part"); context.assets.open("fonts/$f").use { i -> part.outputStream().use { i.copyTo(it) } }; part.renameTo(to) }
     }

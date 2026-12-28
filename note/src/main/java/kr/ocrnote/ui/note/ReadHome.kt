@@ -150,7 +150,7 @@ internal fun ReadHome(r: Reader, shelf: List<Note>, folders: List<Folder>, outsi
             } else if (books.isEmpty() && folders.isEmpty()) wide("no") {
                 Column(Modifier.fillMaxWidth().padding(top = 40.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
                     T(if (r.busy) "문서를 여는 중" else "아직 문서가 없어요", 20.sp, weight = FontWeight.Bold)
-                    T("PDF나 한글 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp), p.mut, align = TextAlign.Center)
+                    T("PDF, 한글, 워드, 엑셀 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp), p.mut, align = TextAlign.Center)
                     Row(Modifier.height(48.dp).clip(RoundedCornerShape(14.dp)).background(p.viewB).tap(onClick = import).padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.PDF, 20.dp, p.view); T("PDF 가져오기", 15.sp, color = p.view, weight = FontWeight.Bold) }
                 }
             } else {

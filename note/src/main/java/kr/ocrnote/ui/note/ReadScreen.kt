@@ -727,7 +727,7 @@ private fun NoBook(r: Reader, shelf: List<Note>, import: () -> Unit) {
     val p = LocalPalette.current
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         item { T(if (r.busy) "문서를 여는 중" else if (shelf.isEmpty()) "열 문서가 없어요" else "어떤 문서를 열까요", 20.sp, weight = FontWeight.Bold, align = TextAlign.Center)
-            if (!r.busy && shelf.isEmpty()) T("PDF나 한글 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
+            if (!r.busy && shelf.isEmpty()) T("PDF, 한글, 워드, 엑셀 파일을 가져오면 여기에서 읽고, 고른 부분을 노트와 일정으로 보낼 수 있어요. 휴지통에 있는 문서는 책장에서 되돌릴 수 있어요.", 14.sp, Modifier.widthIn(max = 420.dp).padding(top = 8.dp), p.mut, align = TextAlign.Center)
             Spacer(Modifier.height(16.dp)) }
         if (!r.busy) {
             items(shelf, key = { it.id }) { b -> Box(Modifier.widthIn(max = 460.dp)) { BookRow(b, r.root, false) { r.open(b.id) } } }
@@ -752,5 +752,5 @@ internal fun pdfImport(r: Reader, /** 주면 문서를 펴지 않는다 */ stay:
     val say = { t: String -> outside?.say?.invoke(t, null, null); Unit }
     val file = rememberLauncherForActivityResult(OpenMultipleDocuments()) { l -> when { l.isEmpty() -> Unit; stay == null && r.home && r.folder in tree -> r.import(l, r.folder, say); folders.isEmpty() -> r.import(l, null, say, stay); else -> r.incoming = l } }
     if (r.incoming.isNotEmpty() && kr.itda.ui.LocalShown.current) ShelfSheet(if (r.incoming.size == 1) "어느 폴더에 넣을까요?" else "${r.incoming.size}권을 어느 폴더에 넣을까요?", { r.incoming = emptyList() }) { FolderPick(tree, r.root, true, null, false) { r.import(r.incoming, it, say, stay) } }
-    return { r.sheet = null; file.launch(arrayOf("application/pdf") + kr.ocrnote.pdf.Hwp.MIMES) }
+    return { r.sheet = null; file.launch(kr.ocrnote.pdf.Papers.MIMES) }
 }

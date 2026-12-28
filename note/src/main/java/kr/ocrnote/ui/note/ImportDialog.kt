@@ -77,7 +77,7 @@ internal fun ImportDialog(model: NotesModel) {
                             SectionTitle("가져오기")
                             PrimaryButton("PDF 쪽 넣기") { book() }
                             PrimaryButton("파일에서") {
-                                launchPicker { files.launch(arrayOf("application/pdf", "image/*") + kr.ocrnote.pdf.Hwp.MIMES) }
+                                launchPicker { files.launch(arrayOf("image/*") + kr.ocrnote.pdf.Papers.MIMES) }
                             }
                             PrimaryButton("찍어서") {
                                 launchPicker {
