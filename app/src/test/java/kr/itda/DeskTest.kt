@@ -49,9 +49,23 @@ class DeskTest {
     @Test fun `휴대폰 책상`() = walk("p", false)
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 책상`() = walk("t", true)
     @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세운 태블릿 책상`() = walk("u", true)
+    /** 파일 줄은 손잡이를 누르거나 밀어서 접고, 얇은 손잡이로 편다. 접어 둔 것은 다음에도 그대로다 */
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `파일 줄을 접었다 편다`() {
+        open(); c.runOnIdle { ie.open("i1") }; settle()
+        fun tree() = c.onAllNodesWithText("1과목").fetchSemanticsNodes().any { it.boundsInRoot.width > 0 && it.positionInRoot.x > 0 }
+        fun grip(d: String) = c.onAllNodesWithContentDescription(d).onLast()
+        assertTrue(tree())
+        grip("파일 줄 접기").performTouchInput { down(center); repeat(12) { moveBy(Offset(-40f, 0f), 16) }; up() }; settle(); assertFalse(tree()); shot("dk-t-shut")
+        grip("파일 줄 펴기").performClick(); settle(); assertTrue(tree()); grip("파일 줄 접기").performClick(); settle(); assertFalse(tree())
+        assertFalse(c.activity.getSharedPreferences("desk", 0).getBoolean("files", true)); label("파일 펴기"); assertTrue(tree())
+    }
+    @Test fun `휴대폰 파일 줄은 밀어서 닫는다`() {
+        open(); c.runOnIdle { ie.open("i1") }; settle(); label("파일 펴기"); assertTrue(ie.files); val at = c.onNodeWithText("1과목").fetchSemanticsNode().boundsInRoot.center
+        c.onRoot().performTouchInput { down(at); repeat(10) { moveBy(Offset(-30f, 0f), 16) }; up() }; settle(); assertFalse(ie.files); c.onNodeWithText("1과목").assertDoesNotExist()
+    }
     private fun beside(k: String) {
         val s = open(); c.runOnIdle { ie.open("i1") }; settle(); label("소방설비기사 문서"); waitFor { notes.reader.bookId == "book" && !notes.reader.busy }
-        hit("나란히"); assertTrue(notes.reader.both); c.onNodeWithText("노트 고르기").performClick(); settle(); shot("m33$k-choose"); hit("이음판"); assertTrue(ie.now!!.desk.beside); shot("m33$k-beside")
+        label("파일 접기"); hit("나란히"); assertTrue(notes.reader.both); c.onNodeWithText("노트 고르기").performClick(); settle(); shot("m33$k-choose"); hit("이음판"); assertTrue(ie.now!!.desk.beside); shot("m33$k-beside")
         assertTrue(Ieum.read("i1", "x", ie.now!!.body()).desk.beside)
         // 칠한 글을 꾹 눌러 끌어다 놓는다. 자리는 문서와 함께 남는다
         fun on(x: Float, y: Float): Offset { val b = c.onNodeWithTag("book-1").fetchSemanticsNode().boundsInRoot; return Offset(b.left + b.width * x / 360, b.top + b.width * y / 360) }

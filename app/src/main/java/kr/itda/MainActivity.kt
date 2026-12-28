@@ -494,7 +494,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             }
             if (tab == 2 && !editing || tab == 3 && !viewing || tab == 4 && ie.id == null) { if (!(open && !spacious)) IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.entries[tab + 1] } }
         }
-        if (keyboard == 0 && (editing || viewing && !notes.reader.full)) kr.itda.ui.ieum.PageTies(ie, (if (viewing) notes.reader.bookId else notes.document?.note?.id).orEmpty(), if (viewing) notes.reader.here else notes.here, if (viewing) kr.itda.ui.ieum.TieAt.VIEW else kr.itda.ui.ieum.TieAt.NOTE, wide, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = if (wide) 14.dp else 84.dp))
+        if (keyboard == 0 && (editing || viewing && !notes.reader.full)) kr.itda.ui.ieum.PageTies(ie, (if (viewing) notes.reader.bookId else notes.openId).orEmpty(), if (viewing) notes.reader.here else notes.here, if (viewing) kr.itda.ui.ieum.TieAt.VIEW else kr.itda.ui.ieum.TieAt.NOTE, wide, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = if (wide) 14.dp else 84.dp))
         if (tab < 2) s.board?.let { id -> key(id) { kr.itda.ui.cal.BoardView(s, id, wide) } }
         AnimatedVisibility(s.find != null, enter = androidx.compose.animation.fadeIn(tween(160)), exit = androidx.compose.animation.fadeOut(tween(140))) {
             var from by remember { mutableIntStateOf(s.find ?: 0) }; s.find?.let { from = it }

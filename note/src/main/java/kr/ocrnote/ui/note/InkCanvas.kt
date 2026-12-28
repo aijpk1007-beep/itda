@@ -352,6 +352,42 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
         }
     }
 
+    /**
+     * 부분 지우기는 지우는 동안 획의 모양을 새로 만들지 않는다. 처음 획을 그대로 그리고 지우개가 지나간 자리만 비운다.
+     * 끝이 반듯한 형광펜과 가리개는 뗀 뒤와 모습이 달라지므로 그때그때 자른 것을 그린다.
+     * 잘린 진짜 획은 [changed]에 있고 손을 떼면 그것으로 바뀐다. 조각의 번호로 처음 획을 찾는다
+     */
+    private val roots = HashMap<String, Stroke>()
+    private val wiped = HashMap<String, androidx.compose.runtime.MutableState<Boolean>>()
+    /** 지우는 동안 화면에 그릴 획. 남은 획이 달라질 때만 바뀐다 */
+    var shown by mutableStateOf<List<Stroke>?>(null)
+        private set
+    private fun mark(id: String) = wiped.getOrPut(id) { mutableStateOf(false) }
+    private fun Stroke.wipes() = !whole && tool == InkTool.PEN && points.nib != null && points.figure == null && points.samples.size > 1
+    private fun show(lines: List<Stroke>) {
+        if (roots.isEmpty()) { shown = lines; return }
+        val next = ArrayList<Stroke>(lines.size); var last: Stroke? = null
+        for (l in lines) { val root = roots[l.id]; if (root == null) next += l else if (root !== last) next += root; last = root }
+        val was = shown
+        if (was == null || was.size != next.size || next.indices.any { was[it] !== next[it] }) shown = next
+    }
+    /** [line]을 그린다. 지우개가 닿은 획이면 지나간 자리를 비운다 */
+    fun wiping(canvas: android.graphics.Canvas, line: Stroke, paint: () -> Unit) {
+        if (!erase || whole || !mark(line.id).value) return paint()
+        tip
+        val b = around.getOrPut(line.id) { inkBounds(line.points.samples, line.width * 4 + 8) }
+        val layer = canvas.saveLayer(b.x, b.y, b.x + b.w, b.y + b.h, null)
+        paint()
+        for (i in path.indices) {
+            val p = path[maxOf(0, i - 1)]; val q = path[i]
+            if (maxOf(p.x, q.x) + radius < b.x || minOf(p.x, q.x) - radius > b.x + b.w || maxOf(p.y, q.y) + radius < b.y || minOf(p.y, q.y) - radius > b.y + b.h) continue
+            if (p.x == q.x && p.y == q.y) canvas.drawPoint(p.x, p.y, wipe) else canvas.drawLine(p.x, p.y, q.x, q.y, wipe)
+        }
+        canvas.restoreToCount(layer)
+    }
+    private val around = HashMap<String, PaperBox>()
+    private val wipe by lazy { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = radius * 2; strokeCap = Paint.Cap.ROUND; xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) } }
+
     var rubbed: ((InkPoint) -> Unit)? = null
     private fun rub(raw: InkPoint) {
         rubbed?.invoke(raw)
@@ -374,10 +410,12 @@ private class Session(val sheet: Sheet, settings: InkSettings, val erase: Boolea
                 if (edits == null) edits = current.subList(0, index).toMutableList()
                 // 뜯고 남은 가리개는 복습 기록이 이어지도록 가장 긴 조각이 번호를 지닌다
                 val keep = if (kind == Erase.TAPE) pieces.maxByOrNull { it.tapeBox(stroke.width).w } else null
-                for (part in pieces) edits.add(stroke.copy(id = if (part === keep) stroke.id else UUID.randomUUID().toString(), points = part))
+                val root = roots.remove(stroke.id) ?: stroke.takeIf { it.wipes() }
+                if (root != null) mark(root.id).value = true
+                for (part in pieces) edits.add(stroke.copy(id = if (part === keep) stroke.id else UUID.randomUUID().toString(), points = part).also { if (root != null) roots[it.id] = root })
             }
         }
-        if (edits != null) changed = edits
+        if (edits != null) { changed = edits; show(edits) }
         tip = raw
     }
 
@@ -988,7 +1026,7 @@ internal class PageInk {
             shaped != null && original.strokes.any { it.id == shaped.id } -> original.copy(strokes = original.strokes.map { if (it.id == shaped.id) shaped else it })
             else -> original
         }
-        val strokes = current?.changed ?: sheet.strokes
+        val strokes = current?.shown ?: current?.changed ?: sheet.strokes
         val holds = interactive || rubs
         val cache = remember(original.page.id, holds) { if (holds) model.traces.of(original.page.id) else model.traces.peek(original.page.id) ?: TraceCache() }
         val ids = remember(strokes) { strokes.mapTo(hashSetOf()) { it.id } }
@@ -997,13 +1035,26 @@ internal class PageInk {
             strokes.filter { it.layerId in layers }.associateBy { it.id }
         }
         SideEffect {
-            if (holds) cache.retain(ids)
+            if (holds && current?.erase != true) cache.retain(ids)
             surface?.reconcile(visible)
             if (Build.VERSION.SDK_INT >= 29) chisel?.reconcile(visible.keys)
+        }
+        // 지우는 동안 잘린 조각의 모양을 뒤에서 만들어 둔다. 손을 뗄 때 한꺼번에 만들면 멈칫한다
+        if (current?.erase == true && !current.whole) LaunchedEffect(current) {
+            var was = emptyMap<String, Stroke>()
+            while (true) {
+                delay(60)
+                val now = current.changed?.takeIf { it.size < 4000 } ?: continue
+                was = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    // 방금 또 잘릴 수 있는 것은 두고, 그대로인 것만 만든다
+                    cache.warm(now.filter { was[it.id] === it }) { true }; now.associateBy { it.id }
+                }
+            }
         }
         if (interactive) GuideWork(guide, model, original.page.id, current != null) { current?.takeIf { !it.erase && !it.selecting && it.brush.tool == InkTool.PEN }?.samples?.firstOrNull() }
         val dims = model.player.takeIf { it.open }?.let { player -> player::dims }
         val compare = model.comparing[sheet.page.id] == true
+        val rub = current?.takeIf { it.erase && !it.whole }
         if (sheet.marks.isNotEmpty()) Canvas(Modifier.matchParentSize()) {
             onPaper(scale) { drawContext.canvas.nativeCanvas.drawMarks(sheet.page, sheet.marks) }
         }
@@ -1014,21 +1065,21 @@ internal class PageInk {
                 val active = current?.takeIf { it.sheet.activeId == layer.id && !it.erase && !it.selecting }
                 for (group in groups) {
                     val last = if (group.picture == null) active else null
-                    Vectors(group.markers, cache, surface, chisel, scale, dims, last?.takeIf { it.brush.tool == InkTool.HIGHLIGHTER }, carry = carry)
+                    Vectors(group.markers, cache, surface, chisel, scale, dims, last?.takeIf { it.brush.tool == InkTool.HIGHLIGHTER }, carry = carry, rub = rub)
                     val pens = group.pens
                     var cursor = 0
                     for (entry in group.texts) {
                         val from = cursor
                         while (cursor < pens.size && pens[cursor].z < entry.z) cursor++
-                        Vectors(pens.subList(from, cursor), cache, surface, chisel, scale, dims, shift = guide::shift, carry = carry)
+                        Vectors(pens.subList(from, cursor), cache, surface, chisel, scale, dims, shift = guide::shift, carry = carry, rub = rub)
                         key(entry.id) { element(entry) }
                     }
-                    Vectors(pens.subList(cursor, pens.size), cache, surface, chisel, scale, dims, last?.takeIf { it.brush.tool == InkTool.PEN }, guide::shift, carry)
+                    Vectors(pens.subList(cursor, pens.size), cache, surface, chisel, scale, dims, last?.takeIf { it.brush.tool == InkTool.PEN }, guide::shift, carry, rub)
                     group.picture?.let { image -> key(image.id) { element(image) } }
                 }
             }
         }
-        val tapes = sheet.tapes()
+        val tapes = (current?.takeIf { it.erase }?.changed?.let { sheet.copy(strokes = it) } ?: sheet).tapes()
         // 콕 누르면 오른쪽부터 말려 올라가고 다시 누르면 덮인다. 1이 덮인 상태다
         val shut = remember(sheet.page.id) { mutableMapOf<String, Animatable<Float, AnimationVector1D>>() }
         for (tape in tapes) key(tape.id) {
@@ -1197,7 +1248,7 @@ private fun BoxScope.BundleInk(bundle: Bundle, spot: androidx.compose.ui.unit.In
 @Composable
 private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: PenSurface?, chisel: ChiselSurface?,
     transform: PageScale,
-    dims: ((Stroke) -> Boolean)?, live: Session? = null, shift: ((String) -> Float)? = null, carry: Map<String, Offset>? = null, shut: (String) -> Float = { 1f }) {
+    dims: ((Stroke) -> Boolean)?, live: Session? = null, shift: ((String) -> Float)? = null, carry: Map<String, Offset>? = null, rub: Session? = null, shut: (String) -> Float = { 1f }) {
     // Robolectric's recording canvas cannot compile Ink's mesh shader.
     val softwarePreview = !LocalFrontBuffer.current
     val renderer = remember(softwarePreview) {
@@ -1219,6 +1270,7 @@ private fun BoxScope.Vectors(lines: List<Stroke>, cache: TraceCache, surface: Pe
             if (moved) { canvas.save(); canvas.translate(by.x, by.y + down) }
             val covered = if (line.tool == InkTool.TAPE) shut(line.id) else 1f
             if (covered < 1f) cache.get(line).tape?.draw(canvas, covered)
+            else if (rub != null) rub.wiping(canvas, line) { if (surface == null) cache.get(line).draw(canvas, renderer, matrix) else surface.draw(line) { cache.get(line, it).draw(canvas, renderer, matrix) } }
             else if (surface == null) cache.get(line).draw(canvas, renderer, matrix)
             else surface.draw(line) { cache.get(line, it).draw(canvas, renderer, matrix) }
             if (Build.VERSION.SDK_INT >= 29) chisel?.drawn(line.id)

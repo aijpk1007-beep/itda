@@ -27,7 +27,7 @@ enum class Nib(val label: String, val scale: Float, private val gain: Float, pri
     PAINT("브러시", 2.8f, 1.2f, 1.1f, .4f, startSize = .6f, startLength = .6f, endLength = 1.2f, alpha = 130),
     // Grainy and darker when pressed; see [Chisel.Stream.tones].
     PENCIL("연필", 1f, .6f, 1f),
-    // A wide, square felt edge.
+    // A wide, square felt edge. 0.1.43부터 고르는 곳에는 없다. 전에 쓴 획을 그대로 그리려고 남긴다
     MARKER("마커", 2.4f, .05f, 1f),
     HIGHLIGHT("형광펜", 1f, .1f, 1f);
 
@@ -37,7 +37,9 @@ enum class Nib(val label: String, val scale: Float, private val gain: Float, pri
     companion object {
         private const val LIMIT = .693f // ln 2
         const val MIN_DIRECTION = 1.5f
-        val pens = entries.filterNot { it == HIGHLIGHT }
+        /** 고를 수 있는 종류. 형광펜까지 */
+        val choices = entries.filterNot { it == MARKER }
+        val pens = choices.filterNot { it == HIGHLIGHT }
     }
 
     fun response(pressure: Float, sensitivity: Int): Float {

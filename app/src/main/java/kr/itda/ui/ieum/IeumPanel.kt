@@ -1,5 +1,6 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.ui.focus.onFocusChanged
@@ -59,6 +60,9 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -156,24 +160,47 @@ fun SourceRail(i: IeumState, src: Source, to: (Source) -> Unit, end: @Composable
 @Composable
 internal fun FullTap(i: IeumState, wide: Boolean) = if (i.full) Quiet("작게", g = if (wide) Glyph.FULL else null, soft = true) { i.full = false } else IconTap(Glyph.FULL, "넣기 크게 펴기", size = 18.dp, box = 40.dp) { i.full = true }
 
-/** 가져오기. 휴대폰은 아래에서 올라오고 태블릿은 옆에 선다 */
+/** 웹을 아래로 읽는 동안 비켜나는 줄. 위의 줄(0), 주소 줄(1), 아래 줄(2) */
 @Composable
-fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Unit) {
-    val folded = kr.itda.ui.LocalSpace.current.fold; val p = LocalPalette.current; val src = i.panel ?: return; val swipe = remember { floatArrayOf(0f) }
+internal fun Yield(i: IeumState, at: Int, body: @Composable () -> Unit) {
+    DisposableEffect(at) { onDispose { i.bars[at] = 0 } }
+    Box(Modifier.clipToBounds().layout { m, c -> val q = m.measure(c); i.bars[at] = q.height; val h = (q.height * (1 - i.aside.value)).roundToInt(); layout(q.width, h) { q.place(0, if (at < 2) h - q.height else 0) } }) { body() }
+}
+/**
+ * 창이 움직이는 동안 웹 화면을 다 폈을 때의 높이([big])로 한 번만 놓고 보이는 만큼만 자른다.
+ * 웹 화면은 크기가 바뀔 때마다 쪽을 다시 짜므로 장면마다 바꾸면 뚝뚝 끊긴다
+ */
+@Composable
+internal fun Modifier.steady(i: IeumState, big: () -> Int): Modifier {
+    val held = remember { IntArray(1) }
+    return clipToBounds().layout { m, c ->
+        val a = i.aside.value; val all = big(); val bars = i.bars.sum()
+        val h = if (all > 0) maxOf(c.maxHeight, all) else if (a > 0f && a < 1f) maxOf(c.maxHeight, held[0].takeIf { it > 0 } ?: (c.maxHeight + bars * (1 - a)).roundToInt()) else c.maxHeight
+        held[0] = if (h == c.maxHeight) 0 else h
+        val q = m.measure(c.copy(minWidth = c.maxWidth, minHeight = h, maxHeight = h)); layout(c.maxWidth, c.maxHeight) { q.place(0, 0) }
+    }
+}
+internal val LocalBig = androidx.compose.runtime.staticCompositionLocalOf { { 0 } }
+
+/** 가져오기. 휴대폰은 아래에서 올라오고 태블릿은 옆에 선다. [grip]은 손잡이를 끄는 방법, [big]은 움직이는 동안 웹 화면의 높이 */
+@Composable
+fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Unit, grip: Modifier = Modifier, /** 닫히는 동안에도 보일 곳 */ last: Source? = null, big: () -> Int = { 0 }) {
+    val folded = kr.itda.ui.LocalSpace.current.fold; val p = LocalPalette.current; val src = i.panel ?: last ?: return
     fun to(x: Source) { i.pick = emptyList(); if (x == Source.PHOTO) photos() else i.panel = x }
     /** 전체 화면으로 웹을 볼 때는 웹의 줄이 이 줄까지 맡는다 */
     val solo = src == Source.NET && i.full && i.s.prefs.ties.web && i.url != null
     @Composable fun rail() { if (!solo) SourceRail(i, src, ::to) { FullTap(i, wide); IconTap(Glyph.CLOSE, "넣기 닫기", size = 18.dp, box = 40.dp) { i.panel = null; i.tying = null; i.tall = false; i.pick = emptyList() } } }
+    LaunchedEffect(i.away) { i.aside.animateTo(if (i.away) 1f else 0f, androidx.compose.animation.core.tween(200)) }
     Column(modifier.background(p.bg).hold()) {
         if (i.full) { if (!folded) rail() }
-        else if (!wide) Box(Modifier.fillMaxWidth().height(24.dp).draggable(rememberDraggableState { swipe[0] += it }, Orientation.Vertical, onDragStarted = { swipe[0] = 0f }, onDragStopped = { if (swipe[0] < -30) i.tall = true else if (swipe[0] > 30) { if (i.tall) i.tall = false else i.panel = null } }).tap(if (i.tall) "패널 줄이기" else "패널 키우기") { i.tall = !i.tall }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
-        else if (!folded) { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) }
-        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal", if (i.full && wide) 1100.dp else 720.dp) { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> IeumWeb(i, wide); Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
+        else if (!wide) Box(Modifier.fillMaxWidth().height(24.dp).then(grip).tap(if (i.tall) "패널 줄이기" else "패널 키우기") { i.tall = !i.tall }.semantics { contentDescription = if (i.tall) "패널 줄이기" else "패널 키우기" }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
+        else if (!folded) Yield(i, 0) { Column { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) } }
+        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal", if (i.full && wide) 1100.dp else 720.dp) { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> androidx.compose.runtime.CompositionLocalProvider(LocalBig provides big) { IeumWeb(i, wide) }; Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
         if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
             if (i.pick.size > 1) Quiet("그룹으로 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
         }
-        if (!wide && !folded && !i.full) { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() }
+        if (!wide && !folded && !i.full) Yield(i, 2) { Column { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() } }
     }
 }
 private fun groupName(i: IeumState): String { val t = i.pick.first(); return if (t.kind == ThingKind.PAGE || t.kind == ThingKind.QUOTE) i.brief(t.from, 20) else if (i.panel == Source.CAL) "${i.day.monthValue}월 ${i.day.dayOfMonth}일" else "" }

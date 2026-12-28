@@ -1,5 +1,6 @@
 package kr.ocrnote.ui.photo
 
+import kr.itda.ui.pulls
 import kr.ocrnote.ui.note.trail
 import android.content.Context
 import android.content.Intent
@@ -185,14 +186,17 @@ fun DrawerHost(d: PhotoDrawer, modifier: Modifier = Modifier, content: @Composab
                 DrawerSide.LEFT -> Modifier.align(Alignment.CenterStart).fillMaxHeight().width(WIDE).offset { IntOffset((-(1 - show) * WIDE.toPx() + pull).roundToInt(), 0) }
             }
             val reach = constraints.maxWidth
-            val grab = if (side == DrawerSide.BOTTOM) Modifier.draggable(rememberDraggableState { pull += it }, Orientation.Vertical, onDragStopped = { v ->
+            val back = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+            /** 놓은 자리에서 갈 크기까지 튀지 않고 이어서 간다 */
+            fun settle() { back[0] = scope.launch { androidx.compose.animation.core.animate(pull, 0f, animationSpec = tween(260, easing = Ease)) { x, _ -> pull = x } } }
+            val grab = if (side == DrawerSide.BOTTOM) Modifier.pulls(true, { back[0]?.cancel() }, stop = { v ->
                 val at = d.tall - pull / constraints.maxHeight; val quick = v / density.density; val was = d.tall
-                pull = 0f
+                settle()
                 if (quick > 900 && was < .6f || at < .28f) d.close() else d.tall = if (quick < -900 || quick <= 900 && at > .67f) PhotoDrawer.TALL else PhotoDrawer.HALF
-            }) else Modifier.draggable(rememberDraggableState { pull += it }, Orientation.Horizontal, onDragStopped = { v ->
-                val out = if (side == DrawerSide.RIGHT) pull else -pull; val quick = (if (side == DrawerSide.RIGHT) v else -v) / density.density; pull = 0f
+            }) { pull += it } else Modifier.pulls(false, { back[0]?.cancel() }, stop = { v ->
+                val out = if (side == DrawerSide.RIGHT) pull else -pull; val quick = (if (side == DrawerSide.RIGHT) v else -v) / density.density; settle()
                 if (-out > reach * .3f) d.swap(if (side == DrawerSide.RIGHT) DrawerSide.LEFT else DrawerSide.RIGHT) else if (out > 70 * density.density || quick > 900) d.close()
-            })
+            }) { pull += it }
             Box(place.shadow(14.dp, shape).background(LocalPalette.current.bg).onGloballyPositioned { d.bounds = it.boundsInRoot() }.hold().semantics { paneTitle = "사진 서랍" }) { Panel(d, to, side, grab) }
         }
         if (d.open) BackHandler { if (d.big != null) { d.big = null; d.cut = null } else if (d.picks.isNotEmpty() || d.many) { d.picks.clear(); d.many = false } else d.close() }

@@ -32,7 +32,7 @@ data class Spot(
 fun spot(s: CalState, notes: NotesModel, ieum: kr.itda.ui.ieum.IeumState? = null): Spot? {
     val r = notes.reader
     if (s.tab == 2 && notes.busy || s.tab == 3 && !r.home && (r.busy || r.coming != null)) return null
-    return Spot(s.tab, notes.document?.note?.id, notes.here, r.bookId.takeIf { !r.home }, r.here, s.timeline, s.workOpen, s.board,
+    return Spot(s.tab, notes.openId, notes.here, r.bookId.takeIf { !r.home }, r.here, s.timeline, s.workOpen, s.board,
         if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, s.home, s.day, s.month, s.mode, s.dayOpen, s.find, ieum?.id)
 }
 
@@ -64,7 +64,7 @@ fun restore(x: Spot, s: CalState, notes: NotesModel, ieum: kr.itda.ui.ieum.IeumS
     s.timeline = x.timeline; s.workOpen = x.work; s.board = x.board; s.dayOpen = x.dayOpen; s.find = x.find
     s.tab = x.tab
     if (x.tab == 4 && ieum != null) { if (x.ieum == null) ieum.close() else if (ieum.id != x.ieum) ieum.reopen(x.ieum) }
-    val now = notes.document?.note?.id
+    val now = notes.openId
     if (now != x.note) { if (x.note == null) notes.close() else if (x.tab == 2) notes.openBook(x.note, x.page) }
     if (x.tab == 3) { if (x.doc == null) { if (!r.home) r.toHome() } else if (r.home || r.bookId != x.doc) r.open(x.doc, x.docPage) }
 }

@@ -194,8 +194,8 @@ internal fun QuickMenu(model: NotesModel) {
     val spin = remember { arrayOfNulls<Job>(1) }
 
     fun close() { spin[0]?.cancel(); anchor = null; hint = false; hot = null }
-    fun size() = if (mine) settings.pens.size else Nib.entries.size
-    fun held() = if (settings.erasing) -1 else if (mine) settings.penAt else Nib.entries.indexOf(settings.brush.activeNib)
+    fun size() = if (mine) settings.pens.size else Nib.choices.size
+    fun held() = if (settings.erasing) -1 else if (mine) settings.penAt else Nib.choices.indexOf(settings.brush.activeNib)
     fun sizes() = settings.presets(settings.brush.kind).take(5)
     fun center() { spin[0]?.cancel(); roll = held().coerceAtLeast(0).coerceAtMost(size() - 1).toFloat(); hot = null }
     fun apply(change: () -> Unit) {
@@ -260,7 +260,7 @@ internal fun QuickMenu(model: NotesModel) {
         when (h?.of) {
             null -> return
             Of.HUB -> { mine = !mine; center() }
-            Of.PEN -> { apply { if (mine) settings.press(h.i, false) else Nib.entries[h.i].let { if (it == Nib.HIGHLIGHT) settings.choose(InkTool.HIGHLIGHTER) else settings.take(it) } }; glide(h.i) }
+            Of.PEN -> { apply { if (mine) settings.press(h.i, false) else Nib.choices[h.i].let { if (it == Nib.HIGHLIGHT) settings.choose(InkTool.HIGHLIGHTER) else settings.take(it) } }; glide(h.i) }
             Of.COLOR -> colors.getOrNull(h.i)?.let { c -> apply { settings.applyBrush(settings.brush.copy(color = c)) } }
             Of.WIDTH -> sizes().getOrNull(h.i)?.let { mm -> apply { settings.applyBrush(settings.brush.withMm(mm)) } }
         }
@@ -342,9 +342,9 @@ internal fun QuickMenu(model: NotesModel) {
         val own = mine // 늦게 도는 부분이 바뀐 값을 읽지 않게 잡아 둔다
         val inHand = held()
         repeat(size()) { i -> key(own, i) {
-            val kind = if (own) settings.pens[i] else remember(brush, i) { MyPen(settings.likely(Nib.entries[i])) }
+            val kind = if (own) settings.pens[i] else remember(brush, i) { MyPen(settings.likely(Nib.choices[i])) }
             FanPen(kind, if (own) kind.tint(settings) else Color(kind.brush.color), i == inHand, hot == Hot(Of.PEN, i), { i - roll }, { rise.value }, Modifier.put(0f, -48f, 34f, PEN_LONG).semantics {
-                contentDescription = if (own) "내 펜 ${i + 1}" else "펜 ${Nib.entries[i].label}"; selected = i == inHand; role = Role.Button; onClick { act(Hot(Of.PEN, i)); true }
+                contentDescription = if (own) "내 펜 ${i + 1}" else "펜 ${Nib.choices[i].label}"; selected = i == inHand; role = Role.Button; onClick { act(Hot(Of.PEN, i)); true }
             })
         } }
         // 굵기와 색

@@ -208,7 +208,7 @@ class Task043Test {
         Canvas(photo).apply {
             drawColor(Color.WHITE)
             Nib.pens.forEachIndexed { i, nib ->
-                val mm = if (nib == Nib.PAINT || nib == Nib.MARKER) .8f else .6f
+                val mm = if (nib == Nib.PAINT) .8f else .6f
                 write(nib, sample().map { l -> l.map { it.copy(x = it.x / zoom, y = it.y / zoom) } }, mm * 72 / 25.4f, zoom, 40 / zoom, (i * 150 + 16) / zoom)
             }
         }

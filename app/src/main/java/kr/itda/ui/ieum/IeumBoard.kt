@@ -1,5 +1,7 @@
 package kr.itda.ui.ieum
 
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateTo
@@ -148,6 +150,8 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
     val kept = remember { context.getSharedPreferences("screen", 0) }; var hint by remember { mutableStateOf(!kept.getBoolean("boardHint2", false)) }
     fun learnt() { if (hint) { hint = false; kept.edit().putBoolean("boardHint2", true).apply() } }
     var drag by remember(i.id, i.page) { mutableStateOf<Pair<Set<String>, Offset>?>(null) }
+    /** 카드가 아니라 그룹을 잡고 끈다 */
+    var haul by remember { mutableStateOf(false) }
     var snap by remember { mutableStateOf<IeumDesk.Snap?>(null) }
     var tie by remember { mutableStateOf<Triple<String, Offset, Pt>?>(null) }
     /** 올가미로 두르는 선. 떼면 잠깐 이어진 모습을 보이고 사라진다 */
@@ -171,7 +175,8 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
         DisposableEffect(pen) { onDispose { pen.idle = true; pen.rest() } }
         LaunchedEffect(pen) { snapshotFlow { drag }.collect { d -> pen.carry(if (d == null) emptyList() else d.first.flatMap(i::strokeIds), d?.second?.x ?: 0f, d?.second?.y ?: 0f) } }
     }
-    fun moved(id: String): Offset = drag?.takeIf { id in it.first }?.second ?: Offset.Zero
+    // 그룹을 끌면 안의 카드가 모두 움직인다. 그때는 그룹의 바탕과 이름과 선도 함께 간다
+    fun moved(id: String): Offset = drag?.takeIf { (l, _) -> id in l || (haul || l.size > 1) && pan.groups[id]?.let { it.isNotEmpty() && l.containsAll(it) } == true }?.second ?: Offset.Zero
     fun room(id: String): Room? = desk.room(pan, id)?.let { r -> val o = moved(id); Room(r.x + o.x, r.y + o.y, r.w, r.h) }
 
     val lastPinch = remember { longArrayOf(0) }
@@ -180,7 +185,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
         val ropes = i.hand == Hand.LASSO && !i.quiet && !(down.type == PointerType.Touch && hover?.guarding() == true)
         val sel = i.sel?.takeIf { hands && it in pan }; val r0 = sel?.let { desk.room(pan, it) }
         val grip = if (r0 == null) null else grips(ie[sel]!!, r0, cam, sel in pan.shut).map { it to (it.at - start).getDistance() }.filter { it.second < 22 * density }.minByOrNull { it.second + if (it.first.dot) 4 * density else 0f }?.first
-        val hit = if (hands && grip == null) i.hit(desk, at) else null; val ids = hit?.let { i.moving(it).toSet() }
+        val hit = if (hands && grip == null) i.hit(desk, at) else null; val ids = hit?.let { i.moving(it).toSet() }; haul = hit in pan.groups
         // 그룹 안을 지나는 선은 누르면 선이고, 끌면 그룹이다
         val wire = if (hands && grip == null && (hit == null || hit in pan.groups)) i.cordAt(desk, at, (if (hit == null) 14f else 10f) / cam.zoom.coerceAtMost(1f)) else null
         var going = false; var held = false; var pinch = false; var spread = 0f; val v = VelocityTracker(); val was = i.now; val began = down.uptimeMillis; var last = began
@@ -229,7 +234,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
     }
     Box(modifier.fillMaxSize().clipToBounds()) {
         CompositionLocalProvider(LocalPalette provides Light) { val p = Light
-        Box(Modifier.fillMaxSize().background(p.desk).onSizeChanged { cam.size = it }.onGloballyPositioned { i.desk = it.boundsInRoot() }.semantics { contentDescription = "이음판" }.pointerInput(cam) {
+        Box(Modifier.fillMaxSize().background(p.desk).takes(i).onSizeChanged { cam.size = it }.onGloballyPositioned { i.desk = it.boundsInRoot() }.semantics { contentDescription = "이음판" }.pointerInput(cam) {
             val fling = arrayOf<Job?>(null)
             awaitEachGesture { val d = awaitFirstDown(); fling[0]?.cancel(); d.consume(); gesture.value(this, d, fling) }
         }) {
@@ -302,6 +307,18 @@ private fun InkLayer(pen: BoardPen, cam: Camera) = Box(pen.input(Modifier.fillMa
 private fun PenMenus(pen: BoardPen, cam: Camera) = pen.Menus(cam.unit, cam.x, cam.y)
 
 /** 판의 자리에 놓인 카드나 묶음의 이름. [k]는 안의 글과 그림이 커진 배수다 */
+/** 웹에서 고른 글이나 다른 앱에서 끌어 온 글과 주소를 받는다 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.takes(i: IeumState): Modifier {
+    val to = remember(i) { object : androidx.compose.ui.draganddrop.DragAndDropTarget { override fun onDrop(event: androidx.compose.ui.draganddrop.DragAndDropEvent): Boolean {
+        val e = event.toAndroidDragEvent(); val item = e.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0) ?: return false
+        val text = item.text?.toString() ?: item.uri?.toString()?.takeIf(::webAllowed) ?: return false; val u = i.url?.takeIf { i.panel == Source.NET }; val id = i.newId()
+        val t = shared(text, e.clipDescription?.label?.toString(), id)?.let { if (it.kind == ThingKind.TEXT && u != null) Thing.web(id, u, webHost(u), webHost(u)).copy(kind = ThingKind.QUOTE, text = it.text) else it } ?: return false
+        i.hover(listOf(t), Offset(e.x, e.y)); i.drop(); return true } } }
+    return if (i.quiet) this else dragAndDropTarget({ e -> e.toAndroidDragEvent().clipDescription?.let { it.hasMimeType("text/*") || it.hasMimeType("text/uri-list") } == true }, to)
+}
+
 @Composable
 private fun Placed(i: IeumState, cam: Camera, r: Room?, k: Float, moved: () -> Offset, id: String, t: Thing, body: @Composable (Modifier) -> Unit) {
     if (r == null) return; val name = i.title(t).ifBlank { "이름 없음" }

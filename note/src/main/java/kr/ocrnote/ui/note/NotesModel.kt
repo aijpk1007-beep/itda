@@ -339,12 +339,17 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     var reviewing by mutableStateOf(false)
     /** 다른 앱에서 백업 파일을 열 때마다 하나씩 는다 */
     var arrived by mutableIntStateOf(0)
-    val editingBook get() = document != null
+    // 획을 그을 때마다 document가 바뀐다. 앱의 바탕은 노트를 열고 닫거나 쪽을 옮길 때만 다시 짜이게 답만 알린다
+    val editingBook by derivedStateOf { document != null }
+    /** 펴 둔 노트 */
+    val openId by derivedStateOf { document?.note?.id }
+    /** 펴 둔 것이 문서 파일이다 */
+    val isBook by derivedStateOf { document?.sheets?.any { it.page.pdfId != null } == true }
     /** 책장의 스크롤. 노트를 닫거나 다른 탭에 다녀와도 보던 자리다 */
     internal val shelf = androidx.compose.foundation.lazy.grid.LazyGridState()
     internal var shelfSpot = 0 to 0
     /** 지금 보는 쪽 */
-    val here get() = document?.let { it.sheets.getOrNull(current)?.page?.id }
+    val here by derivedStateOf { document?.let { it.sheets.getOrNull(current)?.page?.id } }
     fun openBook(id: String, page: String? = null) = if (document == null) open(id, page = page) else switchTo(id, page)
     /** 폴더를 만들고 기다린다 */
     fun putFolder(value: Folder) = db.notes().insert(value)

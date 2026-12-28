@@ -18,11 +18,11 @@ class PenCaseTest {
 
     @Test fun firstCaseHoldsEveryKindAndDroppedPensStayAway() {
         val ink = InkSettings(app)
-        assertEquals(12, ink.pens.size)
+        assertEquals(11, ink.pens.size)
         assertEquals(Nib.pens.toSet(), kinds(ink))
-        ink.press(11, false)
+        ink.press(10, false)
         ink.dropPen()
-        assertEquals(11, InkSettings(app).pens.size)
+        assertEquals(10, InkSettings(app).pens.size)
     }
 
     // 0.1.6에서 쓰던 필통: 있던 펜은 그대로 두고 없는 종류만 뒤에 붙인다.
@@ -37,6 +37,19 @@ class PenCaseTest {
         assertEquals(Nib.pens.toSet(), kinds(old))
         // 다른 필통은 손대지 않는다
         assertEquals(ink.cases.drop(1), old.cases.drop(1))
+    }
+
+    // 마커가 든 필통으로 새 판을 열면 마커만 빠지고, 다른 펜과 쥔 펜은 그대로다. 마커를 쥐고 있었으면 사인펜을 쥔다
+    @Test fun markerLeavesTheCaseAlone() {
+        val prefs = app.getSharedPreferences("ink", 0)
+        fun old(held: Int): InkSettings { prefs.edit().clear().commit(); val ink = InkSettings(app); ink.press(3, false); ink.applyBrush(ink.brush.copy(color = 0xff123456.toInt()))
+            prefs.edit().putString("case0.2.nib", "MARKER").putInt("penAt", held).commit(); if (held == 2) prefs.edit().putString("last.nib", "MARKER").putBoolean("last.marker", false).commit(); return ink }
+        for (held in listOf(3, 2)) {
+            val was = old(held).pens.toList(); val now = InkSettings(app)
+            assertEquals(was.filterIndexed { i, _ -> i != 2 }, now.pens)
+            if (held == 3) assertEquals(was[3], now.pen) else { assertEquals(Nib.SIGN, now.pen!!.brush.nib); assertEquals(now.pen!!.brush, now.brush) }
+            val again = InkSettings(app); assertEquals(now.pens, again.pens); assertEquals(now.penAt, again.penAt)
+        }
     }
 
     // 0.1.7까지 고른 '전부'는 가리개까지 켜진 것으로, 하나만 고른 것은 그대로 읽는다

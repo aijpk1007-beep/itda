@@ -10,10 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -275,7 +272,7 @@ fun BoxScope.BottomSheet(open: Boolean, onClose: () -> Unit, content: @Composabl
                     .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).hold().padding(horizontal = 18.dp),
             ) {
                 Box(
-                    Modifier.fillMaxWidth().height(28.dp).draggable(rememberDraggableState { drag = (drag + it).coerceAtLeast(0f) }, Orientation.Vertical, onDragStopped = { if (drag > far) onClose() else drag = 0f }),
+                    Modifier.fillMaxWidth().height(28.dp).pulls(true, stop = { if (drag > far) onClose() else drag = 0f }) { drag = (drag + it).coerceAtLeast(0f) },
                     Alignment.Center,
                 ) { Box(Modifier.size(42.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) }
                 content()

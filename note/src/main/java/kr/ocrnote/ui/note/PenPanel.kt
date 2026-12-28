@@ -124,7 +124,7 @@ private fun LaserSample(color: Color, modifier: Modifier, zoom: Float) = Canvas(
 
 private class Kind(val label: String, val nib: Nib? = null, val tool: InkTool = InkTool.PEN, val laser: Boolean = false)
 private val kinds = listOf(Kind("볼펜", Nib.BALL), Kind("만년필", Nib.FOUNTAIN), Kind("캘리그라피", Nib.CALLIGRAPHY), Kind("붓펜", Nib.BRUSH), Kind("연필", Nib.PENCIL),
-    Kind("사인펜", Nib.SIGN), Kind("형광펜", tool = InkTool.HIGHLIGHTER), Kind("가리개", tool = InkTool.TAPE), Kind("레이저", laser = true), Kind("브러시", Nib.PAINT), Kind("마커", Nib.MARKER))
+    Kind("사인펜", Nib.SIGN), Kind("형광펜", tool = InkTool.HIGHLIGHTER), Kind("가리개", tool = InkTool.TAPE), Kind("레이저", laser = true), Kind("브러시", Nib.PAINT))
 private fun Kind.fits(p: MyPen) = p.laser == laser && (laser || p.brush.tool == tool && (nib == null || p.brush.nib == nib))
 internal val MyPen.label get() = kinds.first { it.fits(this) }.label
 

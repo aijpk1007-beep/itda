@@ -177,6 +177,10 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     var full by mutableStateOf(false)
     /** 휴대폰에서 가져오기를 크게 편다 */
     var tall by mutableStateOf(false)
+    /** 웹을 아래로 읽는 동안 창의 줄들이 비켜난다 */
+    var away by mutableStateOf(false)
+    /** 비켜난 만큼(0~1)과 비켜나는 줄들의 높이 */
+    internal val aside = androidx.compose.animation.core.Animatable(0f); internal val bars = IntArray(3)
     var pick by mutableStateOf(emptyList<Thing>())
     var flash by mutableStateOf(emptySet<String>())
     /** 끌고 있는 것과 손끝의 자리(화면 전체 기준) */

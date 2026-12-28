@@ -97,11 +97,11 @@ class PenToolTest {
     @Test @Config(qualifiers = "ko-rKR-w411dp-h891dp-420dpi")
     fun `휴대폰에서 펜 줄을 밀어 모든 종류를 꺼낸다`() {
         open(); if (c.onAllNodesWithContentDescription("펜으로 쓰기").fetchSemanticsNodes().isNotEmpty()) tap("펜으로 쓰기")
-        shot("tp-row"); myPen(12).assertIsNotDisplayed()
+        shot("tp-row"); myPen(11).assertIsNotDisplayed()
         val row = myPen(2).fetchSemanticsNode().boundsInRoot
         c.onAllNodes(isRoot()).onFirst().performTouchInput { swipe(Offset(row.right, row.center.y), Offset(row.right - 900f, row.center.y), 300) }; settle()
-        shot("tp-row-end"); myPen(12).press(); settle()
-myPen(12).assertIsDisplayed(); shot("tp-row-marker")
+        shot("tp-row-end"); myPen(11).press(); settle()
+myPen(11).assertIsDisplayed(); shot("tp-row-marker")
     }
 
     private fun carry(from: Offset, to: Offset, name: String? = null) {
@@ -130,9 +130,9 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     }
 
     @Test fun `태블릿에서 펜 줄을 옆에 붙이고 띄운다`() {
-        open(); carry(grip().center, Offset(10f, 900f), "bar-t-zone"); shot("bar-t-side"); myPen(1).assertIsDisplayed(); myPen(12).assertIsNotDisplayed(); assertTrue(grip().left < 20f)
+        open(); carry(grip().center, Offset(10f, 900f), "bar-t-zone"); shot("bar-t-side"); myPen(1).assertIsDisplayed(); myPen(11).assertIsNotDisplayed(); assertTrue(grip().left < 20f)
         carry(grip().center, Offset(1000f, 900f)); shot("bar-t-float"); myPen(1).assertIsDisplayed(); c.onNodeWithContentDescription("펜 줄 펼치기", substring = true).assertDoesNotExist()
-        carry(grip().center, Offset(1000f, 60f)); for (i in 1..12) myPen(i).assertIsDisplayed()
+        carry(grip().center, Offset(1000f, 60f)); for (i in 1..11) myPen(i).assertIsDisplayed()
     }
 
     @Test fun `태블릿에서 펜 줄을 접고 편다`() {
@@ -168,7 +168,7 @@ myPen(12).assertIsDisplayed(); shot("tp-row-marker")
     }
 
     @Test fun `태블릿에서는 모든 펜이 한 줄에 보인다`() {
-        open(); for (i in 1..12) myPen(i).assertIsDisplayed()
+        open(); for (i in 1..11) myPen(i).assertIsDisplayed()
         shot("tp-row-tablet")
     }
 

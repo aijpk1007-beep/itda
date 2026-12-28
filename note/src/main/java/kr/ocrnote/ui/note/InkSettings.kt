@@ -44,7 +44,8 @@ private fun SharedPreferences.readBrush(key: String, default: Brush): Brush = Br
     getInt("$key.pressure", default.sensitivity), getInt("$key.smoothing", default.smoothing),
     LineStyle.entries.firstOrNull { it.name == getString("$key.style", null) } ?: LineStyle.SOLID,
     MarkerMode.entries.firstOrNull { it.name == getString("$key.mode", null) } ?: MarkerMode.FIT,
-    Nib.pens.firstOrNull { it.name == getString("$key.nib", null) } ?: default.nib,
+    // 마커는 0.1.43에서 뺐다. 쥐고 있었으면 굵은 사인펜이 된다
+    getString("$key.nib", null).let { n -> if (n == Nib.MARKER.name) Nib.SIGN else Nib.pens.firstOrNull { it.name == n } } ?: default.nib,
     getInt("$key.tenths", 0),
     MarkerReach.entries.firstOrNull { it.name == getString("$key.reach", null) } ?: MarkerReach.FULL,
     getInt("$key.angle", Chisel.DEFAULT_ANGLE).coerceIn(0, 90),
@@ -100,8 +101,7 @@ private val yellow = MyPen(Brush(InkTool.HIGHLIGHTER, MARKER_YELLOW))
 private val cover = MyPen(Brush(InkTool.TAPE, kr.ocrnote.ui.PaperColors.tape.first(), sensitivity = 0))
 /** 처음부터 펜 줄에 다 나와 있도록 뒤에 붙이는 종류 */
 private val others = listOf(pen(Nib.CALLIGRAPHY, 0xff7a1f2b.toInt(), .6f), pen(Nib.BRUSH, 0xff1d2b4f.toInt(), .6f),
-    pen(Nib.SIGN, kr.ocrnote.ui.PaperColors.palette[3], .5f), pen(Nib.PAINT, kr.ocrnote.ui.PaperColors.palette[5], .8f),
-    pen(Nib.MARKER, kr.ocrnote.ui.PaperColors.palette[4], .8f))
+    pen(Nib.SIGN, kr.ocrnote.ui.PaperColors.palette[3], .5f), pen(Nib.PAINT, kr.ocrnote.ui.PaperColors.palette[5], .8f))
 /** 쓰던 필통에 없는 종류만 뒤에 붙인다. 있던 펜은 그대로 둔다 */
 internal fun PenCase.withOthers(): PenCase {
     fun kind(pen: MyPen) = pen.brush.nib.takeIf { !pen.laser && pen.brush.tool == InkTool.PEN }
@@ -165,13 +165,20 @@ internal class InkSettings(context: Context) {
         else if (prefs.contains("nib.${nib.name}.size")) Brush(size = prefs.getInt("nib.${nib.name}.size", 0).coerceIn(0, 6), tenths = prefs.getInt("nib.${nib.name}.tenths", 0))
         else (pens + defaultCases().first().pens).firstOrNull { !it.laser && it.brush.tool == InkTool.PEN && it.brush.nib == nib }?.brush ?: brush
 
+    /** 필통 [c]의 [i]째가 이제 없는 마커인가 */
+    private fun gone(c: Int, i: Int) = prefs.getString("case$c.$i.nib", null) == Nib.MARKER.name && !prefs.getBoolean("case$c.$i.laser", false) && !prefs.getBoolean("case$c.$i.marker", false) && !prefs.getBoolean("case$c.$i.tape", false)
     var cases by mutableStateOf(readCases())
         private set
     var caseAt by mutableIntStateOf(prefs.getInt("caseAt", 0).coerceIn(cases.indices))
         private set
     /** 지금 쥔 펜. 필통에 없는 도구를 쓰는 동안은 -1 */
-    var penAt by mutableIntStateOf(prefs.getInt("penAt", 0).coerceIn(-1, cases[caseAt].pens.lastIndex))
+    var penAt by mutableIntStateOf(prefs.getInt("penAt", 0).let { at -> (if (at < 0) at else at - (0 until at).count { gone(caseAt, it) }).coerceIn(-1, cases[caseAt].pens.lastIndex) })
         private set
+    /** 마커를 쥔 채로 새 판이 됐으면 필통의 사인펜을, 없으면 첫 펜을 쥔다 */
+    private val swapped = (prefs.getInt("penAt", 0).let { it >= 0 && gone(caseAt, it) }).also { lost ->
+        if (lost) penAt = cases[caseAt].pens.let { l -> l.indexOfFirst { !it.laser && it.brush.tool == InkTool.PEN && it.brush.nib == Nib.SIGN }.takeIf { it >= 0 } ?: l.indexOfFirst { !it.laser }.coerceAtLeast(0) }
+    }
+    init { if ((0 until prefs.getInt("cases", 0)).any { c -> (0 until prefs.getInt("case$c.count", 0)).any { gone(c, it) } }) putCases(cases) }
     val pens get() = cases[caseAt].pens
     val pen get() = pens.getOrNull(penAt)
     var popup by mutableStateOf<Popup?>(null)
@@ -183,7 +190,7 @@ internal class InkSettings(context: Context) {
     private fun readCases(): List<PenCase> {
         val count = prefs.getInt("cases", 0)
         if (count == 0) return defaultCases()
-        return List(count) { c -> PenCase(prefs.getString("case$c.title", null) ?: "필통", List(prefs.getInt("case$c.count", 0)) { i ->
+        return List(count) { c -> PenCase(prefs.getString("case$c.title", null) ?: "필통", (0 until prefs.getInt("case$c.count", 0)).filterNot { gone(c, it) }.map { i ->
             MyPen(prefs.readBrush("case$c.$i", Brush()), prefs.getBoolean("case$c.$i.laser", false))
         }.ifEmpty { listOf(ball) }) }.let { saved ->
             // 0.1.6까지의 첫 필통에는 다섯 종류가 빠져 있었다. 한 번만 채우고, 그 뒤에 뺀 펜은 되살리지 않는다.
@@ -324,7 +331,7 @@ internal class InkSettings(context: Context) {
     }
 
     private val marker = Brush(InkTool.HIGHLIGHTER, MARKER_YELLOW)
-    var brush by mutableStateOf(prefs.readBrush("last", pen?.takeIf { !it.laser }?.brush ?: Brush()))
+    var brush by mutableStateOf(pen?.takeIf { swapped && !it.laser }?.brush ?: prefs.readBrush("last", pen?.takeIf { !it.laser }?.brush ?: Brush()))
         private set
     var recent by mutableStateOf(prefs.getString("recent", "")!!.split(',').mapNotNull { it.toIntOrNull() })
         private set

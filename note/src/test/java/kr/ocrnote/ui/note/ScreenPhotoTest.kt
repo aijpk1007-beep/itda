@@ -1283,7 +1283,7 @@ class ScreenPhotoTest {
         ui.runOnIdle { check(kotlin.math.abs(ink.brush.mm - ink.presets(ink.brush.kind)[0]) < .01f) { "${ink.brush.mm}" } }
         menu().assertIsDisplayed(); photos("$prefix-round-picked", note.title)
         // 가운데 맨 위에 온 펜 옆의 빈틈을 찍으면 가까운 펜이다. 밀면 돌기만 하고 고르지 않는다
-        val list = Nib.entries; val here = list.indexOf(Nib.BRUSH)
+        val list = Nib.choices; val here = list.indexOf(Nib.BRUSH)
         tap(24f, -100f); ui.runOnIdle { check(ink.brush.nib == list[here + 1] && ink.brush.color == colors[4]) { "${ink.brush.nib} ${ink.brush.color} ${colors[4]}" } }
         stylus(at(-50f, -90f), at(0f, -100f), at(50f, -90f)); ui.waitForIdle()
         ui.runOnIdle { check(ink.brush.nib == list[here + 1]) }; photos("$prefix-round-rolled", note.title)

@@ -1,6 +1,8 @@
 package kr.ocrnote.ui.note
 
 import kr.ocrnote.core.note.height
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import kr.ocrnote.data.Element
 import kr.ocrnote.data.Sheet
@@ -77,8 +79,9 @@ internal sealed class Edit(val pageId: String, val layerId: String) {
 internal class EditHistory {
     private val past = mutableStateListOf<Edit>()
     private val future = mutableStateListOf<Edit>()
-    val canUndo get() = past.isNotEmpty()
-    val canRedo get() = future.isNotEmpty()
+    // 획마다 쌓이는 목록이 아니라 되돌릴 것이 있는지만 알린다
+    val canUndo by derivedStateOf { past.isNotEmpty() }
+    val canRedo by derivedStateOf { future.isNotEmpty() }
 
     fun record(edit: Edit) {
         future.clear()

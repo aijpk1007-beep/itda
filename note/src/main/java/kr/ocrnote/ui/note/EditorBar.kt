@@ -91,6 +91,27 @@ internal val LocalPagePill = compositionLocalOf<(@Composable BoxScope.() -> Unit
 
 private enum class Side { BOOK, BOTH, NOTE }
 
+/**
+ * 도구 줄이 보는 노트. 획을 긋거나 지울 때마다 도구 줄 전체를 다시 짜면 펜을 뗄 때 멈칫한다.
+ * 제목, 쪽, 글, 층, 가리개가 그대로면 앞의 것을 그대로 준다. 획이 필요한 창은 [NotesModel.document]를 본다
+ */
+internal class Frame {
+    private var last: Document? = null
+    fun of(doc: Document): Document {
+        val was = last
+        if (was != null && was !== doc && was.same(doc)) return was
+        last = doc
+        return doc
+    }
+    private fun Document.same(o: Document) = sheets.size == o.sheets.size && note.copy(updatedAt = o.note.updatedAt) == o.note && dayOf(note.updatedAt) == dayOf(o.note.updatedAt) &&
+        sheets.indices.all { i -> val a = sheets[i]; val b = o.sheets[i]
+            a === b || a.page == b.page && a.activeId == b.activeId && a.layers == b.layers && a.elements == b.elements && a.marks == b.marks && a.shortcuts == b.shortcuts && a.tapes().map { it.id } == b.tapes().map { it.id } }
+}
+
+/** 쪽 번호와 저장 중 표시. 획마다 바뀌므로 이 글만 따로 다시 짠다 */
+@Composable
+private fun PageCount(model: NotesModel, all: Int) = T((if (model.isSaved) "" else "저장 중, ") + "${model.current + 1}쪽, 모두 ${all}쪽", 12.sp, color = LocalPalette.current.mut, lines = 1)
+
 @Composable
 internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, input: PanelInput, menu: () -> Unit, pages: @Composable () -> Unit) {
     val p = LocalPalette.current
@@ -116,11 +137,11 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
 
     LaunchedEffect(doc.note.id, Recorder.version) { model.player.load(doc.note.id) }
     LaunchedEffect(Recorder.failed) { if (Recorder.failed) model.recordingError = "녹음을 시작하지 못했습니다." }
-    LaunchedEffect(root.document?.note?.id) { root.document?.note?.id?.let { if (it !in root.opened) root.keepOpen(root.opened + it) } }
+    LaunchedEffect(root.openId) { root.openId?.let { if (it !in root.opened) root.keepOpen(root.opened + it) } }
     BackHandler(model.full) { model.full = false }
     BackHandler(ink.panel || ink.shapePanel || ink.shapeMenu || ink.popup != null || ink.selectionOption != null) { ink.closePanel() }
-    if (layers) LayerPanel(sheet, model, input) { layers = false }
-    if (browse) PageBrowser(doc, model) { browse = false }
+    if (layers) LayerPanel((model.document ?: doc).at(model.current), model, input) { layers = false }
+    if (browse) PageBrowser(model.document ?: doc, model) { browse = false }
     if (rename) NameDialog("이름 바꾸기", doc.note.title, { rename = false }, model::title)
     if (textbook) TextbookPicker(root) { textbook = false }
 
@@ -130,9 +151,9 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
 
     // 교재, 나란히, 공책
     val tabs = root.links.tabs
-    val id = root.document?.note?.id
+    val id = root.openId
     val bookOf = tabs.firstOrNull { it.member.noteId == id }?.member?.bookId
-    val isBook = root.document?.sheets?.any { it.page.pdfId != null } == true
+    val isBook = root.isBook
     val side = when { root.paired -> Side.BOTH; isBook -> Side.BOOK; else -> Side.NOTE }
     fun show(to: Side) {
         if (id == null || to == side || root.busy) return
@@ -220,7 +241,7 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
                 val low = phone && single && outside != null
                 Row(Modifier.padding(top = if (low) 2.dp else 0.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     if (!isBook && outside != null) dayText() else T(dayName(dayOf(doc.note.updatedAt), LocalDate.now()), 12.sp, color = p.mut, lines = 1)
-                    if (low) tieLabel(Modifier.weight(1f, false), true) else T((if (model.isSaved) "" else "저장 중, ") + "${model.current + 1}쪽, 모두 ${doc.sheets.size}쪽", 12.sp, color = p.mut, lines = 1)
+                    if (low) tieLabel(Modifier.weight(1f, false), true) else PageCount(model, doc.sheets.size)
                 }
             }
             RecordingBadge()
@@ -426,14 +447,14 @@ internal fun EditorTools(doc: Document, model: NotesModel, root: NotesModel, inp
     }, side = { body ->
         if (outside == null || isBook || root.paired) body()
         else SideDock(rail, sideWidth(railRoom, screen), screen, ::rail, { railRoom = it; root.views.edit().putFloat("rail.w", it).apply() }, Modifier.fillMaxSize(), roomy && !model.full, outside.hint(pageText),
-            Modifier.padding(end = if (root.ink.bar.dock == Dock.RIGHT) 54.dp else 0.dp), { outside.side(pageText) }, body)
+            Modifier.padding(end = if (root.ink.bar.dock == Dock.RIGHT) 54.dp else 0.dp), panel = { outside.side(pageText) }, content = body)
     }, pill = {
         // 나란히 볼 때는 지금 쓰는 칸 안에 둔다
         if (!root.paired) pill()
         // 낮은 화면에서 글을 치는 동안에는 띄운 문서를 잠깐 치운다. 닫지는 않는다
         if (besides && !model.full) Box(if (folded && low) Modifier.layout { m, c -> m.measure(c); layout(0, 0) { } } else Modifier) { BesideBook(r, drops) } }, pages = { CompositionLocalProvider(LocalDropPages provides if (besides) drops else LocalDropPages.current, LocalPagePill provides pill) { pages() } })
 
-    if (more) MoreSheet(doc, model, root, { more = false }, layers = ::openLayers, browse = { browse = true }, side = { show(Side.BOTH) }, rename = { rename = true },
+    if (more) MoreSheet(model.document ?: doc, model, root, { more = false }, layers = ::openLayers, browse = { browse = true }, side = { show(Side.BOTH) }, rename = { rename = true },
         bundle = menu, settings = { root.prepareBackup(settings) }, arrange = { root.ink.arranging = true }, practice = { practice = it })
 }
 
@@ -560,7 +581,7 @@ internal fun QuickColors(ink: InkSettings, enabled: Boolean, vertical: Boolean =
 private fun BookTabs(root: NotesModel) {
     val p = LocalPalette.current
     val books by root.books.seen(emptyList())
-    val now = root.document?.note?.id
+    val now = root.openId
     val band = if (p.dark) p.s2 else Color(0xffeeece4)
     Row(Modifier.fillMaxWidth().padding(start = 8.dp).height(42.dp).clip(RoundedCornerShape(topStart = 12.dp)).background(band), verticalAlignment = Alignment.Bottom) {
         Row(Modifier.weight(1f, false).horizontalScroll(rememberScrollState())) {
@@ -718,7 +739,7 @@ private fun MoreSheet(doc: Document, model: NotesModel, root: NotesModel, close:
                 Doing(Glyph.SAVE, "백업", enabled) { root.prepareBackup { root.backups.page = BackupPage.MENU } }))
             group("노트", listOf(
                 Doing(Glyph.PEN, "이름 바꾸기", enabled, action = rename),
-                if (root.document?.sheets?.any { it.page.pdfId != null } == true) Doing(Glyph.BOOK, if (links.exists) "나란히 볼 노트" else "나란히 볼 노트 정하기", enabled, action = bundle) else null,
+                if (root.isBook) Doing(Glyph.BOOK, if (links.exists) "나란히 볼 노트" else "나란히 볼 노트 정하기", enabled, action = bundle) else null,
                 Doing(Glyph.WRENCH, "도구 줄 고치기", action = arrange),
                 Doing(Glyph.GEAR, "설정", enabled, action = settings)))
             T("노트를 열면", 13.sp, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp), p.mut)
@@ -774,7 +795,7 @@ private fun TextbookPicker(root: NotesModel, close: () -> Unit) {
     val p = LocalPalette.current
     val books by root.books.seen(emptyList())
     val pdfs by root.textbooks.seen(null)
-    val now = root.document?.note?.id
+    val now = root.openId
     kr.ocrnote.ui.GuardedAlert(close, { T("함께 볼 문서", 18.sp, weight = FontWeight.Bold) }, { TextTap("닫기", Modifier.padding(horizontal = 12.dp), action = close) }, text = {
         val list = books.filter { it.id in pdfs.orEmpty() && it.id != now && !it.trashed && it.formId == null }
         if (list.isEmpty()) T("책장에 PDF 문서가 없어요. 책장의 만들기에서 PDF를 먼저 넣어 주세요.", 14.sp, color = p.mut)

@@ -50,7 +50,7 @@ internal data class Peek(val link: SourceLink, val number: Int, val color: Color
 internal class LinkSession(val root: NotesModel) {
     var exists by mutableStateOf(false)
     var tabs by mutableStateOf(emptyList<TabInfo>())
-    val members get() = tabs.filter { it.member.bookId == root.document?.note?.id }
+    val members get() = tabs.filter { it.member.bookId == root.openId }
     var selecting by mutableStateOf(false)
     var freehand by mutableStateOf(false)
     var activeNote by mutableStateOf(false)
@@ -109,7 +109,7 @@ internal class LinkSession(val root: NotesModel) {
 
     fun pair(model: NotesModel, show: Boolean, noteId: String? = null) {
         if (model.partner.busy || show && model.paired) return
-        val bookId = model.document?.note?.id
+        val bookId = model.openId
         val first = noteId?.takeIf { id -> members.any { it.member.noteId == id } }
             ?: bookId?.let { model.views.getString("$it.member", null) }?.takeIf { id -> members.any { it.member.noteId == id } }
             ?: members.firstOrNull()?.member?.noteId
@@ -227,6 +227,8 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
         if (ink.text && doc.sheets.all { it.isBlank() }) { ink.exitSpecial(); ink.erasing = false; root.write() }
     }
     val other = partner.document.takeIf { root.paired }
+    // 도구 줄과 쪽을 담는 틀이 획마다 바뀌는 노트를 직접 붙들면 그때마다 모두 다시 짜인다
+    val live by rememberUpdatedState(doc)
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { if (other != null) partner.flush() }
     if (root.paired) {
         partner.error?.let { Muted(it) }
@@ -243,7 +245,7 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
     val slop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
     val input = remember(palmSize, slop) { PanelInput(palmSize, slop) }
     Box(Modifier.fillMaxSize().motionEventSpy(input::observe)) {
-        EditorTools(active.document!!, active, root, input, menu = {
+        EditorTools(remember(active) { Frame() }.of(active.document!!), active, root, input, menu = {
             if (!session.exists) root.manage()
             manage = true
         }) {
@@ -313,7 +315,7 @@ internal fun StudyEditor(doc: Document, root: NotesModel) {
                         }
                     }
                     if (session.exists) {
-                        StudyMap(session,doc,other,landscape)
+                        StudyMap(session,live,other,landscape)
                         BookBadges(session)
                     }
                     session.drag?.let { rect ->
@@ -382,7 +384,7 @@ private fun ManageBundle(root: NotesModel, dismiss: () -> Unit) {
                         palette = if (palette == m.noteId) null else m.noteId
                     }
                     SmallAction("빼기",!root.busy && !root.partner.busy) {
-                        if (root.paired && root.partner.document?.note?.id == m.noteId) root.links.pair(root,false)
+                        if (root.paired && root.partner.openId == m.noteId) root.links.pair(root,false)
                         root.manage(m,remove=true)
                     }
                 }

@@ -19,6 +19,8 @@ import kr.itda.ui.cal.Sheet
 import kr.itda.ui.ieum.IeumState
 import kr.itda.ui.ieum.Source
 import kr.itda.ui.ieum.shared
+import kr.itda.ui.ieum.lookup
+import kr.itda.ui.ieum.webBox
 import kr.itda.ui.ieum.webAddress
 import kr.itda.ui.ieum.webAllowed
 import kr.ocrnote.ui.note.NotesModel
@@ -159,7 +161,46 @@ class IeumScreenTest {
         val s = open(); c.runOnIdle { ie.open("i1"); ie.panel = Source.NET }; settle(); c.onNodeWithText("인터넷을 켤까요").assertExists(); c.onNodeWithContentDescription("찾을 말이나 주소").assertDoesNotExist(); assertFalse(s.prefs.ties.web)
         hit("켜기"); assertTrue(s.prefs.ties.web); c.onNodeWithContentDescription("찾을 말이나 주소").assertExists(); shot("ie-p-net2")
         c.onNodeWithContentDescription("찾을 말이나 주소").performTextInput("example.com/pump"); c.onNodeWithContentDescription("찾을 말이나 주소").performImeAction(); shot("ie-p-net3"); assertEquals("https://example.com/pump", ie.url)
-        hit("주소"); assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.ref == "https://example.com/pump" })
+        hit("가져오기"); shot("ie-p-net4"); label("가져오기 접기"); hit("가져오기"); hit("주소"); assertTrue(ie.pan.spots.keys.any { ie.now!![it]?.ref == "https://example.com/pump" })
+    }
+
+    /** 손잡이를 끄는 동안 창의 위 끝이 손가락을 따라오고, 놓은 자리에서 가까운 크기로 간다. 웹을 내리면 줄이 비켜난다 */
+    @Test @Config(qualifiers = "ko-rKR-w390dp-h800dp-port-320dpi") fun `넣기 창은 손가락을 따라 커지고 웹을 읽으면 줄이 비켜난다`() {
+        val s = open(); c.runOnIdle { s.set(s.prefs.copy(ties = s.prefs.ties.copy(web = true))); ie.open("i1"); ie.turnDesk(false); ie.url = "https://example.com/pump"; ie.panel = Source.NET }; settle()
+        fun top() = c.onNodeWithContentDescription("찾을 말이나 주소").fetchSemanticsNode().positionInRoot.y
+        val a = top(); val grip = c.onNodeWithContentDescription("패널 키우기"); val step = 60f
+        grip.performTouchInput { down(center); moveBy(androidx.compose.ui.geometry.Offset(0f, -40f)); repeat(4) { moveBy(androidx.compose.ui.geometry.Offset(0f, -step)); } }; settle()
+        val b = top(); assertTrue("$a $b", a - b in step * 3..step * 5); assertFalse(ie.tall)
+        // 창이 움직이는 동안에도 잡은 손잡이는 그대로다
+        c.onNodeWithContentDescription("패널 키우기").performTouchInput { repeat(3) { moveBy(androidx.compose.ui.geometry.Offset(0f, -step)) }; advanceEventTime(400); up() }; settle(); assertTrue(ie.tall); assertTrue(top() < b)
+        shot("ie-p-net5"); val low = top(); c.runOnIdle { ie.away = true }; settle(); shot("ie-p-net6"); c.runOnIdle { ie.away = false }; settle(); assertEquals(low, top(), 1f)
+        label("패널 줄이기"); assertFalse(ie.tall); assertEquals(a, top(), 2f)
+    }
+
+    /** 넣기도 파일 줄과 같다. 손잡이를 누르거나 밀면 접히고, 얇은 손잡이로 보던 것을 다시 편다 */
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `넣기도 접으면 얇은 손잡이가 남는다`() {
+        open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false); ie.panel = Source.NOTE }; settle()
+        c.onNodeWithContentDescription("넣기 폭 바꾸기").performClick(); settle(); assertNull(ie.panel); shot("ie-t-shut")
+        label("넣기 펴기"); assertEquals(Source.NOTE, ie.panel); shot("ie-t-back"); c.onNodeWithContentDescription("넣기 펴기").assertDoesNotExist()
+        c.onNodeWithContentDescription("넣기 폭 바꾸기").performTouchInput { down(center); repeat(20) { moveBy(Offset(40f, 0f), 16) }; up() }; settle(); assertNull(ie.panel)
+        label("넣기 펴기"); assertEquals(Source.NOTE, ie.panel)
+    }
+    /** 웹에서 찾은 자리는 화면 안으로 자르고, 끌어 온 글은 주소와 제목으로 나눈다 */
+    @Test fun `웹에서 든 것의 자리와 이름`() {
+        assertEquals(androidx.compose.ui.geometry.Rect(0f, 50f, 100f, 100f), webBox(listOf(-.2f, .5f, 1.4f, 2f), 100f, 100f)); assertNull(webBox(listOf(.1f, .1f, .2f, .2f), 100f, 100f))
+        assertTrue("0.25*v.width" in lookup(.25f, .5f))
+        val t = shared("오늘 기사 https://example.com/a", null, "x")!!; assertEquals(ThingKind.WEB, t.kind); assertEquals("오늘 기사", t.text); assertEquals("https://example.com/a", t.ref)
+    }
+
+    /** 끄는 동안에도 그룹의 바탕과 이름이 안의 카드와 함께 간다 */
+    @Test fun `그룹을 끌면 바탕과 카드가 함께 움직인다`() {
+        open(); c.runOnIdle { ie.open("i1"); ie.turnDesk(false) }; settle(); c.runOnIdle { ie.camera().fit(IeumDesk(ie.now!!.things, ie.sizes).whole(ie.pan), 30f, 90f) }; settle()
+        val card = ie.pan.groups.getValue("g1").first()
+        fun g() = c.onNodeWithContentDescription("그룹 챙길 것").fetchSemanticsNode().positionInRoot
+        fun k() = c.onNodeWithContentDescription("카드 " + ie.title(ie.now!![card]!!)).fetchSemanticsNode().positionInRoot
+        val a = g(); val b = k(); c.onRoot().performTouchInput { down(a + Offset(26f, 14f)); repeat(10) { moveBy(Offset(6f, 9f), 16) } }; settle(); shot("ie-p-haul")
+        val x = g() - a; val y = k() - b; assertTrue("$x", x.y > 60f); assertEquals(x.x, y.x, 1.5f); assertEquals(x.y, y.y, 1.5f)
+        c.onRoot().performTouchInput { up() }; settle(); assertEquals(x.y, (g() - a).y, 2f)
     }
 
     @Test fun `찾기에서 프로젝트가 나온다`() {
