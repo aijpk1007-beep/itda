@@ -211,6 +211,7 @@ internal fun ReadPages(r: Reader, doc: Document, spread: Boolean, phone: Boolean
                 }.collectLatest { at ->
                     if (at == null || r.goal != null || at.first !in doc.sheets.indices) return@collectLatest
                     if (book.current != at.first) book.current = at.first
+                    r.spot = at
                     delay(350); r.save(at.second)
                 }
             }

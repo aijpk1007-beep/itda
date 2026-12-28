@@ -589,11 +589,11 @@ private fun PagePill(model: NotesModel, doc: Document, browse: () -> Unit, modif
     val p = LocalPalette.current
     if (WindowInsets.isImeVisible1()) return
     Row(modifier.padding(bottom = 14.dp).softCard(16.dp).clip(RoundedCornerShape(16.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(16.dp)).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
-        BarTap(Glyph.LEFT, "이전 쪽", enabled = model.current > 0) { model.scrollTo = model.current - 1 }
+        BarTap(Glyph.LEFT, "이전 쪽", enabled = model.current > 0) { model.step(-1) }
         Row(Modifier.height(48.dp).tap(onClick = browse).padding(horizontal = 4.dp).semantics { contentDescription = "쪽 보기" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${model.current + 1}/${doc.sheets.size}쪽", 14.sp, weight = FontWeight.Bold); Icon(Glyph.UP, 14.dp, p.mut)
         }
-        BarTap(Glyph.RIGHT, "다음 쪽", enabled = model.current < doc.sheets.lastIndex) { model.scrollTo = model.current + 1 }
+        BarTap(Glyph.RIGHT, "다음 쪽", enabled = model.current < doc.sheets.lastIndex) { model.step(1) }
         if (model.pinned) BarTap(Glyph.HAND, "쪽 고정 풀기", tint = p.note, fill = p.noteB) { model.pinned = false }
         if (LocalPane.current != null) return@Row
         Box(Modifier.size(1.dp, 24.dp).background(p.ln))

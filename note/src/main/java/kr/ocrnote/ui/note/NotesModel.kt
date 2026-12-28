@@ -561,6 +561,11 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     var follow by mutableStateOf(views.getBoolean("follow", true)); private set
     fun follow(on: Boolean) { follow = on; views.edit().putBoolean("follow", on).apply() }
     var scrollTo by mutableStateOf<Int?>(null)
+    /** 쪽마다 단추로 떠날 때 보던 높이(쪽 높이에 대한 비율). 노트를 닫으면 잊는다 */
+    internal val spots = HashMap<String, Float>()
+    /** 이전 쪽, 다음 쪽 단추로 가는 중. 이때만 보던 자리로 돌아간다 */
+    internal var stepping = false
+    fun step(by: Int) { val to = current + by; if (to in (document ?: return).sheets.indices) { stepping = true; scrollTo = to } }
     /** 멀리 건너뛰기 전에 보던 쪽 */
     var cameFrom by mutableStateOf<Int?>(null)
     /** 쪽 고정: 손가락으로 움직이거나 키우지 않는다 */
@@ -1635,7 +1640,7 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         ink.exitSpecial()
         full = false
         picked = null
-        document = null; cameFrom = null; pinned = false
+        document = null; cameFrom = null; pinned = false; spots.clear(); stepping = false
         recognized.evictAll()
         viewModelScope.launch(renderer.worker) { renderer.release() }
         current = 0

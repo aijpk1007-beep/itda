@@ -231,7 +231,15 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
     /** 한 장씩 넘기는 화면이 채운다. 이어서 볼 때는 없다 */
     internal var stepper: ((Int) -> Unit)? = null
-    internal fun step(by: Int) { pick = null; stepper?.invoke(by) ?: go(book.current + by) }
+    internal fun step(by: Int) {
+        pick = null; stepper?.let { it(by); return }
+        // 노트처럼 단추로 떠난 쪽은 보던 높이로 돌아간다
+        val l = book.document?.sheets ?: return; val to = book.current + by
+        spot?.takeIf { it.first == book.current }?.let { s -> l.getOrNull(s.first)?.let { book.spots[it.page.id] = s.second } }
+        go(to, l.getOrNull(to)?.let { book.spots[it.page.id] })
+    }
+    /** 이어서 볼 때 지금 쪽과 그 안의 높이 */
+    internal var spot: Pair<Int, Float>? = null
     /** 사라진 메뉴를 다시 부르는 법은 처음 두 번만 알려 준다 */
     internal fun menuHint(): Boolean = prefs.getInt("menuHint", 0).let { n -> if (n < 2) prefs.edit { putInt("menuHint", n + 1) }; n < 2 }
 
@@ -253,7 +261,7 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
         book.openBook(id, page)
     }
 
-    private fun leaveBook() { look.leave(); leaveStops(false); book.cameFrom = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
+    private fun leaveBook() { look.leave(); leaveStops(false); book.cameFrom = null; book.spots.clear(); spot = null; pick = null; query = ""; finding = false; hit = -1; goal = null; flash = null; texts.clear(); split.clear(); frames.clear(); clips.clear() }
 
     /** 교재가 바뀐 뒤 한 번. 열어 둔 목록과 돌린 방향을 맞춘다 */
     internal fun arrived() {

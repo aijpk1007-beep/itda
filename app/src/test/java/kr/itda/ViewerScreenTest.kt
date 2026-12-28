@@ -380,4 +380,14 @@ class ViewerScreenTest {
         r.performTouchInput { down(Offset(width * .6f, height * .8f)); repeat(8) { advanceEventTime(16); moveBy(Offset(-width * .035f, -height * .01f)) } }; shot("vt-spread-mid"); r.performTouchInput { up() }; settle(); shot("vt-spread-next")
     }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 첫 화면`() { val s = open(null); c.runOnIdle { s.tab = 3 }; settle(); settle(); shot("vt-home") }
+
+    @Test fun `단추로 넘겼다가 돌아오면 보던 자리다`() {
+        open(page = null); val book = notes.reader.javaClass.methods.first { it.name.startsWith("getBook") && it.returnType == NotesModel::class.java }.invoke(notes.reader) as NotesModel
+        c.runOnIdle { book.zoom = 2.5f }; settle()
+        fun top(i: Int) = c.onNodeWithTag("book-$i").fetchSemanticsNode().positionInRoot.y
+        val first = book.current; assertEquals(0, first)
+        val head = top(0); c.onNodeWithTag("reader").performTouchInput { swipe(Offset(200f, height * .7f), Offset(200f, height * .5f), 1500) }; settle(); val seen = top(0); assertTrue("$head $seen", seen < head - 50)
+        tap("다음 쪽"); assertEquals(1, book.current); val there = top(1)
+        tap("이전 쪽"); assertEquals(0, book.current); assertEquals("맨 위 $head, 떠난 자리 $seen, 다음 쪽 $there", seen, top(0), 3f)
+    }
 }

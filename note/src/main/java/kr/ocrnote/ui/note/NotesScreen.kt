@@ -185,7 +185,12 @@ private fun PageRows(doc: Document, model: NotesModel, mode: PageView, shield: @
         model.scrollTo?.let {
             // 한 쪽씩 넘긴 것이 아니면 돌아갈 자리를 남긴다. 방금 만든 쪽으로 가는 것은 넘긴 것으로 친다
             if (kotlin.math.abs(it - model.current) > 1 && it in sheets.indices) model.cameFrom = model.current
+            fun row(i: Int) = list.layoutInfo.visibleItemsInfo.firstOrNull { x -> x.index == i / columns }
+            val back = model.stepping; model.stepping = false
+            // 단추로 떠나는 줄의 높이를 적어 둔다. 두 쪽이면 나란한 쪽도 같은 높이다
+            if (back) row(model.current)?.let { x -> for (i in x.index * columns until (x.index + 1) * columns) sheets.getOrNull(i)?.let { s -> model.spots[s.page.id] = -x.offset.toFloat() / x.size.coerceAtLeast(1) } }
             list.scrollToItem(it / columns)
+            if (back) model.spots[sheets.getOrNull(it)?.page?.id]?.let { at -> row(it)?.let { x -> list.scrollToItem(x.index, (at * x.size).roundToInt()) } }
             if (columns == 2 && it in sheets.indices) model.current = it
         }
         model.scrollTo = null
