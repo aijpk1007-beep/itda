@@ -167,7 +167,9 @@ class Ledger(private val db: RoomDatabase, private val tables: List<Kept>, /** �
                 if (made != null) { next = made; lost = emptySet(); redo = o.dirty && base != null }
                 else if (o.dirty && base != null && !t.slim) { val b = blend(base.map(), early.map(), late.map(), t.units); next = JSONObject().also { j -> b.row.forEach { (k, v) -> j.put(k, v ?: JSONObject.NULL) } }; lost = b.lost; redo = true }
                 else { next = late; lost = late.keys().asSequence().filterTo(HashSet()) { !same(late.opt(it), early.opt(it)) } }
-                if (theirs && (o.dirty || o.trace.last.second == me) && lost.any { it in t.loud && !(mine.isNull(it) || mine.optString(it).isBlank()) }) { out.clashes++; sql.execSQL("INSERT OR REPLACE INTO sync_clash VALUES (?,?,?,?)", arrayOf(t.name, l.id, mine.toString(), System.currentTimeMillis())) }
+                // 버려지는 쪽의 글을 남긴다. 합치는 기기가 어느 쪽이든 같다
+                val left = if (theirs) mine else row
+                if ((o.dirty || o.trace.last.second == me) && lost.any { it in t.loud && !(left.isNull(it) || left.optString(it).isBlank()) }) { out.clashes++; sql.execSQL("INSERT OR REPLACE INTO sync_clash VALUES (?,?,?,?)", arrayOf(t.name, l.id, left.toString(), System.currentTimeMillis())) }
                 write(t, l, next, if (redo) both.by(me, 0) else both, redo, row, out)
             }
         }

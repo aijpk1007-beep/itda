@@ -35,11 +35,12 @@ class LedgerTest {
     @After fun close() { all.forEach { it.db.close() } }
 
     private fun ink(id: String, layer: String, z: Int = 0) = Stroke(id = id, layerId = layer, z = z, tool = InkTool.PEN, color = -1, width = 2f, points = InkPoints(listOf(InkPoint(1f, 2f, .4f), InkPoint(9f, 8.5f, .7f, 5)), nib = Nib.BALL))
-    private fun book(id: String = "n", pages: Int = 2) = Document(Note(id = id, title = "노트", updatedAt = 1, createdAt = 1), List(pages) { i -> val l = Layer(id = "$id-l$i", pageId = "$id-p$i", position = 0, name = "기본"); Sheet(Page(id = "$id-p$i", noteId = id, position = i), listOf(l), emptyList(), listOf(ink("$id-s$i", l.id))) })
+    private fun book(id: String = "n", pages: Int = 2) = Document(Note(id = id, title = "노트", updatedAt = 1, createdAt = 1), List(pages) { i -> val l = Layer(id = "$id-l$i", pageId = "$id-p$i", position = 0, name = "기본"); Sheet(Page(id = "$id-p$i", noteId = id, position = i, paper = Paper.LINED), listOf(l), emptyList(), listOf(ink("$id-s$i", l.id))) })
     private fun pair(): Pair<Machine, Machine> { val a = Machine("a"); val b = Machine("b"); a.save(book()); a.sync(); b.sync(); return a to b }
     private fun settle(a: Machine, b: Machine) { repeat(3) { a.sync(); b.sync() }; same(a, b); assertEquals(0, a.ledger.pending + b.ledger.pending); val n = cloud.size; a.sync(); b.sync(); assertEquals("더 보낼 것이 없다", n, cloud.size) }
     /** 두 기기의 모든 표가 같다 */
-    private fun same(a: Machine, b: Machine) { fun dump(m: Machine) = Ledger.noteTables.associate { t -> t.name to m.db.openHelper.readableDatabase.query("SELECT * FROM `${t.name}`").use { c -> buildList { while (c.moveToNext()) add(Ledger.mark(c.row())) }.sorted() } }; assertEquals(dump(a), dump(b)) }
+    private fun dump(m: Machine) = Ledger.noteTables.associate { t -> t.name to m.db.openHelper.readableDatabase.query("SELECT * FROM `${t.name}`").use { c -> buildList { while (c.moveToNext()) add(Ledger.mark(c.row())) }.sorted() } }
+    private fun same(a: Machine, b: Machine) = assertEquals(dump(a), dump(b))
 
     @Test fun `한 기기의 노트가 다른 기기에 그대로 놓인다`() { val (a, b) = pair(); settle(a, b); val d = b.load()!!; assertEquals("노트", d.note.title); assertEquals(a.load()!!.sheets.map { it.strokes }, d.sheets.map { it.strokes }) }
 
@@ -53,8 +54,11 @@ class LedgerTest {
 
     @Test fun `다른 칸을 고치면 둘 다 남고 같은 칸이면 나중 것이 남고 버린 글을 보여 준다`() { val (a, b) = pair()
         a.rename("가 제목"); b.rename("나 제목"); settle(a, b); assertEquals("나 제목", a.load()!!.note.title)
-        val c = a.ledger.clashes().single(); assertEquals("가 제목", c.row.getString("title")); assertTrue(b.ledger.clashes().isEmpty())
-        assertTrue(a.ledger.swap(c)); settle(a, b); assertEquals("가 제목", b.load()!!.note.title) }
+        val c = b.ledger.clashes().single(); assertEquals("가 제목", c.row.getString("title"))
+        assertTrue(b.ledger.swap(c)); settle(a, b); assertEquals("가 제목", a.load()!!.note.title) }
+
+    @Test fun `먼저 고친 것을 나중에 올려도 버린 글이 남는다`() { val (a, b) = pair()
+        a.rename("가 제목"); b.rename("나 제목"); b.push(); a.sync(); b.sync(); settle(a, b); assertEquals("나 제목", a.load()!!.note.title); assertEquals("가 제목", a.ledger.clashes().single().row.getString("title")) }
 
     @Test fun `지운 노트에 다른 기기가 쓴 것이 있으면 지우지 않는다`() { val (a, b) = pair()
         a.db.openHelper.writableDatabase.execSQL("DELETE FROM Note WHERE id = 'n'"); Thread.sleep(3); b.edit { it.copy(strokes = it.strokes + ink("late", it.activeId, 1)) }
@@ -63,7 +67,7 @@ class LedgerTest {
     @Test fun `노트를 지우면 다른 기기에서도 사라진다`() { val (a, b) = pair(); a.db.openHelper.writableDatabase.execSQL("DELETE FROM Note WHERE id = 'n'"); settle(a, b); assertNull(b.load()) }
 
     @Test fun `양쪽에서 쪽을 더해도 차례가 이어진다`() { val (a, b) = pair()
-        fun add(m: Machine, id: String) { val d = m.load()!!; val l = Layer(id = "l$id", pageId = id, position = 0, name = "기본"); m.save(d.copy(sheets = d.sheets + Sheet(Page(id = id, noteId = "n", position = 2), listOf(l), emptyList(), listOf(ink("s$id", l.id))))); Thread.sleep(3) }
+        fun add(m: Machine, id: String) { val d = m.load()!!; val l = Layer(id = "l$id", pageId = id, position = 0, name = "기본"); m.save(d.copy(sheets = d.sheets + Sheet(Page(id = id, noteId = "n", position = 2, paper = Paper.LINED), listOf(l), emptyList(), listOf(ink("s$id", l.id))))); Thread.sleep(3) }
         add(a, "pa"); add(b, "pb"); settle(a, b); assertEquals(listOf(0, 1, 2, 3), a.load()!!.sheets.map { it.page.position }); assertEquals(setOf("n-p0", "n-p1", "pa", "pb"), b.load()!!.sheets.map { it.page.id }.toSet()) }
 
     @Test fun `둘 다 자료가 있던 기기를 이으면 모두 합쳐진다`() { val a = Machine("a"); val b = Machine("b"); a.save(book("x")); b.save(book("y")); settle(a, b); assertNotNull(a.load("y")); assertNotNull(b.load("x")) }
