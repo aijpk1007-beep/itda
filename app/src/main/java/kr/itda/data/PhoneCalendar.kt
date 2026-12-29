@@ -17,7 +17,13 @@ import kr.itda.core.PhoneEvent
 import org.json.JSONObject
 
 /** 휴대폰에 있는 달력 하나. 삼성 캘린더의 내 캘린더, 구글 계정의 달력 등이다 */
-class PhoneBook(val id: Long, val name: String, val account: String, val color: Int, /** 공휴일 달력. it:da에 이미 있어 처음에는 고르지 않는다 */ val holiday: Boolean)
+class PhoneBook(val id: Long, val name: String, val account: String, val color: Int, /** 공휴일, 기념일, 절기 달력. it:da가 스스로 적으니 처음에는 고르지 않고 전체 선택에도 넣지 않는다 */ val ready: Ready? = null)
+/** it:da가 이미 갖고 있는 날의 갈래 */
+enum class Ready(val say: String) { HOLIDAY("공휴일은 it:da에 이미 있어요"), DAYS("it:da 설정에서 켤 수 있어요"), TERMS("it:da 설정에서 켤 수 있어요");
+    companion object {
+        fun of(name: String, owner: String): Ready? { val n = name.replace(" ", ""); return when { "기념일" in n && "생일" !in n -> DAYS; "절기" in n -> TERMS; "공휴일" in n || "holiday" in n.lowercase() || "holiday" in owner.lowercase() -> HOLIDAY; else -> null } }
+    }
+}
 
 /** 휴대폰 달력을 읽는다. 쓰지 않고, 읽은 것은 가져오기를 눌러야 it:da의 일정이 된다 */
 class PhoneCalendar(private val context: Context) {
@@ -28,7 +34,7 @@ class PhoneCalendar(private val context: Context) {
         val l = ArrayList<PhoneBook>()
         context.contentResolver.query(Calendars.CONTENT_URI, arrayOf(Calendars._ID, Calendars.CALENDAR_DISPLAY_NAME, Calendars.ACCOUNT_NAME, Calendars.CALENDAR_COLOR, Calendars.OWNER_ACCOUNT), null, null, Calendars._ID)?.use { c ->
             while (c.moveToNext()) { val name = c.getString(1).orEmpty().ifBlank { "이름 없는 달력" }; val owner = c.getString(4).orEmpty()
-                l += PhoneBook(c.getLong(0), name, c.getString(2).orEmpty(), c.getInt(3), "공휴일" in name || "holiday" in name.lowercase() || "holiday" in owner.lowercase()) }
+                l += PhoneBook(c.getLong(0), name, c.getString(2).orEmpty(), c.getInt(3), Ready.of(name, owner)) }
         }
         l
     }

@@ -86,7 +86,7 @@ import kr.itda.core.Memo
 import kr.itda.core.Place
 import kr.itda.core.Thing
 import kr.itda.core.ThingKind
-import kr.itda.core.Todo
+import kr.itda.ui.cal.todo
 import kr.itda.core.monthWeeks
 import kr.itda.ui.cal.nameOf
 import kr.itda.ui.Glyph
@@ -343,7 +343,7 @@ private fun OnePage(i: IeumState, m: Material, wide: Boolean, back: () -> Unit, 
 
 @Composable
 private fun ColumnScope.Write(i: IeumState, wide: Boolean) {
-    val p = LocalPalette.current; var kind by rememberSaveable { mutableStateOf(ThingKind.TODO) }; var text by rememberSaveable { mutableStateOf("") }
+    val p = LocalPalette.current; var kind by rememberSaveable { mutableStateOf(ThingKind.TODO) }; var text by rememberSaveable { mutableStateOf("") }; var late by remember { mutableStateOf<Boolean?>(null) }
     Box(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 82.dp).clip(RoundedCornerShape(14.dp)).background(p.slip).tap { i.newMemo() }, Alignment.Center) { HandText("＋ 새 메모", 23.sp) }
     if (kr.ocrnote.ui.note.copiedPicture()) { val context = LocalContext.current; val scope = androidx.compose.runtime.rememberCoroutineScope(); Quiet("복사한 그림 붙여넣기", Modifier.fillMaxWidth().padding(top = 8.dp), Glyph.PICTURE, true) { scope.launch { i.stick(context) } } }
     Say(if (i.s.prefs.ties.memoHome) "여기서 쓴 메모는 Home에도 보여요" else "여기서 쓴 메모는 이 판에만 있어요. 설정이나 ⋯에서 바꿀 수 있어요")
@@ -357,16 +357,17 @@ private fun ColumnScope.Write(i: IeumState, wide: Boolean) {
     Row(Modifier.fillMaxWidth().bringIntoViewRequester(seen).onFocusChanged { on = it.hasFocus }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(14.dp)).padding(14.dp)) {
             if (text.isEmpty()) T(if (kind == ThingKind.TODO) "할 일을 쓰세요" else "가지나 그룹의 제목", 16.sp, color = p.mut)
-            BasicTextField(text, { text = it.replace("\n", " ") }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))
+            BasicTextField(text, { val x = it.replace("\n", " "); if (i.s.read(x).time != i.s.read(text).time) late = null; text = x }, Modifier.fillMaxWidth().semantics { contentDescription = "내용" }, textStyle = TextStyle(p.ink, 16.sp), cursorBrush = SolidColor(p.tabs[4]))
         }
-        Go(null, "놓기", enabled = text.isNotBlank()) { i.place(listOf(i.written(kind, text.trim()))); text = "" }
+        Go(null, "놓기", enabled = text.isNotBlank()) { i.place(listOf(i.written(kind, text.trim(), late))); text = "" }
     }
+    if (kind == ThingKind.TODO) i.s.read(text, late).takeIf { it.time != null }?.let { g -> Say(kr.itda.ui.cal.todoWhen(g.todo(), i.s.today) + "에 넣어요"); if (g.unsure) kr.itda.ui.cal.Halves(g.time!!) { late = it } }
     if (kind == ThingKind.TODO) Say("여기서 만든 할 일은 Home에도 보여요")
 }
 /** 새로 쓴 메모와 할 일은 앱의 메모와 할 일이 된다 */
-fun IeumState.written(kind: ThingKind, text: String): Thing = when (kind) {
+fun IeumState.written(kind: ThingKind, text: String, late: Boolean? = null): Thing = when (kind) {
     ThingKind.MEMO -> s.addMemo(text).let { Thing.of(ThingKind.MEMO, it.id, it.title) }
-    ThingKind.TODO -> Todo(UUID.randomUUID().toString(), text, order = System.currentTimeMillis()).let { s.saveTodo(it); Thing.of(ThingKind.TODO, it.id, it.name) }
+    ThingKind.TODO -> s.read(text, late).let { g -> if (g.name.isBlank()) g.copy(name = text) else g }.todo().let { s.saveTodo(it); Thing.of(ThingKind.TODO, it.id, it.name) }
     else -> Thing(newId(), ThingKind.TEXT, text)
 }
 

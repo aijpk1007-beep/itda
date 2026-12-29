@@ -77,6 +77,7 @@ fun TodoEntry(s: CalState, d: TodoDraft, keyboard: Boolean) {
             else T(if (d.text.isBlank()) "‘모레 아침 8시 퇴근’처럼 적으면 알아들어요" else if (t.name.isEmpty()) "할 일도 적어 주세요" else if (t.name != d.text.trim()) "할 일 이름: ${t.name}" else " ", 14.sp, Modifier.padding(top = 6.dp), p.mut, lines = 1)
             Big(t.day?.let { "${dateText(it)} ${nameOf(it)}요일" } ?: "날짜 없음", at == TodoField.DAY, Modifier.padding(top = 4.dp)) { field(TodoField.DAY) }
             Big(t.time?.let(::clock) ?: "시각 없음", at == TodoField.TIME) { field(TodoField.TIME) }
+            if (d.time == null && s.read(d.text).unsure) Halves(t.time!!) { v -> s.changeTodo { it.copy(late = v) } }
             T(t.day?.let { s.work(it)?.let(::workText) }.orEmpty().ifEmpty { if (t.day == null) "언제든 할 일로 넣어요" else " " }, 14.sp, color = p.mut)
             val often = s.oftenTodos().filter { it != t.name }; val trip = "출장" in t.name
             if (trip || often.isNotEmpty()) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {

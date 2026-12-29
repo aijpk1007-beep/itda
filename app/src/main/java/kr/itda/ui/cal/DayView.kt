@@ -73,6 +73,7 @@ fun DayPanel(s: CalState, d: LocalDate) {
                 val count = list.count { !it.holiday }
                 if (!s.book.used || count == 0 && s.work(d)?.text.isNullOrEmpty()) T(if (count > 0) "일정 $count" else "일정이 없는 날", 13.5.sp, Modifier.padding(top = 2.dp), p.mut)
                 if (s.book.used) WorkTap(s, d)
+                s.almanac(d).takeIf { it.isNotEmpty() }?.let { T(it.joinToString(", "), 13.sp, color = p.mut) }
             }
             Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(p.calB)) { IconTap(Glyph.ADD, "일정 넣기", color = p.cal) { s.create(d) } }
         }
@@ -114,6 +115,7 @@ private fun Hours(s: CalState, d: LocalDate, pane: Boolean) {
                 T(e.name, 14.sp, Modifier.weight(1f), p.of(e), FontWeight.Bold); T(if (e.holiday) "공휴일" else "종일", 13.sp, color = p.of(e))
             }
         }
+        s.almanac(d).takeIf { it.isNotEmpty() }?.let { T(it.joinToString(", "), 13.sp, Modifier.padding(start = 50.dp, end = 12.dp, bottom = 6.dp), p.mut) }
         DayTodos(s, d, Modifier.padding(horizontal = 12.dp))
         s.ties(Target(day = d)).takeIf { it.isNotEmpty() }?.let { l ->
             Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) { T("이 날", 12.5.sp, Modifier.width(38.dp), p.mut); TieStrip(s, Target(day = d), l) }

@@ -55,7 +55,7 @@ import kr.itda.core.Sizes
 import kr.itda.core.Thing
 import kr.itda.core.ThingKind
 import kr.itda.core.Tie
-import kr.itda.core.Todo
+import kr.itda.ui.cal.todo
 import kr.itda.core.Twig
 import kr.itda.core.clock
 import kr.itda.ui.cal.CalState
@@ -666,7 +666,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         s.notice = Notice(if (n > 0) "${n}개를 펼쳤어요" else "모두 이미 판에 있어요. 반짝이는 카드예요", undo = if (n > 0) ({ undo() }) else null)
     }
     /** 가지의 글로 할 일을 만들고 가지도 그 할 일이 된다 */
-    fun toTodo(x: String) { val t = now?.things?.get(x) ?: return; val made = Todo(UUID.randomUUID().toString(), brief(title(t), 60), order = stamp()); s.addTodo(made); swap(x, Thing.of(ThingKind.TODO, made.id, made.name), "할 일을 만들었어요. Home과 Calendar에도 보여요") }
+    fun toTodo(x: String) { val t = now?.things?.get(x) ?: return; val made = s.read(brief(title(t), 60)).let { g -> if (g.name.isBlank()) g.copy(name = brief(title(t), 60)) else g }.todo().copy(order = stamp()); s.addTodo(made); swap(x, Thing.of(ThingKind.TODO, made.id, made.name), "할 일을 만들었어요. Home과 Calendar에도 보여요") }
     private fun swap(x: String, t: Thing, say: String) {
         val real = now?.things?.get(x)?.kind != ThingKind.TEXT
         // 글로만 적은 가지는 바뀌고, 자료는 그 아래에 새로 달린다

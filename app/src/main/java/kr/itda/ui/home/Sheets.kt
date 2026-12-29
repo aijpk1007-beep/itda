@@ -119,7 +119,7 @@ import kr.itda.ui.settings.SyncSheet
 import kr.itda.ui.tap
 
 @Composable
-fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
+fun ColumnScope.SheetBody(s: CalState, x: Sheet) = if (x == Sheet.PhoneCal) PhoneCalSheet(s) else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 18.dp)) {
     when (x) {
         is Sheet.Card -> s.event(x.eventId)?.let { Card(s, it) }
         is Sheet.FlowEdit -> FlowEditor(s, x.eventId)
@@ -142,7 +142,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = Column(Modifier.weight(1f, fa
         is Sheet.TodoEdit -> s.todo(x.id)?.let { kr.itda.ui.cal.TodoEditor(s, it) }
         Sheet.TodoSettings -> kr.itda.ui.cal.TodoSettings(s)
         Sheet.Cuts -> kr.itda.ui.cal.CutsSheet(s)
-        Sheet.PhoneCal -> PhoneCalSheet(s)
+        Sheet.PhoneCal -> {}
         Sheet.Sync -> SyncSheet(s)
         Sheet.Colors -> kr.itda.ui.cal.ColorSheet(s)
         is Sheet.Work -> kr.itda.ui.cal.WorkSheet(s, x)

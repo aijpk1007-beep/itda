@@ -97,6 +97,7 @@ fun WeekView(s: CalState, wide: Boolean) {
                         T("${d.dayOfMonth}", 17.sp, color = if (now) p.bg else p.dateColor(d), weight = if (now) FontWeight.Bold else FontWeight.Medium)
                     }
                     if (s.book.used) T(if (w != null && s.prefs.show != Show.EVENTS) cellText(w).ifEmpty { " " } else " ", 12.sp, color = p.tone(w), lines = 1)
+                    s.almanac(d).firstOrNull()?.let { T(it, 11.5.sp, color = p.mut, lines = 1, tight = true) }
                 }
             }
         }
@@ -139,6 +140,7 @@ fun ListView(s: CalState, month: YearMonth, wide: Boolean) {
                         Column(horizontalAlignment = Alignment.End) {
                             T("${nameOf(it.day)}요일", 15.sp, color = p.dateColor(it.day), weight = FontWeight.Bold)
                             if (show != Show.EVENTS) it.work?.let { x -> T(x.text, 13.5.sp, color = p.mut) }
+                            s.almanac(it.day).forEach { x -> T(x, 13.sp, color = p.mut) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))

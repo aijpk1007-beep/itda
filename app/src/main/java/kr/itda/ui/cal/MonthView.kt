@@ -281,6 +281,7 @@ private fun RowScope.Day(s: CalState, month: YearMonth, d: LocalDate, i: Int, wi
         }
         Spacer(Modifier.height((rows * 20).dp))
         Column(Modifier.fillMaxWidth().weight(1f).alpha(if (other) .52f else 1f)) {
+        s.almanac(d).forEach { T(it, 11.5.sp, Modifier.fillMaxWidth().padding(start = 4.dp, end = 2.dp, bottom = 1.dp), p.mut, lines = 1, tight = true) }
         list.forEach { e ->
             androidx.compose.runtime.DisposableEffect(e, d) { onDispose { spots.off(e, d) } }
             Chip(e, s, wide, Modifier.onPlaced { spots.chip(e, d, it) }.alpha(if (lifted == e.id) .3f else if (s.past(e) && o.past == Past.FADE) .78f else 1f))
@@ -317,6 +318,7 @@ private fun DayBand(s: CalState, d: LocalDate) {
             Box(Modifier.height(48.dp).tap { s.dayOpen = true }.padding(horizontal = 10.dp), Alignment.Center) { T("하루 보기", 14.sp, color = p.cal, weight = FontWeight.Bold) }
             IconTap(Glyph.CLOSE, "접기", color = p.cal) { s.band = false }
         }
+        s.almanac(d).takeIf { it.isNotEmpty() }?.let { T(it.joinToString(", "), 13.sp, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), p.mut) }
         if (whole.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
             whole.forEach { e -> Box(Modifier.clip(RoundedCornerShape(5.dp)).background(p.soft(e)).tap { s.edit(e) }.padding(horizontal = 9.dp, vertical = 3.dp)) { T(e.name, 13.5.sp, color = p.of(e), lines = 1) } }
         }

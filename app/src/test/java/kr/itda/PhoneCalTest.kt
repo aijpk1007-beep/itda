@@ -33,7 +33,7 @@ class FakeCalendar : ContentProvider() {
     companion object { var rows = emptyList<Row>() }
     override fun onCreate() = true
     override fun query(uri: Uri, want: Array<out String>?, w: String?, a: Array<out String>?, s: String?) = MatrixCursor(want!!).also { m ->
-        if (uri.path!!.startsWith("/calendars")) listOf(listOf(1L, "내 캘린더", "이 휴대폰", 0x3366cc, "me"), listOf(2L, "대한민국의 휴일", "예시 계정", 0xcc3333, "ko.south_korea#holiday@group.v.calendar.google.com")).forEach { m.addRow(it) }
+        if (uri.path!!.startsWith("/calendars")) listOf(listOf(1L, "내 캘린더", "이 휴대폰", 0x3366cc, "me"), listOf(2L, "대한민국의 휴일", "예시 계정", 0xcc3333, "ko.south_korea#holiday@group.v.calendar.google.com"), listOf(3L, "법정기념일", "이 휴대폰", 0x999999, "me"), listOf(4L, "24절기", "이 휴대폰", 0x999999, "me"), listOf(5L, "공용", "예시 계정", 0x33aa66, "team")).forEach { m.addRow(it) }
         else { val (from, to) = uri.pathSegments.takeLast(2).map { it.toLong() }
             for (r in rows) { val z = if (r.all) ZoneOffset.UTC else ZoneId.systemDefault(); val x = r.a.atZone(z).toInstant().toEpochMilli(); val y = r.b.atZone(z).toInstant().toEpochMilli()
                 if (y >= from && x <= to) m.addRow(want.map { when (it) { "event_id" -> r.id; "title" -> r.name; "begin" -> x; "end" -> y; "allDay" -> if (r.all) 1 else 0; "rrule" -> r.rule; "eventLocation" -> r.place; "calendar_id" -> r.book; "eventStatus" -> if (r.canceled) 2 else 1; "selfAttendeeStatus" -> 0; "rdate" -> null; else -> error(it) } }) } }
@@ -66,7 +66,9 @@ class PhoneCalTest {
     @Test fun `허용을 받고 골라서 가져온다`() {
         val s = open(); c.runOnIdle { s.sheet = Sheet.PhoneCal }; shot("pc-ask"); c.onNodeWithText("달력 읽기 허용하기").assertExists(); c.onNodeWithText("내 캘린더").assertDoesNotExist()
         c.runOnIdle { s.sheet = null }; settle(); Shadows.shadowOf(c.activity.application).grantPermissions(android.Manifest.permission.READ_CALENDAR)
-        c.runOnIdle { s.sheet = Sheet.PhoneCal }; says("새 일정 4개"); shot("pc-pick"); hit("가져오기")
+        c.runOnIdle { s.sheet = Sheet.PhoneCal }; says("새 일정 4개"); shot("pc-pick")
+        // 전체 선택은 공휴일과 절기 달력을 건드리지 않는다. 고른 것이 없으면 가져오기가 흐려진다
+        c.onNodeWithText("5개 중 2개").assertExists(); c.onAllNodes(hasText("it:da 설정에서 켤 수 있어요")).assertCountEquals(2); hit("전체 선택"); says("가져올 달력을 골라 주세요."); c.onNodeWithText("5개 중 0개").assertExists(); c.onNode(hasText("가져오기") and !hasScrollAction()).assertIsNotEnabled(); shot("pc-none"); hit("전체 선택"); says("새 일정 4개"); hit("가져오기")
         assertEquals(listOf("cal:1", "cal:2", "cal:3:2026-12-24", "cal:3:2026-12-31"), mine(s).map { it.id }); assertEquals(d.plusDays(1), mine(s)[1].lastDay); assertEquals("역 앞", mine(s)[0].note); shot("pc-done")
         // 다시 열면 넣을 것이 없다
         c.runOnIdle { s.sheet = Sheet.PhoneCal }; says("이미 모두 들어 있어요."); c.runOnIdle { s.sheet = null }; settle()

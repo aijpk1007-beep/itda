@@ -54,7 +54,8 @@ fun List<Todo>.open(): List<Todo> = filter { it.done == null && !it.bell }.sorte
 fun List<Todo>.on(day: LocalDate): List<Todo> = filter { it.day == day }.sortedWith(TODO_ORDER)
 
 /** 적은 글에서 알아들은 것. [name]은 날짜와 시각을 뺀 나머지다 */
-data class TodoGuess(val name: String, val day: LocalDate?, val time: Int?, val repeat: TodoRepeat = TodoRepeat.NONE) {
+data class TodoGuess(val name: String, val day: LocalDate?, val time: Int?, val repeat: TodoRepeat = TodoRepeat.NONE,
+    /** 오전인지 오후인지 적지 않은 시각이다. 화면에서 고르게 한다 */ val unsure: Boolean = false, /** 날짜를 글에 적었다. 아니면 시각을 보고 어림한 날이다 */ val dated: Boolean = false) {
     val found: Boolean get() = day != null || time != null || repeat != TodoRepeat.NONE
 }
 
@@ -69,10 +70,10 @@ object TodoText {
     private val HOUR = Regex("\\s(새벽|아침|오전|낮|점심|오후|저녁|밤)?\\s*(\\d{1,2})시\\s*(?:(반)|(\\d{1,2})분)?$TAIL")
     private val COLON = Regex("\\s(새벽|아침|오전|낮|점심|오후|저녁|밤)?\\s*(\\d{1,2}):(\\d{2})$TAIL")
 
-    /** '모레 아침 8시 퇴근'에서 날짜와 시각을 찾아 이름에서 뺀다. [cuts]는 사용자가 정한 줄임말 */
-    fun read(text: String, now: LocalDateTime, cuts: Map<String, String> = emptyMap(), work: WorkBook = WorkBook()): TodoGuess {
+    /** '모레 아침 8시 퇴근'에서 날짜와 시각을 찾아 이름에서 뺀다. [cuts]는 사용자가 정한 줄임말. [late]는 오전 오후를 적지 않은 시각에 사용자가 고른 것이고 true가 오후다 */
+    fun read(text: String, now: LocalDateTime, cuts: Map<String, String> = emptyMap(), work: WorkBook = WorkBook(), late: Boolean? = null): TodoGuess {
         val today = now.toLocalDate(); val minute = now.hour * 60 + now.minute
-        var day: LocalDate? = null; var time: Int? = null; var repeat = TodoRepeat.NONE; var soon = false
+        var day: LocalDate? = null; var time: Int? = null; var repeat = TodoRepeat.NONE; var soon = false; var unsure = false
         var t = " " + text.trim().replace(Regex("\\s+"), " ") + " "
         fun cut(r: Regex, use: (List<String>) -> Boolean) { val m = r.find(t) ?: return; if (use(m.groupValues)) t = t.replaceRange(m.range, " ") }
         cut(LATER) { g -> val at = now.plusMinutes(g[1].toLong() * if (g[2] == "분") 1 else 60); day = at.toLocalDate(); time = at.hour * 60 + at.minute; soon = true; true }
@@ -96,7 +97,8 @@ object TodoText {
         if (day == null) cut(SLASH) { g -> date(g[1].toInt(), g[2].toInt()) }
         fun clock(part: String, h: Int, m: Int): Boolean {
             if (h > 24 || m > 59) return false
-            val hour = when { part in listOf("낮", "점심", "오후", "저녁") && h < 12 -> h + 12; part == "밤" && h in 6..11 -> h + 12; part == "밤" && h == 12 -> 24; part in listOf("새벽", "아침", "오전") && h == 12 -> 0; part.isEmpty() && h in 1..6 -> h + 12; else -> h }
+            unsure = part.isEmpty() && h in 1..12
+            val hour = when { unsure && late != null -> h % 12 + if (late) 12 else 0; part in listOf("낮", "점심", "오후", "저녁") && h < 12 -> h + 12; part == "밤" && h in 6..11 -> h + 12; part == "밤" && h == 12 -> 24; part in listOf("새벽", "아침", "오전") && h == 12 -> 0; part.isEmpty() && h in 1..6 -> h + 12; else -> h }
             time = hour % 24 * 60 + m
             if (hour == 24) day = (day ?: today).plusDays(1)
             return true
@@ -107,9 +109,10 @@ object TodoText {
         var name = t.trim().replace(Regex("\\s+"), " ")
         cuts[name]?.let { name = it }
         name = name.split(' ').joinToString(" ") { cuts[it] ?: it }
+        val dated = day != null
         if (day == null && repeat != TodoRepeat.NONE) day = generateSequence(today) { it.plusDays(1) }.take(400).firstOrNull { repeat.fits(it, work) && !(it == today && (time ?: DAY_MINUTES) <= minute) }
         if (day == null && time != null && !soon) day = if (time!! <= minute) today.plusDays(1) else today
-        return TodoGuess(name, day, time, repeat)
+        return TodoGuess(name, day, time, repeat, unsure, dated)
     }
 }
 

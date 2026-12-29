@@ -60,7 +60,7 @@ enum class TodoField(val label: String) { DAY("날짜"), TIME("시각"), REPEAT(
 data class Own<T>(val value: T)
 /** 넣고 있는 할 일. [base]는 창을 연 날이다 */
 data class TodoDraft(val id: String, val base: LocalDate?, val text: String = "", val day: Own<LocalDate?>? = null, val time: Own<Int?>? = null, val repeat: Own<TodoRepeat>? = null, val before: Int? = 0, val loud: Boolean = false,
-    val field: TodoField = TodoField.DAY, val problem: String? = null, /** 열리면 바로 글을 쓴다 */ val quick: Boolean = false) {
+    val field: TodoField = TodoField.DAY, val problem: String? = null, /** 열리면 바로 글을 쓴다 */ val quick: Boolean = false, /** 오전 오후를 적지 않은 시각에 고른 것 */ val late: Boolean? = null) {
     val touched get() = text.isNotBlank() || day != null || time != null || repeat != null || before != 0 || loud
 }
 class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, () -> Unit>? = null, val undo: (() -> Unit)? = null)
@@ -261,16 +261,18 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
     fun todosOn(d: LocalDate) = todos.on(d).filter { it.from == null }
     /** 방금 끝낸 것. 줄을 그은 채로 잠깐 남아 있다 */
     var fading by mutableStateOf(emptySet<String>())
-    fun read(text: String) = TodoText.read(text, now, prefs.cuts, book)
+    /** 공휴일이 아닌 날의 작은 이름. 설정에서 켠 갈래만 */
+    fun almanac(d: LocalDate) = kr.itda.core.Almanac.of(d, prefs.almanac)
+    fun read(text: String, late: Boolean? = null) = TodoText.read(text, now, prefs.cuts, book, late)
     fun addTodo(t: Todo, say: String? = null) { sheet = null; dropDraft(); doing(say ?: ((t.day?.let { nearDay(it, today) + (t.time?.let { m -> " " + clock(m) } ?: "") + "에 " } ?: "") + "할 일을 넣었어요"), Change(todos = listOf(t))) }
     /** 할 일 창을 연다. [day]가 없으면 날짜 없이 시작한다 */
     fun newTodo(day: LocalDate? = null) { sheet = null; dropDraft(); task = TodoDraft(UUID.randomUUID().toString(), day, quick = true) }
     fun changeTodo(f: (TodoDraft) -> TodoDraft) { task = task?.let { f(it).copy(problem = null) } }
     /** 글을 고친다. 새로 알아들은 날짜와 시각은 앞서 고른 것을 대신한다 */
-    fun writeTodo(text: String) { val d = task ?: return; val a = read(d.text); val b = read(text); task = d.copy(text = text, problem = null, day = d.day.takeIf { b.day == null || b.day == a.day }, time = d.time.takeIf { b.time == null || b.time == a.time }, repeat = d.repeat.takeIf { b.repeat == TodoRepeat.NONE || b.repeat == a.repeat }) }
+    fun writeTodo(text: String) { val d = task ?: return; val a = read(d.text); val b = read(text); task = d.copy(text = text, late = d.late.takeIf { b.time == a.time }, problem = null, day = d.day.takeIf { b.day == null || b.day == a.day }, time = d.time.takeIf { b.time == null || b.time == a.time }, repeat = d.repeat.takeIf { b.repeat == TodoRepeat.NONE || b.repeat == a.repeat }) }
     /** 지금 넣으면 만들어질 할 일 */
     fun made(d: TodoDraft): Todo {
-        val g = read(d.text); val time = if (d.time != null) d.time.value else g.time; val repeat = if (d.repeat != null) d.repeat.value else g.repeat
+        val g = read(d.text, d.late); val time = if (d.time != null) d.time.value else g.time; val repeat = if (d.repeat != null) d.repeat.value else g.repeat
         val day = (if (d.day != null) d.day.value else g.day ?: d.base) ?: today.takeIf { time != null || repeat != TodoRepeat.NONE }
         return Todo(d.id, g.name, day, time, before = d.before, loud = d.loud && d.before != null && time != null, repeat = repeat, order = System.currentTimeMillis())
     }

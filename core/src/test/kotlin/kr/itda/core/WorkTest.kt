@@ -137,6 +137,11 @@ class TodoTest {
         check("30분 뒤 빨래", "빨래", today, 830)
         check("11시간 뒤 전화", "전화", today.plusDays(1), 20)
     }
+    @Test fun `오전 오후를 안 적은 시각만 고르게 한다`() {
+        assertEquals(listOf(true, true, true, false, false, false, false, false), listOf("11시 필터 주문", "3시 반 회의", "12시 점심", "오전 11시 회의", "14시 회의", "08:30 점검", "3시간 교육 듣기", "장보기").map { read(it).unsure })
+        fun turn(t: String, late: Boolean) = TodoText.read(t, now, work = work, late = late).let { it.day to it.time }
+        assertEquals(today to 1380, turn("11시 필터 주문", true)); assertEquals(today.plusDays(1) to 660, turn("11시 필터 주문", false)); assertEquals(today.plusDays(1) to 0, turn("12시 점심", false)); assertEquals(today to 840, turn("14시 회의", false))
+    }
     @Test fun `이름의 일부는 빼지 않는다`() {
         check("우유 사기", "우유 사기", null, null)
         check("2시간짜리 강의 듣기", "2시간짜리 강의 듣기", null, null)

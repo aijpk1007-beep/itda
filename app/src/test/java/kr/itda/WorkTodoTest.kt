@@ -167,6 +167,17 @@ class WorkTodoTest {
         s.putRecord(WorkRecord("r", RecordKind.LEAVE, D, name = "연가", minutes = 60)); s.openWork(D); shot("w-again"); hit("넣은 복무: 연가 1시간"); assertEquals("r", s.work!!.record.id); s.back(); assertTrue(!s.writing)
         val off = (0L..6L).map(D::plusDays).first { s.book.base(it)?.works == false }; s.openWork(off); assertEquals(RecordKind.COVER, s.work!!.record.kind); shot("w-off")
     }
+    @Test fun `애매한 시각은 오전 오후를 묻는다`() {
+        val s = open(); s.newTodo(); c.waitForIdle(); val at = c.onAllNodes(hasSetTextAction()).onLast(); at.performTextInput("11시 필터 주문"); c.waitForIdle(); hit("오후"); shot("t-halves"); assertEquals(1380, s.made(s.task!!).time)
+        at.performTextReplacement("오전 11시 필터 주문"); c.waitForIdle(); c.onNodeWithText("오후").assertDoesNotExist(); label("넣기"); s.todos.single { it.name == "필터 주문" }.let { assertEquals(660, it.time) }
+        // 이름을 고치면서 시각을 적어도 알아듣고, 정해 둔 날은 지킨다
+        s.sheet = Sheet.TodoEdit("4"); c.waitForIdle(); c.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("16시 택배 보내기"); hit("완료"); assertEquals(listOf<Any?>("택배 보내기", D.plusDays(1), 960), s.todo("4")!!.let { listOf(it.name, it.day, it.time) })
+    }
+    @Test fun `달력에 나오는 날을 켜고 끈다`() {
+        val s = open(); assertEquals(listOf("동지"), s.almanac(D)); s.select(D); shot("al-first"); c.onAllNodes(hasText("동지")).onFirst().assertExists()
+        s.setting = kr.itda.ui.cal.SetTab.CAL; c.waitForIdle(); c.onNodeWithText("24절기").performScrollTo(); shot("al-set"); hit("24절기"); assertTrue(s.almanac(D).isEmpty()); hit("법정기념일"); assertEquals(setOf(kr.itda.core.Almanac.DAYS), s.prefs.almanac)
+        assertEquals(s.prefs.almanac, ViewPrefs.load(c.activity).also { s.prefs.save(c.activity) }.let { ViewPrefs.load(c.activity).almanac })
+    }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `태블릿 할 일 창`() { val s = open(dark = true); s.newTodo(D); shot("t-form-wide") }
     @Test fun `할 일을 고치고 자료를 잇는다`() {
         val s = open(); s.sheet = Sheet.TodoEdit("2"); shot("t-edit"); hit("10분 전"); assertEquals(10, s.todo("2")!!.before); hit("켬"); assertTrue(s.todo("2")!!.loud); hit("야간마다"); assertEquals(D.plusDays(1), s.todo("2")!!.day); label("시각 14:00"); wheel("시각 시", 15); assertEquals(900, s.todo("2")!!.time); wheel("시각 분", 7); assertEquals(935, s.todo("2")!!.time); type("시각", "1837"); assertEquals(18 * 60 + 37, s.todo("2")!!.time); shot("t-edit-wheel")

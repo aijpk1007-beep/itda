@@ -169,14 +169,19 @@ internal fun Input(value: String, hint: String, label: String, modifier: Modifie
 
 internal fun shortDay(d: LocalDate) = "${d.monthValue}/${d.dayOfMonth} ${nameOf(d)}"
 
+/** 오전 오후를 적지 않은 시각에만 나온다 */
+@Composable
+fun Halves(time: Int, set: (Boolean) -> Unit) = Row(Modifier.padding(vertical = 6.dp), Arrangement.spacedBy(8.dp)) { Choice("오전", on = time < 720) { set(false) }; Choice("오후", on = time >= 720) { set(true) } }
+
 /** 알아들은 날짜와 시각 */
 @Composable
-fun Heard(g: TodoGuess, day: LocalDate?, today: LocalDate) {
+fun Heard(g: TodoGuess, day: LocalDate?, today: LocalDate, late: (Boolean) -> Unit = {}) {
     val p = LocalPalette.current; val d = g.day ?: day
     val at = listOfNotNull(d?.let { nearDay(it, today).let { n -> if (n.any(Char::isDigit)) "$n ${nameOf(it)}요일" else "$n ${it.monthValue}월 ${it.dayOfMonth}일" } }, g.time?.let { clock(it) + "에 알림" }, g.repeat.takeIf { it != TodoRepeat.NONE }?.label)
     Column(Modifier.padding(vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(p.s2).padding(horizontal = 14.dp, vertical = 9.dp)) {
         T(g.name.ifEmpty { "할 일을 적어 주세요" }, 16.sp, color = if (g.name.isEmpty()) p.mut else p.ink, weight = FontWeight.Bold, lines = 2)
         T(at.joinToString(", ").ifEmpty { "날짜 없이 넣어요" }, 13.5.sp, color = p.mut)
+        if (g.unsure) Halves(g.time!!, late)
     }
 }
 
@@ -187,7 +192,8 @@ fun TodoGuess.todo(day: LocalDate? = null) = Todo(UUID.randomUUID().toString(), 
 fun TodoEditor(s: CalState, t: Todo) {
     val p = LocalPalette.current; val ask = LocalAsk.current; val to = Target("todo:${t.id}"); val tied = s.ties(to)
     var name by remember(t.id) { mutableStateOf(t.name) }
-    fun store() { if (name.isNotBlank() && name != t.name) s.todo(t.id)?.let { s.saveTodo(it.copy(name = name.trim())) } }
+    // 이름에 시각을 새로 적으면 그 시각으로 옮긴다
+    fun store() { if (name.isNotBlank() && name != t.name) s.todo(t.id)?.let { val g = s.read(name); s.saveTodo(if (g.time == null || g.name.isBlank()) it.copy(name = name.trim()) else it.copy(name = g.name, time = g.time, day = if (g.dated) g.day else it.day ?: g.day, again = null)) } }
     // 고르는 때마다 저장한다. 알림을 바꾸면 미뤄 둔 것은 지운다
     fun put(x: Todo) = s.saveTodo(x.copy(name = name.trim().ifEmpty { t.name }, again = null))
     androidx.compose.runtime.DisposableEffect(t.id) { onDispose { store() } }

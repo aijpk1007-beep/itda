@@ -118,6 +118,10 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
         SetTab.CAL -> listOf(
             SettingItem("근무", "당번 비번 근무표 교대") { Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { shut { s.tab = 1; s.workOpen = true } } },
             SettingItem("휴대폰 달력 가져오기", "삼성 구글 캘린더 일정 불러오기") { Go("휴대폰 달력 가져오기") { s.sheet = Sheet.PhoneCal } },
+            SettingItem("달력에 나오는 날", "공휴일 절기 24절기 기념일 세시풍속 음력 단오 초복 식목일") {
+                Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { val p = LocalPalette.current; Column(Modifier.weight(1f)) { T("공휴일", 15.sp, weight = FontWeight.Medium); T("법정공휴일과 대체공휴일", 12.sp, color = p.mut) }; T("늘 보여요", 14.sp, color = p.mut) }
+                kr.itda.core.Almanac.entries.forEach { a -> Flip(a.label, a in o.almanac, a.hint) { on -> s.set(s.prefs.copy(almanac = if (on) s.prefs.almanac + a else s.prefs.almanac - a)) } }
+            },
             SettingItem("휴가 이름", "연가 육아시간 복무") { Go("휴가 이름") { s.sheet = Sheet.Cuts } },
             SettingItem("할 일과 알림", "") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
             SettingItem("색 정하기", "일정 근무") { Go("색 정하기") { s.sheet = Sheet.Colors } },

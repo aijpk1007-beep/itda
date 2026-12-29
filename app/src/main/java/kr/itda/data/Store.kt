@@ -308,6 +308,8 @@ data class ViewPrefs(
     val homeOff: Set<HomePart> = emptySet(),
     /** 메인탭을 놓는 차례. 숫자는 Home 0, Calendar 1, Note 2, Viewer 3, 이음 4로 바뀌지 않는다 */
     val order: List<Int> = TABS,
+    /** 달력에 작게 적는 날. 공휴일은 여기에 없고 늘 보인다 */
+    val almanac: Set<kr.itda.core.Almanac> = kr.itda.core.Almanac.first,
 ) {
 
     companion object {
@@ -341,7 +343,7 @@ data class ViewPrefs(
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
-                order(getString("tabs", null)),
+                order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)),
             )
         }
     }
@@ -354,6 +356,6 @@ data class ViewPrefs(
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
             putBoolean("iePanel", t.panel); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools); putString("ieKit", BoardTool.write(t.kit)) }
-        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(","))
+        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac))
     }.apply()
 }

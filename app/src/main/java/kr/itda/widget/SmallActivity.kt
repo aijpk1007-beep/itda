@@ -122,11 +122,11 @@ class SmallActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Add(q: Quick, often: List<String>, /** 위젯에서 고른 날 */ day: LocalDate?) {
-        var text by remember { mutableStateOf("") }; val focus = remember { FocusRequester() }
-        val g = TodoText.read(text, LocalDateTime.now(), q.prefs.cuts, q.book)
+        var text by remember { mutableStateOf("") }; var late by remember { mutableStateOf<Boolean?>(null) }; val focus = remember { FocusRequester() }
+        val g = TodoText.read(text, LocalDateTime.now(), q.prefs.cuts, q.book, late)
         fun add() { if (g.name.isNotBlank()) { val t = g.todo(day); leave(t.time != null, t.id) { it.put(t) } } }
-        Title("할 일"); Input(text, "모레 아침 8시 퇴근", "할 일 적기", focus = focus, onDone = ::add) { text = it }
-        Heard(g, day, q.today)
+        Title("할 일"); Input(text, "모레 아침 8시 퇴근", "할 일 적기", focus = focus, onDone = ::add) { if (TodoText.read(it, LocalDateTime.now()).time != TodoText.read(text, LocalDateTime.now()).time) late = null; text = it }
+        Heard(g, day, q.today) { late = it }
         FlowRow(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) { often.filter { it != g.name }.forEach { n -> Choice(n) { text = if (g.name.isEmpty()) "$text $n".trim() else text.replace(g.name, n) } } }
         Wide("넣기", Glyph.OK, false, Modifier, true) { add() }
         LaunchedEffect(Unit) { focus.requestFocus() }
