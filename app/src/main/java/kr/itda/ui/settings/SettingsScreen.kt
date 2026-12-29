@@ -69,6 +69,7 @@ import kr.itda.ui.BackTile
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.LocalPalette
+import kr.itda.ui.home.LocalWeather
 import kr.itda.ui.Segments
 import kr.itda.ui.T
 import kr.itda.ui.TabIcon
@@ -91,7 +92,7 @@ import kr.ocrnote.ui.note.readSettings
 @Composable
 private fun One(name: String, choice: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { T(name, 15.sp, Modifier.padding(bottom = 6.dp), weight = FontWeight.Medium); choice() }
 @Composable
-private fun Go(name: String, now: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap(onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val p = LocalPalette.current
+internal fun Go(name: String, now: String = "", onClick: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).tap(onClick = onClick), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { val p = LocalPalette.current
     T(name, 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 2); if (now.isNotEmpty()) T(now, 14.sp, color = p.mut, lines = 1); Icon(Glyph.RIGHT, 16.dp, p.mut) }
 @Composable
 internal fun Flip(name: String, on: Boolean, hint: String? = null, change: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap { change(!on) }.semantics(mergeDescendants = true) { role = Role.Switch; stateDescription = if (on) "켬" else "끔" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -114,7 +115,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("권한", "알림 사진 마이크 허용") { val c = LocalContext.current; Go("권한", "휴대폰 설정") { runCatching { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
             SettingItem("앱 버전", "정보") { val c = LocalContext.current; val v = remember(c) { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() }; Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("앱 버전", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); T(v ?: "알 수 없음", 14.sp, color = LocalPalette.current.mut, lines = 1) } },
         )
-        SetTab.HOME -> HomePart.entries.map { x -> SettingItem(x.label, "오늘 보여 줄 칸") { Flip(x.label, x !in o.homeOff) { on -> s.set(o.copy(homeOff = if (on) o.homeOff - x else o.homeOff + x)) } } }
+        SetTab.HOME -> listOf(SettingItem("날씨", "기상청 온도 비 눈 예보 인증키 동네") { val w = LocalWeather.current; Go("날씨", if (w?.on != true) "꺼짐" else w.spot?.name ?: "동네 정하기") { s.sheet = Sheet.WeatherSet } }) + HomePart.entries.map { x -> SettingItem(x.label, "오늘 보여 줄 칸") { Flip(x.label, x !in o.homeOff) { on -> s.set(o.copy(homeOff = if (on) o.homeOff - x else o.homeOff + x)) } } }
         SetTab.CAL -> listOf(
             SettingItem("근무", "당번 비번 근무표 교대") { Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { shut { s.tab = 1; s.workOpen = true } } },
             SettingItem("휴대폰 달력 가져오기", "삼성 구글 캘린더 일정 불러오기") { Go("휴대폰 달력 가져오기") { s.sheet = Sheet.PhoneCal } },

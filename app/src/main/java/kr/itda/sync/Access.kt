@@ -52,10 +52,9 @@ class GoogleAccess(context: Context) : Access {
 interface Locker { fun lock(key: ByteArray): String; /** 풀 수 없으면 null이고, 그때는 비밀번호를 다시 묻는다 */ fun unlock(text: String): ByteArray? }
 
 /** 안드로이드의 열쇠 보관소. 열쇠는 이 기기 밖으로 나오지 않는다 */
-class DeviceLocker : Locker {
-    private fun key(): SecretKey { val s = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }; (s.getKey(NAME, null) as? SecretKey)?.let { return it }
-        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build()) }.generateKey() }
+class DeviceLocker(private val name: String = "itda-sync") : Locker {
+    private fun key(): SecretKey { val s = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }; (s.getKey(name, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(KeyGenParameterSpec.Builder(name, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build()) }.generateKey() }
     override fun lock(key: ByteArray): String { val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }; val b = Base64.getEncoder(); return b.encodeToString(c.iv) + "." + b.encodeToString(c.doFinal(key)) }
     override fun unlock(text: String): ByteArray? = try { val (iv, body) = text.split('.').map { Base64.getDecoder().decode(it) }; Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv)) }.doFinal(body) } catch (_: Exception) { null }
-    private companion object { const val NAME = "itda-sync" }
 }

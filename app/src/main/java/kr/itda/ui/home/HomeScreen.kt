@@ -286,6 +286,7 @@ private fun Head(s: CalState, d: LocalDate) {
                 if (d != s.today) Box(Modifier.tap { s.select(s.today) }.padding(vertical = 4.dp)) { T("오늘로", 13.sp, color = p.home, weight = FontWeight.Bold, lines = 1) }
             }
         }
+        if (d == s.today) WxSpot(s)
     }
     WeekStrip(s, d, s::card, turned = s::select)
 }

@@ -1,0 +1,3 @@
+const {chromium}=require('playwright');const fs=require('fs');(async()=>{const b=await chromium.launch();const p=await b.newPage();await p.goto('file://'+__dirname+'/index.html');
+const r=await p.evaluate(()=>({defs:document.querySelector('svg defs').innerHTML,sets:[...document.querySelectorAll('#list h2')].map(h=>[h.firstChild.textContent,[...h.nextElementSibling.querySelectorAll('button')].map(b=>[b.childNodes[1].textContent,b.querySelector('small').textContent,b.querySelector('svg').innerHTML])]),css:document.querySelector('style').textContent}));
+fs.writeFileSync(process.argv[2],JSON.stringify(r,null,0));console.log(r.sets.map(s=>s[0]+': '+s[1].map(o=>o[0]+'='+o[1]).join(' | ')).join('\n'));console.log(JSON.stringify(r).length);await b.close()})()

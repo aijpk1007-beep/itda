@@ -24,6 +24,7 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 - **한국어 손글씨 자료:** 사용자가 `받기`를 누르면 구글에서 인식 자료를 내려받습니다. 필기 내용은 보내지 않습니다.
 - **글자 인식과 문서 스캔 부품:** 기기의 Google Play 서비스가 제공하며, 필요한 자료를 Play 서비스가 내려받을 수 있습니다. 인식은 기기 안에서 합니다.
 - **앱 안의 인터넷:** 사용자가 켜면 웹 페이지를 볼 수 있습니다. 여는 주소와 찾는 말은 해당 사이트로 전달되며, 그 사이트의 방침을 따릅니다. 앱의 노트와 일정은 보내지 않습니다.
+- **날씨:** 처음에 꺼져 있습니다. 사용자가 자기 기상청 API허브 인증키를 넣고 켜면, Home이 보일 때 기상청(apihub.kma.go.kr)에서 날씨를 바로 받습니다. 보내는 것은 인증키와 볼 동네가 든 5km 칸의 번호이고, 안개를 확인할 때는 가까운 관측소의 번호도 보냅니다. 위도와 경도, 일정과 노트는 보내지 않습니다. 인증키는 기기에서 잠가 두고 동기화와 백업에 넣지 않습니다. `설정 > Home > 날씨`에서 끄거나 인증키와 받은 날씨를 지울 수 있습니다.
 - **공유와 내보내기:** 사용자가 직접 고른 자료만 사용자가 고른 앱이나 위치로 보냅니다.
 
 ## 기기 권한
@@ -32,10 +33,11 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 |---|---|
 | 사진 | 사진을 골라 노트와 일정에 넣기 |
 | 캘린더 읽기 | 기기에 있는 일정 가져오기 |
+| 대략의 위치 | 날씨에서 `지금 있는 곳`을 골랐을 때 가까운 동네 찾기. 1km까지만 기기에 남깁니다 |
 | 마이크 | 노트에서 녹음하기 |
 | 알림, 알람 | 일정과 할 일 알리기 |
 
-사진, 캘린더, 마이크, 알림 권한은 기기 설정에서 끌 수 있습니다.
+사진, 캘린더, 위치, 마이크, 알림 권한은 기기 설정에서 끌 수 있습니다.
 
 ## 지우기
 
@@ -49,4 +51,4 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 
 ## In English
 
-itda stores data on the user's device. The developer runs no server and cannot see user data. There are no ads or analytics. If the user turns on sync, data is encrypted on the device and stored in the app's private folder in the user's own Google Drive (`drive.appdata` scope only); it is used solely to sync the user's own devices, is never sold or shared, and is not used for advertising or AI training. Users can delete it in the app's sync settings. itda's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+itda stores data on the user's device. The developer runs no server and cannot see user data. There are no ads or analytics. If the user turns on sync, data is encrypted on the device and stored in the app's private folder in the user's own Google Drive (`drive.appdata` scope only); it is used solely to sync the user's own devices, is never sold or shared, and is not used for advertising or AI training. Users can delete it in the app's sync settings. Weather is off by default; if the user turns it on with their own Korea Meteorological Administration API key, the app requests forecasts for a 5 km grid cell directly from that agency. itda's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.

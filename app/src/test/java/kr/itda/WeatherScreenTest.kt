@@ -1,0 +1,83 @@
+package kr.itda
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.IOException
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.Collections
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kr.itda.core.WorkBook
+import kr.itda.data.KmaNo
+import kr.itda.data.Weather
+import kr.itda.sync.Locker
+import kr.itda.ui.ItdaTheme
+import kr.itda.ui.cal.CalState
+import kr.itda.ui.cal.Sheet
+import kr.itda.ui.home.LocalWeather
+import kr.ocrnote.ui.note.NotesModel
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 날씨: 켜기, 받기, Home의 그림, 자세히. 기상청 대신 만든 글로 시험한다 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ko-rKR-w390dp-h800dp-port-420dpi")
+class WeatherScreenTest {
+    @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
+    private val today = LocalDate.of(2026, 12, 22); private var clock: LocalDateTime = today.atTime(9, 40)
+    private class Plain : Locker { override fun lock(key: ByteArray) = "z" + String(key).reversed(); override fun unlock(text: String) = text.drop(1).reversed().toByteArray() }
+    /** 만든 기상청 */
+    private inner class Fake(var kind: String = "sun") : (String) -> ByteArray {
+        val asked: MutableList<String> = Collections.synchronizedList(ArrayList()); var no: Int? = null; var block = ""; var off = false
+        private fun item(c: String, t: LocalDateTime, v: Any) = """{"category":"$c","fcstDate":"${t.toLocalDate().toString().replace("-", "")}","fcstTime":"%02d00","fcstValue":"$v"}""".format(t.hour)
+        override fun invoke(u: String): ByteArray { asked += u; if (off) throw IOException("x"); no?.let { if (block in u) throw KmaNo(it) }
+            return when { "stn_inf" in u -> "#START7777\n 159 129.03 35.10 26110124 69.60 70.60 1.60 17.80 0.70 159 부산 Busan 11H20201 2611010100 2301 부산광역시 중구 대청동1가\n 937 129.08 35.05 26110124 69.60 70.60 1.60 17.80 0.70 159 영도(레) Busan 11H20201 2611010100 2301 부산광역시 영도구 동삼동\n 108 126.96 37.57 1 1 1 1 1 1 서울 Seoul 11B 1 1 서울특별시 종로구 송월길\n#7777END".toByteArray(java.nio.charset.Charset.forName("MS949"))
+                "aws2_min_vis" in u -> "202612220938,159,129,35,1,500,300,0,0,=".toByteArray()
+                "aws2_min" in u -> "#START7777\n202612220938,159,10,2.1,12,4.9,11,2.5,${mapOf("heat" to 35.0, "cold" to -12.0, "rain" to 6.0, "pour" to 21.0).getOrDefault(kind, 3.4)},0,${mapOf("pour" to 9, "rain" to 1).getOrDefault(kind, 0)},${mapOf("pour" to 35, "rain" to 2).getOrDefault(kind, 0)},0,0,41,1010,1020,-8,=\n#7777END".toByteArray()
+                else -> { val near = "UltraSrt" in u; val from = today.atTime(if (near) 9 else 3, 0); (0 until if (near) 6 else 90).flatMap { i -> val t = from.plusHours(i.toLong()); val warm = 4 - kotlin.math.abs(t.hour - 14) * .5 + mapOf("heat" to 31, "cold" to -12, "pour" to 18).getOrDefault(kind, 2)
+                    val wet = kind == "rain" && t.hour !in 12..14 || kind == "pour" || t.toLocalDate() == today.plusDays(2)
+                    listOf(item(if (near) "T1H" else "TMP", t, warm), item("SKY", t, if (wet) 4 else if (t.hour in 12..15) 3 else 1), item("PTY", t, if (wet) 1 else 0), item("REH", t, 55)) + if (near) emptyList() else listOf(item("POP", t, if (wet) 80 else 0), item("PCP", t, if (kind == "pour") "30.0~50.0mm" else if (wet) "2.0mm" else "강수없음")) }.joinToString(",", """{"response":{"body":{"items":{"item":[""", "]},\"totalCount\":900}}}").toByteArray() } } }
+    }
+    private fun make(f: Fake) = Weather(c.activity.applicationContext, CoroutineScope(Dispatchers.Main), Plain(), f) { clock }
+    private fun wait(what: () -> Boolean) = c.waitUntil(8000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); what() }
+    private fun ready(f: Fake): Weather { val w = make(f); w.start(" key1 "); wait { w.doing.isEmpty() }; assertNull(w.trouble); w.pick(w.places("중구").single()); wait { w.measured != null && w.forecast.hours.isNotEmpty() }; return w }
+    private fun open(w: Weather, dark: Boolean = false, tab: Int = 0): CalState { val s = Sample.state(); s.tab = tab; s.tick(clock); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
+        c.setContent { ItdaTheme(dark) { CompositionLocalProvider(LocalWeather provides w) { App(s, notes) { s.now } } } }; repeat(6) { Thread.sleep(30); c.waitForIdle() }; return s }
+    private fun shot(n: String) { c.waitForIdle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$n.png") }
+
+    @Test fun `켜기 전에는 아무것도 묻지 않는다`() { val f = Fake(); val w = make(f); open(w); w.refresh(); Thread.sleep(200); c.waitForIdle(); assertTrue(f.asked.isEmpty()); c.onNodeWithContentDescription("날씨", substring = true).assertDoesNotExist() }
+    @Test fun `받아서 Home과 자세히에 보인다`() {
+        val f = Fake(); val w = ready(f); assertEquals("부산 중구", w.spot!!.name); assertEquals(159, w.station!!.id)
+        // 자리는 5km 칸으로만 나가고 위도와 경도는 나가지 않는다
+        assertTrue(f.asked.none { "35.1" in it || "129.0" in it }); assertTrue(f.asked.any { "nx=97&ny=74" in it || "nx=98&ny=75" in it }); assertTrue(f.asked.any { "base_time=0200" in it } && f.asked.any { "base_time=0800" in it } && f.asked.any { "getUltraSrtFcst" in it && "base_time=0830" in it })
+        open(w); shot("wx-home"); c.onNodeWithContentDescription("날씨 맑음 3°").performClick(); c.onNodeWithText(kr.itda.ui.keepWords("퇴근하는 17:00에는"), substring = true).assertExists(); shot("wx-sheet"); c.onNodeWithText("온도는 가까운", substring = true).performScrollTo(); shot("wx-sheet2")
+        // 열 분이 지나야 다시 묻는다
+        val n = f.asked.size; w.refresh(); Thread.sleep(150); c.waitForIdle(); assertEquals(n, f.asked.size); clock = today.atTime(9, 51); w.refresh(); wait { f.asked.size > n }; Thread.sleep(150); assertEquals(1, f.asked.size - n)
+        // 다시 켜도 지난번 것이 먼저 보이고, 인증키는 글자 그대로 남지 않는다
+        f.off = true; val again = make(f); assertTrue(again.on); again.refresh(); wait { again.forecast.hours.isNotEmpty() && again.measured != null }; val kept = c.activity.getSharedPreferences("weather", 0); assertTrue(kept.all.values.none { "key1" in it.toString() })
+        again.wipe(); assertFalse(again.on); assertTrue(kept.all.isEmpty())
+    }
+    @Test fun `비 오는 날`() { val s = open(ready(Fake("rain"))); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-rain") }
+    @Test fun `세찬 비`() { val s = open(ready(Fake("pour"))); shot("wx-pour-home"); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-pour") }
+    @Test fun `더운 날`() { val s = open(ready(Fake("heat"))); shot("wx-heat-home"); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-heat") }
+    @Test fun `추운 날과 어두운 화면`() { val s = open(ready(Fake("cold")), true); shot("wx-cold-home"); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-cold") }
+    @Test fun `밤`() { clock = today.atTime(20, 10); val s = open(ready(Fake())); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-night") }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-240dpi") fun `태블릿`() { val s = open(ready(Fake("heat"))); shot("wx-tablet"); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-tablet-sheet") }
+    @Test fun `켜는 창과 막힌 까닭`() {
+        val f = Fake(); val w = make(f); val s = open(w); s.sheet = Sheet.WeatherSet; c.waitForIdle(); shot("wx-set1"); f.no = 403; f.block = "getVilage"
+        w.start("key1"); wait { w.trouble != null }; assertEquals("'단기예보 조회' 활용신청이 아직이에요. 기상청 API허브에서 신청한 뒤 다시 눌러 주세요.", w.trouble); assertFalse(w.on); shot("wx-set2")
+        f.no = 401; f.block = ""; w.start("key1"); wait { w.trouble?.startsWith("인증키") == true }; f.no = null; f.off = true; w.start("key1"); wait { w.trouble?.startsWith("기상청에 닿지") == true }
+        f.off = false; w.start("key1"); wait { w.on }; c.waitForIdle(); c.onNodeWithText("어느 동네를 볼까요?").assertExists(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("부산"); c.waitForIdle(); shot("wx-set3"); c.onNodeWithText("부산 중구, 부산").performScrollTo().performClick(); wait { w.measured != null }; c.waitForIdle(); shot("wx-set4"); assertNotNull(w.now(clock, WorkBook(), false))
+    }
+}

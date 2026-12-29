@@ -1,0 +1,168 @@
+package kr.itda.data
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.math.round
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kr.itda.core.Forecast
+import kr.itda.core.Kma
+import kr.itda.core.Measured
+import kr.itda.core.Station
+import kr.itda.core.WeatherNow
+import kr.itda.core.WorkBook
+import kr.itda.core.apart
+import kr.itda.core.nearest
+import kr.itda.core.pack
+import kr.itda.core.unpackForecast
+import kr.itda.sync.Locker
+
+/** 날씨를 볼 자리. 소수 둘째 자리(1km쯤)까지만 둔다 */
+data class Spot(val lat: Double, val lon: Double, val name: String, /** 있는 곳을 따라간다 */ val here: Boolean)
+
+/** 기상청이 받아 주지 않은 까닭 */
+class KmaNo(val code: Int) : IOException("기상청 $code")
+
+/** 기상청에서 글을 받는다. 주소에 열쇠가 들어 있으니 주소를 기록에 남기지 않는다 */
+internal fun kmaGet(url: String): ByteArray {
+    val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 10_000; readTimeout = 25_000; useCaches = false; instanceFollowRedirects = false }
+    try { val code = c.responseCode; if (code != 200) throw KmaNo(code); return c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
+}
+
+/**
+ * 기상청 날씨. 사용자가 켜고 자기 인증키를 넣기 전에는 아무것도 보내지 않는다.
+ * 인증키는 이 기기의 보관소로 잠가 두고 동기화와 백업에 넣지 않는다. 나가는 자리는 5km 칸의 번호뿐이다.
+ */
+class Weather(private val app: Context, private val scope: CoroutineScope, private val locker: Locker, private val get: (String) -> ByteArray = ::kmaGet, private val clock: () -> LocalDateTime = { LocalDateTime.now(KOREA) }) {
+    private val kept = app.getSharedPreferences("weather", Context.MODE_PRIVATE); private val dir = File(app.noBackupFilesDir, "weather")
+    var on by mutableStateOf(kept.getBoolean("on", false)); private set
+    var hasKey by mutableStateOf(kept.contains("key")); private set
+    var spot by mutableStateOf(kept.getString("spot", null)?.split('|')?.let { runCatching { Spot(it[0].toDouble(), it[1].toDouble(), it[2], it[3] == "1") }.getOrNull() }); private set
+    /** 지금 하는 일. 비어 있으면 쉬는 중 */ var doing by mutableStateOf(""); private set
+    var trouble by mutableStateOf<String?>(null)
+    var forecast by mutableStateOf(Forecast()); private set
+    var station by mutableStateOf<Station?>(null); private set
+    var measured by mutableStateOf<Measured?>(null); private set
+    private var stations: List<Station> = emptyList(); private var ready = false; private var job: Job? = null
+    private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
+    /** 잰 자리와 볼 자리 사이(km) */
+    val far: Double? get() = station?.let { a -> spot?.let { b -> apart(b.lat, b.lon, a.lat, a.lon) } }
+
+    /** 화면에 그릴 지금. 아직 받은 것이 없으면 null */
+    fun now(at: LocalDateTime, book: WorkBook, holiday: Boolean): WeatherNow? { val p = spot ?: return null; if (!on) return null
+        return WeatherNow(at, p.lat, p.lon, forecast, measured, book, holiday, kept.getString("low", null)?.split(',')?.let { (d, v) -> v.toDoubleOrNull().takeIf { d == at.toLocalDate().minusDays(1).toString() } }).takeIf { it.temp != null } }
+
+    private fun key(): String = kept.getString("key", null)?.let(locker::unlock)?.let { String(it) } ?: throw KmaNo(401)
+    private fun ask(path: String, q: String, key: String): String { val b = get("$HOST/$path?$q&authKey=${URLEncoder.encode(key, "UTF-8")}"); val t = text(b)
+        // 열쇠나 신청이 맞지 않아도 200으로 답할 때가 있다
+        if (t.length < 2000) Regex("\"status\"\\s*:\\s*\"?(\\d{3})").find(t)?.groupValues?.get(1)?.toInt()?.let { if (it != 200) throw KmaNo(it) }; return t }
+    private fun text(b: ByteArray): String = try { Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(b)).toString() } catch (e: java.nio.charset.CharacterCodingException) { String(b, Charset.forName("MS949")) }
+    private fun askStations(key: String) = Kma.stations(ask("api/typ01/url/stn_inf.php", "inf=AWS&stn=&help=0", key))
+    private fun askMeasured(key: String) = Kma.measured(ask("api/typ01/cgi-bin/url/nph-aws2_min", "tm2=&stn=0&disp=1&help=0", key))
+    private fun askAhead(key: String, near: Boolean, base: LocalDateTime, p: Spot): Forecast? { val (x, y) = Kma.cell(p.lat, p.lon); val t = Kma.text(base)
+        fun page(n: Int) = ask("api/typ02/openApi/VilageFcstInfoService_2.0/" + if (near) "getUltraSrtFcst" else "getVilageFcst", "pageNo=$n&numOfRows=1000&dataType=JSON&base_date=${t.take(8)}&base_time=${t.drop(8)}&nx=$x&ny=$y", key)
+        val a = page(1); val all = Regex("\"totalCount\"\\s*:\\s*\"?(\\d+)").find(a)?.groupValues?.get(1)?.toInt() ?: 0
+        return Kma.forecast(if (all > 1000) a + "\n" + page(2) else a, near) }
+
+    private fun say(e: Exception, what: String) = when { e is KmaNo && e.code == 401 -> "인증키가 맞지 않아요. 마이페이지의 인증키를 다시 복사해 넣어 주세요."; e is KmaNo && e.code == 403 -> "'$what' 활용신청이 아직이에요. 기상청 API허브에서 신청한 뒤 다시 눌러 주세요."
+        e is KmaNo && e.code == 429 -> "오늘 받을 수 있는 횟수를 다 썼어요."; e is IOException -> "기상청에 닿지 않아요. 인터넷을 확인하고 다시 눌러 주세요."; else -> "날씨를 읽지 못했어요." }
+
+    /** 인증키를 넣고 켠다. 세 가지를 하나씩 받아 보고, 막힌 것이 있으면 이름을 알려 준다 */
+    fun start(typed: String) { val k = typed.trim(); if (k.isEmpty() || doing.isNotEmpty()) return; trouble = null; doing = "확인하는 중"
+        scope.launch {
+            var what = STATION
+            try { withContext(Dispatchers.IO) {
+                val l = askStations(k); if (l.isEmpty()) throw IllegalStateException(); what = MINUTE; if (askMeasured(k).isEmpty()) throw IllegalStateException(); what = AHEAD; askAhead(k, false, Kma.shortBase(clock()), spot ?: Spot(35.1, 129.03, "", false)) ?: throw IllegalStateException()
+                val lock = locker.lock(k.toByteArray()); stations = l; save("stations", l.joinToString("\n") { "${it.id}|${it.lon}|${it.lat}|${it.name}|${it.place}" }); kept.edit().putString("key", lock).putBoolean("on", true).putString("list", clock().toLocalDate().toString()).apply()
+            }; hasKey = true; on = true; ready = true } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, what) } finally { doing = "" }
+            if (on && spot != null) again()
+        } }
+    fun stop() { job?.cancel(); on = false; kept.edit().putBoolean("on", false).apply() }
+    fun resume() { if (!hasKey) return; on = true; kept.edit().putBoolean("on", true).apply(); again() }
+    /** 인증키와 받아 둔 것을 모두 지운다 */
+    fun wipe() { stop(); kept.edit().clear().apply(); hasKey = false; spot = null; forecast = Forecast(); measured = null; station = null; trouble = null; clean(); scope.launch(Dispatchers.IO) { dir.deleteRecursively() } }
+    private fun clean() { triedNow = null; baseShort = null; baseNear = null; triedAhead = null }
+
+    fun allowed() = app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    /** 있는 곳으로 정한다. 대략의 위치만 묻는다 */
+    fun here() { trouble = null; doing = "있는 곳을 찾는 중"; scope.launch { val l = locate(true); doing = ""; if (l == null) trouble = "있는 곳을 찾지 못했어요. 아래에서 동네를 골라 주세요." else { move(l, true); again() } } }
+    fun pick(x: Station) { set(Spot(cut(x.lat), cut(x.lon), x.area, false)); again() }
+    /** 고를 수 있는 동네. 지점 이름과 주소에서 찾는다 */
+    fun places(word: String): List<Station> { val w = word.trim(); return if (w.isEmpty()) emptyList() else stations.filter { w in it.name || w in it.place || w in it.area }.sortedBy { it.area }.distinctBy { it.area + it.name }.take(30) }
+    private fun cut(v: Double) = round(v * 100) / 100
+    private fun move(l: Location, force: Boolean = false) { val a = cut(l.latitude); val b = cut(l.longitude); val o = spot; if (!force && o != null && apart(o.lat, o.lon, a, b) < 3) return; set(Spot(a, b, stations.minByOrNull { apart(a, b, it.lat, it.lon) }?.area ?: "지금 있는 곳", true)) }
+    private fun set(p: Spot) { val moved = spot?.let { Kma.cell(it.lat, it.lon) } != Kma.cell(p.lat, p.lon); spot = p; kept.edit().putString("spot", "${p.lat}|${p.lon}|${p.name}|${if (p.here) 1 else 0}").apply(); if (moved) { forecast = Forecast(); measured = null; station = null; clean() } else triedNow = null }
+    @SuppressLint("MissingPermission")
+    private suspend fun locate(ask: Boolean): Location? { if (!allowed()) return null; val m = app.getSystemService(LocationManager::class.java) ?: return null; val by = m.getProviders(true)
+        by.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.takeIf { !ask || System.currentTimeMillis() - it.time < 30 * 60_000L }?.let { return it }
+        if (!ask) return null; val from = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in by } ?: return null
+        return withTimeoutOrNull(15_000) { suspendCancellableCoroutine { c ->
+            val heard = object : android.location.LocationListener { override fun onLocationChanged(l: Location) { if (c.isActive) c.resumeWith(Result.success(l)) }; override fun onProviderDisabled(p: String) {}; override fun onProviderEnabled(p: String) {}; @Deprecated("") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {} }
+            c.invokeOnCancellation { m.removeUpdates(heard) }
+            @Suppress("DEPRECATION") runCatching { m.requestSingleUpdate(from, heard, android.os.Looper.getMainLooper()) }.onFailure { if (c.isActive) c.resumeWith(Result.success(null)) } } } }
+
+    private fun save(name: String, t: String) { dir.mkdirs(); val f = File(dir, "$name.new"); f.writeText(t); f.renameTo(File(dir, name)) }
+    private fun read(name: String) = File(dir, name).takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() }
+    /** 지난번에 받은 것을 먼저 보인다 */
+    private suspend fun load() { if (ready) return; val today = clock().toLocalDate()
+        val (l, f, m) = withContext(Dispatchers.IO) { Triple(read("stations").orEmpty().lines().mapNotNull { x -> x.split('|', limit = 5).takeIf { it.size == 5 }?.let { c -> Station(c[0].toInt(), c[1].toDouble(), c[2].toDouble(), c[3], c[4]) } }, read("ahead")?.let(::unpackForecast), read("now")?.split('|')) }
+        if (ready) return; stations = l; ready = true
+        if (f != null && kept.getString("cell", "") == cellOf()) { forecast = Forecast().over(f, today); baseShort = kept.getString("short", null)?.let(LocalDateTime::parse) }
+        if (m != null) runCatching { station = l.first { it.id == m[0].toInt() }; measured = Measured(LocalDateTime.parse(m[1]), m[0].toInt(), m[2].toDouble(), wind = m[3].toDoubleOrNull(), humid = m[4].toDoubleOrNull()) } }
+    private fun cellOf() = spot?.let { Kma.cell(it.lat, it.lon).toString() }.orEmpty()
+
+    /** 손으로 다시 받는다 */
+    fun again() { clean(); refresh() }
+    /** Home이 보일 때 1분마다 부른다. 잰 값은 10분, 예보는 새로 발표됐을 때만 받는다 */
+    fun refresh() { if (!on || !hasKey || job?.isActive == true) return; job = scope.launch { load(); if (spot?.here == true && triedNow.old(30)) locate(false)?.let(::move); val p = spot ?: return@launch
+        val at = clock(); val today = at.toLocalDate()
+        try {
+            if (triedNow.old(10)) { triedNow = at
+                val (l, all) = withContext(Dispatchers.IO) { val k = key(); val old = kept.getString("list", null)?.let(LocalDate::parse)
+                    val l = if (stations.isEmpty() || old == null || old.plusDays(30) < today) askStations(k).ifEmpty { stations }.also { if (it.isNotEmpty()) { save("stations", it.joinToString("\n") { s -> "${s.id}|${s.lon}|${s.lat}|${s.name}|${s.place}" }); kept.edit().putString("list", today.toString()).apply() } } else stations
+                    l to askMeasured(k) }
+                stations = l
+                nearest(p.lat, p.lon, l, all)?.let { (s, m) ->
+                    // 안개는 축축할 때만 묻는다. 신청하지 않았으면 건너뛴다
+                    val see = if ((m.humid ?: 0.0) < 90) null else withContext(Dispatchers.IO) { runCatching { Kma.sight(ask("api/typ01/cgi-bin/url/nph-aws2_min_vis", "tm2=&stn=${s.id}&disp=1&help=0", key()), s.id) }.getOrNull() }
+                    if (spot == p) { station = s; measured = m.copy(sight = see); withContext(Dispatchers.IO) { save("now", "${s.id}|${m.at}|${m.temp}|${m.wind}|${m.humid}") } } } }
+            val s = Kma.shortBase(at); val n = Kma.nearBase(at); val first = today.atTime(2, 0)
+            if ((baseShort != s || baseNear != n) && triedAhead.old(3)) { triedAhead = at
+                var f = forecast; val had = baseShort
+                // 하루의 가장 낮고 높은 온도는 새벽 두 시 발표에 다 있다
+                val got = withContext(Dispatchers.IO) { val k = key(); listOfNotNull(if (s > first && (had == null || had < first)) askAhead(k, false, first, p) else null, if (had != s) askAhead(k, false, s, p) else null) to askAhead(k, true, n, p) }
+                if (spot != p) return@launch
+                for (x in got.first) f = f.over(x, today); got.second?.let { f = f.over(it, today) }
+                if (f.hours.isNotEmpty()) { forecast = f; baseNear = n; if (got.first.isNotEmpty() || had == s) baseShort = s
+                    val low = f.days.firstOrNull { it.day == today }?.low; val was = kept.getString("lowNow", null)?.split(',')
+                    kept.edit().apply { if (was != null && was[0] != today.toString()) putString("low", was.joinToString(",")); if (low != null) putString("lowNow", "$today,$low"); putString("short", s.toString()); putString("cell", cellOf()) }.apply(); withContext(Dispatchers.IO) { save("ahead", f.pack()) } } }
+            trouble = null
+        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, if (triedAhead == at) AHEAD else MINUTE) } } }
+    private fun LocalDateTime?.old(min: Long) = this == null || Duration.between(this, clock()).toMinutes().let { it >= min || it < 0 }
+
+    companion object { val KOREA: ZoneId = ZoneId.of("Asia/Seoul"); const val HOST = "https://apihub.kma.go.kr"; const val STATION = "지상관측 지점정보"; const val MINUTE = "방재기상관측(AWS) 매분자료"; const val AHEAD = "단기예보 조회" }
+}

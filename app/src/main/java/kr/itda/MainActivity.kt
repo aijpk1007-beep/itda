@@ -171,6 +171,8 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     val ieum = kr.itda.ui.ieum.IeumState(state) { put, gone -> ieums.save(put to gone) }
     /** 저장하지 못한 것이 있으면 다시 저장한다 */
     fun retry() { saver.retry(); ieums.retry() }
+    /** 날씨. 켜기 전에는 아무것도 하지 않는다 */
+    val weather = kr.itda.data.Weather(app, viewModelScope, kr.itda.sync.DeviceLocker("itda-weather"))
     /** 다른 기기와 맞추기. 켜기 전에는 아무것도 하지 않는다 */
     val sync: kr.itda.sync.Sync = kr.itda.sync.GoogleAccess(app).let { g -> kr.itda.sync.Sync(app, viewModelScope, { kr.itda.sync.Rows(app) }, g, kr.itda.sync.Drive(g), kr.itda.sync.DeviceLocker(), settle = { ieum.pad.flush(); while (saver.busy || ieums.busy) delay(30) }, after = { out ->
         // 보던 창과 알림 띠는 그대로 두고 설정만 새로 읽는다
@@ -220,7 +222,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val o = model.state.prefs; val d = androidx.compose.ui.platform.LocalDensity.current
             ItdaTheme(when (o.bright) { kr.itda.data.Bright.AUTO -> androidx.compose.foundation.isSystemInDarkTheme(); kr.itda.data.Bright.LIGHT -> false; kr.itda.data.Bright.DARK -> true }) {
-                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
+                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, kr.itda.ui.home.LocalWeather provides model.weather, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
             }
         }
     }
