@@ -75,6 +75,9 @@ private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file
 
 /** 구워 둔 바탕과 그 위에서 움직일 것들 */
 internal class Baked(val scene: Scene, val base: ImageBitmap, val sky: Heavens, val veil: Veil, /** 그림이 놓인 왼쪽과 폭(틀의 폭이 1) */ val left: Float, val wide: Float, /** 종이로 스미는 꼴 */ val soft: Boolean, val stars: List<Triple<Float, Float, Float>>, /** 그림 위로 번진 하늘(그림 높이가 1) */ val rise: Float, /** 땅과 물만. 그 뒤로 구름이 지나간다 */ val front: ImageBitmap? = null, /** 가끔 켜지고 꺼지는 창 */ val blink: List<List<Float>> = emptyList()) {
+    /** 반짝이는 물결의 x, y, 길이(그림이 900x300). 물 위에만 둔다 */
+    val waves: List<Triple<Float, Float, Float>> by lazy { val line = scene.line * 300; (0 until 26).mapNotNull { i -> (0..7).firstNotNullOfOrNull { n -> val o = i + n * 131f; val y = line + 14 + toss(o + 40f) * (300 - line) * .55f; val x = 240 + toss(o + 80f) * 300; val l = (6 + toss(i + 3f) * 16) * (.6f + (y - line) / 90)
+        Triple(x, y, l).takeIf { listOf(-.5f, 0f, .5f).all { scene.wet((x + l * it) / 900, y / 300) && scene.wet((x + l * it) / 900, (y + 2.2f) / 300) } } } } }
     /** 움직일 것이 있다. 없으면 시계를 돌리지 않는다 */
     val moves: Boolean get() = true
     /** 물에 비치는 것 */ val glint: Orb? get() = if (!scene.water || veil != Veil.CLEAR) null else if (sky.sun.alt in -1.0..22.0) sky.sun else if (sky.night > .4 && sky.moon.alt > 0) sky.moon else null
@@ -208,10 +211,10 @@ internal fun DrawScope.alive(b: Baked, t: Float, wet: Boolean, storm: Boolean = 
         b.scene.beam?.let { beam(t, lit, high, at(it.first, it.second)) } }
     // 물: 해와 달이 비친 길, 반짝이는 물결, 빗방울의 동그라미
     b.glint?.let { o -> val sun = o === b.sky.sun; val x = spotOf(o, b.scene.line, .15f).x; val r = high * .064f; val f = if (sun) ((22 - o.alt) / 16).toFloat().coerceIn(0f, 1f) * .55f else (1 - cos(b.sky.phase * PI / 180)).toFloat() / 2 * .5f * night; val c = if (sun) Color(0xFFFFE2A0) else Color(0xFFFFF6CD)
-        for (k in 0..8) { val y = b.scene.line + .02f + k * .028f; val w = r * (1.1f + k * .18f + .4f * sin(t * 2 + k * 2)); val p = at(x, y); drawRect(c, Offset(p.x - w / 2 + sin(t * 1.3f + k) * high * .013f, p.y), Size(w, high * .011f), (f * (1 - k / 9f) * dim(x, y)).coerceIn(0f, 1f), blendMode = TOP) } }
-    // 물결은 왼쪽 물에만 둔다. 오른쪽은 땅일 때가 많다
-    if (b.scene.water && veil == Veil.CLEAR) { val c = if (night > .5f) Color(0xFFFFEEC0) else Color(0xFFFFF4CF); for (i in 0 until 26) { val f = sin(t * (1 + toss(i.toFloat()) * 1.6f) + i * 2.4f); if (f < .2f) continue; val y = line + 14 + toss(i + 40f) * (300 - line) * .55f; val x = 240 + toss(i + 80f) * 300; val l = (6 + toss(i + 3f) * 16) * (.6f + (y - line) / 90); drawRect(c, px(x - l / 2, y), Size(l * u, 2.2f * u), (if (night > .5f) .4f else .7f) * (f - .2f), blendMode = TOP) } }
-    fun rings(n: Int) { for (i in 0 until n) { val e = t * .9f + toss(i.toFloat()) * 5; val k = part(e, 1f); val m = kotlin.math.floor(e) + i * 17; val y = line + 20 + toss(m) * (300 - line) * .7f; val x = 240 + toss(m + .5f) * 330; val r = (3 + k * 15) * u; val o = px(x, y); drawOval(Color(0xFFEEF5FB), Offset(o.x - r, o.y - r * .3f), Size(r * 2, r * .6f), (1 - k) * .5f, androidx.compose.ui.graphics.drawscope.Stroke(1.8f * u), blendMode = TOP) } }
+        for (k in 0..8) { val y = b.scene.line + .02f + k * .028f; if (!b.scene.wet(x, y)) continue; val w = r * (1.1f + k * .18f + .4f * sin(t * 2 + k * 2)); val p = at(x, y); drawRect(c, Offset(p.x - w / 2 + sin(t * 1.3f + k) * high * .013f, p.y), Size(w, high * .011f), (f * (1 - k / 9f) * dim(x, y)).coerceIn(0f, 1f), blendMode = TOP) } }
+    // 물결
+    if (b.scene.water && veil == Veil.CLEAR) { val c = if (night > .5f) Color(0xFFFFEEC0) else Color(0xFFFFF4CF); b.waves.forEachIndexed { i, (x, y, l) -> val f = sin(t * (1 + toss(i.toFloat()) * 1.6f) + i * 2.4f); if (f >= .2f) drawRect(c, px(x - l / 2, y), Size(l * u, 2.2f * u), (if (night > .5f) .4f else .7f) * (f - .2f), blendMode = TOP) } }
+    fun rings(n: Int) { for (i in 0 until n) { val e = t * .9f + toss(i.toFloat()) * 5; val k = part(e, 1f); val m = kotlin.math.floor(e) + i * 17; val y = line + 20 + toss(m) * (300 - line) * .7f; val x = 240 + toss(m + .5f) * 330; if (!b.scene.wet(x / 900, y / 300)) continue; val r = (3 + k * 15) * u; val o = px(x, y); drawOval(Color(0xFFEEF5FB), Offset(o.x - r, o.y - r * .3f), Size(r * 2, r * .6f), (1 - k) * .5f, androidx.compose.ui.graphics.drawscope.Stroke(1.8f * u), blendMode = TOP) } }
     if (veil == Veil.RAIN && b.scene.water) rings(14)
     val tall = 300 + up
     if (wet && veil == Veil.RAIN) { val hard = if (storm) 1.35f else 1f; val c = Color(0xFFF1F7FC)

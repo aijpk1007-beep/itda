@@ -60,6 +60,14 @@ def one(row):
             x, y = pt(a[0]); q = float(a[1]) * H; yy, xx = np.mgrid[:H, :W]; d = np.hypot(xx - x * W, yy - y * H) / q; light += (np.exp(-d * d * 1.4) * .55 + np.exp(-d * d * 22) * .9)[..., None] * rgb(a[2]); continue
         path = [pt(s) for s in a[:-2]]
         if op == 'c': lamps.append((path, a[-2], int(a[-1]))); continue
+        if op == 's':
+            # 다리의 줄: 네모 안에서 둘레보다 밝은 가는 선만 찾아 비춘다. 잎과 잔디는 뺀다
+            s = Image.new('L', (W, H)); ImageDraw.Draw(s).polygon([(x * W, y * H) for x, y in path], fill=255); g = Image.fromarray(im.min(axis=2)); thin = im.min(axis=2) - np.asarray(g.filter(ImageFilter.MinFilter(7)).filter(ImageFilter.MaxFilter(7))).astype(float)
+            # 줄이 뻗는 쪽(탑의 왼쪽이면 / 오른쪽이면 \\)으로 길게 이어진 것만 남긴다
+            thin = np.clip((thin - 14) / 50, 0, 1); top = min(path, key=lambda q: q[1])[0]; way = 1 if sum(q[0] for q in path) / len(path) > top else -1; n = 17; best = np.zeros((H, W))
+            for deg in range(24, 80, 4):
+                e = np.deg2rad(deg); best = np.maximum(best, sum(np.roll(thin, (round(j * np.sin(e)), round(j * np.cos(e)) * way), (0, 1)) for j in range(-n, n + 1)) / (2 * n + 1))
+            thin = np.clip((best - .45) / .25, 0, 1) * np.maximum(thin ** 1.5, .06) * (np.asarray(s) > 0); glow = blur(thin * 255, 2.2) / 255; light += np.clip(thin * .85 + glow * .22, 0, 1)[..., None] * rgb(a[-2]) * float(a[-1]); continue
         s = Image.new('L', (W, H)); ImageDraw.Draw(s).polygon([(x * W, y * H) for x, y in path], fill=255); s = blur(np.asarray(s), 2.5 if op != 'f' else 1.6) / 255 * m; s = s if op == 't' else s * bare; col = a[-2]
         c = np.array([[colorsys.hls_to_rgb((x / W - path[0][0]) / (max(q[0] for q in path) - path[0][0]) * .85 % 1, .68, 1) for x in range(W)]]) if col == 'rainbow' else rgb(col)
         light += (s * float(a[-1]) * ((.1 + .95 * lum ** 1.3) if op != 'f' else np.clip(.18 + 1.0 * lum + .012 * (lum * 255 - blur(lum * 255, 12)), 0, 1.3)))[..., None] * c
@@ -68,7 +76,7 @@ def one(row):
         for x, y, w, h in wins[:len(wins) * 6 // 10]: shine[y:y + h, x:x + w] += rgb('ffd080')
         for path, col, n in lamps:
             for x, y in along(path, n): shine[int(min(y, .99) * H) - 1:int(y * H) + 2, int(min(x, .998) * W) - 1:int(x * W) + 2] += rgb('a0b0ff' if col == 'rainbow' else col)
-        top = int(reflect * H); water = np.zeros((H, W, 3)); src = shine[:top][::-1]; n = min(H - top, top); water[top:top + n] = src[:n]; a = im.astype(float); wet = (a[..., 2] > a[..., 0] + 34) & (a[..., 2] >= a[..., 1] - 8); wet[:top] = False
+        top = int(reflect * H); water = np.zeros((H, W, 3)); src = shine[:top][::-1]; n = min(H - top, top); water[top:top + n] = src[:n]; a = im.astype(float); wet = (a[..., 2] > a[..., 0] + 34) & (a[..., 2] >= a[..., 1] - 8); wet[:top] = False; sea = np.kron(wetland(im, reflect), np.ones((10, 15))) > 0; wet &= np.asarray(Image.fromarray((sea * 255).astype("uint8")).filter(ImageFilter.MaxFilter(15))) > 0
         # 물결에 위아래로 길게 번진다
         w2 = np.stack([np.asarray(Image.fromarray(np.clip(water[..., i] * 255, 0, 255).astype('uint8')).resize((W // 2, 22), Image.BOX).resize((W, H), Image.BICUBIC)).astype(float) / 255 for i in range(3)], -1)
         ripple = .72 + .28 * np.sin(np.arange(H) * 1.1)[:, None] * np.sin(np.arange(W) * .05 + np.arange(H)[:, None] * .3); light += (w2 * 1.5 + water * .16) * np.clip(1 - light.max(axis=2) * 5, 0, 1)[..., None] * (wet * ripple * np.clip(1.15 - (np.arange(H)[:, None] - top) / (H - top) * .9, 0, 1))[..., None]
@@ -77,7 +85,19 @@ def one(row):
     # 창틀이 남게 조금 안쪽만 비춘다
     wins = [(x + e, y + e, w - 2 * e, h - 2 * e) for x, y, w, h in wins for e in [1 if min(w, h) >= 7 else .5 if min(w, h) >= 4 else 0]]
     row = row + [''] * (8 - len(row)); row[4] = ';'.join(f'{f(x / W)},{f(y / H)},{f(w / W)},{f(h / H)},1' for x, y, w, h in wins); row[6] = ';'.join(f'{c},' + ','.join(f(v) for q in along(p, n) for v in q) for p, c, n in lamps) + '@' + beam
+    row = row[:8] + [''.join(f'{int("".join(map(str, x[20:68].astype(int))), 2):012x}' for x in wetland(im, float(row[2]))) if row[3] == '1' else '']
     return row
+def wetland(im, line):
+    """물인 자리: 가로 100, 세로 50칸. 물빛인 칸이 넓게 이어진 곳만 친다(그늘진 바닥이나 파란 지붕을 뺀다)"""
+    a = im.astype(float); r, g, b = a[..., 0], a[..., 1], a[..., 2]; c = ((b > r + 22) & (b > g - 14)).reshape(50, 10, 100, 15).mean(axis=(1, 3)) > .8; c[:int(line * 50 + .999)] = False; out = np.zeros_like(c); seen = ~c
+    for s in zip(*np.nonzero(c)):
+        if seen[s]: continue
+        q = [s]; seen[s] = True
+        for y, x in q:
+            for p in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                if 0 <= p[0] < 50 and 0 <= p[1] < 100 and not seen[p]: seen[p] = True; q.append(p)
+        if len(q) >= 60: out[tuple(zip(*q))] = True
+    return out
 def along(path, n):
     """길을 매끈하게 잇고 고르게 n곳을 찍는다"""
     p = np.array(path); 
@@ -85,4 +105,4 @@ def along(path, n):
     s = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]) * 3, np.diff(p[:, 1])))]; at = np.linspace(0, s[-1], n); return [(float(np.interp(v, s, p[:, 0])), float(np.interp(v, s, p[:, 1]))) for v in at]
 if __name__ == '__main__':
     with multiprocessing.Pool(4) as p: done = p.map(one, [r for r in rows if r[0][0] != '!'])
-    (out / 'index.txt').write_text('!이름|동네|땅|물|창문|자리|등@등대|이름\n' + '\n'.join('|'.join(r) for r in done) + '\n')
+    (out / 'index.txt').write_text('!이름|동네|땅|물|창문|자리|등@등대|이름|물인 자리(세로 50줄, 줄마다 가로 20~67칸)\n' + '\n'.join('|'.join(r) for r in done) + '\n')

@@ -39,6 +39,9 @@ class SceneTest {
     private val scenes by lazy { readScenes(c.activity.assets.open("scene/index.txt").use { it.readBytes().decodeToString() }) }
     private val day = LocalDate.of(2026, 12, 22)
     private fun sky(h: Int, m: Int = 0) = heavens(day.atTime(h, m), 35.3, 129.0)
+    @Test fun `물결은 물 위에만 있다`() { val h = scenes.first { it.key == "harborbridge" }; assertTrue(h.wet(.3f, .7f)); assertFalse(h.wet(.6f, .85f)); assertFalse(h.wet(.545f, .66f)); assertTrue(h.copy(sea = emptyList()).wet(.6f, .85f))
+        for (x in scenes.filter { it.water }) assertTrue(x.key, x.sea.size == 50 && x.sea.sumOf { java.lang.Long.bitCount(it) } > 60) }
+
     @Test fun `목록의 그림이 모두 있다`() { assertTrue(scenes.size >= 3); assertEquals(scenes.size, scenes.map { it.key }.toSet().size); assertEquals("busan", scenes.first().key)
         val towns = readTowns(c.activity.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }); val gu = towns.filter { it.area.startsWith("부산 ") }.map { it.area }.toSet(); assertEquals(16, gu.size); assertTrue(gu.all { g -> scenes.any { it.area == g } }); val seoul = towns.filter { it.area.startsWith("서울 ") }.map { it.area }.toSet(); assertEquals(25, seoul.size); assertTrue(seoul.all { g -> scenes.any { it.area == g } })
         // 명소마다 그 자리에서는 자기 그림이 나온다
