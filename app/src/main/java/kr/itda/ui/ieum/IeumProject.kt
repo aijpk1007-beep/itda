@@ -93,12 +93,12 @@ fun IeumState.lately(x: Ieum): String = x.desk.log.lastOrNull()?.let { d -> cloc
 
 /** 목록의 그림 둘. 문서나 노트가 있으면 그 첫 쪽을, 판에 놓은 것이 있으면 판을 보인다 */
 @Composable
-internal fun Faces(i: IeumState, x: Ieum, modifier: Modifier) {
+internal fun Faces(i: IeumState, x: Ieum, modifier: Modifier, /** 판의 그림. 없으면 색 상자로 줄인 판이다 */ face: @Composable (Modifier) -> Unit = { Thumb(i, x, it) }) {
     val p = LocalPalette.current; val books = LocalBooks.current; val l = x.papers().mapNotNull { d -> books?.all?.get(d.ref)?.takeIf { !it.trashed }?.let { d to it } }.take(2); val board = x.pans.any { !it.empty }
     if (l.isEmpty() || books == null) return Thumb(i, x, modifier)
     Row(modifier.background(p.desk).padding(10.dp), Arrangement.spacedBy(8.dp)) {
         l.take(if (board) 1 else 2).forEach { (d, n) -> Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { kr.ocrnote.ui.note.NoteFace(books.model, n, d.doc, Modifier.fillMaxHeight().aspectRatio(.72f).shadow(3.dp, RoundedCornerShape(5.dp)).clip(RoundedCornerShape(5.dp))) } }
-        if (board) Thumb(i, x, Modifier.weight(1.3f).fillMaxHeight().clip(RoundedCornerShape(8.dp)))
+        if (board) face(Modifier.weight(1.3f).fillMaxHeight().clip(RoundedCornerShape(8.dp)))
     }
 }
 

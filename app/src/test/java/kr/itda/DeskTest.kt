@@ -11,6 +11,7 @@ import kr.itda.ui.ItdaTheme
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.ieum.IeumState
+import kr.itda.ui.ieum.holds
 import kr.itda.ui.ieum.move2
 import kr.itda.ui.ieum.spread
 import kr.ocrnote.ui.note.NotesModel
@@ -88,7 +89,7 @@ class DeskTest {
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 문서와 이음판을 나란히 편다`() = beside("t")
     @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세운 태블릿에서는 위아래로 편다`() = beside("u")
     private fun walk(k: String, wide: Boolean) {
-        val s = open(); shot("dk-$k-list"); c.onAllNodesWithText("문서 1, 노트 2, 메모 1, 일정 1").onFirst().assertExists(); c.runOnIdle { ie.open("i1") }; settle(); assertTrue(ie.deskOn); shot("dk-$k-empty")
+        val s = open(); shot("dk-$k-list"); assertEquals("문서 1, 노트 2, 메모 1, 일정 1", ie.holds(ie.all.first { it.id == "i1" })); c.runOnIdle { ie.open("i1") }; settle(); assertTrue(ie.deskOn); shot("dk-$k-empty")
         if (!wide) label("파일 펴기"); shot("dk-$k-tree"); label("소방설비기사 문서"); waitFor { notes.reader.bookId == "book" && !notes.reader.busy }; shot("dk-$k-doc"); assertEquals(4, s.tab); assertEquals("book", ie.now!!.desk.doc)
         if (!wide) label("파일 펴기"); label("전기 공부"); waitFor { notes.document?.note?.id == "study" && !notes.busy }; assertTrue(ie.noteOnly); assertEquals("study", ie.now!!.desk.note); shot("dk-$k-note")
         hit("나란히"); assertTrue(notes.reader.both); assertFalse(ie.noteOnly); shot("dk-$k-both")

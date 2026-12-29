@@ -329,6 +329,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun pin(i: String) { all.firstOrNull { it.id == i }?.let { put(listOf(it.copy(pinned = !it.pinned))) } }
     fun copy(i: String) { val x = all.firstOrNull { it.id == i } ?: return; val t = stamp(); put(listOf(x.copy(id = UUID.randomUUID().toString(), name = "${x.name} 복사본", pinned = false, made = t, touched = t))); s.notice = Notice("복제했어요") }
     fun trash(i: String) { val x = all.firstOrNull { it.id == i } ?: return; put(listOf(x.copy(trashed = stamp()))); if (id == i) close(); s.notice = Notice("휴지통으로 옮겼어요. 일정과 자료는 그대로 있어요") { restore(i) } }
+    /** 여럿을 한꺼번에. 되돌리면 모두 돌아온다 */
+    fun trash(l: List<String>) { val k = all.filter { it.id in l && it.trashed == null }; if (k.isEmpty()) return; val t = stamp(); put(k.map { it.copy(trashed = t) }); s.notice = Notice("${k.size}개를 휴지통으로 옮겼어요") { val ids = k.mapTo(HashSet()) { it.id }; put(all.filter { it.id in ids }.map { it.copy(trashed = null) }) } }
     fun restore(i: String) { all.firstOrNull { it.id == i }?.let { put(listOf(it.copy(trashed = null))) } }
     fun erase(i: String) { all.firstOrNull { it.id == i }?.let { x -> put(emptyList(), listOf(i)); past.remove(i); s.notice = Notice("완전히 지웠어요") { put(listOf(x)) } } }
     fun addPan() { edit { it.copy(pans = it.pans + Pan("판 ${it.pans.size + 1}")) }; now?.let { turn(it.pans.lastIndex) } }
