@@ -38,6 +38,7 @@ import kr.itda.core.Measured
 import kr.itda.core.Town
 import kr.itda.core.Station
 import kr.itda.core.Scene
+import kr.itda.core.near
 import kr.itda.core.readScenes
 import kr.itda.core.WeatherNow
 import kr.itda.core.WorkBook
@@ -85,15 +86,22 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     /** 이 동네에 내린 특보. 예비특보도 든다 */ var alerts by mutableStateOf<List<Alert>>(emptyList()); private set
     /** 단기예보 뒤로 열흘까지 */ var farDays by mutableStateOf<List<FarDay>>(emptyList()); private set
     /** 활용신청이 아직인 덤. 없어도 날씨는 나온다 */ var wanting by mutableStateOf<List<String>>(emptyList()); private set
-    private var triedAlert: LocalDateTime? = null; private var baseFar: LocalDateTime? = null; private var triedFar: LocalDateTime? = null; @Volatile private var area: Pair<Spot, String>? = null
+    private var triedAlert: LocalDateTime? = null; private var baseFar: LocalDateTime? = null; private var triedFar: LocalDateTime? = null; @Volatile private var town: Pair<Spot, Town>? = null
     private var stations: List<Station> = emptyList(); private var ready = false; private var job: Job? = null
-    private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
+    private var triedHere: LocalDateTime? = null; private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
     /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
     private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
     private val scenes: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()) }
     /** 보고 있는 동네의 풍경 그림. 앱에 든 목록에서만 찾는다 */
-    suspend fun scene(): Scene? { val p = spot ?: return null; return withContext(Dispatchers.IO) { scenes.at(areaOf(p)) } }
-    private fun areaOf(p: Spot): String = area?.takeIf { it.first == p }?.second ?: dongs.minBy { apart(p.lat, p.lon, it.lat, it.lon) }.area.also { area = p to it }
+    suspend fun scene(): Scene? { val p = spot ?: return null; return withContext(Dispatchers.IO) { val t = townOf(p)
+        // 시군구만 골랐으면 그곳의 첫 그림, 읍면동을 골랐으면 그 동네, 따라가는 중이면 있는 곳에서 가까운 명소
+        when { p.here -> scenes.near(t.area, p.lat, p.lon, shown); t.name.isEmpty() -> scenes.at(t.area); else -> scenes.near(t.area, t.lat, t.lon) }.also { shown = it?.key } } }
+    @Volatile private var shown: String? = null
+    /** 보고 있는 동네. 이름으로 골랐으면 그 이름, 따라가는 중이면 가장 가까운 읍면동 */
+    private fun townOf(p: Spot): Town = town?.takeIf { it.first == p }?.second ?: ((if (p.here) null else named(p)) ?: nearest(p.lat, p.lon)).also { town = p to it }
+    private fun named(p: Spot) = dongs.filter { it.short == p.name }.minByOrNull { apart(p.lat, p.lon, it.lat, it.lon) }
+    private fun nearest(lat: Double, lon: Double) = dongs.filter { it.name.isNotEmpty() }.minBy { apart(lat, lon, it.lat, it.lon) }
+    private fun areaOf(p: Spot): String = townOf(p).area
     /** 잰 자리와 볼 자리 사이(km) */
     val far: Double? get() = station?.let { a -> spot?.let { b -> apart(b.lat, b.lon, a.lat, a.lon) } }
 
@@ -130,23 +138,29 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     fun stop() { job?.cancel(); on = false; kept.edit().putBoolean("on", false).apply() }
     fun resume() { if (!hasKey) return; on = true; kept.edit().putBoolean("on", true).apply(); again() }
     /** 인증키와 받아 둔 것을 모두 지운다 */
-    fun wipe() { stop(); kept.edit().clear().apply(); hasKey = false; spot = null; forecast = Forecast(); measured = null; station = null; alerts = emptyList(); farDays = emptyList(); wanting = emptyList(); trouble = null; clean(); scope.launch(Dispatchers.IO) { dir.deleteRecursively() } }
+    fun wipe() { stop(); kept.edit().clear().apply(); hasKey = false; spot = null; forecast = Forecast(); measured = null; station = null; alerts = emptyList(); farDays = emptyList(); wanting = emptyList(); recent = emptyList(); town = null; triedHere = null; trouble = null; clean(); scope.launch(Dispatchers.IO) { dir.deleteRecursively() } }
     private fun clean() { triedNow = null; baseShort = null; baseNear = null; triedAhead = null; part = null; triedAlert = null; baseFar = null; triedFar = null }
 
     fun allowed() = app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     /** 있는 곳으로 정한다. 대략의 위치만 묻는다 */
-    fun here() { trouble = null; doing = "있는 곳을 찾는 중"; scope.launch { val l = locate(true); doing = ""; if (l == null) trouble = "있는 곳을 찾지 못했어요. 아래에서 동네를 골라 주세요." else { move(l, true); again() } } }
-    fun pick(x: Town) { set(Spot(cut(x.lat), cut(x.lon), x.short, false)); again() }
+    fun here() { trouble = null; doing = "있는 곳을 찾는 중"; scope.launch { val l = locate(3, 15_000) ?: last(30); doing = ""; if (l == null) trouble = "있는 곳을 찾지 못했어요. 아래에서 동네를 골라 주세요." else { keep(); move(l, true); again() } } }
+    fun pick(x: Town) { keep(x); set(Spot(cut(x.lat), cut(x.lon), x.short, false)); again() }
     /** 고를 수 있는 동네. 앱에 든 읍면동 목록에서 찾고, 없으면 관측소 이름(산과 섬)에서 찾는다 */
     fun places(word: String): List<Town> { val w = word.trim(); if (w.isEmpty()) return emptyList(); return dongs.find(w).ifEmpty { stations.filter { w in it.name || w in it.place }.sortedBy { it.area }.distinctBy { it.area + it.name }.take(30).map { Town(it.area, it.name, it.lat, it.lon) } } }
+    /** 최근에 이름으로 고른 동네. 앞이 가장 최근이다 */
+    var recent by mutableStateOf(kept.getString("recent", null)?.lines()?.mapNotNull { l -> l.split('|').takeIf { it.size == 4 }?.let { Town(it[0], it[1], it[2].toDouble(), it[3].toDouble()) } }.orEmpty()); private set
+    private fun keep(x: Town? = null) { val was = spot?.takeIf { !it.here && it.name.isNotEmpty() }?.let(::named); recent = (listOfNotNull(x, was) + recent).distinctBy { it.full }.take(4); kept.edit().putString("recent", recent.joinToString("\n") { "${it.area}|${it.name}|${it.lat}|${it.lon}" }).apply() }
     private fun cut(v: Double) = round(v * 100) / 100
-    private fun move(l: Location, force: Boolean = false) { val a = cut(l.latitude); val b = cut(l.longitude); val o = spot; if (!force && o != null && apart(o.lat, o.lon, a, b) < 3) return; set(Spot(a, b, stations.minByOrNull { apart(a, b, it.lat, it.lon) }?.area ?: "지금 있는 곳", true)) }
+    private suspend fun move(l: Location, force: Boolean = false) { val a = cut(l.latitude); val b = cut(l.longitude); val o = spot; if (!force && o != null && apart(o.lat, o.lon, a, b) < 1) return; set(Spot(a, b, withContext(Dispatchers.IO) { nearest(a, b).area }, true)) }
     private fun set(p: Spot) { val moved = spot?.let { Kma.cell(it.lat, it.lon) } != Kma.cell(p.lat, p.lon); spot = p; kept.edit().putString("spot", "${p.lat}|${p.lon}|${p.name}|${if (p.here) 1 else 0}").apply(); if (moved) { alerts = emptyList(); farDays = emptyList(); forecast = Forecast(); measured = null; station = null; clean() } else { triedNow = null; triedAlert = null } }
     @SuppressLint("MissingPermission")
-    private suspend fun locate(ask: Boolean): Location? { if (!allowed()) return null; val m = app.getSystemService(LocationManager::class.java) ?: return null; val by = m.getProviders(true)
-        by.mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.takeIf { !ask || System.currentTimeMillis() - it.time < 30 * 60_000L }?.let { return it }
-        if (!ask) return null; val from = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in by } ?: return null
-        return withTimeoutOrNull(15_000) { suspendCancellableCoroutine { c ->
+    private fun last(min: Int): Location? { if (!allowed()) return null; val m = app.getSystemService(LocationManager::class.java) ?: return null
+        return m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }?.takeIf { System.currentTimeMillis() - it.time < min * 60_000L } }
+    /** 휴대폰이 [min]분 안에 잰 자리. 없으면 한 번 재고 [wait]밀리초까지 기다린다 */
+    @SuppressLint("MissingPermission")
+    private suspend fun locate(min: Int, wait: Long): Location? { last(min)?.let { return it }; if (!allowed()) return null; val m = app.getSystemService(LocationManager::class.java) ?: return null; val by = m.getProviders(true)
+        val from = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER).firstOrNull { it in by } ?: return null
+        return withTimeoutOrNull(wait) { suspendCancellableCoroutine { c ->
             val heard = object : android.location.LocationListener { override fun onLocationChanged(l: Location) { if (c.isActive) c.resumeWith(Result.success(l)) }; override fun onProviderDisabled(p: String) {}; override fun onProviderEnabled(p: String) {}; @Deprecated("") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) {} }
             c.invokeOnCancellation { m.removeUpdates(heard) }
             @Suppress("DEPRECATION") runCatching { m.requestSingleUpdate(from, heard, android.os.Looper.getMainLooper()) }.onFailure { if (c.isActive) c.resumeWith(Result.success(null)) } } } }
@@ -164,9 +178,12 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private fun cellOf() = spot?.let { Kma.cell(it.lat, it.lon).toString() }.orEmpty()
 
     /** 손으로 다시 받는다. 받던 중이면 그만두고 처음부터 받는다 */
-    fun again() { job?.cancel(); job = null; clean(); refresh() }
+    fun again() { job?.cancel(); job = null; clean(); triedHere = null; refresh() }
     /** Home이 보일 때 1분마다 부른다. 잰 값은 10분, 예보는 새로 발표됐을 때만 받는다 */
-    fun refresh() { if (!on || !hasKey || job?.isActive == true) return; job = scope.launch { load(); if (spot?.here == true && triedNow.old(30)) locate(false)?.let(::move); val p = spot ?: return@launch
+    fun refresh() { if (!on || !hasKey || job?.isActive == true) return; job = scope.launch { load(); 
+        // 따라가는 중이면 Home이 보이는 동안 5분마다 있는 곳을 다시 본다. Home을 열 때 오래됐으면 바로 본다
+        if (spot?.here == true && triedHere.old(5)) { triedHere = clock(); locate(5, 8_000)?.let { move(it) } }
+        val p = spot ?: return@launch
         val at = clock(); val today = at.toLocalDate()
         try {
             if (triedNow.old(10)) { triedNow = at

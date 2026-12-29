@@ -11,6 +11,8 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.semantics.getOrNull
 import kr.itda.core.WorkBook
 import kr.itda.data.KmaNo
 import kr.itda.data.Weather
@@ -96,6 +98,16 @@ class WeatherScreenTest {
     @Test fun `근무 이름이 길어도 시각과 풍경은 그대로다`() { val s = open(at("해운대구")); s.set(s.prefs.copy(plans = s.prefs.plans.map { p -> p.copy(shifts = p.shifts.map { if (it.works) it.copy(label = "재난안전상황실 비상대기 근무") else it }) })); baked(); shot("wx-sc-long"); c.onNodeWithText("08:00 – 17:00", useUnmergedTree = true).assertIsDisplayed() }
     @Test fun `한 주 줄은 날을 바꿔도 제자리다`() { val s = open(at("해운대구")); baked(); fun y() = c.onNodeWithContentDescription("날짜 줄").fetchSemanticsNode().boundsInRoot.top
         val a = y(); c.onNodeWithContentDescription("12월 24일 보기").performClick(); baked(); assertEquals(LocalDate.of(2026, 12, 24), s.home); assertEquals(a, y(), .5f) }
+    @Test fun `날씨 창에서 동네를 바로 바꾼다`() { val w = at("물금읍"); val s = open(w); s.sheet = Sheet.Weather; baked(); shot("wx-switch1"); c.onNode(hasClickLabel("동네 바꾸기")).performClick(); c.waitForIdle(); c.onNodeWithText("최근에 본 동네").assertExists(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("덕천2동"); c.waitForIdle()
+        c.onNodeWithText("부산 북구 덕천2동").performScrollTo().performClick(); wait { w.spot?.name == "북구 덕천2동" && w.forecast.hours.isNotEmpty() }; baked(); assertEquals("geumbit", runBlocking { w.scene() }!!.key); shot("wx-switch2")
+        c.onNode(hasClickLabel("동네 바꾸기")).performClick(); c.waitForIdle(); shot("wx-switch3"); assertEquals(listOf("부산 북구 덕천2동", "경남 양산시 물금읍"), w.recent.map { it.full }); c.onNodeWithText("경남 양산시 물금읍").performClick(); wait { w.spot?.name == "양산시 물금읍" }; assertEquals("yangsan", runBlocking { w.scene() }!!.key) }
+    @Test fun `있는 곳을 따라 그림이 바뀐다`() { val m = org.robolectric.Shadows.shadowOf(c.activity.getSystemService(android.location.LocationManager::class.java)); org.robolectric.Shadows.shadowOf(c.activity.application).grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION); m.setProviderEnabled("network", true)
+        fun put(lat: Double, lon: Double, ago: Int = 0) = m.setLastKnownLocation("network", android.location.Location("network").apply { latitude = lat; longitude = lon; time = System.currentTimeMillis() - ago * 60_000L; elapsedRealtimeNanos = 1 })
+        val w = at("물금읍"); put(35.2103, 129.0357); w.here(); wait { w.spot?.here == true && w.doing.isEmpty() }; assertEquals("부산 북구", w.spot!!.name); assertEquals("mandeok", runBlocking { w.scene() }!!.key); wait { w.forecast.hours.isNotEmpty() }; Thread.sleep(200); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        // 5분이 지나면 다시 보고, 가까이 다녀도 그림이 바뀐다
+        put(35.2466, 129.0335); w.refresh(); Thread.sleep(200); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals("mandeok", runBlocking { w.scene() }!!.key); clock = clock.plusMinutes(6); wait { w.refresh(); w.spot!!.lat > 35.24 }; assertEquals("arboretum", runBlocking { w.scene() }!!.key) }
+    @Test fun `부산의 풍경`() { clock = today.atTime(19, 30); val w = at("만덕"); val s = open(w); baked(); shot("wx-sc-mandeok"); w.pick(w.places("부산 중구").first()); wait { w.forecast.hours.isNotEmpty() }; clock = today.atTime(11, 0); c.runOnIdle { s.tick(clock) }; baked(); shot("wx-sc-jagalchi"); w.pick(w.places("부산 남구").first()); baked(); shot("wx-sc-igidae") }
+    private fun hasClickLabel(l: String) = androidx.compose.ui.test.SemanticsMatcher(l) { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == l }
     @Test fun `어두운 화면의 풍경`() { open(at("해운대구"), true); baked(); shot("wx-sc-dark") }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-240dpi") fun `태블릿의 풍경`() { val s = open(at("해운대구", "rain")); baked(); shot("wx-sc-tab"); s.sheet = Sheet.Weather; baked(); shot("wx-sc-tab2") }
     private fun yangsan(f: Fake): Weather { val w = make(f); w.start("key1"); wait { w.on }; w.pick(w.places("물금읍").single()); wait { w.forecast.hours.isNotEmpty() && f.asked.any { "wrn_now" in it } && (w.farDays.isNotEmpty() || w.wanting.size > 1) }; return w }

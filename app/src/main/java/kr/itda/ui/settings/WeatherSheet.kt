@@ -48,15 +48,7 @@ fun ColumnScope.WeatherSheet(s: CalState) {
         Trouble(); Busy("켜기") { w.start(key) }; Help("인증키는 이 기기에만 잠가 두고 동기화와 백업에 넣지 않아요. 다른 기기에서는 다시 넣어 주세요.")
         if (again) Next("돌아가기", Glyph.LEFT) { again = false; w.trouble = null }
     } else if (w.on && (w.spot == null || moving)) {
-        val ask = rememberLauncherForActivityResult(RequestPermission()) { if (it) w.here() else w.trouble = "위치를 허용하지 않았어요. 아래에서 동네를 골라 주세요." }; var word by remember { mutableStateOf("") }
-        val was = remember { w.spot }; LaunchedEffect(w.spot) { if (w.spot != was) moving = false }
-        Title("어느 동네를 볼까요?"); Busy("지금 있는 곳") { if (w.allowed()) { w.here(); moving = false } else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
-        Help("대략의 위치만 묻고 1km까지만 남겨요. 옮겨 다니면 Home을 열 때 따라가요."); Trouble()
-        Find(word, "동네 찾기 (물금읍, 해운대구)") { word = it }
-        val found = remember(word) { w.places(word) }; found.forEach { x -> Next(x.full) { w.pick(x); moving = false } }
-        if (word.isNotBlank() && found.isEmpty()) Help("그 이름의 동네가 없어요. 읍, 면, 동이나 시, 군, 구 이름으로 찾아 보세요.")
-        Help("동네 이름은 앱에 들어 있어요. 통계청 SGIS 행정동 경계를 vuski/admdongkor가 가공한 자료(CC BY 4.0)에서 가운데 자리를 뽑았어요.")
-        if (moving) Next("그대로 두기", Glyph.LEFT) { moving = false; w.trouble = null }
+        PlacePick(w, if (moving) ({ moving = false }) else null)
     } else {
         Title("날씨"); Flip("Home에 날씨 보이기", w.on, "Home이 보일 때만 받아요") { if (it) w.resume() else w.stop() }
         if (w.on) { Trouble(); Go("동네", w.spot?.name.orEmpty()) { w.trouble = null; moving = true }
@@ -64,6 +56,21 @@ fun ColumnScope.WeatherSheet(s: CalState) {
             if (w.wanting.isNotEmpty()) { Sub("신청하면 더 나와요"); w.wanting.forEach { T(it, 14.sp, Modifier.padding(top = 3.dp), weight = FontWeight.Bold) }; Help("기상청 API허브에서 같은 이름을 찾아 활용신청을 하고 '지금 다시 받기'를 눌러 주세요. 특보와 열흘 예보에 쓰여요."); Next("기상청 API허브 열기") { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Weather.HOST)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } } }
         Next("인증키 바꾸기") { w.trouble = null; again = true }; Next("인증키와 받은 날씨 지우기", Glyph.TRASH) { w.wipe() }
     }
+}
+/** 동네 고르기. 설정과 날씨 창에서 같이 쓴다. [done]이 있으면 고르거나 그대로 둘 때 닫는다 */
+@Composable
+fun ColumnScope.PlacePick(w: Weather, done: (() -> Unit)?) { val p = LocalPalette.current
+    fun go() { w.here(); done?.invoke() }
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { if (it) go() else w.trouble = "위치를 허용하지 않았어요. 아래에서 동네를 골라 주세요." }; var word by remember { mutableStateOf("") }
+    fun pick(x: kr.itda.core.Town) { w.pick(x); done?.invoke() }
+    Title("어느 동네를 볼까요?"); Wide(w.doing.ifEmpty { "지금 있는 곳" }, Glyph.OK, w.doing.isEmpty(), solid = w.doing.isEmpty()) { if (w.doing.isEmpty()) { if (w.allowed()) go() else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) } }
+    Help("대략의 위치만 묻고 1km까지만 남겨요. 옮겨 다니면 Home을 열 때 따라가요."); w.trouble?.let { T(it, 14.sp, Modifier.padding(vertical = 6.dp), p.cal, FontWeight.Bold) }
+    if (w.recent.isNotEmpty() && word.isBlank()) { Sub("최근에 본 동네"); w.recent.forEach { x -> Next(x.full) { pick(x) } } }
+    Find(word, "동네 찾기 (물금읍, 해운대구)") { word = it }
+    val found = remember(word) { w.places(word) }; found.forEach { x -> Next(x.full) { pick(x) } }
+    if (word.isNotBlank() && found.isEmpty()) Help("그 이름의 동네가 없어요. 읍, 면, 동이나 시, 군, 구 이름으로 찾아 보세요.")
+    Help("동네 이름은 앱에 들어 있어요. 통계청 SGIS 행정동 경계를 vuski/admdongkor가 가공한 자료(CC BY 4.0)에서 가운데 자리를 뽑았어요.")
+    if (done != null) Next("그대로 두기", Glyph.LEFT) { w.trouble = null; done() }
 }
 @Composable
 private fun Step(n: Int, t: String, more: @Composable ColumnScope.() -> Unit = {}) { val p = LocalPalette.current

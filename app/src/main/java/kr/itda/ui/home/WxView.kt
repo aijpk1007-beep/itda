@@ -56,6 +56,7 @@ import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.nameOf
 import kr.itda.ui.keepSide
+import kr.itda.ui.settings.PlacePick
 import kr.itda.ui.tap
 
 val LocalWeather = staticCompositionLocalOf<Weather?> { null }
@@ -90,11 +91,11 @@ internal fun OnScene(t: String, size: androidx.compose.ui.unit.TextUnit, modifie
     @Composable fun one(m: Modifier, sh: androidx.compose.ui.graphics.Shadow?) = Text(t, m, color, size, fontWeight = weight, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(shadow = sh, fontFeatureSettings = "tnum"))
     Box(modifier) { one(Modifier.clearAndSetSemantics {}, androidx.compose.ui.graphics.Shadow(p.bg, Offset.Zero, r)); one(Modifier, androidx.compose.ui.graphics.Shadow(p.bg, Offset.Zero, r / 2)) } }
 
-/** 종이에 스민 동네 풍경. 가로 3, 세로 1이고 크기는 늘 같다 */
+/** 종이에 스민 동네 풍경. 가로 3, 세로 1이고 크기는 늘 같다. [rise]만큼 하늘이 위로 더 번진다 */
 @Composable
-internal fun HomeScene(x: HomeWx, high: androidx.compose.ui.unit.Dp, modifier: Modifier) = androidx.compose.animation.Crossfade(x.scene, modifier.size(high * 3, high), androidx.compose.animation.core.tween(900), label = "") { sc -> if (sc != null) {
-    val d = androidx.compose.ui.platform.LocalDensity.current; val h = with(d) { high.roundToPx() }; val b = rememberBaked(x.now, sc, h * 3, h, 1f, true); val dark = LocalPalette.current.dark
-    Canvas(Modifier.size(high * 3, high)) { if (b != null) { drawImage(b.base, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = if (dark && x.now.dark.not()) .8f else 1f); alive(b, if (b.moves) x.clock?.value ?: 0f else 0f, true) } } } }
+internal fun HomeScene(x: HomeWx, high: androidx.compose.ui.unit.Dp, modifier: Modifier, rise: androidx.compose.ui.unit.Dp = 0.dp) = androidx.compose.animation.Crossfade(x.scene, modifier.size(high * 3, high + rise), androidx.compose.animation.core.tween(900), label = "") { sc -> if (sc != null) {
+    val d = androidx.compose.ui.platform.LocalDensity.current; val h = with(d) { high.roundToPx() }; val up = with(d) { rise.roundToPx() }; val b = rememberBaked(x.now, sc, h * 3, h, 1f, true, up); val dark = LocalPalette.current.dark
+    Canvas(Modifier.size(high * 3, high + rise)) { if (b != null) { drawImage(b.base, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = if (dark && x.now.dark.not()) .8f else 1f); alive(b, if (b.moves) x.clock?.value ?: 0f else 0f, true) } } } }
 
 /** 특보 한 줄: 이름, 구역, 시작할 때 */
 @Composable
@@ -112,9 +113,11 @@ internal fun WxAlert(s: CalState, modifier: Modifier = Modifier) { val w = Local
 /** 날씨 자세히: 풍경, 오가는 길의 한 문장, 시간마다, 이번 주 */
 @Composable
 internal fun ColumnScope.WeatherDetail(s: CalState) {
-    val p = LocalPalette.current; val w = LocalWeather.current; val n = weatherNow(s); Title("날씨"); if (w == null || n == null) { Help("아직 받은 날씨가 없어요."); return }
+    val p = LocalPalette.current; val w = LocalWeather.current; val n = weatherNow(s); var moving by remember { mutableStateOf(false) }
+    if (moving && w != null) { PlacePick(w) { moving = false }; return }
+    Title("날씨"); if (w == null || n == null) { Help(if (w?.on == true && w.spot != null && w.trouble == null) "날씨를 받고 있어요." else w?.trouble ?: "아직 받은 날씨가 없어요."); return }
     val clock = wxClock(true)
-    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w), clock)
+    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w), clock) { w.trouble = null; moving = true }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)).padding(16.dp, 13.dp)) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }
         Text(buildAnnotatedString { n.line.forEach { x -> if (x.strong) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kr.itda.ui.keepWords(x.text)) } else append(kr.itda.ui.keepWords(x.text)) } }, color = p.ink, fontSize = 15.5.sp, lineHeight = 1.5.em, style = TextStyle(lineBreak = LineBreak.Paragraph))

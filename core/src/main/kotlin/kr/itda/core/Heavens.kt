@@ -32,8 +32,14 @@ fun heavens(at: LocalDateTime, lat: Double, lon: Double): Heavens {
  * 풍경 그림 하나. [area]는 '경남 양산시'처럼 동네 목록의 이름, [line]은 땅이나 물이 시작하는 높이(0에서 1), [water]면 물에 해와 달이 비친다.
  * [lights]는 밤에 불이 켜지는 네모다. 왼쪽, 위, 폭, 높이, 개수
  */
-data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>)
+data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>, /** 명소의 자리. 없으면 동네 어디서나 쓴다 */ val lat: Double? = null, val lon: Double? = null, /** 명소가 닿는 거리(km) */ val reach: Double = 2.5)
 fun readScenes(text: String): List<Scene> = text.lineSequence().filter { it.isNotBlank() && it[0] != '!' }.map { l -> val c = l.split('|')
-    Scene(c[0], c[1], c[2].toFloat(), c[3] == "1", c.getOrElse(4) { "" }.split(';').filter { it.isNotBlank() }.map { b -> b.split(',').map { it.toFloat() } }) }.toList()
+    Scene(c[0], c[1], c[2].toFloat(), c[3] == "1", c.getOrElse(4) { "" }.split(';').filter { it.isNotBlank() }.map { b -> b.split(',').map { it.toFloat() } }).let { s -> c.getOrNull(5)?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size >= 2 }?.let { s.copy(lat = it[0], lon = it[1], reach = it.getOrElse(2) { s.reach }) } ?: s } }.toList()
 /** 그 동네의 그림. 구, 시군, 시도 차례로 찾고 없으면 목록의 첫 그림이다 */
 fun List<Scene>.at(area: String): Scene? { val w = area.split(' '); return (w.size downTo 1).firstNotNullOfOrNull { n -> val a = w.take(n).joinToString(" "); firstOrNull { it.area == a } } ?: firstOrNull() }
+/**
+ * 그 자리의 그림. 같은 시군구에서는 [Scene.reach] 안, 옆 시군구라도 1.2km 안이면 가장 가까운 명소가 나오고, 없으면 동네의 첫 그림이다.
+ * [was]는 지금 보이는 그림. 두 명소의 가운데에서 그림이 오락가락하지 않게 조금 더 벗어나야 바뀐다
+ */
+fun List<Scene>.near(area: String, lat: Double, lon: Double, was: String? = null): Scene? =
+    filter { it.lat != null }.map { it to apart(lat, lon, it.lat!!, it.lon!!) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) s.reach else 1.2 }.minByOrNull { it.second }?.first ?: at(area)

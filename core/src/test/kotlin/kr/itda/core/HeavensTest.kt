@@ -14,4 +14,11 @@ class HeavensTest {
     @Test fun `보름달은 해가 질 때 뜬다`() { val d = (0..60L).map { LocalDate.of(2026, 11, 1).plusDays(it) }.minBy { abs(heavens(it.atTime(17, 30), lat, lon).phase - 180) }; assertTrue(Lunar.of(d)!!.day in 14..17); val s = sunTimes(d, lat, lon).second; assertTrue(abs(heavens(d.atStartOfDay().plusMinutes(s.toLong()), lat, lon).moon.alt) < 16) }
     @Test fun `동네의 그림은 구 시군 시도 차례로 찾는다`() { val l = readScenes("!설명\nbusan|부산|.64|1|.1,.2,.3,.4,5;.1,.2,.3,.4,6\nhae|부산 해운대구|.68|1\nsuwon|경기 수원시|.7|0|\n")
         assertEquals(listOf("hae", "busan", "suwon", "busan"), listOf("부산 해운대구", "부산 중구", "경기 수원시 장안구", "경기 과천시").map { l.at(it)!!.key }); assertEquals(2, l[0].lights.size); assertTrue(l[1].lights.isEmpty()); assertFalse(l[2].water); assertNull(emptyList<Scene>().at("부산")) }
+    @Test fun `명소 가까이에서는 그 그림이 나온다`() { val l = readScenes("busan|부산|.64|1\na|부산 북구|.6|1||35.21,129.0\nb|부산 북구|.6|0||35.21,129.036\nc|부산 남구|.6|1||35.1,129.1,8")
+        fun at(area: String, lat: Double, lon: Double, was: String? = null) = l.near(area, lat, lon, was)!!.key
+        assertEquals("b", at("부산 북구", 35.212, 129.034)); assertEquals("a", at("부산 북구", 35.212, 129.005)); assertEquals("a", at("부산 북구", 35.26, 129.024)); assertEquals("busan", at("부산 중구", 35.2, 129.2))
+        // 옆 구라도 바로 곁이면 나오고, 멀면 안 나온다. 넓게 잡은 명소는 멀리서도 나온다
+        assertEquals("b", at("부산 동래구", 35.212, 129.04)); assertEquals("busan", at("부산 동래구", 35.212, 129.055)); assertEquals("c", at("부산 남구", 35.05, 129.1))
+        // 두 명소의 가운데에서는 보던 그림을 지킨다
+        assertEquals("a", at("부산 북구", 35.21, 129.0195, "a")); assertEquals("b", at("부산 북구", 35.21, 129.0195, "b")); assertEquals("b", at("부산 북구", 35.21, 129.03, "a")) }
 }

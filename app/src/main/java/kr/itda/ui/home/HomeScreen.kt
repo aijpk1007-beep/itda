@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -135,17 +136,23 @@ import kr.ocrnote.ui.note.NotesModel
 class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val folder: (viewer: Boolean, id: String) -> Unit)
 val LocalDoors = androidx.compose.runtime.compositionLocalOf<NoteDoors?> { null }
 
+/** Home 풍경의 높이 */
+private val SCENE = 92.dp
 /** Home은 한 화면이다. 위에서 아래로 오늘, 메모, 일정, 이어 하기, 이은 것, 할 일, 즐겨찾기, 다가오는 일정. 넓으면 두 칸으로 나눈다 */
 @Composable
 fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val p = LocalPalette.current; val off = s.prefs.homeOff; val scope = rememberCoroutineScope(); val texts = LocalBooks.current?.texts.orEmpty()
     val room = maxWidth; val land = room >= 840.dp && room > maxHeight
     fun top() { scope.launch { s.homeScroll.animateScrollTo(0, tween(300, easing = Ease)) } }
-    @Composable fun day() = Today(s, doors.quick)
+    val wx = homeWx(s); val tab = room >= 600.dp
+    @Composable fun day() = Today(s, doors.quick, wx)
+    // 풍경은 맨 아래에 깐다. 휴대폰에서는 하늘이 메인탭 줄까지 번지고, 쪽을 올리면 따라 올라가며 사라진다
+    if (wx?.scene != null && s.home == s.today) { val rise = if (tab) 0.dp else 32.dp; val left = if (!tab) room else (room - 1.dp) * (if (land) .337f else .46f)
+        HomeScene(wx, SCENE, Modifier.offset(left - SCENE * 3, -rise).graphicsLayer { translationY = -s.homeScroll.value.toFloat(); alpha = (1 - s.homeScroll.value / SCENE.toPx()).coerceIn(0f, 1f) }, rise) }
     @Composable fun left() = Column(Modifier.padding(horizontal = 16.dp)) { if (HomePart.TODO !in off) { Spacer(Modifier.height(14.dp)); TodoBlock(s) }; if (HomePart.LEFT !in off) Left(s) { top() } }
     @Composable fun right(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STUDY !in off) GoOn(s, big, side); if (HomePart.TIES !in off) TiedToday(s, s.home, big, side, doors) }
     @Composable fun stars(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STAR !in off) HomeStars(notes, texts, big, side, { Box(Modifier.padding(top = 14.dp)) { Heading("즐겨찾기") } }, doors.open, doors.folder) }
-    if (room >= 600.dp) Row(Modifier.fillMaxSize()) {
+    if (tab) Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(if (land) .337f else .46f).fillMaxHeight().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) { day(); left() }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(if (land) .663f else .54f).fillMaxHeight().verticalScroll(s.homeSide).padding(bottom = 40.dp)) { val side = if (land) 24.dp else 18.dp; right(land, side); stars(land, side); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = side)) }
@@ -155,10 +162,10 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
 }
 
 @Composable
-private fun Today(s: CalState, pen: () -> Unit) {
+private fun Today(s: CalState, pen: () -> Unit, wx: HomeWx?) {
     val p = LocalPalette.current; val d = s.home; val off = s.prefs.homeOff
     Column(Modifier.fillMaxWidth()) {
-        Head(s, d)
+        Head(s, d, wx)
         AnimatedContent(d, Modifier.fillMaxWidth(), {
             val k = if (targetState > initialState) 1 else -1
             (slideInHorizontally(tween(280, easing = Ease)) { it / 2 * k } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(200)) { -it / 3 * k } + fadeOut(tween(140)))
@@ -268,10 +275,10 @@ private fun TiedToday(s: CalState, d: LocalDate, big: Boolean, side: androidx.co
 
 /** 크게 찍힌 날짜와 그 주의 일곱 날 */
 @Composable
-private fun Head(s: CalState, d: LocalDate) {
+private fun Head(s: CalState, d: LocalDate, sky: HomeWx?) {
     val p = LocalPalette.current; val scope = rememberCoroutineScope(); val pull = remember { Animatable(0f) }
     // 다른 날을 골라도 한 주 줄이 오르내리지 않게 높이는 늘 같다
-    val sky = homeWx(s); val wx = sky.takeIf { d == s.today }; val art = 92.dp
+    val wx = sky.takeIf { d == s.today }; val art = SCENE; val tall = LocalWeather.current.let { it?.on == true && it.spot != null }
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().pointerInput(Unit) {
         // 이 줄을 옆으로 밀면 어제와 내일. 다른 곳은 Home의 쪽이 넘어간다
         var sum = 0f; val most = 40.dp.toPx()
@@ -280,8 +287,7 @@ private fun Head(s: CalState, d: LocalDate) {
             c.consume(); sum += x; val to = (sum / 2).coerceIn(-most, most); scope.launch { pull.snapTo(to) }
         }
     }) { val room = maxWidth
-    if (wx?.scene != null) HomeScene(wx, art, Modifier.align(Alignment.TopEnd))
-    Row(Modifier.fillMaxWidth().heightIn(min = if (sky?.scene != null) art else 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (tall) art else 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         T("${d.dayOfMonth}", 64.sp, Modifier.graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(Modifier.heightIn(min = 32.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { OnScene("${d.monthValue}월 ${nameOf(d)}요일", 15.sp, color = p.mut); if (wx != null) WxSpot(s, wx) }

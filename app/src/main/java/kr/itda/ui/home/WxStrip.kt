@@ -56,6 +56,8 @@ import kotlin.math.sin
 import kotlin.math.tan
 import kotlin.random.Random
 import kr.itda.R
+import kr.itda.ui.tap
+import androidx.compose.foundation.layout.padding
 import kr.itda.core.Sky
 import kr.itda.core.WeatherNow
 
@@ -114,7 +116,7 @@ private class Glass(val big: Boolean, val w: Int, val h: Int, private val u: Flo
 
 /** 날씨 창의 풍경. 비 오는 날은 유리창에 빗방울이 맺히고, 바람이 세면 잎이 날린다 */
 @Composable
-internal fun WxStrip(w: WeatherNow, place: String, scene: kr.itda.core.Scene?, clock: State<Float>?, modifier: Modifier = Modifier) {
+internal fun WxStrip(w: WeatherNow, place: String, scene: kr.itda.core.Scene?, clock: State<Float>?, modifier: Modifier = Modifier, /** 동네 이름을 누를 때 */ onPlace: () -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1000f / 370).clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(if (w.dark) listOf(Color(0xFF0A1445), Color(0xFF3A5AA5)) else listOf(Color(0xFF1D6FD0), Color(0xFF7CC6F5)))).semantics(mergeDescendants = true) { contentDescription = "날씨 풍경" }) {
         val wide = constraints.maxWidth; val high = constraints.maxHeight; val b = rememberBaked(w, scene, wide, high, 1.12f, false); val glassy = w.sky == Sky.RAIN || w.sky == Sky.POUR || w.sky == Sky.THUNDER
         val glass = remember(b?.scene, glassy, w.sky == Sky.POUR, wide, high) { if (glassy && b != null) Glass(w.sky == Sky.POUR, wide, high, wide / 362f, listOf(b.base)) else null }
@@ -124,8 +126,8 @@ internal fun WxStrip(w: WeatherNow, place: String, scene: kr.itda.core.Scene?, c
             if (glass != null) drawIntoCanvas { glass.draw(it.nativeCanvas, t) }
         }
         val style = TextStyle(Color.White, shadow = Shadow(Color(0xA62B4A75), Offset(0f, 2f), 12f)); @Composable fun say(t: String, m: Modifier = Modifier) = Text(t, m, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.25.em, maxLines = 1, style = style)
-        Column(Modifier.offset(maxWidth * .06f, maxHeight * .075f)) {
-            Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Canvas(Modifier.size(17.dp)) { val s = size.width / 24; withTransform({ scale(s, s, Offset.Zero) }) { drawPath(PIN, Color.White) } }; say(place) }
+        Column(Modifier.offset(maxWidth * .06f, maxHeight * .075f - 5.dp)) {
+            Row(Modifier.offset(x = (-8).dp).clip(RoundedCornerShape(12.dp)).tap("동네 바꾸기", onClick = onPlace).padding(8.dp, 5.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Canvas(Modifier.size(17.dp)) { val s = size.width / 24; withTransform({ scale(s, s, Offset.Zero) }) { drawPath(PIN, Color.White) } }; say(place); kr.itda.ui.Icon(kr.itda.ui.Glyph.DOWN, 13.dp, Color.White) }
             Row(Modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(WeatherNow.deg(w.temp), fontSize = 42.sp, fontWeight = FontWeight.Light, lineHeight = 1.06.em, letterSpacing = (-.03).em, maxLines = 1, style = style); if (w.picture !in SKY_SAYS) WxPicture(w.picture, Modifier.size(if (w.sky.say != null) 52.dp else 44.dp), clock) }
             Row(Modifier, Arrangement.spacedBy(10.dp)) { say(w.sky.label); if (w.high != null && w.low != null) say("${WeatherNow.deg(w.high)} / ${WeatherNow.deg(w.low)}") }
         }
