@@ -232,7 +232,7 @@ class MainActivity : ComponentActivity() {
     private fun resume(alive: Boolean = false) {
         val left = kept.getLong("at", 0); val s = model.state
         if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes, model.ieum) } }
-        else if (left != 0L && !s.writing) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.setting = null; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
+        else if (left != 0L && !s.writing) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.dayCard = false; s.setting = null; s.tab = 0; s.select(s.today); s.set(s.prefs.copy(homeNotes = false, homeTies = false)) }
     }
     override fun onStop() { super.onStop(); model.ieum.pad.flush(); model.retry(); model.sync.leave(); kr.itda.ui.spot(model.state, notes, model.ieum)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
     override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
@@ -252,7 +252,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /** 화면 위에 열려 있는 창. 뒤로는 이것부터 닫는다 */
-private fun covered(s: CalState, ie: kr.itda.ui.ieum.IeumState) = s.setting != null || s.tab == 4 && s.find == null && ie.layered || s.sheet != null || s.finder != null || s.writing || s.tab == 1 && s.find == null && (s.dayOpen && !s.timeline && !s.workOpen && s.board == null)
+private fun covered(s: CalState, ie: kr.itda.ui.ieum.IeumState) = s.setting != null || s.tab == 4 && s.find == null && ie.layered || s.sheet != null || s.finder != null || s.writing || s.tab == 1 && s.find == null && ((s.dayOpen || s.dayCard) && !s.timeline && !s.workOpen && s.board == null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -523,6 +523,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             toNotes { val id = notes.startBook(title); notes.keepNew(); s.written = id to d; s.side = null; s.finder = null
                 s.tie(kr.itda.core.Tie(java.util.UUID.randomUUID().toString(), id, null, 0, title, false, System.currentTimeMillis()), kr.itda.ui.cal.Target(day = d)) }
         }
+        if (tab == 1) kr.itda.ui.cal.DayCardHost(s)
         // 일정 창
         var last by remember { mutableStateOf<Any?>(null) }
         (s.draft ?: s.work ?: s.task)?.let { last = it }; val writing = s.writing

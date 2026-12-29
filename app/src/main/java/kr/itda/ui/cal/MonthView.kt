@@ -315,7 +315,7 @@ private fun DayBand(s: CalState, d: LocalDate) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             T("${d.dayOfMonth}일 ${nameOf(d)}요일", 17.sp, color = p.dateColor(d), weight = FontWeight.Bold, lines = 1)
             Box(Modifier.weight(1f).padding(start = 8.dp)) { WorkTap(s, d, brief = true) }
-            Box(Modifier.height(48.dp).tap { s.dayOpen = true }.padding(horizontal = 10.dp), Alignment.Center) { T("하루 보기", 14.sp, color = p.cal, weight = FontWeight.Bold) }
+            Box(Modifier.height(48.dp).tap { s.dayCard = true }.padding(horizontal = 10.dp), Alignment.Center) { T("하루 보기", 14.sp, color = p.cal, weight = FontWeight.Bold) }
             IconTap(Glyph.CLOSE, "접기", color = p.cal) { s.band = false }
         }
         s.almanac(d).takeIf { it.isNotEmpty() }?.let { T(it.joinToString(", "), 13.sp, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), p.mut) }

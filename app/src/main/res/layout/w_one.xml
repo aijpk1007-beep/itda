@@ -8,6 +8,6 @@
             <TextView android:id="@+id/w_time" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/w_mut" android:textSize="14sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:ellipsize="end" />
         </LinearLayout>
         <TextView android:id="@+id/w_undo" android:includeFontPadding="false" android:maxLines="1" android:textColor="@color/w_cal" android:textSize="14sp" android:layout_width="wrap_content" android:layout_height="48dp" android:gravity="center" android:paddingHorizontal="8dp" android:text="되돌리기" android:textStyle="bold" android:visibility="gone" />
-        <ImageView android:id="@+id/w_plus" android:layout_width="44dp" android:layout_height="40dp" android:background="@drawable/w_add" android:contentDescription="할 일 적기" android:padding="9dp" android:src="@drawable/w_plus" />
+        <ImageView android:id="@+id/w_plus" android:layout_width="44dp" android:layout_height="44dp" android:contentDescription="할 일 적기" android:padding="9dp" android:src="@drawable/w_plus" />
     </LinearLayout>
 </FrameLayout>

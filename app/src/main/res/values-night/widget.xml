@@ -22,4 +22,6 @@
     <color name="w_p10">#4A4033</color>
     <color name="w_p11">#3D444D</color>
     <color name="w_sat">#9CB8EE</color>
+    <color name="w_late">#F0A57A</color>
+    <color name="w_off">#68727E</color>
 </resources>

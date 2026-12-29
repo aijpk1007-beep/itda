@@ -69,6 +69,8 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
     /** 휴대폰에서 고른 주 아래에 펼친 하루 */
     var band by mutableStateOf(true)
     var dayOpen by mutableStateOf(false)
+    /** 하루 카드. 긴 창보다 먼저 뜬다 */
+    var dayCard by mutableStateOf(false)
     /** 열린 설정 화면. 없으면 null이다 */
     var setting by mutableStateOf<SetTab?>(null)
     /** 달력의 설정 */

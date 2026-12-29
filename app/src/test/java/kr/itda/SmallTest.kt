@@ -53,6 +53,14 @@ class SmallTest {
         see("넣기"); c.onNode(hasSetTextAction()).performTextInput("내일 9시 세차"); c.onNodeWithText("넣기").performClick()
         saved { l -> l.singleOrNull()?.let { it.name == "세차" && it.day == LocalDate.now().plusDays(1) && it.time == 540 } == true }
     }
+    @Test fun `위젯에서 날짜를 누르면 하루 카드가 뜬다`() { put(); open("day", "0 ${LocalDate.now()}") {
+        see("출근 준비"); c.onNodeWithText("앱에서 보기").assertExists()
+        c.onNodeWithContentDescription("출근 준비 완료").performClick(); saved { it.single { t -> t.id == "a" }.done != null }
+        c.waitUntil(8000) { c.onAllNodes(hasContentDescription("출근 준비 완료 취소")).fetchSemanticsNodes().isNotEmpty() }
+        c.onNode(hasSetTextAction()).performTextInput("3시 필터 주문"); c.waitForIdle(); c.onNodeWithText("오전").assertExists(); c.onNodeWithText("오후").assertExists()
+        c.onNodeWithContentDescription("넣기").performClick(); saved { l -> l.any { it.name == "필터 주문" && it.time == 900 && it.day == LocalDate.now() } }; see("필터 주문")
+        c.onNode(hasSetTextAction()).performTextInput("장보기"); c.waitForIdle(); c.onNodeWithContentDescription("넣기").performClick(); saved { l -> l.any { it.name == "장보기" && it.time == null && it.day == LocalDate.now() } }
+    } }
     @Test fun `알림을 다른 시간으로 미룬다`() { put(); open("later", "a") { see("30분 뒤"); c.onNodeWithText("30분 뒤").performClick(); saved { l -> l.single().again?.let { it > LocalDateTime.now().plusMinutes(28) } == true } } }
     @Test fun `다시 알릴 시각을 휠로 고른다`() { put(); open("later", "a") { see("직접"); c.onNodeWithText("직접").performClick(); c.waitForIdle(); c.onNodeWithContentDescription("시각 시").assertExists(); c.onNodeWithContentDescription("시각 분").performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }; c.waitForIdle(); c.onNodeWithContentDescription("시각 분").assert(hasStateDescription("35")); c.onNode(hasContentDescription(":35", substring = true)).assertExists() } }
     @Test fun `크게 울린 알림을 큰 단추로 끝낸다`() { put(); open("loud", "a") { see("출근 준비"); c.onNodeWithText("완료").performClick(); saved { it.single().done != null }; assertNotNull(todos().single().done) } }

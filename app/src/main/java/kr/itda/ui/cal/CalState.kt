@@ -154,10 +154,10 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
         if (toggle && d == day && band) { band = false; return }
         select(d); band = true
     }
-    fun openDay(d: LocalDate, sheet: Boolean) { select(d); band = true; dayOpen = sheet }
+    fun openDay(d: LocalDate, sheet: Boolean) { select(d); band = true; dayCard = false; dayOpen = sheet }
     fun go(m: YearMonth) { direction = if (m > month) 1 else -1; month = m; day = if (m == YearMonth.from(today)) today else m.atDay(1); band = false }
     fun goToday() { select(today); band = true; if (mode == Mode.YEAR) mode = Mode.MONTH }
-    fun show(m: Mode) { mode = m; dayOpen = false; settingsOpen = false; month = YearMonth.from(day) }
+    fun show(m: Mode) { mode = m; dayOpen = false; dayCard = false; settingsOpen = false; month = YearMonth.from(day) }
 
     /** 쓰던 일정을 그만둔다. 고친 것이 있으면 먼저 묻는다 */
     fun closeDraft() { if (!writing) return; if (listOfNotNull(task, asideTask).any { it.touched } || listOfNotNull(draft, asideEvent).any { it.event != it.from } || listOfNotNull(work, asideWork).any { it.record != it.from }) sheet = Sheet.Quit else dropDraft() }
@@ -173,6 +173,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
             timeline -> timeline = false
             workOpen -> workOpen = false
             tab != 1 -> return false
+            dayCard -> dayCard = false
             dayOpen -> dayOpen = false
             mode == Mode.YEAR -> mode = Mode.MONTH
             else -> return false

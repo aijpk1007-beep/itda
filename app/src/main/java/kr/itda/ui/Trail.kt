@@ -61,7 +61,7 @@ fun restore(x: Spot, s: CalState, notes: NotesModel, ieum: kr.itda.ui.ieum.IeumS
     val r = notes.reader
     s.home = x.home; s.day = x.day; s.month = x.month; s.mode = x.mode
     s.set(s.prefs.copy(homeNotes = x.side == 1, homeTies = x.side == 2))
-    s.timeline = x.timeline; s.workOpen = x.work; s.board = x.board; s.dayOpen = x.dayOpen; s.find = x.find
+    s.timeline = x.timeline; s.workOpen = x.work; s.board = x.board; s.dayOpen = x.dayOpen; s.dayCard = false; s.find = x.find
     s.tab = x.tab
     if (x.tab == 4 && ieum != null) { if (x.ieum == null) ieum.close() else if (ieum.id != x.ieum) ieum.reopen(x.ieum) }
     val now = notes.openId

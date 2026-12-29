@@ -6,6 +6,6 @@
     <string name="w_today">오늘</string>
     <string name="w_todo_help">지난 일부터 내일 할 일까지 보고 바로 끝내요</string>
     <string name="w_month_help">근무와 일정이 한 달에 보여요</string>
-    <string name="w_both_help">달력에서 날을 누르면 그날 할 일이 아래에 나와요</string>
+    <string name="w_both_help">날을 누르면 하루 카드가 떠요. 그날 할 일은 아래에 나와요</string>
     <string name="w_today_help">오늘 근무와 다음 일정만 작게 보여요</string>
 </resources>

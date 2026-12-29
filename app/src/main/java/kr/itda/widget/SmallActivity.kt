@@ -110,6 +110,7 @@ class SmallActivity : ComponentActivity() {
                 often = all.filter { it.from == null }.groupingBy { it.name }.eachCount().filter { it.value > 1 }.entries.sortedByDescending { it.value }.map { it.key }.take(6); q = x
             }
         }
+        if (what == "day") { Day(id); return }
         val x = q ?: return
         if (what == "loud") { Loud(t ?: return finish()); return }
         Box(Modifier.fillMaxSize().tap("닫기") { finish() }.windowInsetsPadding(WindowInsets.safeDrawing), Alignment.BottomCenter) {
@@ -117,6 +118,28 @@ class SmallActivity : ComponentActivity() {
                 if (what == "add") Add(x, often, runCatching { LocalDate.parse(id) }.getOrNull()) else Again(x, t ?: return@Column finish())
             }
         }
+    }
+
+    /** 위젯에서 날짜를 누르면 첫 화면 위에 뜨는 하루 카드. 바깥을 누르면 한 번에 닫힌다 */
+    @Composable
+    private fun Day(id: String) {
+        val app = applicationContext; val from = remember(id) { id.substringBefore(' ') }
+        var d by remember(id) { mutableStateOf(runCatching { LocalDate.parse(id.substringAfter(' ')) }.getOrDefault(LocalDate.now())) }
+        var seen by remember(id) { mutableStateOf<Pair<Quick, (LocalDate) -> kr.itda.ui.cal.DayFace?>?>(null) }; var turn by remember { mutableIntStateOf(0) }; var alarm by remember { mutableStateOf(false) }
+        // 넘겨 볼 날까지 한꺼번에 읽고, 끝에 가까워지면 다시 읽는다
+        val part = d.toEpochDay() / 40
+        LaunchedEffect(id, turn, part) { seen = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { val q = Quick(app); q.book; q to q.faces(LocalDate.ofEpochDay(part * 40 - 45), LocalDate.ofEpochDay(part * 40 + 85)) } }
+        // 위젯도 고른 날에 테두리를 두른다
+        LaunchedEffect(d) { if (from != "0") kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Widgets.pick(app, "$from $d") } }
+        val (q, face) = seen ?: return
+        /** 저장하고 카드와 위젯을 새로 그린다 */
+        fun work(f: (Quick) -> Unit) { thread { f(Quick(app)); runOnUiThread { turn++ }; Reminders.refresh(app) } }
+        fun leave() { if (alarm && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else finish() }
+        fun go(i: Intent) { startActivity(i); finish() }
+        kr.itda.ui.cal.DayCard(d, q.today, LocalDateTime.now(), q.prefs, face, "앱에서 보기", kr.itda.ui.cal.DayHand({ d = it }, ::leave, { go(Widgets.open(app, 1, it)) },
+            { t -> work { x -> val open = x.todo(t.id)?.done == null; val trip = x.finish(t.id); if (open) Reminders.clear(app, t.id); if (trip != null) Reminders.askTrip(app, trip) } },
+            { t -> if (t.time != null) alarm = true; work { it.put(t) } }, { go(Widgets.open(app, 1, it.day)) }, { go(Widgets.open(app, 0, null, it.id)) }),
+            { text, late -> TodoText.read(text, LocalDateTime.now(), q.prefs.cuts, q.book, late) }, false)
     }
 
     @OptIn(ExperimentalLayoutApi::class)

@@ -191,6 +191,12 @@ interface EventDao {
     @Query("DELETE FROM tie WHERE id IN (:ids)")
     suspend fun removeTies(ids: List<String>)
 
+    /** 위젯의 하루 카드가 개수만 센다 */
+    @Query("SELECT * FROM memo")
+    fun memoList(): List<MemoRow>
+    @Query("SELECT * FROM tie")
+    fun tieList(): List<TieRow>
+
     @Query("SELECT DISTINCT noteId FROM tie")
     fun tiedNotes(): List<String>
 

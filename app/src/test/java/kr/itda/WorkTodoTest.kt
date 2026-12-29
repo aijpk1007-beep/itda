@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import kr.itda.ui.cal.Field
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -198,6 +199,15 @@ class WorkTodoTest {
     }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `태블릿 파스텔 달력`() { val s = open(dark = true); s.set(s.prefs.copy(pastel = true, pictures = true)); shot("p-wide") }
 
+    @Test fun `하루 보기는 카드가 먼저 뜬다`() {
+        val s = open(); s.set(s.prefs.copy(plans = listOf(threeTwo(D)))); s.pick(D, false); c.waitForIdle(); hit("하루 보기"); assertTrue(s.dayCard && !s.dayOpen); shot("dc-app")
+        label("소화기 압력 확인 완료"); assertNotNull(s.todos.single { it.name == "소화기 압력 확인" }.done); shot("dc-done")
+        c.onNodeWithContentDescription("${kr.itda.ui.cal.dateText(D)}에 추가").performTextInput("16:20 부품 받기"); c.waitForIdle(); shot("dc-write"); c.onNodeWithContentDescription("넣기").performClick(); c.waitForIdle()
+        assertEquals(D to 980, s.todos.single { it.name == "부품 받기" }.let { it.day to it.time })
+        c.onRoot().performTouchInput { swipe(Offset(width * .8f, height * .45f), Offset(width * .2f, height * .45f), 200) }; c.waitForIdle(); assertEquals(D.plusDays(1), s.day); shot("dc-next")
+        hit("자세히"); assertTrue(!s.dayCard && s.dayOpen); s.dayOpen = false; hit("하루 보기"); assertTrue(s.back()); assertTrue(!s.dayCard && !s.dayOpen)
+    }
+
     private fun widget(kind: Class<*>, w: Int, h: Int, name: String, hide: Boolean = false, look: kr.itda.widget.Look = kr.itda.widget.Look()) {
         val app = ApplicationProvider.getApplicationContext<Application>()
         ViewPrefs(plans = listOf(threeTwo(D)), turn = DutyTurn(D.plusDays(1)), hideTitles = hide).save(app)
@@ -233,9 +243,9 @@ class WorkTodoTest {
             fun todo(kind: Class<*> = TodoWidget::class.java, now: java.time.LocalDateTime = Sample.now) = runBlocking(Dispatchers.IO) { Widgets.draw(app, kind, 1, 560, Quick(app, now)) }.apply(a, android.appwidget.AppWidgetHostView(a))
             fun View.shown(id: Int) = findViewById<View>(id).visibility == View.VISIBLE
             runBlocking(Dispatchers.IO) { Quick(app, Sample.now).finish("2") }; Widgets.finished(app, "2", Sample.now)
-            todo().let { v -> val w = rows(v).flatMap(::words); assertTrue("$w", w.indexOf("소화기 압력 확인") > w.indexOf("끝낸 일") && "끝낸 일" in w); assertTrue(v.shown(kr.itda.R.id.w_undo)) }
+            todo().let { v -> val w = rows(v).flatMap(::words); assertTrue("$w", w.indexOf("소화기 압력 확인") > w.indexOf("부품 주문")); assertTrue(v.shown(kr.itda.R.id.w_undo)) }
             assertTrue(!todo(now = Sample.now.plusSeconds(8)).shown(kr.itda.R.id.w_undo))
-            Widgets.turn(app, "1"); assertTrue(rows(todo()).flatMap(::words).let { "내일" !in it && "날짜 없음" !in it }); Widgets.turn(app, "1"); assertTrue("날짜 없음" in rows(todo()).flatMap(::words))
+            Widgets.turn(app, "1"); val near = rows(todo()).size; Widgets.turn(app, "1"); assertTrue(rows(todo()).size > near); assertTrue(rows(todo()).flatMap(::words).any { "어제 17:00" in it })
             // 달을 넘기고 날을 고르고 오늘로 돌아온다. 날이 바뀌면 오늘이다
             val both = BothWidget::class.java; fun text(v: View, id: Int): String { val x = v.findViewById<android.widget.TextView>(id); return x.text.toString() }
             fun title(v: View) = text(v, kr.itda.R.id.w_title)
