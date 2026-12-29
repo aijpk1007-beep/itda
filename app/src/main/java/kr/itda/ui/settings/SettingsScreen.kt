@@ -108,6 +108,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("색 정하기", "일정 근무 파스텔") { Go("색 정하기") { s.sheet = Sheet.Colors } },
             SettingItem("알림", "할 일 소리 기본 시각") { Go("할 일과 알림") { s.sheet = Sheet.TodoSettings } },
             SettingItem("탭 순서", "메인탭 차례 바꾸기 옮기기") { TabOrder(o.order) { s.set(s.prefs.copy(order = it)) } },
+            SettingItem("엄지 버튼", "메인탭 한 손 부채꼴 오른쪽 왼쪽 끄기") { One("엄지 버튼") { Segments(kr.itda.data.Thumb.entries.map { it to it.label }, o.thumb, Modifier.fillMaxWidth(), true) { s.set(o.copy(thumb = it)) } }; T("누른 채 가려는 탭 쪽으로 밀고 떼면 옮겨 가요. 이 기기에만 적용돼요.", 13.sp, color = LocalPalette.current.mut) },
             SettingItem("위젯", "홈 화면 투명도") { One("위젯") { T("홈 화면의 빈 곳을 꾹 누르고 위젯에서 it:da를 고르세요. 크기, 밝기, 투명도는 놓은 위젯을 꾹 눌러 바꿔요.", 14.sp, color = LocalPalette.current.mut) } },
             SettingItem("동기화", "기기 구글 드라이브 휴대폰 태블릿 맞추기 비밀번호") { val y = LocalSync.current; Go("동기화", if (y?.on != true) "꺼짐" else if (y.halt?.fix == true) "멈춤" else "켜짐") { s.sheet = Sheet.Sync } },
             SettingItem("백업과 복원", "저장 옮기기 자동") { Go("백업과 복원") { shut { s.tab = 2; notes.close(); notes.openBackup() } } },

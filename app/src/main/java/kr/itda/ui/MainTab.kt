@@ -154,9 +154,13 @@ private val book by lazy {
 @Composable
 fun TabIcon(i: Int) = V15Icon(i, LocalDate.now(), 0)
 
+/** 탭 그림의 바탕 */
+@Composable
+internal fun tabBack(i: Int): Color = LocalPalette.current.let { if (it.dark) it.tabsB[i] else tints[i].bg }
+
 /** V15 원본 아이콘. 좌표와 움직임은 design/v5.2-original/MAIN_TAB_FINAL.html과 같다 */
 @Composable
-private fun V15Icon(i: Int, today: LocalDate, play: Int) {
+internal fun V15Icon(i: Int, today: LocalDate, play: Int) {
     val still = reducedMotion()
     val time = remember { Animatable(1250f) }
     LaunchedEffect(play) {

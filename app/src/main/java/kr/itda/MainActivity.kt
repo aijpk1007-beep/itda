@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -480,7 +481,10 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie, kr.itda.ui.home.LocalDoors provides doors) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !spacious) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)
-        Box(Modifier.padding(top = if (editing || viewing || whole || bare) 0.dp else 64.dp).fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !spacious) Modifier.pointerInput(Unit) {
+        // 엄지 버튼. 쓰거나 읽는 동안, 글자판이 올라왔을 때, 다른 창이 떠 있을 때는 숨는다
+        val hide = with(LocalDensity.current) { val far = 28.dp.toPx(); remember { kr.itda.ui.ThumbHide(far) } }
+        LaunchedEffect(tab, notes.folder, notes.reader.folder, s.home, s.mode, s.timeline) { hide.show() }
+        Box(Modifier.padding(top = if (editing || viewing || whole || bare) 0.dp else 64.dp).fillMaxSize().nestedScroll(hide).offset { androidx.compose.ui.unit.IntOffset(0, room.roundToPx()) }.then(if (open && !spacious) Modifier.pointerInput(Unit) {
             // 펼친 메인탭 바깥을 누르면 접기만 한다
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); if (e.changes.any { it.changedToDown() }) open = false; e.changes.forEach { it.consume() } } }
         } else Modifier)) {
@@ -509,6 +513,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             }
             if (tab == 2 && !editing || tab == 3 && !viewing || tab == 4 && ie.id == null) { if (!(open && !spacious)) IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.entries[tab + 1] } }
         }
+        val go: (Int) -> Unit = { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }
+        if (s.prefs.thumb != kr.itda.data.Thumb.OFF) kr.itda.ui.ThumbFan(tab, s.prefs.order, s.prefs.thumb == kr.itda.data.Thumb.LEFT, !hide.hidden && keyboard == 0 && !editing && !viewing && !project && !desking && !open && s.board == null && s.find == null && s.finder == null && !s.writing && s.setting == null && s.sheet == null && !s.dayCard && drawer.place == null, s.today, go)
         if (keyboard == 0 && (editing || viewing && !notes.reader.full)) kr.itda.ui.ieum.PageTies(ie, (if (viewing) notes.reader.bookId else notes.openId).orEmpty(), if (viewing) notes.reader.here else notes.here, if (viewing) kr.itda.ui.ieum.TieAt.VIEW else kr.itda.ui.ieum.TieAt.NOTE, wide, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = if (wide) 14.dp else 84.dp))
         if (tab < 2) s.board?.let { id -> key(id) { kr.itda.ui.cal.BoardView(s, id, wide) } }
         AnimatedVisibility(s.find != null, enter = androidx.compose.animation.fadeIn(tween(160)), exit = androidx.compose.animation.fadeOut(tween(140))) {

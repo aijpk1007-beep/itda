@@ -115,7 +115,7 @@ class Rows(private val c: Context, private val db: Store = Store.get(c), private
 
     companion object {
         /** 기기마다 다른 것이 맞는 설정. 보던 쪽, 안내 횟수, 밝기, 글자 크기, 패널의 폭 */
-        val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb", "ieBrowser", "bright", "large", "ieRoom", "ieTools")
+        val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb", "ieBrowser", "bright", "large", "ieRoom", "ieTools", "thumb")
         val tables = listOf(Kept("event", loud = setOf("name", "note", "steps"), units = listOf(setOf("day", "lastDay", "start", "end", "allDay"))), Kept("memo", loud = setOf("text"), units = listOf(setOf("eventId", "day"))), Kept("tie"),
             Kept("todo", loud = setOf("name"), units = listOf(setOf("day", "time", "before", "again"), setOf("done", "repeat"))), Kept("work_record", loud = setOf("name", "note"), units = listOf(setOf("day", "lastDay", "start", "end", "minutes", "other", "shift"))),
             Kept("ieum"), Kept("board", listOf("eventId")), Kept("sync_pref"))
