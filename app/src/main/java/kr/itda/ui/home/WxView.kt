@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -42,6 +43,7 @@ import kr.itda.core.DAY_MINUTES
 import kr.itda.core.Holidays
 import kr.itda.core.WeatherNow
 import kr.itda.core.clock
+import kr.itda.core.sunTimes
 import kr.itda.data.Weather
 import kr.itda.ui.LocalPalette
 import kr.itda.ui.T
@@ -98,27 +100,47 @@ internal fun ColumnScope.WeatherDetail(s: CalState) {
             } } }
     val m = n.fresh; val far = w.far
     Help(if (m != null && far != null) "온도는 가까운 관측소에서 잰 값이에요. ${if (far < 1) "1km 안" else "%.1fkm 떨어진 곳".format(far)}, ${clock(m.at.hour * 60 + m.at.minute)}. 기상청" else "예보로 보여 주는 온도예요. 기상청")
-    w.trouble?.let { T("새로 받지 못했어요. $it", 13.sp, color = p.cal, weight = FontWeight.Medium) }
+    w.trouble?.let { T(if (it.endsWith("보여요.")) it else "새로 받지 못했어요. $it", 13.sp, color = p.cal, weight = FontWeight.Medium) }
 }
 
 private val STEP = 58.dp
+/** 한낮, 낮, 해가 뜨고 질 때, 어스름, 밤의 하늘빛 */
+private val DAY_SKY = listOf(0xFFBFE0FB, 0xFFCDE6F8, 0xFFFFCFA6, 0xFFDCC6EE, 0xFFBCC2EE).map { Color(it) }; private val NIGHT_SKY = listOf(0xFF2C5583, 0xFF335682, 0xFF7A5145, 0xFF4A3F74, 0xFF2C316A).map { Color(it) }
+private val SKY_AT = listOf(195, 75, 0, -55, -165)
+/** 해가 떠 있는 만큼(분, 밤은 음수)의 하늘빛 */
+internal fun skyAt(up: Int, c: List<Color>): Color { if (up >= SKY_AT.first()) return c.first(); val i = SKY_AT.indexOfFirst { up > it }; if (i < 0) return c.last(); return lerp(c[i], c[i - 1], (up - SKY_AT[i]) / (SKY_AT[i - 1] - SKY_AT[i]).toFloat()) }
+/** 해가 뜬 뒤나 지기 전까지의 분. 밤은 음수다 */
+private fun WeatherNow.up(t: java.time.LocalDateTime): Int { val m = t.hour * 60 + t.minute; val (r, s) = sunTimes(t.toLocalDate(), lat, lon); return minOf(m - r, s - m) }
 @Composable
 private fun Hours(s: CalState, n: WeatherNow, l: List<kr.itda.core.Hourly>) {
     val p = LocalPalette.current; val low = l.minOf { it.temp!! }; val span = (l.maxOf { it.temp!! } - low).coerceAtLeast(1.0); fun y(v: Double) = (62 - (v - low) / span * 26).dp
     val from = l.first().at; fun x(at: java.time.LocalDateTime) = STEP * (Duration.between(from, at).toMinutes() / 60f + .5f)
-    // 근무하는 시간의 바탕
+    // 근무하는 시간. 아래의 가는 띠로 보인다
     val duty = remember(s.book, l) { val a = from.toLocalDate(); (0..2L).flatMap { k -> val d = a.plusDays(k); s.book.spans(d).filter { !it.off && it.record?.whole != true && it.shift.works }.map { Triple(it.shift.title, d.atStartOfDay().plusMinutes(it.start.toLong()), d.atStartOfDay().plusMinutes(it.end.toLong())) } }
         .fold(ArrayList<Triple<String, java.time.LocalDateTime, java.time.LocalDateTime>>()) { o, z -> if (o.isNotEmpty() && o.last().third == z.second && o.last().first == z.first) o[o.lastIndex] = o.last().copy(third = z.third) else o += z; o }.filter { it.third > from.minusMinutes(30) && it.second < l.last().at.plusMinutes(30) } }
-    Box(Modifier.fillMaxWidth().keepSide().horizontalScroll(rememberScrollState())) {
-        val all = STEP * l.size
-        duty.forEach { (name, a, b) -> val x0 = x(a).coerceAtLeast(0.dp); val x1 = x(b).coerceAtMost(all)
-            Box(Modifier.offset(x = x0).size((x1 - x0).coerceAtLeast(2.dp), 160.dp).clip(RoundedCornerShape(14.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)), Alignment.BottomStart) { if (x1 - x0 > 60.dp) T(name, 11.5.sp, Modifier.padding(start = 12.dp, bottom = 4.dp), p.home, lines = 1) } }
-        Canvas(Modifier.size(all, 160.dp)) { val o = Color(0xFFE09A45); val path = Path(); l.forEachIndexed { i, h -> val a = (STEP * (i + .5f)).toPx(); val b = y(h.temp!!).toPx(); if (i == 0) path.moveTo(a, b) else path.lineTo(a, b); drawCircle(o, 3.5.dp.toPx(), Offset(a, b)) }; drawPath(path, o, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round)) }
-        Row { l.forEach { h -> Box(Modifier.size(STEP, 160.dp).semantics(mergeDescendants = true) {}, Alignment.TopCenter) {
-            T(WeatherNow.deg(h.temp), 14.sp, Modifier.offset(y = y(h.temp!!) - 27.dp), weight = FontWeight.Bold, lines = 1)
+    val all = STEP * l.size; val tall = if (duty.isEmpty()) 146.dp else 178.dp
+    val sky = remember(l, p.dark) { val c = if (p.dark) NIGHT_SKY else DAY_SKY; val n0 = l.size * 4; Array(n0 + 1) { k -> val t = from.minusMinutes(30).plusMinutes(k * 15L); k / n0.toFloat() to skyAt(n.up(t), c) } }
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).keepSide().horizontalScroll(rememberScrollState())) {
+        Canvas(Modifier.size(all, tall)) { val low0 = 122.dp.toPx(); val o = Color(0xFFE09A45)
+            // 시간을 따라 흐르는 하늘빛. 해님 쪽으로 내려갈수록 창의 바탕으로 옅어진다
+            drawRect(Brush.horizontalGradient(*sky), size = Size(size.width, low0)); drawRect(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .3f to p.bg.copy(alpha = .18f), .65f to p.bg.copy(alpha = .66f), 1f to p.bg, endY = low0), size = Size(size.width, low0 + 1f))
+            // 별은 온도 숫자를 피해 칸 사이에 둔다
+            l.forEachIndexed { i, h -> if (n.up(h.at) < -70) for (k in 0..1) { val r = (i * 7 + k * 5 + h.at.hour * 3) % 11; drawCircle(if (p.dark) Color(0xFFFFE9A8) else Color.White, (.9f + r % 4 * .22f).dp.toPx(), Offset((STEP * (i + k * .13f + r / 45f - .17f)).toPx(), (5 + (r * 5 + k * 9) % 19).dp.toPx())) } }
+            val path = Path(); l.forEachIndexed { i, h -> val a = (STEP * (i + .5f)).toPx(); val b = y(h.temp!!).toPx(); if (i == 0) path.moveTo(a, b) else path.lineTo(a, b) }; drawPath(path, o, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round, cap = StrokeCap.Round))
+            val at = Offset((STEP * .5f).toPx(), y(l.first().temp!!).toPx()); drawCircle(p.bg, 8.dp.toPx(), at); drawCircle(o, 5.dp.toPx(), at)
+            if (duty.isNotEmpty()) { val m = 152.dp.toPx(); val side = 14.dp.toPx(); drawLine(p.ln, Offset(side, m), Offset(size.width - side, m), 4.dp.toPx(), StrokeCap.Round)
+                duty.forEach { (_, a, b) -> val x0 = x(a).toPx().coerceIn(side, size.width - side); val x1 = x(b).toPx().coerceIn(side, size.width - side); drawLine(p.home, Offset(x0, m), Offset(x1, m), 4.dp.toPx(), StrokeCap.Round)
+                    if (x(b) < all - 14.dp) { drawCircle(p.home, 6.dp.toPx(), Offset(x1, m)); drawCircle(p.bg, 3.5.dp.toPx(), Offset(x1, m)) } } } }
+        Row { l.forEachIndexed { i, h -> Box(Modifier.size(STEP, 146.dp).semantics(mergeDescendants = true) {}, Alignment.TopCenter) {
+            T(WeatherNow.deg(h.temp), 14.sp, Modifier.offset(y = y(h.temp!!) - 29.dp), weight = FontWeight.Bold, lines = 1)
             // 시간마다의 그림은 여러 개라 움직이지 않는다
-            WxPicture(n.plain(h), Modifier.padding(top = 74.dp).size(28.dp)); val wet = h.chance >= 50
-            T("${h.chance}%", 12.sp, Modifier.padding(top = 102.dp), if (!wet) p.mut else if (p.dark) Color(0xFF9CC4F2) else Color(0xFF2768B5), if (wet) FontWeight.Bold else FontWeight.Normal, 1)
-            T("${h.at.hour}시", 13.sp, Modifier.padding(top = 119.dp), p.mut, lines = 1) } } }
+            WxPicture(n.plain(h), Modifier.padding(top = 76.dp).size(28.dp)); val wet = h.chance >= 50
+            T("${h.chance}%", 12.sp, Modifier.padding(top = 105.dp), if (!wet) p.mut else if (p.dark) Color(0xFF9CC4F2) else Color(0xFF2768B5), if (wet) FontWeight.Bold else FontWeight.Normal, 1)
+            if (i == 0 && h.at <= n.now) T("지금", 13.sp, Modifier.padding(top = 123.dp), weight = FontWeight.Bold, lines = 1) else T("${h.at.hour}시", 13.sp, Modifier.padding(top = 123.dp), p.mut, lines = 1) } } }
+        // 띠 아래의 이름과 끝나는 시각. 겹칠 만큼 짧으면 이름을 뺀다
+        var last = 0.dp
+        duty.forEach { (name, a, b) -> val x0 = x(a).coerceAtLeast(14.dp); val x1 = x(b); val ends = x1 < all - 14.dp; val mid = x1.coerceAtLeast(52.dp)
+            val room = (if (ends) mid - 42.dp else all) - x0; if (room > 56.dp && x0 >= last) T(name, 12.sp, Modifier.offset(x0, 159.dp).widthIn(max = room), p.home, FontWeight.Medium, 1)
+            if (ends) { Box(Modifier.offset(mid - 60.dp, 159.dp).width(120.dp), Alignment.Center) { T("${clock(b.hour * 60 + b.minute)} 퇴근", 12.sp, Modifier, p.home, FontWeight.Bold, 1) }; last = mid + 42.dp } }
     }
 }

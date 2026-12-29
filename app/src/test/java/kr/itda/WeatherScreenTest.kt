@@ -80,6 +80,8 @@ class WeatherScreenTest {
         f.no = 401; f.block = ""; w.start("key1"); wait { w.trouble?.startsWith("인증키") == true }; f.no = null; f.off = true; w.start("key1"); wait { w.trouble?.startsWith("기상청에 닿지") == true }
         f.off = false; w.start("key1"); wait { w.on }; c.waitForIdle(); c.onNodeWithText("어느 동네를 볼까요?").assertExists(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("부산"); c.waitForIdle(); shot("wx-set3"); c.onNodeWithText("부산 중구").performScrollTo().performClick(); wait { w.measured != null }; c.waitForIdle(); shot("wx-set4"); assertNotNull(w.now(clock, WorkBook(), false))
     }
+    @Test fun `시간마다는 노을과 밤으로 흐르고 퇴근 시각이 보인다`() { clock = today.atTime(13, 20); val s = open(ready(Fake())); s.sheet = Sheet.Weather; c.waitForIdle(); c.onNodeWithText("지금").assertExists(); c.onNodeWithText("17:00 퇴근").performScrollTo(); c.onNodeWithText("19시").performScrollTo(); c.waitForIdle(); shot("wx-dusk") }
+    @Test fun `어두운 화면의 노을`() { clock = today.atTime(13, 20); val s = open(ready(Fake()), true); s.sheet = Sheet.Weather; c.waitForIdle(); c.onNodeWithText("21시").performScrollTo(); c.waitForIdle(); shot("wx-dusk2") }
     @Test fun `물금읍을 찾아 고른다`() { val f = Fake(); val w = ready(f); val s = open(w); s.sheet = Sheet.WeatherSet; c.waitForIdle(); c.onNodeWithText("부산 중구").performScrollTo().performClick(); c.waitForIdle()
         c.onAllNodes(hasSetTextAction()).onLast().performTextInput("물금"); c.waitForIdle(); shot("wx-place"); c.onNodeWithText("경남 양산시 물금읍").performScrollTo().performClick(); wait { w.spot?.name == "양산시 물금읍" && w.forecast.hours.isNotEmpty() }
         assertTrue(f.asked.none { "35.3" in it }); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-place2") }
