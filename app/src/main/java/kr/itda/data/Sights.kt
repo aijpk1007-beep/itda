@@ -27,7 +27,7 @@ class Sights(private val app: Context, private val save: (List<SightRow>, List<S
     /** 근처에 가면 Home에 보일 내 명소 */ var nearby by mutableStateOf<List<Scene>>(emptyList()); private set
     /** Home에서 방금 넣은 곳. 되돌릴 수 있게 잠깐 보인다 */ var added by mutableStateOf<String?>(null)
     val all: List<Scene> get() = built + mine
-    /** 물어보지 않을 곳: 가봤거나 한 번 물었다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked }.mapTo(HashSet()) { it.id }
+    /** 물어보지 않을 곳: 가봤거나 한 번 물었거나 묻지 않기로 했다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked || it.quiet }.mapTo(HashSet()) { it.id }
     fun show(l: List<SightRow>) { put(l.associateBy { it.id }); ready = true }
     private fun put(m: Map<String, SightRow>) { rows = m; val own = m.values.filter { it.file != null }.sortedBy { it.made }
         fun SightRow.scene() = Scene(id, area.orEmpty(), (line ?: .64).toFloat(), false, emptyList(), lat, lon, name = name.orEmpty(), file = file)
@@ -38,6 +38,8 @@ class Sights(private val app: Context, private val save: (List<SightRow>, List<S
     fun set(r: SightRow) { put(rows + (r.id to r)); save(listOf(r), emptyList()) }
     fun visit(id: String, day: LocalDate? = null) = set(this[id].copy(been = true, day = day?.toEpochDay(), want = false))
     fun leave(id: String) = set(this[id].copy(been = false, day = null))
+    fun quiet(id: String) = set(this[id].let { it.copy(quiet = !it.quiet) })
+    /** 가본 곳으로 세는가 */ fun counts(id: String) = this[id].let { it.been && !it.quiet }
     fun want(id: String) = set(this[id].let { it.copy(want = !it.want) })
     /** 내 명소를 지운다. 되돌리는 일을 준다 */
     fun remove(id: String): () -> Unit { val was = this[id]; put(rows - id); save(emptyList(), listOf(id)); return { set(was) } }

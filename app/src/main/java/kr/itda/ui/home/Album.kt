@@ -111,9 +111,9 @@ internal fun SightFace(x: Scene, modifier: Modifier, faint: Boolean = false) { v
 
 /** 날씨 창의 풍경 바로 아래 한 줄. 누르면 풍경첩 */
 @Composable
-internal fun AlbumRow(s: CalState) { val v = LocalSights.current ?: return; val p = LocalPalette.current; val got = v.all.filter { v[it.key].been }; val show = got.sortedByDescending { v[it.key].day ?: 0 }.ifEmpty { v.all }.take(4)
+internal fun AlbumRow(s: CalState) { val v = LocalSights.current ?: return; val p = LocalPalette.current; val got = v.all.filter { v.counts(it.key) }; val sum = v.all.count { !v[it.key].quiet }; val show = got.sortedByDescending { v[it.key].day ?: 0 }.ifEmpty { v.all }.take(4)
     Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 56.dp).tap("풍경첩 열기") { s.sheet = Sheet.Album(back = true) }.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
-        T("풍경첩", 17.sp, weight = FontWeight.Bold, lines = 1); T("${got.size}/${v.all.size}", 15.sp, Modifier.padding(start = 8.dp).weight(1f), p.mut, lines = 1)
+        T("풍경첩", 17.sp, weight = FontWeight.Bold, lines = 1); T("${got.size}/$sum", 15.sp, Modifier.padding(start = 8.dp).weight(1f), p.mut, lines = 1)
         show.forEachIndexed { i, x -> Box(Modifier.offset(x = (14 * (show.lastIndex - i)).dp).size(46.dp, 34.dp).clip(RoundedCornerShape(10.dp)).background(p.bg).padding(2.dp)) { SightFace(x, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))) } }
         Spacer(Modifier.size(10.dp)); Icon(Glyph.RIGHT, 18.dp, p.mut) } }
 
@@ -126,7 +126,7 @@ internal fun Arrived(s: CalState, modifier: Modifier = Modifier) { val v = Local
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.calB).padding(16.dp, 13.dp)) {
         T(if (done == null) "${x.name}에 왔어요" else "${x.name}, 풍경첩에 넣었어요", 17.sp, weight = FontWeight.Bold); if (done == null) T("가본 곳에 넣을까요? 명소 이름과 날짜만 남겨요.", 14.sp, Modifier.padding(top = 2.dp), p.mut)
         Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-            if (done == null) { Big("넣기", null, true) { v.visit(x.key, s.today); v.added = x.key }; Big("다음에", null, false, p.bg) { v.set(v[x.key].copy(asked = true)) } }
+            if (done == null) { Big("넣기", null, true) { v.visit(x.key, s.today); v.added = x.key }; Big("안 넣기", null, false, p.bg) { v.set(v[x.key].copy(asked = true)) } }
             else { Big("되돌리기", null, false, p.bg) { v.set(v[x.key].copy(been = false, day = null, asked = true)); v.added = null }; Big("풍경첩 보기", null, true) { v.added = null; s.sheet = Sheet.Album(open = x.key) } } } } }
 
 @Composable
@@ -156,20 +156,20 @@ private fun Top(t: String, back: (() -> Unit)?, end: @Composable RowScope.() -> 
 @Composable
 private fun ColumnScope.Book(s: CalState, v: Sights, back: (() -> Unit)?, scroll: androidx.compose.foundation.ScrollState, tab: String?, onTab: (String) -> Unit, sift: Sift, onSift: (Sift) -> Unit, broad: Boolean, onBroad: (Boolean) -> Unit, add: () -> Unit, open: (String) -> Unit) {
     val p = LocalPalette.current; val here = LocalWeather.current?.spot?.name?.substringBefore(' '); val regions = remember(v.all) { v.all.filter { it.file == null }.map { it.region }.distinct() }
-    val now = tab ?: regions.firstOrNull { it == here } ?: regions.firstOrNull() ?: OWN; val all = v.all.filter { if (now == OWN) it.file != null else it.file == null && it.region == now }; val got = all.count { v[it.key].been }
-    val list = all.filter { when (sift) { Sift.ALL -> true; Sift.BEEN -> v[it.key].been; Sift.WANT -> v[it.key].want } }
+    val now = tab ?: regions.firstOrNull { it == here } ?: regions.firstOrNull() ?: OWN; val all = v.all.filter { if (now == OWN) it.file != null else it.file == null && it.region == now }; val got = all.count { v.counts(it.key) }; val sum = all.count { !v[it.key].quiet }
+    val list = all.filter { when (sift) { Sift.ALL -> true; Sift.BEEN -> v.counts(it.key); Sift.WANT -> v[it.key].want } }
     Top("풍경첩", back) { Box(Modifier.heightIn(min = 44.dp).tap { onBroad(!broad) }.padding(horizontal = 8.dp), Alignment.Center) { T(if (broad) "작게" else "넓게", 14.sp, color = p.mut, lines = 1) }; Box(Modifier.heightIn(min = 44.dp).tap("내 명소 추가", onClick = add).padding(start = 8.dp), Alignment.Center) { T("+ 추가", 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) } }
     Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(bottom = 20.dp)) {
         Chips((regions + OWN).map { it to it }, now) { onTab(it) }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp)) { T("가본 곳 $got", 14.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); T("모두 ${all.size}", 14.sp, color = p.mut, lines = 1) }
-        Box(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 12.dp).height(7.dp).clip(CircleShape).background(p.calB)) { if (got > 0) Box(Modifier.fillMaxWidth(got / all.size.toFloat()).fillMaxHeight().clip(CircleShape).background(p.cal)) }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp)) { T("가본 곳 $got", 14.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); T("모두 $sum", 14.sp, color = p.mut, lines = 1) }
+        Box(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 12.dp).height(7.dp).clip(CircleShape).background(p.calB)) { if (got > 0) Box(Modifier.fillMaxWidth(got / sum.toFloat()).fillMaxHeight().clip(CircleShape).background(p.cal)) }
         Chips(Sift.entries.map { it to it.label }, sift, onSift)
         if (list.isEmpty()) T(if (now == OWN && sift == Sift.ALL) "아직 없어요. + 추가를 눌러 첫 명소를 넣어 보세요." else "아직 없어요", 15.sp, Modifier.padding(vertical = 26.dp), p.mut)
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp)) { val n = ((maxWidth / 170.dp).toInt().coerceAtLeast(2)).let { if (broad) (it / 2).coerceAtLeast(1) else it }; val wide = (maxWidth - 10.dp * (n - 1)) / n
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { list.chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { x -> androidx.compose.runtime.key(x.key) { val k = v[x.key]
-                Column(Modifier.weight(1f).tap("자세히") { open(x.key) }.semantics(mergeDescendants = true) { stateDescription = if (k.been) "가본 곳" else if (k.want) "가고 싶은 곳" else "아직 안 가본 곳" }) {
-                    Box(Modifier.fillMaxWidth().height(if (broad) wide / 3 else (wide * .6f)).clip(RoundedCornerShape(16.dp)).background(p.s2)) { SightFace(x, Modifier.fillMaxSize(), !k.been)
-                        if (k.been) Mark(Glyph.OK, p.cal, Color.White) else if (k.want) Mark(Glyph.STAR, Color.White, Color(0xFFC98A12)) }
+                Column(Modifier.weight(1f).tap("자세히") { open(x.key) }.semantics(mergeDescendants = true) { stateDescription = if (k.quiet) "묻지 않는 곳" else if (k.been) "가본 곳" else if (k.want) "가고 싶은 곳" else "아직 안 가본 곳" }) {
+                    Box(Modifier.fillMaxWidth().height(if (broad) wide / 3 else (wide * .6f)).clip(RoundedCornerShape(16.dp)).background(p.s2)) { SightFace(x, Modifier.fillMaxSize(), !k.been && !k.quiet)
+                        if (v.counts(x.key)) Mark(Glyph.OK, p.cal, Color.White) else if (k.want) Mark(Glyph.STAR, Color.White, Color(0xFFC98A12)) }
                     T(x.name, 15.sp, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold, lines = 1); T(if (x.file != null) x.area.ifEmpty { "자리 없음" } else x.area.substringAfter(' '), 13.sp, color = p.mut, lines = 1) } } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
     } }
@@ -197,7 +197,8 @@ private fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> U
         if (pinned) Help("Home의 풍경만 이 그림이에요. 온도와 날씨는 보는 동네 그대로예요.")
         if (r.been) { val d = r.day?.let(LocalDate::ofEpochDay); T(d?.let { "${it.year}년 ${it.monthValue}월 ${it.dayOfMonth}일" } ?: "날짜는 적지 않았어요", 17.sp, Modifier.padding(top = 20.dp, bottom = 6.dp), weight = FontWeight.Bold)
             val m = dating; if (m == null) Next(if (d == null) "날짜 적기" else "날짜 바꾸기", Glyph.CALENDAR) { dating = YearMonth.from(d ?: s.today) } else MonthPick(s, m, { dating = it }) { v.visit(x.key, it); dating = null } }
-        else { T("아직 안 가봤어요", 17.sp, Modifier.padding(top = 20.dp, bottom = 6.dp), weight = FontWeight.Bold); Next("여행 일정으로 적기", Glyph.CALENDAR) { s.sheet = null; s.create(); s.draft = s.draft?.let { val e = it.event.copy(name = x.name); it.copy(event = e, from = e) } } }
+        else if (!r.quiet) { T("아직 안 가봤어요", 17.sp, Modifier.padding(top = 20.dp, bottom = 6.dp), weight = FontWeight.Bold); Next("여행 일정으로 적기", Glyph.CALENDAR) { s.sheet = null; s.create(); s.draft = s.draft?.let { val e = it.event.copy(name = x.name); it.copy(event = e, from = e) } } }
+        Flip("여기는 묻지 않기", r.quiet, "우리 집처럼 늘 있는 곳에 켜세요. 왔는지 묻지 않고, 가본 곳으로 세지 않아요.") { v.quiet(x.key) }
         if (x.file != null) { Next("고치기", Glyph.PEN) { edit(x.key) }; Next("내 명소에서 지우기", Glyph.TRASH) { back(); val undo = v.remove(x.key); if (pinned) s.set(s.prefs.copy(hung = "")); s.notice = Notice("${x.name} 명소를 지웠어요") { undo(); if (pinned) s.set(s.prefs.copy(hung = x.key)) } } }
     } }
 

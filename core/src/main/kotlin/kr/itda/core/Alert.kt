@@ -47,7 +47,7 @@ private fun fields(t: String) = one.findAll(t).associate { it.groupValues[1] to 
 /** 온도와 하늘을 날마다 묶는다. [base]는 발표 시각이고, 칸의 번호는 발표한 날부터 센 날이다. 온도가 없으면 null */
 fun Kma.far(heat: String, land: String?, base: LocalDateTime): List<FarDay>? { val h = fields(heat); val s = land?.let(::fields).orEmpty(); val from = base.toLocalDate()
     return (3..10).mapNotNull { n -> val lo = h["taMin$n"]?.toDoubleOrNull(); val hi = h["taMax$n"]?.toDoubleOrNull(); if (lo == null || hi == null || hi < lo) return@mapNotNull null; val d = from.plusDays(n.toLong())
-        val say = listOf("Am", "Pm", "").mapNotNull { p -> s["wf$n$p"]?.takeIf { it.isNotBlank() }?.let { w -> Hourly(d.atTime(12, 0), null, when { "흐" in w -> 4; "구름" in w -> 3; else -> 1 }, when { "비/눈" in w || "눈/비" in w -> 2; "눈" in w -> 3; "비" in w || "소나기" in w -> 1; else -> 0 }, s["rnSt$n$p"]?.toIntOrNull() ?: 0) } }
+        val say = listOf("Am", "Pm", "").mapNotNull { p -> s["wf$n$p"]?.takeIf { it.isNotBlank() }?.let { w -> Hourly(d.atTime(12, 0), null, when { "흐" in w -> 4; "구름" in w -> 3; else -> 1 }, when { "비/눈" in w || "눈/비" in w -> 2; "눈" in w -> 3; "비" in w || "소나기" in w -> 1; else -> 0 }, s["rnSt$n$p"]?.toIntOrNull() ?: /* 알 수 없다 */ -1) } }
         FarDay(d, lo, hi, say.maxWithOrNull(compareBy({ it.fall > 0 }, { it.chance }, { it.sky }))?.copy(chance = say.maxOf { it.chance })) }.ifEmpty { null } }
 /** 기기에 적어 두는 꼴 */
 fun List<FarDay>.packFar(): String = joinToString("\n") { "${it.day}|${it.low}|${it.high}|${it.sky?.sky ?: ""}|${it.sky?.fall ?: ""}|${it.sky?.chance ?: ""}" }

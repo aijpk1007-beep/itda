@@ -150,6 +150,16 @@ class DataTest {
         }
     }
 
+    @Test fun `아홉째 판의 명소는 묻지 않기가 꺼진 채로 남는다`() {
+        val name = "nine.db"; app.deleteDatabase(name); val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/9.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n -> val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } } } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made) VALUES('lct',1,20000,0,1,0,5)"); db.version = 9 }
+        Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5)), runBlocking { events().sights().first() }); close() }
+    }
+
     @Test fun `여덟째 판에서 넘어와도 자료가 남고 풍경첩이 저장된다`() {
         val name = "eight.db"; app.deleteDatabase(name)
         val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/8.json").readText()).getJSONObject("database")
@@ -161,7 +171,7 @@ class DataTest {
             schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
             db.execSQL("INSERT INTO board VALUES('e','','')"); db.version = 8
         }
-        val x = kr.itda.data.SightRow("gwangan", been = true, day = 20000)
+        val x = kr.itda.data.SightRow("gwangan", been = true, day = 20000, quiet = true)
         repeat(2) { n -> Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
             assertEquals("e", runBlocking { events().boards().first() }.single().eventId)
             if (n == 0) runBlocking { events().changeSights(listOf(x, x.copy(id = "gone")), emptyList()); events().changeSights(emptyList(), listOf("gone")) }

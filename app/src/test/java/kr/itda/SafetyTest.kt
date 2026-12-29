@@ -53,7 +53,7 @@ class SafetyTest {
     private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row())); dao.changeIeums(listOf(ieum.row()), emptyList()); dao.changeSights(sights, emptyList()) }; own().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(7)) }; clip().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(4, 5)) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
     private val ieum = Ieum("i", "점검 준비", made = 3).with(Thing.of(ThingKind.EVENT, events[0].id)).with(Thing("clip", ThingKind.CLIP, ratio = 1.5f)).pan(0) { it.copy(spots = mapOf("event:${events[0].id}" to Pt(1f, 2f), "clip" to Pt(300f, 2f))) }
     private fun clip() = File(app.filesDir, "ieum/clip.jpg")
-    private val sights = listOf(kr.itda.data.SightRow("gwangan", true, 20000), kr.itda.data.SightRow("own", want = true, name = "산책길", lat = 35.2, lon = 129.0, file = "own.jpg", line = .5, made = 1))
+    private val sights = listOf(kr.itda.data.SightRow("gwangan", true, 20000, quiet = true), kr.itda.data.SightRow("own", want = true, name = "산책길", lat = 35.2, lon = 129.0, file = "own.jpg", line = .5, made = 1))
     private fun own() = File(app.filesDir, "sights/own.jpg")
     private fun picture() = File(app.filesDir, "photos/abc.jpg")
     private fun wipe() { io { dao.change(emptyList(), events.map { it.id }, memosGone = memos.map { it.id }, tiesGone = listOf("t1", "t2"), todosGone = listOf("d1"), recordsGone = listOf("r1")); Store.get(app).clearAllTables() }; ViewPrefs().save(app); picture().delete(); clip().delete(); own().delete() }
