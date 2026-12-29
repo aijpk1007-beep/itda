@@ -167,11 +167,11 @@ private fun Writer(d: LocalDate, today: LocalDate, read: (String, Boolean?) -> T
     }
 }
 
-/** 앱에서 `하루 보기`를 누르면 뜬다. `자세히`를 누르면 긴 창이 열린다 */
+/** 앱에서 `하루 보기`를 누르거나 Home에서 날짜를 누르면 뜬다. `자세히`를 누르면 긴 창이 열린다 */
 @Composable
 fun DayCardHost(s: CalState, modifier: Modifier = Modifier) {
     if (!s.dayCard) return
     val ask = LocalAsk.current
     fun face(d: LocalDate): DayFace { val l = s.shown(d); return DayFace(d, s.work(d), l, s.todosOn(d), s.almanac(d), l.sumOf { it.steps.size }, s.ties(Target(day = d)).count { it is kr.itda.core.Tie } + l.sumOf { e -> s.ties(Target(e.id)).size }, s.memosOn(d).size) }
-    DayCard(s.day, s.today, s.now, s.prefs, ::face, "자세히", remember(s) { DayHand({ s.select(it) }, { s.dayCard = false }, { s.dayCard = false; s.dayOpen = true }, { s.finish(it) }, { s.saveTodo(it); if (it.time != null) ask() }, { s.sheet = Sheet.Card(it.id) }, { s.open(it.id) }) }, s::read, true, modifier)
+    DayCard(s.day, s.today, s.now, s.prefs, ::face, "자세히", remember(s) { DayHand({ s.look(it) }, { s.dayCard = false }, { s.dayCard = false; if (s.tab == 0) { s.tab = 1; s.openDay(it, true) } else s.dayOpen = true }, { s.finish(it) }, { s.saveTodo(it); if (it.time != null) ask() }, { s.sheet = Sheet.Card(it.id) }, { s.open(it.id) }) }, s::read, true, modifier)
 }

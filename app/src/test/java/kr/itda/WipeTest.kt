@@ -59,7 +59,7 @@ class WipeTest {
         return base.copy(strokes = marks + pens + tapes) }
     /** 떼기 전에 보이는 것과 뗀 뒤에 남는 것이 같다. 지우는 동안에는 저장된 획을 건드리지 않는다 */
     @Test fun `부분 지우개로 지우는 동안과 뗀 뒤의 모습이 같다`() {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = false)) }
+        val s = Sample.state()
         val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
         val note = Note(id = "dense", title = "빽빽", paper = Paper.LINED, updatedAt = 5, createdAt = 1)
         runBlocking(Dispatchers.IO) { notes.store.save(Document(note, List(4) { dense(note, it) })) }
@@ -102,7 +102,7 @@ class WipeTest {
     }
     /** 가리개에 덮인 글씨는 지워지지 않는다. 지우는 동안에도 사라져 보이지 않고, 오래 문질러도 느려지지 않는다 */
     @Test fun `가리개와 글씨를 함께 오래 문질러도 덮인 글씨가 그대로 보이고 느려지지 않는다`() {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = false)) }
+        val s = Sample.state()
         val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
         val note = Note(id = "dense", title = "빽빽", paper = Paper.LINED, updatedAt = 5, createdAt = 1)
         runBlocking(Dispatchers.IO) { notes.store.save(Document(note, List(2) { taped(note, it) })) }

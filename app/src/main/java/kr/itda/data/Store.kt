@@ -241,7 +241,7 @@ enum class TieWay { MARK, BODY, SIDE, OFF }
 /** 화면 밝기 */
 enum class Bright(val label: String) { AUTO("기기 따라"), LIGHT("밝게"), DARK("어둡게") }
 /** Home의 오늘에서 끌 수 있는 칸 */
-enum class HomePart(val label: String) { MEMO("메모"), DDAY("다가오는 D-day"), STUDY("이어서 공부"), IEUM("하던 이음"), TODO("할 일"), LEFT("못 끝낸 것"), NEXT("다가오는 일정") }
+enum class HomePart(val label: String) { MEMO("메모"), PLAN("오늘 일정"), STUDY("이어 하기"), TIES("오늘에 이은 것"), TODO("할 일"), LEFT("못 끝낸 것"), STAR("즐겨찾기"), NEXT("다가오는 일정") }
 
 /** 인터넷에서 말을 찾는 곳 */
 enum class Seek(val label: String, val home: String, val url: String) {
@@ -287,10 +287,6 @@ data class ViewPrefs(
     val turn: DutyTurn? = null,
     val threeDays: Boolean = true,
     val memos: Boolean = true,
-    /** Home에서 마지막에 보던 쪽 */
-    val homeNotes: Boolean = false,
-    /** Home의 이음 쪽을 보던 중인지. 넓은 화면에서는 오른쪽 칸이다 */
-    val homeTies: Boolean = false,
     /** 이음을 꾹 누르는 안내를 보인 횟수 */
     val tieHints: Int = 0,
     /** 휴가 이름을 공무원 복무규정대로 고를지 */
@@ -337,7 +333,7 @@ data class ViewPrefs(
                 Past.entries.getOrElse(getInt("past", 0)) { Past.FADE }, getBoolean("dutyText", true), getBoolean("monday", false),
                 // 0.1.9까지는 주간근무인 날 하루만 적어 두었다
                 getString("plans", null)?.split('\n')?.mapNotNull(WorkPlan::decode) ?: if (contains("duty")) listOf(threeTwo(LocalDate.ofEpochDay(getLong("duty", 0)))) else emptyList(),
-                getString("turn", null)?.let(DutyTurn::decode), getBoolean("three", true), getBoolean("memos", true), getBoolean("homeNotes", false), getBoolean("homeTies", false), getInt("tieHints", 0),
+                getString("turn", null)?.let(DutyTurn::decode), getBoolean("three", true), getBoolean("memos", true), getInt("tieHints", 0),
                 getBoolean("official", false), getString("cuts", "")!!.split('\n').mapNotNull { it.split('\t').takeIf { l -> l.size == 2 } }.associate { it[0] to it[1] }, getBoolean("hideTitles", false),
                 Later.entries.getOrElse(getInt("later", 0)) { Later.FIVE },
                 getBoolean("pastel", false), getBoolean("pictures", false), Tints.decode(getString("tints", "")!!),
@@ -356,7 +352,7 @@ data class ViewPrefs(
 
     fun save(c: Context) = file(c).edit().apply {
         putInt("show", show.ordinal); putInt("lines", lines); putBoolean("solid", solid); putInt("past", past.ordinal)
-        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putBoolean("homeNotes", homeNotes); putBoolean("homeTies", homeTies); putInt("tieHints", tieHints)
+        putBoolean("dutyText", dutyText); putBoolean("monday", mondayFirst); putBoolean("three", threeDays); putBoolean("memos", memos); putInt("tieHints", tieHints)
         putString("plans", plans.joinToString("\n") { it.encode() }); if (turn != null) putString("turn", turn.encode()) else remove("turn")
         putBoolean("official", official); putString("cuts", cuts.entries.joinToString("\n") { "${it.key}\t${it.value}" }); putBoolean("hideTitles", hideTitles); putInt("later", later.ordinal)
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))

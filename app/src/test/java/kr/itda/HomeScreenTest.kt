@@ -72,7 +72,7 @@ class HomeScreenTest {
 
     @Test fun `flow를 하나씩 끝낸다`() {
         val s = open()
-        tapLabel("작업 전 확인"); assertTrue(event(s, "d").steps[0].done); tapLabel("차단기 내리기"); tapLabel("절연저항 재기")
+        toText("전기설비 점검"); tapText("전기설비 점검"); tapLabel("작업 전 확인"); assertTrue(event(s, "d").steps[0].done); tapLabel("차단기 내리기"); tapLabel("절연저항 재기")
         c.onNodeWithText("다 했어요.").assertExists(); shot("h-done")
         assertFalse(event(s, "d").steps[3].done)
         tapLabel("절연저항 재기, 했음"); assertFalse(event(s, "d").steps[2].done)
@@ -109,7 +109,7 @@ class HomeScreenTest {
     }
 
     @Test fun `일정 옆 한 줄 메모`() {
-        val s = open(); c.onNodeWithContentDescription("점심 식사 메모").performScrollTo().performClick(); c.waitForIdle()
+        val s = open(); tapText("점심 식사"); c.onNodeWithContentDescription("점심 식사 메모").performScrollTo().performClick(); c.waitForIdle()
         c.onNodeWithContentDescription("점심 식사 메모 한 줄").run { performTextReplacement("김밥"); performImeAction() }; c.waitForIdle()
         assertEquals("김밥", event(s, "e").note)
     }
@@ -140,7 +140,7 @@ class HomeScreenTest {
     @Test fun `날짜에 두고 일정으로 옮기고 푼다`() {
         val s = open(); s.sheet = Sheet.Attach(Target(day = s.today)); shot("h-attach"); c.onAllNodesWithText("드라이버 챙기기").onLast().performClick(); c.waitForIdle()
         shot("h-day-tie"); assertEquals(s.today, s.memo("n3")!!.day)
-        s.sheet = Sheet.Ties(Target(day = s.today)); c.waitForIdle(); tapText("일정으로 옮기기"); shot("h-ties"); tapText("10:00 전기설비 점검"); assertEquals("d", s.memo("n3")!!.eventId)
+        s.sheet = Sheet.Ties(Target(day = s.today)); c.waitForIdle(); tapText("일정으로 옮기기"); shot("h-ties"); c.onAllNodesWithText("10:00 전기설비 점검").onLast().performClick(); c.waitForIdle(); assertEquals("d", s.memo("n3")!!.eventId)
         s.sheet = Sheet.Ties(Target("d")); c.waitForIdle(); c.onAllNodesWithText("이음 풀기").onLast().performClick(); c.waitForIdle(); assertEquals(1, s.ties(Target("d")).size)
         s.delete(listOf(event(s, "d"))); assertTrue(s.slips(s.today).any { it.id == "n4" })
     }
@@ -158,7 +158,7 @@ class HomeScreenTest {
     }
 
     @Test fun `옆으로 밀면 내일`() {
-        val s = open(); fun swipe(k: Float) { c.onRoot().performTouchInput { down(Offset(width * .5f, height * .24f)); repeat(10) { moveBy(Offset(width * .04f * k, 0f)) }; up() }; c.waitForIdle() }
+        val s = open(); fun swipe(k: Float) { c.onRoot().performTouchInput { down(Offset(width * .5f, height * .12f)); repeat(10) { moveBy(Offset(width * .04f * k, 0f)) }; up() }; c.waitForIdle() }
         swipe(-1f); assertEquals(LocalDate.of(2026, 12, 23), s.home); shot("h-tomorrow"); c.onAllNodesWithText("오늘로").onFirst().performClick(); c.waitForIdle(); assertEquals(s.today, s.home)
         s.select(LocalDate.of(2026, 12, 25)); shot("h-christmas"); s.select(LocalDate.of(2026, 12, 27)); shot("h-sunday")
     }

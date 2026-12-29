@@ -90,13 +90,11 @@ class BoardTest {
     }
     @Test fun `날짜에 이은 것도 판으로 편다`() {
         val s = open(); val t = Target(day = s.today); c.runOnIdle { s.board = null; s.links = s.links + listOf(Tie("d1", "study", null, 0, "전기 공부", false, 11, day = s.today), Tie("d2", "book", "book-1", 1, "소방설비기사 문서", true, 12, day = s.today)) }; settle(); shot("h-day")
-        c.onAllNodesWithText("자료").assertCountEquals(0)
-        c.onAllNodesWithText("펼쳐 보기").onFirst().performClick(); settle(); assertEquals(t, s.boardTarget(s.board!!)); c.onNodeWithText("날짜에 이은 것 2").assertExists(); shot("b-day")
+        c.onNodeWithText("오늘에 이은 것").performScrollTo(); c.onRoot().performTouchInput { swipe(center, Offset(centerX, height * .2f), 300) }; settle(); c.onAllNodesWithText("펼쳐 보기").onFirst().performClick(); settle(); assertEquals(t, s.boardTarget(s.board!!)); c.onNodeWithText("날짜에 이은 것 2").assertExists(); shot("b-day")
     }
-    @Test fun `홈의 이음 쪽`() {
+    @Test fun `홈의 오늘에 이은 것`() {
         val s = open(); c.runOnIdle { s.board = null; s.links = s.links + listOf(Tie("d1", "study", null, 0, "전기 공부", false, 11, day = s.today), Tie("d2", "book", "book-1", 1, "소방설비기사 문서", true, 12, eventId = "d")) }; settle()
-        c.onNodeWithText("이음").performClick(); settle(); shot("h-ties"); c.onNodeWithText("오늘의 판").assertExists(); c.onNodeWithText("안 이은 노트").performScrollTo(); shot("h-ties-low")
-        c.onNodeWithContentDescription("업무 회의 잇기").performScrollTo().performClick(); settle(); assertEquals("b1", (s.sheet as kr.itda.ui.cal.Sheet.PlaceBook).options.single().noteId)
+        c.onNodeWithText("오늘에 이은 것").performScrollTo(); settle(); shot("h-ties")
+        c.runOnIdle { s.links = emptyList(); s.memos = emptyList(); s.events = emptyList() }; settle(); c.onNodeWithText("오늘에 이은 것").assertDoesNotExist()
     }
-    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿 홈의 이음 쪽`() { val s = open(); c.runOnIdle { s.board = null }; settle(); c.onNodeWithText("이음").performClick(); settle(); shot("ht-ties"); assertTrue(s.prefs.homeTies) }
 }

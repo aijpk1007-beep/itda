@@ -285,6 +285,13 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.let(store::readSheet) ?: store.firstSheet(id)
     }
 
+    /** 마지막에 보던 쪽. 아직 아무것도 쓰지 않은 쪽이면 그 앞에서 쓴 쪽을 찾는다 */
+    internal suspend fun lastWritten(id: String) = readFromScreen {
+        val at = views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.let(store::readSheet) ?: store.firstSheet(id)
+        if (at == null || at.page.pdfId != null || at.written() != null) at
+        else db.notes().pages(id).filter { it.position < at.page.position }.sortedByDescending { it.position }.take(20).firstNotNullOfOrNull { p -> store.readSheet(p).takeIf { it.page.pdfId != null || it.written() != null } } ?: at
+    }
+
     internal suspend fun lastPage(id: String): Int? = readFromScreen { views.getString("$id.page", null)?.let(db.notes()::page)?.takeIf { it.noteId == id }?.position ?: 0 }
 
     suspend fun nameOf(id: String) = readFromScreen { db.notes().note(id)?.displayTitle }

@@ -81,7 +81,7 @@ class TrailTest {
         c.runOnIdle { s.newTodo(s.today) }; settle(); back(); assertNull(s.task); assertTrue(notes.editingBook)
     }
     @Test fun `화면을 글로 담고 되돌린다`() {
-        val x = Spot(3, "n", "p", "d", "q", side = 2, home = LocalDate.of(2026, 12, 1), day = LocalDate.of(2026, 12, 2), month = java.time.YearMonth.of(2026, 12))
+        val x = Spot(3, "n", "p", "d", "q", home = LocalDate.of(2026, 12, 1), day = LocalDate.of(2026, 12, 2), month = java.time.YearMonth.of(2026, 12))
         assertEquals(x.copy(note = null), Spot.decode(x.encode())); assertNull(Spot.decode("깨진 글"))
     }
 

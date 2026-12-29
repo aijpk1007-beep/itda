@@ -22,7 +22,7 @@ class SwapTest {
     private fun settle() { repeat(8) { Thread.sleep(30); c.waitForIdle() } }
 
     @Test fun `뒤쪽을 보다가 한 쪽짜리 새 노트로 바꿔도 끊기지 않는다`() {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = false)) }
+        val s = Sample.state()
         val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
         c.setContent { ItdaTheme(false) { App(s, notes) { s.now } } }; settle()
         repeat(7) { round ->

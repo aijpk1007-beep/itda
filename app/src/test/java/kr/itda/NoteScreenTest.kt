@@ -40,7 +40,7 @@ class NoteScreenTest {
     @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
     private lateinit var notes: NotesModel
     private fun open(dark: Boolean = false): CalState {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = true)) }
+        val s = Sample.state()
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]
         NoteSample.fill(notes)
         c.setContent { ItdaTheme(dark) { App(s, notes) { s.now } } }
@@ -54,20 +54,20 @@ class NoteScreenTest {
 
     @Test fun `홈의 노트 쪽에서 공책을 열고 돌아온다`() {
         val s = open(); shot("n-home")
-        c.onAllNodesWithText("전기 공부").onFirst().performClick(); ready()
+        c.onNodeWithContentDescription("전기 공부 이어 하기").performClick(); ready()
         assertEquals(2, s.tab); shot("n-edit")
         c.onNodeWithContentDescription("뒤로").performClick()
         c.waitUntil(10000) { c.waitForIdle(); !notes.editingBook && s.tab == 0 }
-        c.onNodeWithText("책장").assertExists()
+        c.onNodeWithText("이어 하기").assertExists()
     }
     @Test fun `어두운 노트 쪽`() { open(true); shot("n-home-dark") }
-    @Test fun `서재`() { val s = open(); c.onNodeWithText("책장 6권").performClick(); assertEquals(2, s.tab); shot("n-library") }
+    @Test fun `서재`() { val s = open(); c.runOnIdle { s.tab = 2 }; settle(); shot("n-library") }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿`() {
-        open(); shot("nt-home"); c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); shot("nt-edit"); assertTrue(notes.editingBook)
+        open(); shot("nt-home"); c.onNodeWithContentDescription("전기 공부 이어 하기").performClick(); ready(); shot("nt-edit"); assertTrue(notes.editingBook)
     }
 
     private fun tap(label: String) { c.onNodeWithContentDescription(label).press(); settle() }
-    private fun edit() { open(); c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); settle() }
+    private fun edit() { open(); c.onNodeWithContentDescription("전기 공부 이어 하기").performClick(); ready(); settle() }
 
     @Test fun `도구 창들`() {
         edit(); text("펜")
@@ -89,7 +89,7 @@ class NoteScreenTest {
     private val today get() = Target("d")
 
     @Test fun `일정에 공책을 잇고 그림으로 보고 연다`() {
-        val s = open(); s.set(s.prefs.copy(homeNotes = false)); s.sheet = Sheet.Attach(today); settle(); shot("t-attach")
+        val s = open(); s.sheet = Sheet.Attach(today); settle(); shot("t-attach")
         c.onAllNodesWithText("전기 공부").onLast().performScrollTo().performClick(); settle(); shot("t-attach-page"); text("노트 전체"); shot("t-attach-ok"); assertTrue(s.links.isEmpty()); text("잇기")
         val x = s.links.single(); assertEquals("study", x.noteId); assertEquals("d", x.eventId); assertNull(x.pageId); assertNull(s.sheet)
         s.sheet = Sheet.Card("d"); shot("t-card")
@@ -107,10 +107,11 @@ class NoteScreenTest {
         tap("잇기"); text("이 쪽"); text("날짜"); text("오늘"); text("잇기")
         val x = s.links.single(); assertEquals(2, x.page); assertEquals("전기 공부 3쪽", x.title); assertEquals(s.today, x.day)
         c.onNodeWithContentDescription("뒤로").performClick(); waitFor { !notes.editingBook }
-        c.runOnIdle { s.set(s.prefs.copy(homeNotes = false)); s.home = s.today }; settle()
-        c.onAllNodesWithText("전기 공부 3쪽").onFirst().performScrollTo().performClick(); ready(); settle(); assertEquals(2, notes.current)
+        c.runOnIdle { s.home = s.today }; settle()
+        low("오늘에 이은 것"); c.onAllNodesWithText("전기 공부 3쪽").onLast().performClick(); ready(); settle(); assertEquals(2, notes.current)
     }
-    private fun edit2() { c.onAllNodesWithText("이어 쓰기").onFirst().performClick(); ready(); settle() }
+    private fun low(t: String) { c.onNodeWithText(t).performScrollTo(); c.onRoot().performTouchInput { swipe(center, androidx.compose.ui.geometry.Offset(centerX, height * .2f), 300) }; settle() }
+    private fun edit2() { c.onNodeWithContentDescription("전기 공부 이어 하기").performClick(); ready(); settle() }
 
     @Test fun `일정에서 연 공책은 저절로 잇지 않고 단추로 잇는다`() {
         val s = open(); s.sheet = Sheet.Card("d"); settle()
@@ -127,11 +128,11 @@ class NoteScreenTest {
         c.onNodeWithText("노트에 쓰기").performScrollTo().performClick(); waitFor { s.watching != null }; ready(); settle()
         c.onAllNodesWithText("펌프실 순회").onFirst().assertExists(); shot("t-new")
         c.onNodeWithContentDescription("뒤로").performClick(); waitFor { !notes.editingBook }; settle(); assertNull(s.watching)
-        c.onNodeWithText("책장 6권").assertExists()
+        assertEquals(6, notes.allNotes().count { it.formId == null })
     }
 
     @Test fun `원본이 없어지면 알려 주고 되돌리면 돌아온다`() {
-        val s = open(); s.set(s.prefs.copy(homeNotes = false))
+        val s = open()
         s.links = listOf(Tie("a", "study", null, 0, "전기 공부", false, 1, "d"), Tie("b", "none", null, 0, "버린 노트", false, 2, "d"))
         notes.update(NoteSample.study.copy(trashed = true)); settle()
         s.sheet = Sheet.Card("d"); settle(); c.onAllNodesWithText("휴지통에 있음").onLast().assertExists(); c.onAllNodesWithText("원본 없음").onLast().assertExists(); shot("t-lost")

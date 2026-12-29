@@ -40,7 +40,7 @@ class PenToolTest {
     private fun settle() { repeat(12) { Thread.sleep(40); c.waitForIdle() } }
     private fun shot(name: String) { settle(); c.onAllNodes(isRoot()).let { it[it.fetchSemanticsNodes().lastIndex] }.captureRoboImage("build/outputs/roborazzi/$name.png") }
     private fun open(under: Boolean = false): CalState {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = true)) }
+        val s = Sample.state()
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes); BookSample.drawWithBox(notes); BookSample.fill(c.activity, notes)
         val note = Note(id = "tape", title = "외우기", cover = "stripe", updatedAt = NoteSample.study.updatedAt + 1000, paper = Paper.LINED)
         val base = Sheet(Page(noteId = note.id, position = 0, paper = Paper.LINED)); val l = base.activeId

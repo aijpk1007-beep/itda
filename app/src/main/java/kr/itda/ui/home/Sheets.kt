@@ -130,8 +130,12 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = if (x == Sheet.PhoneCal) Phon
         is Sheet.Knots -> KnotList(s, x)
         is Sheet.Quit -> { Title("그만 쓸까요?"); Help("적은 것은 저장되지 않아요."); Next("계속 쓰기", Glyph.PEN) { s.sheet = null }; Next("그만 쓰기", Glyph.TRASH) { s.sheet = null; s.dropDraft() } }
         is Sheet.Add -> {
-            Title("${nearDay(x.day, s.today)}에 넣기")
-            Next("일정", Glyph.ADD) { s.sheet = null; s.create(x.day) }; Next("할 일", Glyph.ADD) { s.newTodo(x.day) }; Next("복무", Glyph.ADD) { s.openWork(x.day) }
+            val p = LocalPalette.current; val doors = LocalDoors.current
+            Title(if (x.day == s.today) "새로 넣기" else "${nearDay(x.day, s.today)}에 넣기")
+            listOfNotNull(Triple("일정", Glyph.CALENDAR) { s.sheet = null; s.create(x.day) }, Triple("할 일", Glyph.CHECKS) { s.newTodo(x.day) }, Triple("복무", Glyph.CASE) { s.openWork(x.day) },
+                Triple("메모", Glyph.MEMO) { s.sheet = Sheet.MemoEdit(s.addMemo("").id, write = true) }, doors?.let { Triple("새 노트", Glyph.NOTE) { s.sheet = null; it.create() } }, Triple("자료", Glyph.TIE) { s.sheet = Sheet.Attach(Target(day = x.day)) }).chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), Arrangement.spacedBy(8.dp)) { row.forEach { (t, g, go) -> Column(Modifier.weight(1f).heightIn(min = 76.dp).clip(RoundedCornerShape(16.dp)).background(p.sf).tap(onClick = go).semantics(mergeDescendants = true) {}.padding(vertical = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Icon(g, 22.dp, p.home); T(t, 15.sp, weight = FontWeight.Medium, lines = 1) } } }
+            }
         }
         is Sheet.Where -> { Title("이어진 곳"); x.ties.forEach { t -> val g = t.to?.let(::On) ?: At(Target(t.eventId, t.day)); Pick(s.placeName(t), "", { GoalPicture(s, g, Modifier.size(66.dp, 50.dp)) }) { s.goTo(t) } } }
         is Sheet.FlowInto -> kr.itda.ui.cal.FlowInto(s, x)

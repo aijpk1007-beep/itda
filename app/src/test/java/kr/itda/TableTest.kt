@@ -38,7 +38,7 @@ class TableTest {
     private fun tap(d: String) { c.onAllNodesWithContentDescription(d).onLast().press(); settle() }
     private fun text(t: String) { c.onAllNodesWithText(t).onLast().performClick(); settle() }
     private fun open(dark: Boolean = false): CalState {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = true)) }
+        val s = Sample.state()
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]; c.activity.getSharedPreferences("pageViews", 0).edit().putFloat("big", 1f).commit(); NoteSample.fill(notes); BookSample.drawWithBox(notes); BookSample.fill(c.activity, notes)
         val note = Note(id = "t", title = "점검", cover = "none", updatedAt = NoteSample.study.updatedAt + 1000, paper = Paper.LINED)
         runBlocking(Dispatchers.IO) { notes.store.save(Document(note, listOf(Sheet(Page(noteId = note.id, position = 0, paper = Paper.LINED, width = 460f, height = 756f))))) }

@@ -57,7 +57,7 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
     var tab by mutableStateOf(0)
     /** Home의 스크롤. 다른 화면에 다녀와도 보던 자리다 */
     val homeScroll = androidx.compose.foundation.ScrollState(0)
-    val homeList = androidx.compose.foundation.lazy.LazyListState()
+    val homeSide = androidx.compose.foundation.ScrollState(0)
     /** Home에서 보는 날 */
     var home: LocalDate by mutableStateOf(now.toLocalDate())
     /** 하루 목록에서 펼친 일정. 고르지 않았으면 다음 일정이 펼쳐진다 */
@@ -101,9 +101,10 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
     fun past(e: Event) = e.isPast(today, minute)
     fun event(id: String?): Event? = events.firstOrNull { it.id == id }
     fun memo(id: String?): Memo? = memos.firstOrNull { it.id == id }
-    fun select(d: LocalDate) {
+    fun select(d: LocalDate) { if (tab == 0) home = d; look(d) }
+    /** 달력의 날만 바꾼다. Home에서 하루 카드를 넘겨도 Home은 보던 날 그대로다 */
+    fun look(d: LocalDate) {
         day = d
-        if (tab == 0) home = d
         val m = YearMonth.from(d)
         if (m != month) { direction = if (m > month) 1 else -1; month = m }
     }
@@ -113,6 +114,9 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
         draft = Draft(Event(UUID.randomUUID().toString(), "", d, s, (s + length).coerceAtMost(DAY_MINUTES)), true, field = if (start != null) Field.START else Field.DAY, timed = start != null)
     }
     fun openId(d: LocalDate): String? = openRow?.takeIf { it.first == d }?.second ?: if (d == today) nextToday(events, today, minute)?.id else null
+    /** Home에서 눌러 펼친 일정. 고르지 않았으면 모두 한 줄이다 */
+    fun opened(d: LocalDate): String? = openRow?.takeIf { it.first == d }?.second?.ifEmpty { null }
+    fun fold(d: LocalDate, id: String) { openRow = d to if (opened(d) == id) "" else id }
     fun open(e: Event) { openRow = e.day to e.id }
     /** 번호나 이음에 적힌 "todo:번호"로 찾는다 */
     fun todo(id: String?): Todo? = id?.removePrefix("todo:")?.let { k -> todos.firstOrNull { it.id == k } }

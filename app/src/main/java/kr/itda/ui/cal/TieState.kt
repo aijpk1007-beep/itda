@@ -149,7 +149,7 @@ open class TieState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs)
         x.to?.let { p -> sheet = null; memo(p.noteId.removePrefix(Tie.MEMO))?.let { sheet = Sheet.MemoEdit(it.id); return }; opening = p; return }
         todo(x.eventId)?.let { sheet = Sheet.TodoEdit(it.id); return }
         val e = event(x.eventId); val d = e?.day ?: x.day ?: return
-        sheet = null; timeline = false; board = null; tab = 0; select(d); set(prefs.copy(homeNotes = false, homeTies = false)); e?.let(::open)
+        sheet = null; timeline = false; board = null; tab = 0; select(d); e?.let(::open)
     }
     /** 메모의 줄을 flow에 넣고 메모는 이음으로 남긴다 */
     /** 열어 달라고 한 문서나 노트의 자리. 앱이 열고 비운다 */

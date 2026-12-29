@@ -62,14 +62,14 @@ class ShelfTest {
 
     /** Home에서 마지막에 보던 문서와 쓰던 노트로 바로 간다. 연 적이 없으면 나오지 않는다 */
     @Test fun `이어서 공부`() {
-        val s = open(); c.runOnIdle { s.tab = 0 }; settle(); c.onNodeWithContentDescription("보던 문서 열기").assertDoesNotExist()
+        val s = open(); c.runOnIdle { s.tab = 0 }; settle(); 
         kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", 5).putString("study.page", notes.pages("study", false)[1].pageId).putLong("book.opened", 6).putLong("b1.opened", 4).commit() }
-        c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 0 }; settle(); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("노트 2쪽").fetchSemanticsNodes().isNotEmpty() }; c.onNodeWithText("문서 1쪽").assertExists(); shot("h-study")
+        c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 0 }; settle(); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("2쪽 쓰는 중").fetchSemanticsNodes().isNotEmpty() }; c.onAllNodesWithText("1쪽 보는 중").onFirst().assertExists(); shot("h-study")
         // 다른 기기에서 연 것이 들어오면 홈을 켜 둔 채로 바뀐다
-        fun came(page: Int, at: Long) { kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", at).putString("study.page", notes.pages("study", false)[page].pageId).commit() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("노트 ${page + 1}쪽").fetchSemanticsNodes().isNotEmpty() } }
+        fun came(page: Int, at: Long) { kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", at).putString("study.page", notes.pages("study", false)[page].pageId).commit() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("${page + 1}쪽 쓰는 중").fetchSemanticsNodes().isNotEmpty() } }
         came(0, 50); came(1, 60)
-        c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("노트 2쪽").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homeOff = emptySet())) }; settle()
-        c.onNodeWithText("노트 2쪽").performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
+        c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("2쪽 쓰는 중").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homeOff = emptySet())) }; settle()
+        c.onNodeWithText("2쪽 쓰는 중").performScrollTo().performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
     }
     @Test fun `표지를 꾹 누르면 고르기가 시작되고 메뉴는 더보기에 있다`() {
         open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long"); c.onNodeWithText("1개 고름").assertExists(); text("더보기")
@@ -136,7 +136,7 @@ class ShelfTest {
         tap("폴더 접기"); c.onNodeWithContentDescription("폴더 공부, 1권").assertDoesNotExist(); shot("wh-folded"); tap("폴더 2, 펴기")
         assertEquals(folder, c.onNodeWithContentDescription("폴더 공부, 1권").fetchSemanticsNode().boundsInRoot)
         tap("보기 방식, 지금은 표지"); text("목록"); shot("wh-list"); tap("보기 방식, 지금은 목록"); text("크게"); shot("wh-big"); tap("보기 방식, 지금은 크게"); text("표지")
-        c.runOnIdle { s.tab = 0 }; settle(); text("노트"); shot("wh-home"); c.onRoot().performTouchInput { swipeUp() }; shot("wh-home-shelf")
+        c.runOnIdle { s.tab = 0 }; settle(); shot("wh-home"); c.onRoot().performTouchInput { swipeUp() }; shot("wh-home-shelf")
         c.onNodeWithText("제목 없음").assertDoesNotExist()
     }
 

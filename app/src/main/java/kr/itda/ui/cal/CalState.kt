@@ -154,6 +154,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
         if (toggle && d == day && band) { band = false; return }
         select(d); band = true
     }
+    /** 그날의 하루 카드를 띄운다 */
+    fun card(d: LocalDate) { look(d); dayCard = true }
     fun openDay(d: LocalDate, sheet: Boolean) { select(d); band = true; dayCard = false; dayOpen = sheet }
     fun go(m: YearMonth) { direction = if (m > month) 1 else -1; month = m; day = if (m == YearMonth.from(today)) today else m.atDay(1); band = false }
     fun goToday() { select(today); band = true; if (mode == Mode.YEAR) mode = Mode.MONTH }
@@ -172,8 +174,8 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
             board != null -> board = null
             timeline -> timeline = false
             workOpen -> workOpen = false
+            dayCard && tab < 2 -> dayCard = false
             tab != 1 -> return false
-            dayCard -> dayCard = false
             dayOpen -> dayOpen = false
             mode == Mode.YEAR -> mode = Mode.MONTH
             else -> return false

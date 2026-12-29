@@ -96,7 +96,6 @@ import kr.itda.core.MemoGuess
 import kr.itda.core.MemoText
 import kr.itda.core.clock
 import kr.itda.core.ddays
-import kr.itda.core.howFar
 import kr.itda.core.nearDay
 import kr.itda.core.sayToday
 import kr.itda.core.upcoming
@@ -112,9 +111,17 @@ import kr.itda.data.HomePart
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.LocalBooks
 import kr.itda.ui.cal.tie
-import kr.ocrnote.ui.note.lastStudy
 import kr.ocrnote.ui.note.recentTurn
-import kr.itda.ui.cal.DayRows
+import kr.ocrnote.ui.note.HomeStars
+import kr.ocrnote.ui.note.LastFace
+import kr.ocrnote.ui.note.lastPageOf
+import kr.ocrnote.ui.note.openedAt
+import kr.itda.ui.cal.TieSpot
+import kr.itda.ui.ieum.desk
+import kr.itda.ui.ieum.holds
+import kr.ocrnote.ui.note.displayTitle
+import kr.itda.ui.ownSide
+import androidx.compose.ui.semantics.stateDescription
 import kr.itda.ui.cal.Sheet
 import kr.itda.ui.cal.Target
 import kr.itda.ui.cal.dateColor
@@ -122,46 +129,28 @@ import kr.itda.ui.cal.dateText
 import kr.itda.ui.cal.nameOf
 import kr.itda.ui.keepSide
 import kr.itda.ui.tap
-import kr.ocrnote.ui.note.HomeNotes
-import kr.ocrnote.ui.note.Need
 import kr.ocrnote.ui.note.NotesModel
 
-/** 노트 쪽에서 갈 수 있는 곳 */
-class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val library: () -> Unit)
+/** Home에서 갈 수 있는 곳 */
+class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val folder: (viewer: Boolean, id: String) -> Unit)
+val LocalDoors = androidx.compose.runtime.compositionLocalOf<NoteDoors?> { null }
 
-/** Home은 오늘, 노트, 이음 세 쪽이다. 가로 태블릿은 오늘을 늘 왼쪽에 편다 */
+/** Home은 한 화면이다. 위에서 아래로 오늘, 메모, 일정, 이어 하기, 이은 것, 할 일, 즐겨찾기, 다가오는 일정. 넓으면 두 칸으로 나눈다 */
 @Composable
 fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current; val list = s.homeList
-    val needs = remember(s.events, s.links, s.now) { s.on(s.today).filter { !it.holiday && !s.past(it) }.map { Need(it.id, it.name, if (it.allDay) "종일" else clock(it.start), s.links.filter { t -> t.eventId == it.id }.mapTo(HashSet()) { t -> t.noteId }) } }
-    @Composable fun books() = HomeNotes(notes, needs, s.today, list, doors.open, { n, b -> doors.openFor(n.id, b) }, doors.quick, doors.create, doors.library)
-    if (maxWidth >= 840.dp && maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(.337f).fillMaxHeight()) { TodaySide(s, true, doors.quick) }
+    val p = LocalPalette.current; val off = s.prefs.homeOff; val scope = rememberCoroutineScope(); val texts = LocalBooks.current?.texts.orEmpty()
+    val room = maxWidth; val land = room >= 840.dp && room > maxHeight
+    fun top() { scope.launch { s.homeScroll.animateScrollTo(0, tween(300, easing = Ease)) } }
+    @Composable fun day() = Today(s, doors.quick)
+    @Composable fun left() = Column(Modifier.padding(horizontal = 16.dp)) { if (HomePart.TODO !in off) { Spacer(Modifier.height(14.dp)); TodoBlock(s) }; if (HomePart.LEFT !in off) Left(s) { top() } }
+    @Composable fun right(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STUDY !in off) GoOn(s, big, side); if (HomePart.TIES !in off) TiedToday(s, s.home, big, side, doors) }
+    @Composable fun stars(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STAR !in off) HomeStars(notes, texts, big, side, { Box(Modifier.padding(top = 14.dp)) { Heading("즐겨찾기") } }, doors.open, doors.folder) }
+    if (room >= 600.dp) Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(if (land) .337f else .46f).fillMaxHeight().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) { day(); left() }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
-        Column(Modifier.weight(.663f).fillMaxHeight()) {
-            val pager = homePager(if (s.prefs.homeTies) 1 else 0, 2) { s.set(s.prefs.copy(homeTies = it == 1)) }
-            Words(listOf("노트", "이음"), pager, Modifier.padding(horizontal = 18.dp)) { s.set(s.prefs.copy(homeTies = it == 1)) }
-            HomePages(pager) { if (it == 1) HomeTies(s, true) else books() }
-        }
-    } else Column(Modifier.fillMaxSize()) {
-        fun turn(i: Int) = s.set(s.prefs.copy(homeNotes = i == 1, homeTies = i == 2))
-        val pager = homePager(if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0, 3, ::turn)
-        Words(listOf("오늘", "노트", "이음"), pager, Modifier.padding(horizontal = 18.dp), ::turn)
-        Spacer(Modifier.height(8.dp))
-        HomePages(pager) { when (it) { 0 -> TodaySide(s, false, doors.quick); 1 -> books(); else -> HomeTies(s, false) } }
-    }
-}
-
-@Composable
-private fun TodaySide(s: CalState, one: Boolean, pen: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val p = LocalPalette.current; val scroll = s.homeScroll; val scope = rememberCoroutineScope()
-    fun top() { scope.launch { scroll.animateScrollTo(0, tween(300, easing = Ease)) } }
-    if (!one && maxWidth >= 600.dp) Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(scroll).padding(bottom = 40.dp)) { Today(s, pen) }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 14.dp, bottom = 40.dp)) { Beside(s) { top() } }
-    } else Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = 40.dp)) {
-        Today(s, pen); Spacer(Modifier.height(12.dp)); Beside(s) { top() }
+        Column(Modifier.weight(if (land) .663f else .54f).fillMaxHeight().verticalScroll(s.homeSide).padding(bottom = 40.dp)) { val side = if (land) 24.dp else 18.dp; right(land, side); stars(land, side); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = side)) }
+    } else Column(Modifier.fillMaxSize().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) {
+        day(); right(false, 16.dp); left(); stars(false, 16.dp); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = 16.dp))
     }
 }
 
@@ -180,42 +169,100 @@ private fun Today(s: CalState, pen: () -> Unit) {
                         Modifier.padding(start = 2.dp, top = 10.dp), p.ink, 20.sp, fontWeight = FontWeight.Medium, lineHeight = 1.45.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
                 }
                 if (HomePart.MEMO !in off) Memos(s, day, pen)
-                if (day == s.today) {
-                    val near = ddays(s.events, s.today).take(3)
-                    if (near.isNotEmpty() && HomePart.DDAY !in off) Dday(s, near)
-                    if (HomePart.STUDY !in off) LastStudy(s)
-                    if (HomePart.IEUM !in off) kr.itda.ui.ieum.LastIeum(s)
-                }
-                Spacer(Modifier.height(14.dp))
-                DayRows(s, day, s.on(day), s.book.spans(day), p.home, said = day == s.today, home = true)
+                if (HomePart.PLAN !in off || day != s.today) Plan(s, day)
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 그날의 일정을 한 줄씩. 누른 일정만 그 자리에서 펼쳐진다. 없는 날에는 나오지 않는다 */
 @Composable
-private fun Dday(s: CalState, near: List<kr.itda.core.Event>) {
-    val p = LocalPalette.current
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        near.forEach { e -> Row(Modifier.height(44.dp).tap { s.edit(e) }.padding(start = 2.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { T(e.ddayLabel(s.today).orEmpty(), 14.sp, color = p.home, weight = FontWeight.Bold, lines = 1); T(e.name, 14.sp, Modifier.widthIn(max = 170.dp), lines = 1) } }
+private fun Plan(s: CalState, d: LocalDate) {
+    val p = LocalPalette.current; val list = s.on(d)
+    if (list.isEmpty()) { if (d != s.today) T("적어 둔 일정이 없어요", 14.sp, Modifier.padding(vertical = 18.dp), p.mut); return }
+    val next = if (d == s.today) kr.itda.core.nextToday(s.events, d, s.minute) else null
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Heading(if (d == s.today) "오늘 일정" else "${d.dayOfMonth}일 일정", list.size, "하루 시간표") { s.openTimeline(d) }
+        list.forEach { e -> androidx.compose.runtime.key(e.id) { PlanRow(s, d, e, next?.id == e.id) } }
     }
 }
 
-/** 마지막에 보던 문서와 쓰던 노트. 누르면 보던 쪽으로 바로 간다 */
 @Composable
-private fun LastStudy(s: CalState) {
-    val p = LocalPalette.current; val books = LocalBooks.current ?: return; val all = books.all ?: return
-    val l by androidx.compose.runtime.produceState(emptyList<kr.ocrnote.ui.note.Material>(), all, books.texts, s.tab, books.model.editingBook, books.model.recentTurn()) { value = books.model.lastStudy(all.values.filter { !it.trashed && it.formId == null }.map { it.id }, books.texts) }
-    if (l.isEmpty()) return
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-        l.forEach { m -> androidx.compose.runtime.key(m.noteId) {
-            val c = p.tabs[if (m.textbook) 3 else 2]
-            Row(Modifier.weight(1f).heightIn(min = 66.dp).clip(RoundedCornerShape(16.dp)).background(p.tabsB[if (m.textbook) 3 else 2]).tap(if (m.textbook) "보던 문서 열기" else "쓰던 노트 열기") { books.open(m.tie()) }.padding(horizontal = 10.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                kr.itda.ui.cal.TieCard(m.tie(), Modifier.size(38.dp, 50.dp))
-                Column(Modifier.weight(1f)) { T(all[m.noteId]?.let(books::name) ?: m.title, 15.sp, weight = FontWeight.Bold, lines = 1); T("${if (m.textbook) "문서" else "노트"} ${m.page + 1}쪽", 12.sp, color = c, lines = 1) }
-            }
-        } }
+private fun PlanRow(s: CalState, d: LocalDate, e: kr.itda.core.Event, next: Boolean) {
+    val p = LocalPalette.current; val open = !e.holiday && s.opened(d) == e.id; val gone = s.past(e) && s.prefs.past != kr.itda.core.Past.KEEP
+    Column(Modifier.fillMaxWidth().topLine()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).tap(if (open) "접기" else "펼치기") { if (e.holiday) s.edit(e) else s.fold(d, e.id) }.semantics(mergeDescendants = true) { if (!e.holiday) stateDescription = if (open) "펼침" else "접힘" }.graphicsLayer { alpha = if (gone && !open) .6f else 1f }, verticalAlignment = Alignment.CenterVertically) {
+            T(if (e.allDay) "종일" else clock(e.start), 15.sp, Modifier.width(52.dp), if (e.holiday) p.sun else p.ink, FontWeight.Medium, 1, tight = true)
+            Box(Modifier.padding(end = 13.dp).size(5.dp, 28.dp).clip(RoundedCornerShape(3.dp)).background(if (e.holiday) p.sun else Color(0xFF000000 or e.color.mid)))
+            T(e.name, if (open) 18.sp else 16.sp, Modifier.weight(1f), if (e.holiday) p.sun else p.ink, if (open) FontWeight.Bold else FontWeight.SemiBold, if (open) 3 else 1)
+            val live = next && s.minute >= e.start
+            if (next) ((if (live) e.end else e.start) - s.minute).let { n -> T(kr.itda.core.duration(n) + if (live) " 남음" else " 뒤", 13.sp, Modifier.padding(start = 8.dp), if (n <= 60) p.sun else p.mut, FontWeight.Bold, 1) }
+            e.ddayLabel(s.today)?.let { T(it, 13.sp, Modifier.padding(start = 8.dp), p.home, FontWeight.Bold, 1) }
+            if (e.steps.isNotEmpty() && !open) T("${e.steps.count { it.done }}/${e.steps.size}", 13.sp, Modifier.padding(start = 8.dp), p.mut, lines = 1)
+            if (!e.holiday) { val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, tween(160), label = "펼침"); Box(Modifier.padding(start = 8.dp).graphicsLayer { rotationZ = turn }) { Icon(Glyph.DOWN, 15.dp, p.mut) } }
+        }
+        androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.expandVertically(tween(220, easing = Ease)) + fadeIn(tween(180)), exit = androidx.compose.animation.shrinkVertically(tween(180, easing = Ease)) + fadeOut(tween(120))) {
+            Column(Modifier.fillMaxWidth().padding(start = 70.dp)) { kr.itda.ui.cal.NoteLine(s, e, Modifier.fillMaxWidth(), 4); kr.itda.ui.cal.EventBody(s, e) }
+        }
+    }
+}
+
+/** 이어 하던 것 하나. 노트, 문서, 이음판이 한 줄에 섞인다 */
+private class Doing(val at: Long, val note: kr.ocrnote.data.Note? = null, val ieum: kr.itda.core.Ieum? = null)
+
+/** 최근에 본 노트와 문서와 이음판. 누르면 보던 자리에서 열린다 */
+@Composable
+private fun GoOn(s: CalState, big: Boolean, side: androidx.compose.ui.unit.Dp) {
+    val p = LocalPalette.current; val books = LocalBooks.current ?: return; val ie = kr.itda.ui.ieum.LocalIeum.current; val turn = books.model.recentTurn()
+    val live = ie?.live.orEmpty()
+    val list = remember(books.live, live, turn, s.tab, books.model.editingBook) {
+        (books.live.filter { it.formId == null }.map { Doing(maxOf(it.updatedAt, books.model.openedAt(it.id)), it) } + live.filter { it.things.isNotEmpty() }.map { Doing(it.touched, ieum = it) }).sortedByDescending { it.at }.take(8)
+    }
+    if (list.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Box(Modifier.padding(horizontal = side)) { Heading("이어 하기") }
+        Row(Modifier.fillMaxWidth().ownSide().padding(horizontal = side, vertical = 2.dp), Arrangement.spacedBy(12.dp)) {
+            list.forEach { x -> androidx.compose.runtime.key(x.note?.id ?: x.ieum!!.id) {
+                val doc = x.note?.id in books.texts; val k = if (x.ieum != null) 4 else if (doc) 3 else 2; val shape = RoundedCornerShape(14.dp)
+                val name = x.note?.let(books::name) ?: x.ieum!!.name
+                Column(Modifier.width(if (big) 164.dp else 128.dp).tap("이어 하기") { x.note?.let { books.open(kr.itda.core.Tie("", it.id, null, 0, it.displayTitle, doc, 0)) } ?: run { s.tab = 4; ie!!.open(x.ieum!!.id) } }.semantics(mergeDescendants = true) { contentDescription = "$name 이어 하기" }) {
+                    Box(Modifier.fillMaxWidth().height(if (big) 134.dp else 104.dp).clip(shape).border(1.dp, p.ln, shape)) {
+                        x.note?.let { LastFace(it, books.model, Modifier.fillMaxSize()) } ?: kr.itda.ui.ieum.Faces(ie!!, x.ieum!!, Modifier.fillMaxSize())
+                        T(listOf("노트", "문서", "이음")[k - 2], 12.sp, Modifier.align(Alignment.BottomStart).padding(7.dp).clip(RoundedCornerShape(8.dp)).background(p.tabsB[k]).padding(horizontal = 8.dp, vertical = 2.dp), p.tabs[k], FontWeight.Medium, 1)
+                    }
+                    T(name, 15.sp, Modifier.padding(top = 8.dp), weight = FontWeight.SemiBold, lines = 1)
+                    T(x.note?.let { n -> lastPageOf(books.model, n)?.let { "${it}쪽 ${if (doc) "보는 중" else "쓰는 중"}" }.orEmpty() } ?: ie!!.holds(x.ieum!!), 13.sp, color = p.mut, lines = 1)
+                }
+            } }
+        }
+    }
+}
+
+/** 그날과 그날 일정에 이은 것, 일정과 이름이 같은 노트. 하나도 없으면 나오지 않는다 */
+@Composable
+private fun TiedToday(s: CalState, d: LocalDate, big: Boolean, side: androidx.compose.ui.unit.Dp, doors: NoteDoors) {
+    val p = LocalPalette.current; val books = LocalBooks.current; val events = s.on(d).filter { !it.holiday }
+    val at = (listOf(Target(day = d)) + events.map { Target(it.id) }).map { it to s.ties(it) }.filter { it.second.isNotEmpty() }
+    val cards = at.flatMap { it.second }.distinctBy { if (it is kr.itda.core.Tie) Triple(it.noteId, it.pageId, it.area) else it.id }
+    val used = cards.mapNotNullTo(HashSet()) { (it as? kr.itda.core.Tie)?.noteId }
+    val named = remember(events, books?.live, used) { events.flatMap { e -> val t = kr.itda.core.withoutEmoji(e.name); books?.live.orEmpty().filter { it.formId == null && it.id !in used && t.isNotBlank() && kr.itda.core.withoutEmoji(it.title) == t }.take(2).map { e to it } }.distinctBy { it.second.id } }
+    if (cards.isEmpty() && named.isEmpty()) return
+    val wide = if (big) 150.dp else 112.dp; val high = if (big) 128.dp else 112.dp
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp, start = side, end = side)) {
+        Heading(if (d == s.today) "오늘에 이은 것" else "${d.dayOfMonth}일에 이은 것", cards.size + named.size, if (at.isEmpty()) null else "펼쳐 보기") { s.openBoard((at.firstOrNull { it.first.day != null } ?: at.maxBy { it.second.size }).first) }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(if (p.dark) p.s2 else p.desk).ownSide().padding(10.dp), Arrangement.spacedBy(9.dp)) {
+            cards.forEach { m -> androidx.compose.runtime.key(m.id) { TieSpot(s, m, Modifier.width(wide)) {
+                Column(Modifier.fillMaxWidth().height(high).clip(RoundedCornerShape(13.dp)).background(if (m is Memo) p.slip else p.sf)) {
+                    if (m is Memo) HandText(MemoText.preview(m.text), 21.sp, Modifier.padding(10.dp), lines = 4)
+                    else { kr.itda.ui.cal.TieCard(m, Modifier.fillMaxWidth().weight(1f)); T(kr.itda.ui.cal.tiedTitle(m), 13.sp, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), weight = FontWeight.Medium, lines = 1) }
+                }
+            } } }
+            named.forEach { (e, n) -> androidx.compose.runtime.key(n.id) { Column(Modifier.width(wide).height(high).clip(RoundedCornerShape(13.dp)).background(p.sf).tap("열기") { doors.openFor(e.id, n.id) }.semantics(mergeDescendants = true) {}) {
+                LastFace(n, books!!.model, Modifier.fillMaxWidth().weight(1f)); T(books.name(n), 13.sp, Modifier.padding(horizontal = 10.dp, vertical = 8.dp), weight = FontWeight.Medium, lines = 1)
+            } } }
+        }
+        val from = (at.mapNotNull { s.event(it.first.eventId) } + named.map { it.first }).distinctBy { it.id }.sortedBy { it.start }
+        if (from.isNotEmpty()) T(from.joinToString(", ") { (if (it.allDay) "" else clock(it.start) + " ") + it.name }, 13.sp, Modifier.padding(start = 2.dp, top = 7.dp), p.mut, lines = 2)
     }
 }
 
@@ -235,12 +282,12 @@ private fun Head(s: CalState, d: LocalDate) {
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             T("${d.monthValue}월 ${nameOf(d)}요일", 15.sp, color = p.mut, lines = 1)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (s.book.used) kr.itda.ui.cal.WorkTap(s, d, Modifier.padding(end = 8.dp).weight(1f, false), brief = s.work(d)?.records.isNullOrEmpty())
+                if (s.book.used) kr.itda.ui.cal.WorkTap(s, d, Modifier.padding(end = 8.dp).weight(1f, false))
                 if (d != s.today) Box(Modifier.tap { s.select(s.today) }.padding(vertical = 4.dp)) { T("오늘로", 13.sp, color = p.home, weight = FontWeight.Bold, lines = 1) }
             }
         }
     }
-    WeekStrip(s, d)
+    WeekStrip(s, d, s::card, turned = s::select)
 }
 
 /** 날짜 줄의 한 쪽은 월요일부터 한 주다 */
@@ -251,8 +298,8 @@ internal fun dayOnPage(page: Int, from: LocalDate, today: LocalDate): LocalDate 
 
 /** 한 주씩 밀리는 날짜 줄. 주가 바뀔 때와 날짜를 누를 때 짧게 울린다 */
 @Composable
-internal fun WeekStrip(s: CalState, d: LocalDate, pick: (LocalDate) -> Unit = s::select, tint: Color = LocalPalette.current.home, soft: Color = LocalPalette.current.homeB, side: androidx.compose.ui.unit.Dp = 12.dp, /** 날짜 하나를 다루는 법. 없으면 누르기만 한다 */ cell: (@Composable (LocalDate) -> Modifier)? = null) {
-    val now by rememberUpdatedState(d); val go by rememberUpdatedState(pick)
+internal fun WeekStrip(s: CalState, d: LocalDate, pick: (LocalDate) -> Unit = s::select, tint: Color = LocalPalette.current.home, soft: Color = LocalPalette.current.homeB, side: androidx.compose.ui.unit.Dp = 12.dp, /** 주를 넘겼을 때 */ turned: (LocalDate) -> Unit = pick, /** 날짜 하나를 다루는 법. 없으면 누르기만 한다 */ cell: (@Composable (LocalDate) -> Modifier)? = null) {
+    val now by rememberUpdatedState(d); val go by rememberUpdatedState(turned)
     val p = LocalPalette.current; val view = LocalView.current
     // 휴대폰의 터치 진동을 꺼 두면 울리지 않는다
     fun tick() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
@@ -288,37 +335,38 @@ internal fun WeekStrip(s: CalState, d: LocalDate, pick: (LocalDate) -> Unit = s:
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 지난 날에 다 못 한 할 순서. 있을 때만 나온다 */
 @Composable
-private fun Beside(s: CalState, toTop: () -> Unit) {
-    val p = LocalPalette.current; val line = Modifier.drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
-        val off = s.prefs.homeOff
-        if (HomePart.TODO !in off) TodoBlock(s)
-        val left = Flow.leftovers(s.events, s.today)
-        if (left.isNotEmpty() && HomePart.LEFT !in off) Column {
-            Heading("못 끝낸 것")
-            left.forEach { l ->
-                val text = l.event.steps[l.index].text
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(line), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(34.dp, 52.dp).tap { s.doneLeft(l) }.semantics { contentDescription = "$text, 했음으로" }, Alignment.CenterStart) { Box(Modifier.size(20.dp).border(1.8.dp, p.mut, RoundedCornerShape(6.dp))) }
-                    Column(Modifier.weight(1f)) { T(text, 16.sp, weight = FontWeight.Medium, lines = 2); T("${nearDay(l.event.day, s.today)} ${l.event.name}", 12.sp, color = p.mut, lines = 1) }
-                    Box(Modifier.height(48.dp).tap { s.leftToToday(l); toTop() }.padding(start = 14.dp), Alignment.Center) { T("오늘로", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
-                }
+private fun Left(s: CalState, toTop: () -> Unit) {
+    val p = LocalPalette.current; val left = Flow.leftovers(s.events, s.today); if (left.isEmpty()) return
+    Column(Modifier.padding(top = 14.dp)) {
+        Heading("못 끝낸 것", left.size)
+        left.forEach { l ->
+            val text = l.event.steps[l.index].text
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).topLine(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(34.dp, 52.dp).tap { s.doneLeft(l) }.semantics { contentDescription = "$text, 했음으로" }, Alignment.CenterStart) { Box(Modifier.size(20.dp).border(1.8.dp, p.mut, RoundedCornerShape(6.dp))) }
+                Column(Modifier.weight(1f)) { T(text, 16.sp, weight = FontWeight.Medium, lines = 2); T("${nearDay(l.event.day, s.today)} ${l.event.name}", 12.sp, color = p.mut, lines = 1) }
+                Box(Modifier.height(48.dp).tap { s.leftToToday(l); toTop() }.padding(start = 14.dp), Alignment.Center) { T("오늘로", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
             }
         }
-        val next = upcoming(s.events, s.today)
-        if (next.isNotEmpty() && HomePart.NEXT !in off) Column {
-            Heading("다가오는 일정")
-            next.forEach { (e, until) ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).tap { s.select(e.day); if (!e.holiday) s.open(e); toTop() }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                    DateMark(e.day, s.today)
-                    val more = if (e.holiday) listOfNotNull(howFar(e.day, s.today), until?.let { (if (it.month == e.day.month) "${it.dayOfMonth}일" else "${it.monthValue}월 ${it.dayOfMonth}일") + "까지" })
-                        else listOfNotNull(howFar(e.day, s.today), if (e.allDay) "종일" else clock(e.start), s.work(e.day)?.label?.ifEmpty { null }, e.steps.size.takeIf { it > 0 }?.let { "flow $it" }, s.ties(Target(e.id)).size.takeIf { it > 0 }?.let { "이음 $it" })
-                    Column(Modifier.weight(1f)) { T(e.name, 16.sp, weight = FontWeight.SemiBold, lines = 1); T(more.joinToString(", "), 13.sp, color = p.mut, lines = 1) }
-                }
-            }
-        }
+    }
+}
+
+/** 다가오는 일정과 D-day를 한 줄씩. 누르면 그날의 하루 카드가 뜬다 */
+@Composable
+private fun Coming(s: CalState, modifier: Modifier) {
+    val p = LocalPalette.current; val near = upcoming(s.events, s.today); val far = ddays(s.events, s.today).filter { d -> d.day > s.today && near.none { it.event.id == d.id } }.take(3)
+    val list = (near.map { it.event to it.until } + far.map { it to null }).sortedBy { it.first.day }
+    if (list.isEmpty()) return
+    fun short(d: LocalDate, from: LocalDate) = if (d.month == from.month) "${d.dayOfMonth}일" else "${d.monthValue}월 ${d.dayOfMonth}일"
+    Column(modifier.padding(top = 14.dp)) {
+        Heading("다가오는 일정")
+        list.forEach { (e, until) -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).topLine().tap("하루 카드 보기") { s.card(e.day) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            T(e.ddayLabel(s.today) ?: nearDay(e.day, s.today), 15.sp, Modifier.widthIn(min = 46.dp), if (e.holiday) p.sun else p.home, FontWeight.Bold, 1)
+            T(e.name, 16.sp, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1)
+            val end = until ?: e.lastDay.takeIf { it > e.day }
+            T(when { end != null -> "${short(e.day, s.today)}부터 ${short(end, e.day)}까지"; e.allDay -> (if (e.ddayLabel(s.today) != null) "${short(e.day, s.today)} " else "") + if (e.holiday) "쉬는 날" else "종일"; else -> (if (e.ddayLabel(s.today) != null) "${short(e.day, s.today)} " else "") + clock(e.start) }, 13.5.sp, color = p.mut, lines = 1)
+        } }
     }
 }
 
@@ -333,7 +381,11 @@ fun DateMark(d: LocalDate, today: LocalDate) {
 }
 
 @Composable
-private fun Heading(t: String) = Box(Modifier.height(44.dp), Alignment.CenterStart) { T(t, 17.sp, weight = FontWeight.Bold) }
+private fun Heading(t: String, count: Int? = null, more: String? = null, onMore: () -> Unit = {}) = Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    val p = LocalPalette.current
+    T(t, 18.sp, weight = FontWeight.Bold, lines = 1); T(count?.toString().orEmpty(), 14.sp, Modifier.padding(start = 7.dp).weight(1f), p.mut, FontWeight.Medium, 1)
+    if (more != null) Row(Modifier.height(48.dp).tap(onClick = onMore).padding(start = 8.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T(more, 14.sp, color = p.home, weight = FontWeight.Bold, lines = 1); Icon(Glyph.RIGHT, 15.dp, p.home) }
+}
 
 /** 노란 한 줄 메모와 붙여 둔 것 두 장 */
 @OptIn(ExperimentalLayoutApi::class)

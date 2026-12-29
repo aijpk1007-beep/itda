@@ -49,7 +49,7 @@ class TieMenuTest {
 
     @Test fun `메인탭을 펼치면 이름이 다 보인다`() {
         open(); tapText("Home"); shot("w-tabs")
-        val name = c.onNodeWithText("Viewer").fetchSemanticsNode().boundsInRoot; val pill = c.onNodeWithText("노트").fetchSemanticsNode().boundsInRoot
+        val name = c.onNodeWithText("Viewer").fetchSemanticsNode().boundsInRoot; val pill = c.onNodeWithText("12월 화요일").fetchSemanticsNode().boundsInRoot
         assertTrue("$name $pill", name.bottom < pill.top)
         c.onNodeWithContentDescription("Calendar").performClick(); c.waitForIdle(); c.onNodeWithContentDescription("보기 설정").assertExists()
     }
@@ -58,7 +58,7 @@ class TieMenuTest {
         val s = Sample.state(ViewPrefs()); s.events = emptyList(); s.memos = emptyList(); open(s)
         c.onNodeWithText("아직 적은 일정이 없어요.").assertDoesNotExist(); c.onNodeWithText("오늘은 적어 둔 일정이 없어요.", substring = true).assertExists()
         c.onAllNodesWithText("크리스마스 연휴", substring = true).onFirst().assertExists()
-        s.select(LocalDate.of(2026, 12, 23)); c.waitForIdle(); c.onNodeWithText("아직 적은 일정이 없어요.").assertExists()
+        s.select(LocalDate.of(2026, 12, 23)); c.waitForIdle(); c.onNodeWithText("적어 둔 일정이 없어요").assertExists()
     }
 
     @Test fun `달력에서 그날의 이음을 보고 푼다`() {

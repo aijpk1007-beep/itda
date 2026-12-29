@@ -128,9 +128,6 @@ suspend fun NotesModel.pages(id: String, textbook: Boolean): List<Material> { va
 /** 최근에 보거나 고친 책의 마지막에 보던 쪽 */
 suspend fun NotesModel.recentPages(ids: List<Pair<String, Long>>, texts: Set<String>, most: Int): List<Material> =
     ids.sortedByDescending { (id, at) -> maxOf(at, views.getLong("$id.opened", 0)) }.take(most).mapNotNull { (id, _) -> material(id, true)?.copy(textbook = id in texts) }
-/** 마지막에 연 문서 하나와 노트 하나의 보던 쪽. 연 적이 없는 것은 넣지 않는다. [ids]는 지금 책장에 있는 것이다 */
-suspend fun NotesModel.lastStudy(ids: List<String>, texts: Set<String>): List<Material> =
-    ids.map { it to views.getLong("$it.opened", 0) }.filter { it.second > 0 }.sortedByDescending { it.second }.distinctBy { it.first in texts }.mapNotNull { (id, _) -> material(id, true)?.copy(textbook = id in texts) }
 /** 다른 기기에서 연 것이 들어오면 바뀌는 수 */
 @Composable
 fun NotesModel.recentTurn(): Int {

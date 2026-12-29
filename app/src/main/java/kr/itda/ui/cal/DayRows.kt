@@ -75,23 +75,23 @@ import kr.itda.ui.T
 import kr.itda.ui.ownSide
 import kr.itda.ui.tap
 
-/** 차오르는 하루 목록. Home과 Calendar의 하루가 함께 쓴다. [said]면 위에서 이미 비었다고 말했다 */
+/** 차오르는 하루 목록. Calendar의 하루가 쓴다 */
 @Composable
-fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color, said: Boolean = false, /** Home은 할 일을 따로 보인다 */ home: Boolean = false) {
+fun DayRows(s: CalState, d: LocalDate, list: List<Event>, spans: List<ShiftSpan>, accent: Color) {
     val p = LocalPalette.current
     val rows = dayRows(list, spans, if (d == s.today) s.minute else null, if (spans.isEmpty()) emptyList() else s.book.marks(d))
     val tied = s.ties(Target(day = d))
     val whole = list.count { it.allDay }
-    if (rows.isEmpty() && !said) T(s.work(d)?.main?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
+    if (rows.isEmpty()) T(s.work(d)?.main?.takeIf { it.works && spans.isNotEmpty() }?.let { "${it.title}만 있어요." } ?: "아직 적은 일정이 없어요.", 14.sp, Modifier.padding(vertical = 16.dp), p.mut)
     rows.forEachIndexed { i, r ->
         if (i == whole && tied.isNotEmpty()) DayTies(s, d)
-        RowOf(s, d, r, accent, spans, said)
+        RowOf(s, d, r, accent, spans, false)
     }
     if (rows.size == whole && tied.isNotEmpty()) DayTies(s, d)
-    if (!home) { DayMemos(s, d, room = HOURS, end = true); DayTodos(s, d) }
+    DayMemos(s, d, room = HOURS, end = true); DayTodos(s, d)
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         Foot(Glyph.ADD, "일정", accent) { s.create(d) }
-        if (!home) Foot(Glyph.ADD, "할 일", accent) { s.newTodo(d) }
+        Foot(Glyph.ADD, "할 일", accent) { s.newTodo(d) }
         Foot(Glyph.ADD, "복무", accent) { s.openWork(d) }
         // 이은 것이 있으면 그림 옆의 +로 넣는다
         if (tied.isEmpty()) Foot(Glyph.ADD, "자료", accent) { s.sheet = Sheet.Attach(Target(day = d)) }

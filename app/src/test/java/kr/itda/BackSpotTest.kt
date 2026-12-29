@@ -22,7 +22,7 @@ class BackSpotTest {
     private fun settle() { repeat(8) { Thread.sleep(30); c.waitForIdle() } }
     private lateinit var notes: NotesModel
     private fun open(view: String) {
-        val s = Sample.state().also { it.set(it.prefs.copy(homeNotes = false)) }
+        val s = Sample.state()
         notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
         c.setContent { ItdaTheme(false) { App(s, notes) { s.now } } }; settle()
         c.runOnIdle { s.tab = 2; notes.openBook("study") }

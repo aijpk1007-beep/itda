@@ -20,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Home을 손으로 밀어 넘기기. 큰 날짜는 하루, 요일 줄은 한 주, 나머지는 오늘과 노트와 이음 */
+/** Home 한 화면과 날짜 넘기기. 큰 날짜는 하루, 요일 줄은 한 주 */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "ko-rKR-w390dp-h800dp-port-420dpi")
@@ -33,63 +33,55 @@ class HomeSwipeTest {
     }
     private fun settle() { repeat(12) { Thread.sleep(30); c.waitForIdle() } }
     private fun shot(name: String) { c.waitForIdle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png") }
-    private fun side(s: CalState) = if (s.prefs.homeTies) 2 else if (s.prefs.homeNotes) 1 else 0
     private fun at(m: SemanticsMatcher): Rect = c.onAllNodes(m).onFirst().fetchSemanticsNode().boundsInRoot
     /** 화면 폭의 [k]만큼 천천히 민다 */
     private fun drag(from: Offset, k: Float, up: Boolean = true) {
         c.onRoot().performTouchInput { down(from); repeat(20) { moveBy(Offset(width * k / 20, 0f), 25) }; if (up) { advanceEventTime(200); up() } }; if (up) settle() else c.waitForIdle()
     }
-    private fun word(t: String) = c.onNode(hasText(t) and SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected) and hasAnySibling(hasText("노트") or hasText("이음")))
-
-    @Test fun `아래를 밀면 세 쪽이 넘어가고 조금 밀면 돌아온다`() {
-        val s = open(); val y = at(hasText("메모 적기")).center.y; val w = c.onRoot().fetchSemanticsNode().size.width
-        shot("sw-today"); word("오늘").assertIsSelected()
-        drag(Offset(w * .8f, y), -.2f); assertEquals(0, side(s))
-        drag(Offset(w * .9f, y), -.35f, up = false); shot("sw-half"); c.onRoot().performTouchInput { moveBy(Offset(-width * .3f, 0f)); advanceEventTime(200); up() }; settle()
-        assertEquals(1, side(s)); assertEquals(today, s.home); word("노트").assertIsSelected(); shot("sw-note")
-        drag(Offset(w * .9f, at(hasText("오늘 일정에 쓸 것")).center.y), -.7f); assertEquals(2, side(s)); shot("sw-tie")
-        // 끝에서 더 밀어도 그대로다
-        drag(Offset(w * .9f, at(hasText("오늘의 판")).center.y), -.7f); assertEquals(2, side(s))
-        drag(Offset(w * .1f, at(hasText("오늘의 판")).center.y), .7f); assertEquals(1, side(s))
-        // 짧아도 빠르게 튕기면 넘어간다
-        c.onRoot().performTouchInput { swipe(Offset(width * .4f, height * .5f), Offset(width * .7f, height * .5f), 70) }; settle(); assertEquals(0, side(s)); assertEquals(today, s.home)
-    }
-
-    @Test fun `글자를 누르거나 밖에서 바꿔도 따라간다`() {
-        val s = open(); word("이음").performClick(); settle(); assertEquals(2, side(s)); word("이음").assertIsSelected(); c.onNodeWithText("안 이은 노트").assertExists()
-        word("오늘").performClick(); settle(); assertEquals(0, side(s)); c.onNodeWithText("안 이은 노트").assertDoesNotExist()
-        c.runOnIdle { s.set(s.prefs.copy(homeNotes = true)) }; settle(); assertEquals(1, side(s)); word("노트").assertIsSelected(); c.onNodeWithText("이어 보기").assertIsDisplayed()
-        // 다른 탭에 다녀와도 그 쪽이다
-        c.runOnIdle { s.tab = 1 }; settle(); c.runOnIdle { s.tab = 0 }; settle(); assertEquals(1, side(s)); c.onNodeWithText("이어 보기").assertIsDisplayed()
-    }
-
     @Test fun `큰 날짜는 하루 요일 줄은 한 주만 넘긴다`() {
         val s = open(); val big = at(hasText("12월 화요일")); val week = at(hasContentDescription("날짜 줄")); val w = week.width
-        drag(Offset(w * .6f, big.center.y), -.4f); assertEquals(today.plusDays(1), s.home); assertEquals(0, side(s)); shot("sw-day")
+        drag(Offset(w * .6f, big.center.y), -.4f); assertEquals(today.plusDays(1), s.home); shot("sw-day")
         drag(Offset(w * .2f, big.center.y), .4f); assertEquals(today, s.home)
         drag(Offset(w * .6f, big.center.y), -.06f); assertEquals(today, s.home)
-        drag(Offset(w * .9f, week.center.y), -.7f); assertEquals(today.plusDays(7), s.home); assertEquals(0, side(s))
-        drag(Offset(w * .1f, week.center.y), .7f); assertEquals(today, s.home); assertEquals(0, side(s))
+        drag(Offset(w * .9f, week.center.y), -.7f); assertEquals(today.plusDays(7), s.home)
+        drag(Offset(w * .1f, week.center.y), .7f); assertEquals(today, s.home)
     }
 
-    @Test fun `옆으로 밀리는 줄은 저만 움직인다`() {
-        val s = open(); word("노트").performClick(); settle(); val w = c.onRoot().fetchSemanticsNode().size.width
-        val y = at(hasText("이어 쓰기")).center.y; val x = at(hasText("이어 쓰기")).left
-        repeat(4) { drag(Offset(w * .9f, y), -.8f); assertEquals(1, side(s)) }
-        assertTrue(c.onAllNodesWithText("이어 쓰기").fetchSemanticsNodes().none { it.boundsInRoot.left == x && it.boundsInRoot.width > 0 })
-        // 폴더가 적어 다 보이는 줄에서는 쪽이 넘어간다
-        c.onRoot().performTouchInput { swipe(Offset(width * .5f, height * .8f), Offset(width * .5f, height * .5f), 600) }; settle()
-        drag(Offset(w * .9f, at(hasText("업무") and hasClickAction()).center.y), -.7f); assertEquals(2, side(s))
+    private fun name(t: String) = c.onNodeWithContentDescription(t)
+    private fun until(ok: () -> Boolean) = c.waitUntil(15000) { c.waitForIdle(); ok() }
+
+    @Test fun `한 화면에 차례로 있고 일정은 누른 것만 펼쳐진다`() {
+        val s = open(); shot("hm-top"); c.onNodeWithText("노트에 쓰기").assertDoesNotExist(); c.onNodeWithText("작업 전 확인").assertDoesNotExist()
+        c.onAllNodesWithText("전기설비 점검").onFirst().performScrollTo().performClick(); settle(); c.onNodeWithText("노트에 쓰기").assertExists(); name("작업 전 확인").performScrollTo().performClick(); settle(); shot("hm-open")
+        assertTrue(s.event("d")!!.steps[0].done); c.onAllNodesWithText("업무 회의").onFirst().performScrollTo().performClick(); settle(); name("작업 전 확인, 했음").assertDoesNotExist()
+        c.onNodeWithText("이어 하기").performScrollTo(); settle(); shot("hm-go"); c.onNodeWithText("즐겨찾기").assertDoesNotExist(); c.onAllNodesWithText("부산 여행").onLast().performScrollTo(); settle(); shot("hm-end")
+        c.onNodeWithText("D-3").performClick(); settle(); assertTrue(s.dayCard); assertEquals(LocalDate.of(2026, 12, 25), s.day); assertEquals(today, s.home); shot("hm-card")
     }
 
-    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `가로 태블릿은 오른쪽만 넘어간다`() {
-        val s = open(); val w = c.onRoot().fetchSemanticsNode().size.width; val y = at(hasText("오늘 일정에 쓸 것")).center.y
-        drag(Offset(w * .95f, y), -.5f); assertTrue(s.prefs.homeTies); c.onNodeWithText("오늘의 판").assertIsDisplayed(); c.onNodeWithText("메모 적기").assertIsDisplayed(); shot("sw-tablet")
-        drag(Offset(w * .28f, at(hasText("메모 적기")).center.y), -.2f); assertTrue(s.prefs.homeTies); assertEquals(today, s.home)
-        drag(Offset(w * .45f, at(hasText("오늘의 판")).center.y), .5f); assertEquals(false, s.prefs.homeTies)
+    @Test fun `날짜를 누르면 하루 카드가 뜨고 자세히는 달력으로 간다`() {
+        val s = open(); name("12월 24일 보기").performClick(); settle(); assertTrue(s.dayCard); assertEquals(today, s.home); shot("hm-day")
+        c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(false, s.dayCard); assertEquals(0, s.tab)
+        name("12월 24일 보기").performClick(); settle(); c.onNodeWithText("자세히").performClick(); settle(); assertEquals(1, s.tab); assertTrue(s.dayOpen); assertEquals(LocalDate.of(2026, 12, 24), s.day)
+        c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(0, s.tab)
     }
 
-    @Test fun `어두운 화면의 점`() { open(true); shot("sw-dark") }
+    private fun star() = c.runOnIdle { val m = ViewModelProvider(c.activity)[NotesModel::class.java]
+        m.shelve(kr.ocrnote.data.ShelfPlan(put = m.allFolders().filter { it.name == "공부" }.map { it.copy(favorite = true) })); m.allNotes().filter { it.title == "여행 계획" }.forEach { m.update(it.copy(favorite = true)) } }
+
+    @Test fun `즐겨찾기 폴더를 누르면 안이 펼쳐지고 폴더로 갈 수 있다`() {
+        val s = open(); star(); until { c.onAllNodesWithText("즐겨찾기").fetchSemanticsNodes().isNotEmpty() }
+        c.onNodeWithText("즐겨찾기").performScrollTo(); c.onRoot().performTouchInput { swipe(center, Offset(centerX, height * .2f), 300) }; settle(); name("폴더 공부").performClick(); settle(); c.onNodeWithText("폴더 열기").performScrollTo().assertIsDisplayed(); shot("hm-star")
+        c.onNodeWithText("폴더 열기").performClick(); settle(); assertEquals(2, s.tab); assertEquals("f1", ViewModelProvider(c.activity)[NotesModel::class.java].folder)
+    }
+
+    @Test fun `더하기에 여섯 가지가 모인다`() {
+        val s = open(); name("추가").performClick(); settle(); for (t in listOf("일정", "복무", "메모", "새 노트", "자료")) c.onAllNodesWithText(t).onLast().assertExists(); shot("hm-add")
+        c.onAllNodesWithText("메모").onLast().performClick(); settle(); assertTrue(s.sheet is kr.itda.ui.cal.Sheet.MemoEdit); shot("hm-memo")
+    }
+
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `가로 태블릿은 두 칸이다`() { open(); star(); until { c.onAllNodesWithText("즐겨찾기").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("hm-tablet"); name("폴더 공부").performClick(); settle(); shot("hm-tablet-star") }
+    @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세로 태블릿`() { open(); shot("hm-upright") }
+    @Test fun `어두운 홈`() { open(true); shot("hm-dark") }
 
     @Test fun `설정 맨 아래에 앱 버전이 있다`() {
         val s = open(); c.runOnIdle { s.setting = kr.itda.ui.cal.SetTab.ALL }; settle()

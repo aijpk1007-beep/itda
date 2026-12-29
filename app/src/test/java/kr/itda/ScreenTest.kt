@@ -59,7 +59,7 @@ class ScreenTest {
     @Test fun `어두운 월`() { open(dark = true); shot("p-month-dark") }
     @Test fun `주`() { open(); tapText("주"); shot("p-week"); tapText("7일"); shot("p-week7") }
     @Test fun `목록과 한눈에`() { val s = open(); tapText("목록"); shot("p-list"); s.show(Mode.YEAR); shot("p-year") }
-    @Test fun `하루와 시간표`() { open(); tapText("하루 보기"); shot("p-day"); tapText("하루 시간표"); shot("p-timeline") }
+    @Test fun `하루와 시간표`() { open(); tapText("하루 보기"); shot("p-day"); tapText("자세히"); shot("p-day-list"); c.onNodeWithText("하루 시간표").performScrollTo(); tapText("하루 시간표"); shot("p-timeline") }
     @Test fun `보기 설정`() { open(); tapLabel("보기 설정"); shot("p-settings") }
     @Test fun `메인탭 펼치기`() { open(); tapText("Calendar"); shot("p-tabs"); tapLabel("Home"); shot("p-home") }
     @Test fun `근무만 보기`() { open(Sample.state(ViewPrefs(show = Show.DUTY, plans = listOf(kr.itda.core.threeTwo(LocalDate.of(2026, 12, 22)))))); shot("p-duty") }

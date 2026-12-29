@@ -129,15 +129,6 @@ fun DayBoxes(s: CalState, d: java.time.LocalDate) {
     val i = LocalIeum.current ?: return; if (s.prefs.ties.cal == TieWay.OFF) return; val days = i.ofDate(d); val l = if (s.prefs.ties.cal == TieWay.SIDE) s.on(d).flatMap { i.ofEvent(it.id) } else emptyList(); if (l.isEmpty() && days.isEmpty()) return
     Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { days.forEach { TieBox(i, it, TieAt.CAL, whole = true) }; l.forEach { TieBox(i, it, TieAt.CAL) } }
 }
-/** Home에서 하던 이음으로 바로 간다 */
-@Composable
-fun LastIeum(s: CalState) {
-    val i = LocalIeum.current ?: return; val x = i.live.maxByOrNull { it.touched } ?: return; val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(p.tieB).tap("하던 이음 열기") { s.tab = 4; i.open(x.id) }.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Thumb(i, x, Modifier.size(62.dp, 44.dp).clip(RoundedCornerShape(9.dp))); Column(Modifier.weight(1f)) { T(x.name, 15.sp, weight = FontWeight.Bold, lines = 1); T(i.when_(x), 12.sp, color = p.mut, lines = 1) }; Icon(Glyph.RIGHT, 16.dp, p.tie)
-    }
-}
-
 /** 노트 옆줄에 보이는 이음 */
 @Composable
 fun SideBoxes(s: CalState, note: String, page: String?) {
