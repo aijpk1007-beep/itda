@@ -8,6 +8,8 @@ itda(it:da, 잇다)는 자료를 사용자의 기기에 저장합니다. 개발�
 
 일정, 할 일, 근무표, 메모, 노트와 필기, 가져온 문서와 사진, 녹음, 앱 설정을 앱의 저장 공간에 둡니다. 문서 변환, 글자 인식, 손글씨 인식은 기기 안에서 합니다.
 
+- **풍경첩:** 가본 곳과 가고 싶은 곳은 명소 이름과 고른 날짜만 저장합니다. 사용자가 직접 넣은 `내 명소`는 고른 그림, 이름, 사용자가 적은 자리(위도와 경도)를 저장합니다. 이 자리는 근처에 왔는지 기기에서 견줄 때만 쓰고 날씨를 받을 때 보내지 않습니다. 동기화를 켜면 다른 자료처럼 기기에서 잠근 뒤 사용자 본인의 드라이브로 보내며, 백업 파일에도 들어갑니다. 명소를 지우면 함께 지워집니다(그림은 되돌릴 수 있게 하루 뒤에 지웁니다).
+
 ## 동기화와 구글 드라이브
 
 동기화는 처음에 꺼져 있습니다. 사용자가 켜고 구글 계정에서 허락해야 작동합니다.
@@ -33,7 +35,7 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 |---|---|
 | 사진 | 사진을 골라 노트와 일정에 넣기 |
 | 캘린더 읽기 | 기기에 있는 일정 가져오기 |
-| 위치 | 날씨에서 `지금 있는 곳`을 골랐을 때 가까운 동네 찾기. Home이 보이는 동안에만 5분마다 다시 보고, 정확한 자리는 가까운 명소의 그림을 고를 때만 쓰고 남기거나 보내지 않습니다. 1km까지만 기기에 남깁니다. 대략의 위치만 허용해도 됩니다 |
+| 위치 | 날씨에서 `지금 있는 곳`을 골랐을 때 가까운 동네 찾기. Home이 보이는 동안에만 5분마다 다시 보고, 정확한 자리는 가까운 명소의 그림을 고르고 명소에 왔는지 물을 때만 쓰고 남기거나 보내지 않습니다. 동네는 1km까지만 기기에 남깁니다. `내 명소`를 넣으며 `지금 있는 곳`을 누르면 그 자리를 명소의 자리로 기기에 저장합니다. 대략의 위치만 허용해도 됩니다 |
 | 마이크 | 노트에서 녹음하기 |
 | 알림, 알람 | 일정과 할 일 알리기 |
 
@@ -51,4 +53,4 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 
 ## In English
 
-itda stores data on the user's device. The developer runs no server and cannot see user data. There are no ads or analytics. If the user turns on sync, data is encrypted on the device and stored in the app's private folder in the user's own Google Drive (`drive.appdata` scope only); it is used solely to sync the user's own devices, is never sold or shared, and is not used for advertising or AI training. Users can delete it in the app's sync settings. Weather is off by default; if the user turns it on with their own Korea Meteorological Administration API key, the app requests forecasts for a 5 km grid cell directly from that agency. itda's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+itda stores data on the user's device. The developer runs no server and cannot see user data. There are no ads or analytics. If the user turns on sync, data is encrypted on the device and stored in the app's private folder in the user's own Google Drive (`drive.appdata` scope only); it is used solely to sync the user's own devices, is never sold or shared, and is not used for advertising or AI training. Users can delete it in the app's sync settings. Weather is off by default; if the user turns it on with their own Korea Meteorological Administration API key, the app requests forecasts for a 5 km grid cell directly from that agency. The position of a sight the user adds is stored on the device and never sent with weather requests. itda's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
