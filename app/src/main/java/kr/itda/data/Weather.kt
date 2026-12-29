@@ -29,15 +29,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kr.itda.R
 import kr.itda.core.Forecast
 import kr.itda.core.Kma
 import kr.itda.core.Measured
+import kr.itda.core.Town
 import kr.itda.core.Station
 import kr.itda.core.WeatherNow
 import kr.itda.core.WorkBook
 import kr.itda.core.apart
+import kr.itda.core.find
 import kr.itda.core.nearest
 import kr.itda.core.pack
+import kr.itda.core.readTowns
 import kr.itda.core.unpackForecast
 import kr.itda.sync.Locker
 
@@ -69,6 +73,8 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     var measured by mutableStateOf<Measured?>(null); private set
     private var stations: List<Station> = emptyList(); private var ready = false; private var job: Job? = null
     private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
+    /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
+    private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
     /** 잰 자리와 볼 자리 사이(km) */
     val far: Double? get() = station?.let { a -> spot?.let { b -> apart(b.lat, b.lon, a.lat, a.lon) } }
 
@@ -91,28 +97,29 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private fun say(e: Exception, what: String) = when { e is KmaNo && e.code == 401 -> "인증키가 맞지 않아요. 마이페이지의 인증키를 다시 복사해 넣어 주세요."; e is KmaNo && e.code == 403 -> "'$what' 활용신청이 아직이에요. 기상청 API허브에서 신청한 뒤 다시 눌러 주세요."
         e is KmaNo && e.code == 429 -> "오늘 받을 수 있는 횟수를 다 썼어요."; e is IOException -> "기상청에 닿지 않아요. 인터넷을 확인하고 다시 눌러 주세요."; else -> "날씨를 읽지 못했어요." }
 
-    /** 인증키를 넣고 켠다. 세 가지를 하나씩 받아 보고, 막힌 것이 있으면 이름을 알려 준다 */
+    /** 인증키를 넣고 켠다. 네 가지를 하나씩 받아 보고, 막힌 것이 있으면 이름을 알려 준다. 초단기예보만 막혔으면 알리고 켠다 */
     fun start(typed: String) { val k = typed.trim(); if (k.isEmpty() || doing.isNotEmpty()) return; trouble = null; doing = "확인하는 중"
         scope.launch {
-            var what = STATION
+            var what = STATION; var less: String? = null
             try { withContext(Dispatchers.IO) {
-                val l = askStations(k); if (l.isEmpty()) throw IllegalStateException(); what = MINUTE; if (askMeasured(k).isEmpty()) throw IllegalStateException(); what = AHEAD; askAhead(k, false, Kma.shortBase(clock()), spot ?: Spot(35.1, 129.03, "", false)) ?: throw IllegalStateException()
+                val l = askStations(k); if (l.isEmpty()) throw IllegalStateException(); what = MINUTE; if (askMeasured(k).isEmpty()) throw IllegalStateException(); what = AHEAD; val p = spot ?: Spot(35.1, 129.03, "", false); askAhead(k, false, Kma.shortBase(clock()), p) ?: throw IllegalStateException()
+                try { askAhead(k, true, Kma.nearBase(clock()), p) } catch (e: KmaNo) { less = say(e, NEAR) + REST }
                 val lock = locker.lock(k.toByteArray()); stations = l; save("stations", l.joinToString("\n") { "${it.id}|${it.lon}|${it.lat}|${it.name}|${it.place}" }); kept.edit().putString("key", lock).putBoolean("on", true).putString("list", clock().toLocalDate().toString()).apply()
-            }; hasKey = true; on = true; ready = true } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, what) } finally { doing = "" }
+            }; hasKey = true; on = true; ready = true; trouble = less } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, what) } finally { doing = "" }
             if (on && spot != null) again()
         } }
     fun stop() { job?.cancel(); on = false; kept.edit().putBoolean("on", false).apply() }
     fun resume() { if (!hasKey) return; on = true; kept.edit().putBoolean("on", true).apply(); again() }
     /** 인증키와 받아 둔 것을 모두 지운다 */
     fun wipe() { stop(); kept.edit().clear().apply(); hasKey = false; spot = null; forecast = Forecast(); measured = null; station = null; trouble = null; clean(); scope.launch(Dispatchers.IO) { dir.deleteRecursively() } }
-    private fun clean() { triedNow = null; baseShort = null; baseNear = null; triedAhead = null }
+    private fun clean() { triedNow = null; baseShort = null; baseNear = null; triedAhead = null; part = null }
 
     fun allowed() = app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     /** 있는 곳으로 정한다. 대략의 위치만 묻는다 */
     fun here() { trouble = null; doing = "있는 곳을 찾는 중"; scope.launch { val l = locate(true); doing = ""; if (l == null) trouble = "있는 곳을 찾지 못했어요. 아래에서 동네를 골라 주세요." else { move(l, true); again() } } }
-    fun pick(x: Station) { set(Spot(cut(x.lat), cut(x.lon), x.area, false)); again() }
-    /** 고를 수 있는 동네. 지점 이름과 주소에서 찾는다 */
-    fun places(word: String): List<Station> { val w = word.trim(); return if (w.isEmpty()) emptyList() else stations.filter { w in it.name || w in it.place || w in it.area }.sortedBy { it.area }.distinctBy { it.area + it.name }.take(30) }
+    fun pick(x: Town) { set(Spot(cut(x.lat), cut(x.lon), x.short, false)); again() }
+    /** 고를 수 있는 동네. 앱에 든 읍면동 목록에서 찾고, 없으면 관측소 이름(산과 섬)에서 찾는다 */
+    fun places(word: String): List<Town> { val w = word.trim(); if (w.isEmpty()) return emptyList(); return dongs.find(w).ifEmpty { stations.filter { w in it.name || w in it.place }.sortedBy { it.area }.distinctBy { it.area + it.name }.take(30).map { Town(it.area, it.name, it.lat, it.lon) } } }
     private fun cut(v: Double) = round(v * 100) / 100
     private fun move(l: Location, force: Boolean = false) { val a = cut(l.latitude); val b = cut(l.longitude); val o = spot; if (!force && o != null && apart(o.lat, o.lon, a, b) < 3) return; set(Spot(a, b, stations.minByOrNull { apart(a, b, it.lat, it.lon) }?.area ?: "지금 있는 곳", true)) }
     private fun set(p: Spot) { val moved = spot?.let { Kma.cell(it.lat, it.lon) } != Kma.cell(p.lat, p.lon); spot = p; kept.edit().putString("spot", "${p.lat}|${p.lon}|${p.name}|${if (p.here) 1 else 0}").apply(); if (moved) { forecast = Forecast(); measured = null; station = null; clean() } else triedNow = null }
@@ -154,15 +161,15 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
             if ((baseShort != s || baseNear != n) && triedAhead.old(3)) { triedAhead = at
                 var f = forecast; val had = baseShort
                 // 하루의 가장 낮고 높은 온도는 새벽 두 시 발표에 다 있다
-                val got = withContext(Dispatchers.IO) { val k = key(); listOfNotNull(if (s > first && (had == null || had < first)) askAhead(k, false, first, p) else null, if (had != s) askAhead(k, false, s, p) else null) to askAhead(k, true, n, p) }
+                val got = withContext(Dispatchers.IO) { val k = key(); listOfNotNull(if (s > first && (had == null || had < first)) askAhead(k, false, first, p) else null, if (had != s) askAhead(k, false, s, p) else null) to try { part = null; askAhead(k, true, n, p) } catch (e: IOException) { part = say(e, NEAR) + REST; null } }
                 if (spot != p) return@launch
                 for (x in got.first) f = f.over(x, today); got.second?.let { f = f.over(it, today) }
                 if (f.hours.isNotEmpty()) { forecast = f; baseNear = n; if (got.first.isNotEmpty() || had == s) baseShort = s
                     val low = f.days.firstOrNull { it.day == today }?.low; val was = kept.getString("lowNow", null)?.split(',')
                     kept.edit().apply { if (was != null && was[0] != today.toString()) putString("low", was.joinToString(",")); if (low != null) putString("lowNow", "$today,$low"); putString("short", s.toString()); putString("cell", cellOf()) }.apply(); withContext(Dispatchers.IO) { save("ahead", f.pack()) } } }
-            trouble = null
+            trouble = part
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, if (triedAhead == at) AHEAD else MINUTE) } } }
     private fun LocalDateTime?.old(min: Long) = this == null || Duration.between(this, clock()).toMinutes().let { it >= min || it < 0 }
 
-    companion object { val KOREA: ZoneId = ZoneId.of("Asia/Seoul"); const val HOST = "https://apihub.kma.go.kr"; const val STATION = "지상관측 지점정보"; const val MINUTE = "방재기상관측(AWS) 매분자료"; const val AHEAD = "단기예보 조회" }
+    companion object { val KOREA: ZoneId = ZoneId.of("Asia/Seoul"); const val HOST = "https://apihub.kma.go.kr"; const val STATION = "지상관측 지점정보"; const val MINUTE = "방재기상관측(AWS) 매분자료"; const val AHEAD = "단기예보 조회"; const val NEAR = "초단기예보 조회"; private const val REST = " 나머지 예보는 보여요." }
 }

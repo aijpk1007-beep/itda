@@ -22,7 +22,7 @@ data class Station(val id: Int, val lon: Double, val lat: Double, val name: Stri
     /** '부산 중구'처럼 짧게 */
     val area: String get() = place.split(' ').filter { it.isNotBlank() }.take(2).mapIndexed { i, w -> if (i == 0) shortCity(w) else w }.joinToString(" ").ifEmpty { name }
 }
-private fun shortCity(w: String): String = mapOf("충청북도" to "충북", "충청남도" to "충남", "전라북도" to "전북", "전라남도" to "전남", "경상북도" to "경북", "경상남도" to "경남")[w]
+internal fun shortCity(w: String): String = mapOf("전남광주통합특별시" to "전남광주", "충청북도" to "충북", "충청남도" to "충남", "전라북도" to "전북", "전라남도" to "전남", "경상북도" to "경북", "경상남도" to "경남")[w]
     ?: listOf("특별자치도", "특별자치시", "특별시", "광역시").firstNotNullOfOrNull { e -> w.removeSuffix(e).takeIf { it != w } } ?: w.removeSuffix("도")
 
 /** 관측소에서 잰 값. 재지 않은 것은 null이다 */

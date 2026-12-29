@@ -41,7 +41,7 @@ fun ColumnScope.WeatherSheet(s: CalState) {
     if (!w.hasKey || again) {
         Title("날씨"); Help("Home의 날짜 옆에 지금 온도와 그림을 보여 줘요. 기상청에서 바로 받고, 5km 칸의 번호만 보내요. 켜기 전에는 아무것도 나가지 않아요.")
         Sub("기상청 인증키 받기 (무료)")
-        listOf("기상청 API허브에 가입하고 로그인해요.", "아래 세 가지를 찾아 `활용신청`을 눌러요. 바로 승인돼요.", "마이페이지의 인증키를 복사해 여기에 붙여 넣어요.").forEachIndexed { i, t -> Step(i + 1, t) { if (i == 1) listOf(Weather.STATION, Weather.MINUTE, Weather.AHEAD).forEach { T(it, 14.sp, Modifier.padding(top = 3.dp), weight = FontWeight.Bold) } } }
+        listOf("기상청 API허브에 가입하고 로그인해요.", "아래 네 가지를 찾아 `활용신청`을 눌러요. 바로 승인돼요.", "마이페이지의 인증키를 복사해 여기에 붙여 넣어요.").forEachIndexed { i, t -> Step(i + 1, t) { if (i == 1) listOf(Weather.STATION, Weather.MINUTE, Weather.AHEAD, Weather.NEAR).forEach { T(it, 14.sp, Modifier.padding(top = 3.dp), weight = FontWeight.Bold) } } }
         Next("기상청 API허브 열기") { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Weather.HOST)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         var key by remember { mutableStateOf("") }; Find(key, "인증키 붙여 넣기", slim = true, done = { w.start(key) }) { key = it.trim().take(200) }
         Trouble(); Busy("켜기") { w.start(key) }; Help("인증키는 이 기기에만 잠가 두고 동기화와 백업에 넣지 않아요. 다른 기기에서는 다시 넣어 주세요.")
@@ -51,9 +51,10 @@ fun ColumnScope.WeatherSheet(s: CalState) {
         val was = remember { w.spot }; LaunchedEffect(w.spot) { if (w.spot != was) moving = false }
         Title("어느 동네를 볼까요?"); Busy("지금 있는 곳") { if (w.allowed()) { w.here(); moving = false } else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
         Help("대략의 위치만 묻고 1km까지만 남겨요. 옮겨 다니면 Home을 열 때 따라가요."); Trouble()
-        Find(word, "동네 찾기 (부산, 해운대)") { word = it }
-        w.places(word).forEach { x -> Next(if (x.area == x.name) x.name else "${x.area}, ${x.name}") { w.pick(x); moving = false } }
-        if (word.isNotBlank() && w.places(word).isEmpty()) Help("그 이름의 관측소가 없어요. 구나 군 이름으로 찾아 보세요.")
+        Find(word, "동네 찾기 (물금읍, 해운대구)") { word = it }
+        val found = remember(word) { w.places(word) }; found.forEach { x -> Next(x.full) { w.pick(x); moving = false } }
+        if (word.isNotBlank() && found.isEmpty()) Help("그 이름의 동네가 없어요. 읍, 면, 동이나 시, 군, 구 이름으로 찾아 보세요.")
+        Help("동네 이름은 앱에 들어 있어요. 통계청 SGIS 행정동 경계를 vuski/admdongkor가 가공한 자료(CC BY 4.0)에서 가운데 자리를 뽑았어요.")
         if (moving) Next("그대로 두기", Glyph.LEFT) { moving = false; w.trouble = null }
     } else {
         Title("날씨"); Flip("Home에 날씨 보이기", w.on, "Home이 보일 때만 받아요") { if (it) w.resume() else w.stop() }

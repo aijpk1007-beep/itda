@@ -51,7 +51,7 @@ class WeatherScreenTest {
     }
     private fun make(f: Fake) = Weather(c.activity.applicationContext, CoroutineScope(Dispatchers.Main), Plain(), f) { clock }
     private fun wait(what: () -> Boolean) = c.waitUntil(8000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); what() }
-    private fun ready(f: Fake): Weather { val w = make(f); w.start(" key1 "); wait { w.doing.isEmpty() }; assertNull(w.trouble); w.pick(w.places("중구").single()); wait { w.measured != null && w.forecast.hours.isNotEmpty() }; return w }
+    private fun ready(f: Fake): Weather { val w = make(f); w.start(" key1 "); wait { w.doing.isEmpty() }; assertNull(w.trouble); w.pick(w.places("부산 중구").first()); wait { w.measured != null && w.forecast.hours.isNotEmpty() }; return w }
     private fun open(w: Weather, dark: Boolean = false, tab: Int = 0): CalState { val s = Sample.state(); s.tab = tab; s.tick(clock); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
         c.setContent { ItdaTheme(dark) { CompositionLocalProvider(LocalWeather provides w) { App(s, notes) { s.now } } } }; repeat(6) { Thread.sleep(30); c.waitForIdle() }; return s }
     private fun shot(n: String) { c.waitForIdle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$n.png") }
@@ -78,6 +78,12 @@ class WeatherScreenTest {
         val f = Fake(); val w = make(f); val s = open(w); s.sheet = Sheet.WeatherSet; c.waitForIdle(); shot("wx-set1"); f.no = 403; f.block = "getVilage"
         w.start("key1"); wait { w.trouble != null }; assertEquals("'단기예보 조회' 활용신청이 아직이에요. 기상청 API허브에서 신청한 뒤 다시 눌러 주세요.", w.trouble); assertFalse(w.on); shot("wx-set2")
         f.no = 401; f.block = ""; w.start("key1"); wait { w.trouble?.startsWith("인증키") == true }; f.no = null; f.off = true; w.start("key1"); wait { w.trouble?.startsWith("기상청에 닿지") == true }
-        f.off = false; w.start("key1"); wait { w.on }; c.waitForIdle(); c.onNodeWithText("어느 동네를 볼까요?").assertExists(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("부산"); c.waitForIdle(); shot("wx-set3"); c.onNodeWithText("부산 중구, 부산").performScrollTo().performClick(); wait { w.measured != null }; c.waitForIdle(); shot("wx-set4"); assertNotNull(w.now(clock, WorkBook(), false))
+        f.off = false; w.start("key1"); wait { w.on }; c.waitForIdle(); c.onNodeWithText("어느 동네를 볼까요?").assertExists(); c.onAllNodes(hasSetTextAction()).onLast().performTextInput("부산"); c.waitForIdle(); shot("wx-set3"); c.onNodeWithText("부산 중구").performScrollTo().performClick(); wait { w.measured != null }; c.waitForIdle(); shot("wx-set4"); assertNotNull(w.now(clock, WorkBook(), false))
     }
+    @Test fun `물금읍을 찾아 고른다`() { val f = Fake(); val w = ready(f); val s = open(w); s.sheet = Sheet.WeatherSet; c.waitForIdle(); c.onNodeWithText("부산 중구").performScrollTo().performClick(); c.waitForIdle()
+        c.onAllNodes(hasSetTextAction()).onLast().performTextInput("물금"); c.waitForIdle(); shot("wx-place"); c.onNodeWithText("경남 양산시 물금읍").performScrollTo().performClick(); wait { w.spot?.name == "양산시 물금읍" && w.forecast.hours.isNotEmpty() }
+        assertTrue(f.asked.none { "35.3" in it }); s.sheet = Sheet.Weather; c.waitForIdle(); shot("wx-place2") }
+    @Test fun `초단기예보만 막히면 나머지는 보인다`() { val f = Fake(); f.no = 403; f.block = "UltraSrt"; val w = make(f); w.start("key1"); wait { w.on }; assertTrue(w.trouble!!.startsWith("'초단기예보 조회' 활용신청이 아직이에요."))
+        w.pick(w.places("물금읍").single()); wait { w.forecast.hours.isNotEmpty() }; c.waitForIdle(); assertTrue(w.trouble!!.endsWith("나머지 예보는 보여요.")); val n = f.asked.count { "UltraSrt" in it }; clock = clock.plusMinutes(5); w.refresh(); Thread.sleep(200); wait { true }; assertEquals(n, f.asked.count { "UltraSrt" in it }); assertNotNull(w.trouble)
+        f.no = null; w.again(); wait { w.trouble == null && f.asked.count { "UltraSrt" in it } > n } }
 }
