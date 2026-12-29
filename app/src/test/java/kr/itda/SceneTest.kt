@@ -1,0 +1,51 @@
+package kr.itda
+
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
+import java.time.LocalDate
+import kr.itda.core.*
+import kr.itda.ui.home.Veil
+import kr.itda.ui.home.alive
+import kr.itda.ui.home.bake
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 풍경: 목록의 그림이 모두 있고, 때와 날씨마다 하늘이 바뀐다 */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "ko-rKR-w900dp-h800dp-land-320dpi")
+class SceneTest {
+    @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
+    private val scenes by lazy { readScenes(c.activity.assets.open("scene/index.txt").use { it.readBytes().decodeToString() }) }
+    private val day = LocalDate.of(2026, 12, 22)
+    private fun sky(h: Int, m: Int = 0) = heavens(day.atTime(h, m), 35.3, 129.0)
+    @Test fun `목록의 그림이 모두 있다`() { assertTrue(scenes.size >= 3); assertEquals(scenes.size, scenes.map { it.key }.toSet().size); assertEquals(scenes.size, scenes.map { it.area }.toSet().size)
+        for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .55f..<.85f) } }
+    @Test fun `동네 이름은 앱의 동네 목록에 있다`() { val areas = readTowns(c.activity.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }).map { it.area }.toSet(); for (s in scenes) assertTrue(s.area, areas.any { it == s.area || it.startsWith(s.area + " ") }) }
+    private fun sheet(n: String, soft: Boolean, cells: List<Triple<Scene, Heavens, Veil>>, each: Int) { val w = if (soft) 276 else 362; val h = if (soft) 92 else 134; val l = cells.map { (s, k, v) -> bake(c.activity, s, k, v, w * 2, h * 2, if (soft) 1f else 1.12f, soft)!! }
+        c.setContent { Column(Modifier.background(Color(0xFFFFFEF9)), Arrangement.spacedBy(6.dp)) { l.chunked(each).forEach { r -> Row(Modifier, Arrangement.spacedBy(6.dp)) { r.forEach { b -> Canvas(Modifier.size(w.dp, h.dp)) { drawImage(b.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(b, 3f, true) } } } } } }; c.onRoot().captureRoboImage("build/outputs/roborazzi/$n.png") }
+    private val times = listOf(sky(12), sky(16, 50), sky(17, 20), sky(20, 30))
+    @Test fun `Home의 풍경`() = sheet("sc-home", true, times.flatMap { t -> scenes.take(3).map { Triple(it, t, Veil.CLEAR) } }, 3)
+    @Test fun `창의 풍경`() = sheet("sc-sheet", false, times.flatMap { t -> scenes.drop(1).take(2).map { Triple(it, t, Veil.CLEAR) } }, 2)
+    @Test fun `궂은 날의 풍경`() = sheet("sc-veil", true, listOf(Veil.CLOUD, Veil.RAIN, Veil.SNOW, Veil.FOG).flatMap { v -> listOf(Triple(scenes[1], times[0], v), Triple(scenes[2], times[0], v), Triple(scenes[2], times[3], v)) }, 3)
+    @Test fun `밤은 낮보다 어둡고 왼쪽은 비어 있다`() { val s = scenes[1]; fun light(b: android.graphics.Bitmap) = (0 until 40).sumOf { val p = b.getPixel(170 + it * 3, 50); (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
+        val a = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, true)!!; val b = bake(c.activity, s, sky(21), Veil.CLEAR, 300, 100, 1f, true)!!; assertTrue(light(b.base.asAndroidBitmap()) < light(a.base.asAndroidBitmap()) * .75); assertEquals(0, a.base.asAndroidBitmap().getPixel(20, 50) ushr 24); assertTrue(a.stars.isEmpty() && b.stars.size > 15) }
+}

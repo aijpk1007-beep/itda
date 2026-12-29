@@ -59,25 +59,14 @@ import kr.itda.R
 import kr.itda.core.Sky
 import kr.itda.core.WeatherNow
 
-/*
- * 날씨 자세히 보기의 낮은 풍경. 광안대교와 붉은 등대가 있는 부산 바다다.
- * 시안(design/home2)의 그림 세 겹과 움직임을 옮겼다. 자리는 시안의 너비 362칸으로 센다.
- */
-
-/** 시안의 열 가지 가운데 하나. 앞의 다섯은 맑음, 구름, 비, 눈, 밤이고 뒤의 다섯은 유난한 날이다 */
-internal fun scene(w: WeatherNow): Int = when (w.sky) { Sky.SUN -> 0; Sky.CLOUD, Sky.FOG -> 1; Sky.RAIN, Sky.THUNDER -> 2; Sky.SNOW -> 3; Sky.NIGHT -> 4; Sky.POUR -> 7; Sky.HEAVY -> 8; Sky.HEAT -> if (w.dark) 4 else 5; Sky.COLD -> if (w.dark) 4 else 6; Sky.WIND -> if (w.dark) 4 else 9 }
-private val BASE = listOf(0, 1, 2, 3, 4, 0, 3, 2, 3, 1)
-private val SKIES = listOf(0xFF0A3FB8 to 0xFF7CC6F5, 0xFF4F7FAE to 0xFFA9C8DC, 0xFF33496A to 0xFF7D97AB, 0xFF5279AD to 0xFFA3BFDB, 0xFF0A1445 to 0xFF3A5AA5)
-private val CLOUDS = listOf(R.drawable.w_sun_c, R.drawable.w_cloud_c, R.drawable.w_rain_c, R.drawable.w_snow_c, R.drawable.w_night_c)
-private val LANDS = listOf(R.drawable.w_sun_land, R.drawable.w_cloud_land, R.drawable.w_rain_land, R.drawable.w_snow_land, R.drawable.w_night_land)
-private val GRASS = listOf(R.drawable.w_sun_g, R.drawable.w_cloud_g, R.drawable.w_rain_g, R.drawable.w_snow_g, R.drawable.w_night_g)
+/* 날씨 창의 풍경 띠. 바탕은 WxScene이 굽고, 여기서는 비와 눈, 유리창의 빗방울, 잎, 글자를 얹는다 */
 
 private fun wave(x: Float) = (1 - cos(x * PI.toFloat())) / 2
 private fun frac(x: Float) = x - floor(x)
 /** 갔다가 돌아오는 0에서 1 */
 private fun sway(t: Float, time: Float, late: Float = 0f): Float { val n = (t + late) / time; val f = frac(n); return wave(if (floor(n).toInt() % 2 == 0) f else 1 - f) }
 private fun mix(a: Float, b: Float, x: Float) = a + (b - a) * x
-private inline fun many(n: Int, f: (Int, Float, Float, Float) -> Unit) { for (i in 0 until n) f(i, frac(i * .61803f), frac(i * .41421f), frac(i * .73205f)) }
+internal inline fun many(n: Int, f: (Int, Float, Float, Float) -> Unit) { for (i in 0 until n) f(i, frac(i * .61803f), frac(i * .41421f), frac(i * .73205f)) }
 private fun parse(d: String): Path = PathParser().parsePathString(d).toPath()
 private val STAR by lazy { parse("M10 0l1.6 8.4L20 10l-8.4 1.6L10 20l-1.6-8.4L0 10l8.4-1.6z") }
 private val WINGS by lazy { listOf(parse("M4 8q9-4 14 5 5-9 14-5-8 1-12 8h-4Q12 9 4 8z"), parse("M38 20q5-2 8 3 3-5 8-3-5 1-7 4h-2q-2-3-7-4z")) }
@@ -123,28 +112,21 @@ private class Glass(val big: Boolean, val w: Int, val h: Int, private val u: Flo
         c.drawBitmap(beads, 0f, 0f, null); c.save(); c.clipRect(0, 0, w, h); c.scale(u, u); runs.forEach { drop(c, it.x, it.y, it.r, 1.05f + min(.9f, it.now * .28f)) }; c.restore() }
 }
 
+/** 날씨 창의 풍경. 비 오는 날은 유리창에 빗방울이 맺히고, 바람이 세면 잎이 날린다 */
 @Composable
-internal fun WxStrip(w: WeatherNow, place: String, clock: State<Float>?, modifier: Modifier = Modifier) {
-    val k = scene(w); val b = BASE[k]; val tone = if (k == 6) 0 else b; val (top, low) = SKIES[tone]
-    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1000f / 370).clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(0f to Color(top), .7f to Color(low), 1f to Color(low))).semantics(mergeDescendants = true) { contentDescription = "날씨 풍경" }) {
-        val c = ImageBitmap.imageResource(CLOUDS[tone]); val land = ImageBitmap.imageResource(LANDS[b]); val g = ImageBitmap.imageResource(GRASS[b]); val wide = constraints.maxWidth; val high = constraints.maxHeight
-        val glass = remember(k, wide, high) { if ((k == 2 || k == 7) && wide > 0 && high > 0) Glass(k == 7, wide, high, wide / 362f, listOf(c, land)) else null }
-        Canvas(Modifier.fillMaxSize()) { val t = clock?.value ?: 0f; val u = size.width / 362; val fog = w.sky == Sky.FOG
-            fun full(i: ImageBitmap, z: Float = 1f, x: Float = 0f) = drawImage(i, IntOffset.Zero, IntSize(i.width, i.height), IntOffset(x.toInt(), 0), IntSize((size.width * z).toInt() + 1, (size.width * z * i.height / i.width).toInt() + 1), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
-            full(c, 1.1f, -.07f * 1.1f * size.width * sway(t, 44f)); full(land)
-            when (k) { 0, 1 -> gull(t, u); 2 -> rain(t, u, 26, 1f); 3 -> snow(t, u, 34, 1f); 4 -> { stars(t, u, 16, 4f, 96f, 4f, 50f, .6f); stars(t, u, 5, 24f, 42f, 73f, 90f, .8f) }; 7 -> rain(t, u, 60, 1.5f); 8 -> snow(t, u, 80, 1.5f); 9 -> leaves(t, u) }
-            if (k == 0 || k == 5 || k == 6) stars(t, u, 7, 24f, 42f, 73f, 90f, 1f)
-            if (k == 5) { val a = 1 - .6f * sway(t, 2.6f); drawRect(Brush.verticalGradient(0f to Color(0x00FFB04A), .5f to Color(0x66FFB04A), 1f to Color(0x00FFB04A), startY = size.height * .44f, endY = size.height * .86f), Offset(0f, size.height * .44f), Size(size.width, size.height * .42f), a) }
-            if (fog) for (i in 0..3) { val y = size.height * (.26f + i * .14f); drawRect(Brush.verticalGradient(listOf(Color(0x00E9EEF2), Color(0xB8E9EEF2), Color(0x00E9EEF2)), y, y + size.height * .3f), Offset(0f, y), Size(size.width, size.height * .3f), .75f + .25f * sway(t, 6f, i * 2f)) }
-            // 풀은 아래를 붙잡고 기운다
-            val time = if (k == 9) .9f else 4.6f; val f = frac(t / time); val lean = if (f < .45f) mix(.6f, -2f, wave(f / .45f)) else if (f < .7f) mix(-2f, -.4f, wave((f - .45f) / .25f)) else mix(-.4f, .6f, wave((f - .7f) / .3f))
-            withTransform({ val z = tan(Math.toRadians(lean.toDouble())).toFloat(); transform(Matrix().apply { this[1, 0] = z; this[3, 0] = -z * size.height }) }) { full(g) }
+internal fun WxStrip(w: WeatherNow, place: String, scene: kr.itda.core.Scene?, clock: State<Float>?, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1000f / 370).clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(if (w.dark) listOf(Color(0xFF0A1445), Color(0xFF3A5AA5)) else listOf(Color(0xFF1D6FD0), Color(0xFF7CC6F5)))).semantics(mergeDescendants = true) { contentDescription = "날씨 풍경" }) {
+        val wide = constraints.maxWidth; val high = constraints.maxHeight; val b = rememberBaked(w, scene, wide, high, 1.12f, false); val glassy = w.sky == Sky.RAIN || w.sky == Sky.POUR || w.sky == Sky.THUNDER
+        val glass = remember(b?.scene, glassy, w.sky == Sky.POUR, wide, high) { if (glassy && b != null) Glass(w.sky == Sky.POUR, wide, high, wide / 362f, listOf(b.base)) else null }
+        Canvas(Modifier.fillMaxSize()) { val t = clock?.value ?: 0f; val u = size.width / 362; if (b != null) { drawImage(b.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(b, t, false) }
+            when (w.sky) { Sky.SUN -> if (scene?.water == true) gull(t, u); Sky.RAIN, Sky.THUNDER -> rain(t, u, 26, 1f); Sky.SNOW -> snow(t, u, 34, 1f); Sky.POUR -> rain(t, u, 60, 1.5f); Sky.HEAVY -> snow(t, u, 80, 1.5f); Sky.WIND -> leaves(t, u)
+                Sky.HEAT -> if (!w.dark) { val a = 1 - .6f * sway(t, 2.6f); drawRect(Brush.verticalGradient(0f to Color(0x00FFB04A), .5f to Color(0x66FFB04A), 1f to Color(0x00FFB04A), startY = size.height * .44f, endY = size.height * .86f), Offset(0f, size.height * .44f), Size(size.width, size.height * .42f), a) }; else -> {} }
             if (glass != null) drawIntoCanvas { glass.draw(it.nativeCanvas, t) }
         }
-        val u = maxWidth / 362; val style = TextStyle(Color.White, shadow = if (k in listOf(1, 3, 6, 8, 9)) Shadow(Color(0xA62B4A75), Offset(0f, 2f), 12f) else null); @Composable fun say(t: String, m: Modifier = Modifier) = Text(t, m, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.25.em, maxLines = 1, style = style)
+        val style = TextStyle(Color.White, shadow = Shadow(Color(0xA62B4A75), Offset(0f, 2f), 12f)); @Composable fun say(t: String, m: Modifier = Modifier) = Text(t, m, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.25.em, maxLines = 1, style = style)
         Column(Modifier.offset(maxWidth * .06f, maxHeight * .075f)) {
             Row(Modifier, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Canvas(Modifier.size(17.dp)) { val s = size.width / 24; withTransform({ scale(s, s, Offset.Zero) }) { drawPath(PIN, Color.White) } }; say(place) }
-            Row(Modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(WeatherNow.deg(w.temp), fontSize = 42.sp, fontWeight = FontWeight.Light, lineHeight = 1.06.em, letterSpacing = (-.03).em, maxLines = 1, style = style); WxPicture(w.picture, Modifier.size(if (w.sky.say != null) 52.dp else 44.dp), clock) }
+            Row(Modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(WeatherNow.deg(w.temp), fontSize = 42.sp, fontWeight = FontWeight.Light, lineHeight = 1.06.em, letterSpacing = (-.03).em, maxLines = 1, style = style); if (w.picture !in SKY_SAYS) WxPicture(w.picture, Modifier.size(if (w.sky.say != null) 52.dp else 44.dp), clock) }
             Row(Modifier, Arrangement.spacedBy(10.dp)) { say(w.sky.label); if (w.high != null && w.low != null) say("${WeatherNow.deg(w.high)} / ${WeatherNow.deg(w.low)}") }
         }
     }

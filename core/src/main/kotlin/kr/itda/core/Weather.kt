@@ -141,6 +141,7 @@ class WeatherNow(val now: LocalDateTime, val lat: Double, val lon: Double, val f
     private val ahead = forecast.hours.filter { it.at > now }
     val rainHour: Double = maxOf(fresh?.rain60 ?: 0.0, if ((hour?.fall ?: 0) in 1..2) hour!!.rain else 0.0)
     private val falling: Int = if (fresh != null && (fresh.wet || (fresh.rain15 ?: 0.0) > 0)) (hour?.fall?.takeIf { it > 0 } ?: if ((temp ?: 9.0) <= 1) 3 else 1) else if (fresh != null && (fresh.rain15 != null)) (if (hour?.fall == 3) 3 else 0) else hour?.fall ?: 0
+    /** 하늘이 구름에 덮였다 */ val overcast: Boolean = (hour?.sky ?: 1) >= 4
     private val past = forecast.hours.filter { it.at <= now }
     /** 오늘 온 눈과 앞으로 올 눈(cm) */ val snowToday: Double = past.filter { it.at.toLocalDate() == today }.sumOf { it.snow }; val snowNext: Double = ahead.take(12).sumOf { it.snow }
     val low: Double? = range(today)?.low; val high: Double? = range(today)?.high

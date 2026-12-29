@@ -51,6 +51,10 @@ fun workText(w: DayWork) = if (w.records.isEmpty() && w.shifts.size == 1) shiftT
 fun cellText(w: DayWork) = (if (w.works || w.away != null) w.label else "") + if (w.duty) "★" else ""
 fun kr.itda.ui.Palette.tone(w: DayWork?) = when { w == null -> mut; w.away != null -> cal; w.shifts.any { it.tone == Tone.NIGHT || it.tone == Tone.FULL } -> nightText; else -> dayText }
 
+/** Home의 짧은 근무 줄: 이름과 시각. '야간', '17:00 – 08:00'. 바뀐 날은 무엇이 바뀌었는지 그대로 적는다. 다 적힌 것은 누르면 나오는 창에 있다 */
+fun workShort(w: DayWork): Pair<String, String> { val x = w.shifts.singleOrNull()?.takeIf { w.records.isEmpty() && it.works } ?: return workText(w) to ""
+    return x.title.removeSuffix("근무").ifEmpty { x.title }.trim() + (if (w.duty) " · 당번" else "") to "${clock(x.start)} – ${clock(if (x.end > DAY_MINUTES) x.end - DAY_MINUTES else x.end)}" }
+
 /** 근무를 누르면 그날의 휴가, 대직, 출장을 적는다 */
 @Composable
 fun WorkTap(s: CalState, d: LocalDate, modifier: Modifier = Modifier, brief: Boolean = false) {

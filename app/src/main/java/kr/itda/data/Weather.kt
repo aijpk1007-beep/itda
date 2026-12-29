@@ -37,6 +37,8 @@ import kr.itda.core.Kma
 import kr.itda.core.Measured
 import kr.itda.core.Town
 import kr.itda.core.Station
+import kr.itda.core.Scene
+import kr.itda.core.readScenes
 import kr.itda.core.WeatherNow
 import kr.itda.core.WorkBook
 import kr.itda.core.alerts
@@ -83,11 +85,15 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     /** 이 동네에 내린 특보. 예비특보도 든다 */ var alerts by mutableStateOf<List<Alert>>(emptyList()); private set
     /** 단기예보 뒤로 열흘까지 */ var farDays by mutableStateOf<List<FarDay>>(emptyList()); private set
     /** 활용신청이 아직인 덤. 없어도 날씨는 나온다 */ var wanting by mutableStateOf<List<String>>(emptyList()); private set
-    private var triedAlert: LocalDateTime? = null; private var baseFar: LocalDateTime? = null; private var triedFar: LocalDateTime? = null; private var area: Pair<Spot, String>? = null
+    private var triedAlert: LocalDateTime? = null; private var baseFar: LocalDateTime? = null; private var triedFar: LocalDateTime? = null; @Volatile private var area: Pair<Spot, String>? = null
     private var stations: List<Station> = emptyList(); private var ready = false; private var job: Job? = null
     private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
     /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
     private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
+    private val scenes: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()) }
+    /** 보고 있는 동네의 풍경 그림. 앱에 든 목록에서만 찾는다 */
+    suspend fun scene(): Scene? { val p = spot ?: return null; return withContext(Dispatchers.IO) { scenes.at(areaOf(p)) } }
+    private fun areaOf(p: Spot): String = area?.takeIf { it.first == p }?.second ?: dongs.minBy { apart(p.lat, p.lon, it.lat, it.lon) }.area.also { area = p to it }
     /** 잰 자리와 볼 자리 사이(km) */
     val far: Double? get() = station?.let { a -> spot?.let { b -> apart(b.lat, b.lon, a.lat, a.lon) } }
 
@@ -188,7 +194,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     /** 특보와 중기예보. 신청하지 않았거나 받지 못해도 나머지 날씨는 그대로다 */
     private suspend fun extras(p: Spot, at: LocalDateTime) {
         if (triedAlert.old(20)) { triedAlert = at
-            try { val l = withContext(Dispatchers.IO) { val a = area?.takeIf { it.first == p } ?: (p to dongs.minBy { apart(p.lat, p.lon, it.lat, it.lon) }.area).also { area = it }; Kma.alerts(ask("api/typ01/url/wrn_now_data_new.php", "fe=f&tm=&disp=0&help=0", key())).at(a.second) }; if (spot == p) alerts = l; wanting = wanting - ALERT
+            try { val l = withContext(Dispatchers.IO) { val a = areaOf(p); Kma.alerts(ask("api/typ01/url/wrn_now_data_new.php", "fe=f&tm=&disp=0&help=0", key())).at(a) }; if (spot == p) alerts = l; wanting = wanting - ALERT
             } catch (e: IOException) { if (e is KmaNo && e.code in 401..403) { wanting = (wanting + ALERT).distinct(); alerts = emptyList(); triedAlert = at.plusHours(3) } } }
         val b = Kma.farBase(at); if (baseFar == b || !triedFar.old(10)) return; triedFar = at
         val t = "pageNo=1&numOfRows=10&dataType=JSON&tmFc=${Kma.text(b)}&regId="; val zones = stations.filter { it.zone.isNotEmpty() }.sortedBy { apart(p.lat, p.lon, it.lat, it.lon) }.map { it.zone }.distinct().take(3); var what = FAR_HEAT

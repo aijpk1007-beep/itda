@@ -1,0 +1,39 @@
+package kr.itda.core
+
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import kotlin.math.PI
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.tan
+
+/** 하늘에 뜬 것 하나. [alt]는 지평선에서 잰 높이(도), [x]는 뜰 때 0, 가장 높을 때 .5, 질 때 1이다 */
+data class Orb(val alt: Double, val x: Double)
+/** 해와 달의 자리. [phase]는 해에서 달까지의 각(도)이다. 0은 안 보이는 달, 90은 상현, 180은 보름, 270은 하현 */
+data class Heavens(val sun: Orb, val moon: Orb, val phase: Double) {
+    /** 밤의 짙기 0에서 1 */ val night: Double get() = (-sun.alt / 9).coerceIn(0.0, 1.0)
+    /** 해가 뜨고 질 때의 노을 0에서 1 */ val dusk: Double get() = (1 - kotlin.math.abs(sun.alt - 1) / 8.5).coerceIn(0.0, 1.0)
+}
+
+/** 날짜와 시각, 자리만으로 셈한다(우리나라 시각). 풍경에 그리는 만큼만 정확하다: 해는 .1도, 달은 1도 안쪽 */
+fun heavens(at: LocalDateTime, lat: Double, lon: Double): Heavens {
+    val rad = PI / 180; val d = at.toEpochSecond(ZoneOffset.ofHours(9)) / 86400.0 - 10957.5; val tilt = 23.4397 * rad; val g = (357.5291 + .98560028 * d) * rad
+    val sun = g + (1.9148 * sin(g) + .02 * sin(2 * g) + 102.9372 + 180) * rad
+    val m = (134.963 + 13.064993 * d) * rad; val f = (93.272 + 13.22935 * d) * rad; val moon = (218.316 + 13.176396 * d) * rad + 6.289 * rad * sin(m); val up = 5.128 * rad * sin(f)
+    fun orb(l: Double, b: Double): Orb { val dec = asin(sin(b) * cos(tilt) + cos(b) * sin(tilt) * sin(l)); val ra = atan2(sin(l) * cos(tilt) - tan(b) * sin(tilt), cos(l)); val h0 = (280.16 + 360.9856235 * d + lon) * rad - ra; val h = atan2(sin(h0), cos(h0)); val p = lat * rad
+        return Orb(asin(sin(p) * sin(dec) + cos(p) * cos(dec) * cos(h)) / rad, .5 + h / (2 * acos((-tan(p) * tan(dec)).coerceIn(-1.0, 1.0)) + .06)) }
+    return Heavens(orb(sun, 0.0), orb(moon, up), (((moon - sun) / rad) % 360 + 360) % 360)
+}
+
+/**
+ * 풍경 그림 하나. [area]는 '경남 양산시'처럼 동네 목록의 이름, [line]은 땅이나 물이 시작하는 높이(0에서 1), [water]면 물에 해와 달이 비친다.
+ * [lights]는 밤에 불이 켜지는 네모다. 왼쪽, 위, 폭, 높이, 개수
+ */
+data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>)
+fun readScenes(text: String): List<Scene> = text.lineSequence().filter { it.isNotBlank() && it[0] != '!' }.map { l -> val c = l.split('|')
+    Scene(c[0], c[1], c[2].toFloat(), c[3] == "1", c.getOrElse(4) { "" }.split(';').filter { it.isNotBlank() }.map { b -> b.split(',').map { it.toFloat() } }) }.toList()
+/** 그 동네의 그림. 구, 시군, 시도 차례로 찾고 없으면 목록의 첫 그림이다 */
+fun List<Scene>.at(area: String): Scene? { val w = area.split(' '); return (w.size downTo 1).firstNotNullOfOrNull { n -> val a = w.take(n).joinToString(" "); firstOrNull { it.area == a } } ?: firstOrNull() }

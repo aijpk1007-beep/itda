@@ -11,6 +11,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,18 +67,34 @@ internal fun weatherNow(s: CalState): WeatherNow? { val w = LocalWeather.current
 @Composable
 private fun WeatherNow.tint(): Color { val p = LocalPalette.current; return if (sky.say == null) p.ink else Color(sky.tint).let { if (p.dark) lerp(it, Color.White, .55f) else it } }
 
-/** Home의 날짜 옆 작은 그림과 온도. 누르면 자세히 */
+/** 보고 있는 동네의 풍경 그림 */
 @Composable
-internal fun WxSpot(s: CalState) {
-    val w = LocalWeather.current ?: return; if (!w.on) return
+internal fun sceneOf(w: Weather): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; LaunchedEffect(w.spot) { it = w.scene() }; return it }
+
+/** Home의 날짜에 쓰는 날씨. 날짜 줄의 그림과 온도, 그 오른쪽에 스미는 풍경이 같은 시계로 움직인다 */
+internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || it !in SKY_SAYS } }
+@Composable
+internal fun homeWx(s: CalState): HomeWx? {
+    val w = LocalWeather.current ?: return null; if (!w.on) return null
     LaunchedEffect(s.now, w.on, w.spot) { w.refresh() }
-    val n = weatherNow(s) ?: return; val big = n.sky.say != null; val clock = wxClock(s.sheet == null)
-    Column(Modifier.widthIn(min = if (big) 98.dp else 78.dp).tap("날씨 자세히") { s.sheet = Sheet.Weather }.semantics(mergeDescendants = true) { contentDescription = "날씨 ${n.sky.label} ${WeatherNow.deg(n.temp)}" }, horizontalAlignment = Alignment.CenterHorizontally) {
-        WxPicture(n.picture, Modifier.size(if (big) 74.dp else 58.dp, if (big) 70.dp else 54.dp), clock)
-        if (big) T(n.sky.say!!, 13.sp, Modifier.padding(top = 1.dp).clearAndSetSemantics {}, n.tint(), FontWeight.Bold, 1)
-        T(WeatherNow.deg(n.temp), 15.sp, Modifier.clearAndSetSemantics {}, weight = FontWeight.Bold, lines = 1, height = 1.2.em)
-    }
+    val n = weatherNow(s) ?: return null; return HomeWx(n, sceneOf(w), wxClock(s.sheet == null))
 }
+/** 날짜 옆의 작은 그림과 온도. 누르면 자세히 */
+@Composable
+internal fun WxSpot(s: CalState, x: HomeWx, modifier: Modifier = Modifier) = Row(modifier.tap("날씨 자세히") { s.sheet = Sheet.Weather }.semantics(mergeDescendants = true) { contentDescription = "날씨 ${x.now.sky.label} ${WeatherNow.deg(x.now.temp)}" }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
+    x.picture?.let { WxPicture(it, Modifier.size(31.dp), x.clock) }; OnScene(WeatherNow.deg(x.now.temp), 17.sp, Modifier.clearAndSetSemantics {}, LocalPalette.current.ink, FontWeight.Bold) }
+
+/** 풍경 위에 걸쳐도 읽히게 종이색을 두른 글자 */
+@Composable
+internal fun OnScene(t: String, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier, color: Color, weight: FontWeight = FontWeight.Normal) { val p = LocalPalette.current; val r = with(androidx.compose.ui.platform.LocalDensity.current) { 5.dp.toPx() }
+    @Composable fun one(m: Modifier, sh: androidx.compose.ui.graphics.Shadow?) = Text(t, m, color, size, fontWeight = weight, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(shadow = sh, fontFeatureSettings = "tnum"))
+    Box(modifier) { one(Modifier.clearAndSetSemantics {}, androidx.compose.ui.graphics.Shadow(p.bg, Offset.Zero, r)); one(Modifier, androidx.compose.ui.graphics.Shadow(p.bg, Offset.Zero, r / 2)) } }
+
+/** 종이에 스민 동네 풍경. 가로 3, 세로 1이고 크기는 늘 같다 */
+@Composable
+internal fun HomeScene(x: HomeWx, high: androidx.compose.ui.unit.Dp, modifier: Modifier) = androidx.compose.animation.Crossfade(x.scene, modifier.size(high * 3, high), androidx.compose.animation.core.tween(900), label = "") { sc -> if (sc != null) {
+    val d = androidx.compose.ui.platform.LocalDensity.current; val h = with(d) { high.roundToPx() }; val b = rememberBaked(x.now, sc, h * 3, h, 1f, true); val dark = LocalPalette.current.dark
+    Canvas(Modifier.size(high * 3, high)) { if (b != null) { drawImage(b.base, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = if (dark && x.now.dark.not()) .8f else 1f); alive(b, if (b.moves) x.clock?.value ?: 0f else 0f, true) } } } }
 
 /** 특보 한 줄: 이름, 구역, 시작할 때 */
 @Composable
@@ -94,7 +114,7 @@ internal fun WxAlert(s: CalState, modifier: Modifier = Modifier) { val w = Local
 internal fun ColumnScope.WeatherDetail(s: CalState) {
     val p = LocalPalette.current; val w = LocalWeather.current; val n = weatherNow(s); Title("날씨"); if (w == null || n == null) { Help("아직 받은 날씨가 없어요."); return }
     val clock = wxClock(true)
-    WxStrip(n, w.spot?.name.orEmpty(), clock)
+    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w), clock)
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)).padding(16.dp, 13.dp)) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }
         Text(buildAnnotatedString { n.line.forEach { x -> if (x.strong) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kr.itda.ui.keepWords(x.text)) } else append(kr.itda.ui.keepWords(x.text)) } }, color = p.ink, fontSize = 15.5.sp, lineHeight = 1.5.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
