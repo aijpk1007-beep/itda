@@ -108,9 +108,9 @@ internal fun fitting(room: Dp) = ((room + GAP) / (CELL + GAP)).toInt()
 
 /** 폴더와 `모두 보기`가 있는 제목줄 */
 @Composable
-internal fun StripHead(count: Int, open: Boolean, all: Boolean?, accent: Color, toggle: () -> Unit, spread: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
-    ShelfHead("폴더", count, open, toggle); Spacer(Modifier.weight(1f))
-    if (open && all != null) Box(Modifier.headRow().height(40.dp).tap(onClick = spread).padding(start = 16.dp), Alignment.CenterEnd) { T(if (all) "한 줄로" else "모두 보기", 14.sp, color = accent, weight = FontWeight.SemiBold, lines = 1) }
+internal fun StripHead(count: Int, open: Boolean, all: Boolean?, accent: Color, toggle: () -> Unit, list: Boolean = false, spread: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    ShelfHead("폴더", count, open, toggle, list = list); Spacer(Modifier.weight(1f))
+    if (open && all != null) Box((if (list) Modifier else Modifier.headRow()).height(40.dp).tap(onClick = spread).padding(start = 16.dp), Alignment.CenterEnd) { T(if (all) "한 줄로" else "모두 보기", 14.sp, color = accent, weight = FontWeight.SemiBold, lines = 1) }
 }
 
 /** 폴더 한 줄. 옆으로 밀고, [all]이면 여러 줄로 펼친다. 끌고 있는 것([hold])이 끝에 닿으면 저절로 밀린다 */
@@ -125,7 +125,7 @@ internal fun FolderStrip(list: List<Folder>, count: (Folder) -> String, all: Boo
             .semantics { contentDescription = "폴더 ${f.plainName}, ${count(f)}" }.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             SmallFolder(f.name, f.tint, 58.dp, over = over == f.id || fresh == f.id, accent = accent)
             T(f.plainName, 13.sp, Modifier.padding(top = 5.dp).fillMaxWidth(), weight = FontWeight.Medium, lines = 2, align = TextAlign.Center)
-            Row(Modifier.padding(top = 1.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (f.pinned) Box(Modifier.semantics { contentDescription = "고정한 폴더" }) { Icon(Glyph.UP, 11.dp, accent, 2.6f) }; T(count(f), 12.sp, color = p.mut, lines = 1) }
+            Row(Modifier.padding(top = 1.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { if (f.pinned) Box(Modifier.semantics { contentDescription = "고정한 폴더" }) { Icon(Glyph.UP, 11.dp, accent, 2.6f) }; if (f.favorite) Box(Modifier.semantics { contentDescription = "즐겨찾는 폴더" }) { StarMark(true, 13.dp) }; T(count(f), 12.sp, color = p.mut, lines = 1) }
         }
     }
     if (all) BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -201,27 +201,32 @@ internal fun FindField(value: String, hint: String, modifier: Modifier = Modifie
 /** 이름이 맞는 폴더. 똑같은 것, 그 말로 시작하는 것, 들어 있는 것 차례다 */
 internal fun FolderTree.search(q: String): List<Folder> = q.trim().let { k -> all.filter { it.name.contains(k, true) }.sortedWith(compareBy({ f -> f.plainName.let { if (it.equals(k, true)) 0 else if (it.startsWith(k, true)) 1 else 2 } }, { way(it.id).size }, { it.position })) }
 
-/** 넣을 폴더 고르기. 폴더를 누르면 바로 고르고, 화살표로 안에 들어간다. 새 폴더를 만들어 바로 고를 수도 있다 */
+/** 넣을 폴더 고르기. 폴더를 누르면 바로 고르고, 화살표로 안쪽을 펼친다. 새 폴더를 만들어 바로 고를 수도 있다 */
 @Composable
 internal fun FolderPick(tree: FolderTree, model: NotesModel, viewer: Boolean, now: String?, marks: Boolean, without: (String) -> Boolean = { false }, none: String? = "폴더 없음", pick: (String?) -> Unit) {
-    val p = LocalPalette.current; val context = LocalContext.current; val accent = if (viewer) p.view else p.note
-    var at by rememberSaveable { mutableStateOf<String?>(null) }; var q by rememberSaveable { mutableStateOf("") }; var adding by rememberSaveable { mutableStateOf(false) }
+    val p = LocalPalette.current; val context = LocalContext.current
+    var spread by remember { mutableStateOf(tree.way(now).dropLast(1).map { it.id }.toSet()) }; var into by rememberSaveable { mutableStateOf<String?>(null) }; var q by rememberSaveable { mutableStateOf("") }; var adding by rememberSaveable { mutableStateOf(false) }
     val recent = remember { library(context).recentFolders(viewer) }.mapNotNull { tree[it] }.filter { !without(it.id) }
     fun take(id: String?) { library(context).usedFolder(viewer, id); pick(id) }
     @Composable
-    fun row(f: Folder, sub: String, deep: Boolean) { val n = tree.of(f.id).count { !without(it.id) }
-        FolderRow(f, sub, on = marks && now == f.id, tail = { if (deep && n > 0) Row(Modifier.height(48.dp).tap { at = f.id }.semantics(mergeDescendants = true) { contentDescription = "${f.plainName} 안의 폴더" }.padding(horizontal = 8.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T("안에 $n", 13.sp, color = accent, lines = 1); Icon(Glyph.RIGHT, 13.dp, accent) } }) { take(f.id) } }
+    fun row(f: Folder, sub: String) = FolderRow(f, sub, on = marks && now == f.id) { take(f.id) }
+    @Composable
+    fun branch(f: Folder, deep: Int) {
+        val kids = tree.of(f.id).filter { !without(it.id) }; val open = f.id in spread
+        Row(Modifier.padding(start = 18.dp * minOf(deep, 6)), verticalAlignment = Alignment.CenterVertically) {
+            if (kids.isNotEmpty()) Box(Modifier.size(38.dp, 54.dp).tap { spread = if (open) spread - f.id else spread + f.id }.semantics { contentDescription = "${f.plainName} ${if (open) "접기" else "펼치기"}" }, Alignment.Center) { Icon(if (open) Glyph.DOWN else Glyph.RIGHT, 16.dp, p.mut) } else Spacer(Modifier.width(38.dp))
+            FolderRow(f, "", Modifier.weight(1f), marks && now == f.id, tail = { IconTap(Glyph.ADD, "${f.plainName} 안에 새 폴더", size = 17.dp, box = 44.dp, color = p.mut) { into = f.id; adding = true } }) { take(f.id) }
+        }
+        if (open) for (k in kids) key(k.id) { branch(k, deep + 1) }
+    }
     @Composable fun head(t: String) = T(t, 13.sp, Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp), p.mut, FontWeight.Medium)
     if (tree.all.size > 8) FindField(q, "폴더 이름", Modifier.padding(top = 6.dp)) { q = it }
-    if (q.isNotBlank()) { val l = tree.search(q).filter { !without(it.id) }.take(30); if (l.isEmpty()) head("찾는 폴더가 없어요"); for (f in l) key(f.id) { row(f, tree.path(tree.above(f.id)), false) }; return }
-    if (at == null) {
-        if (none != null) Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(12.dp)).background(if (marks && now == null) p.sf else Color.Transparent).tap { take(null) }.padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.width(34.dp), Alignment.Center) { Icon(Glyph.FOLDER, 22.dp, p.mut) }; T(none, 16.sp, lines = 1) }
-        if (recent.isNotEmpty() && (tree.all.size > 4 || recent.any { tree.above(it.id) != null })) { head("최근에 넣은 폴더"); for (f in recent.take(3)) key(f.id) { row(f, tree.path(tree.above(f.id)), false) }; head("모든 폴더") }
-    } else WayBar(tree, at, "전체") { at = it }
-    if (at != null && !without(at!!)) Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).height(48.dp).clip(RoundedCornerShape(12.dp)).background(if (viewer) p.viewB else p.noteB).tap { take(at) }, Arrangement.Center, Alignment.CenterVertically) { T("여기에 넣기", 15.sp, color = accent, weight = FontWeight.Bold) }
-    for (f in tree.of(at)) if (!without(f.id)) key(f.id) { row(f, "", true) }
-    Row(Modifier.fillMaxWidth().height(54.dp).tap { adding = true }.padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.width(34.dp), Alignment.Center) { Icon(Glyph.ADD, 20.dp, p.ink) }; T(if (at == null) "새 폴더" else "'${tree[at]?.plainName}' 안에 새 폴더", 16.sp, lines = 1) }
-    if (adding) NameDialog("폴더 추가", "", { adding = false }) { name -> val f = newFolder(tree, name, at, viewer); model.shelve(ShelfPlan(listOf(f), viewer = viewer)) { take(f.id) } }
+    if (q.isNotBlank()) { val l = tree.search(q).filter { !without(it.id) }.take(30); if (l.isEmpty()) head("찾는 폴더가 없어요"); for (f in l) key(f.id) { row(f, tree.path(tree.above(f.id))) }; return }
+    if (none != null) Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(12.dp)).background(if (marks && now == null) p.sf else Color.Transparent).tap { take(null) }.padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.width(34.dp), Alignment.Center) { Icon(Glyph.FOLDER, 22.dp, p.mut) }; T(none, 16.sp, lines = 1) }
+    if (recent.isNotEmpty() && (tree.all.size > 4 || recent.any { tree.above(it.id) != null })) { head("최근에 넣은 폴더"); for (f in recent.take(3)) key("r" + f.id) { row(f, tree.path(tree.above(f.id))) }; head("모든 폴더") }
+    for (f in tree.of(null)) if (!without(f.id)) key(f.id) { branch(f, 0) }
+    Row(Modifier.fillMaxWidth().height(54.dp).tap { into = null; adding = true }.padding(horizontal = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.width(34.dp), Alignment.Center) { Icon(Glyph.ADD, 20.dp, p.ink) }; T("새 폴더", 16.sp, lines = 1) }
+    if (adding) NameDialog("폴더 추가", "", { adding = false }) { name -> val f = newFolder(tree, name, into, viewer); model.shelve(ShelfPlan(listOf(f), viewer = viewer)) { take(f.id) } }
 }
 
 internal fun newFolder(tree: FolderTree, name: String, parent: String?, viewer: Boolean): Folder = tree.room(parent).let { n -> Folder(name = name, color = tree[parent]?.tint?.toArgb() ?: folderColors[n.mod(folderColors.size)].toArgb(), position = n, parentId = parent, viewer = viewer) }
@@ -241,6 +246,7 @@ internal fun FolderMenu(f: Folder, tree: FolderTree, model: NotesModel, inside: 
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { SmallFolder(f.name, f.tint, 58.dp); Column(Modifier.weight(1f)) { T(f.plainName, 19.sp, weight = FontWeight.Bold, lines = 2); tree.above(f.id)?.let { T(tree.path(it), 13.sp, color = LocalPalette.current.mut, lines = 1) } } }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp).horizontalScroll(rememberScrollState())) { folderColors.forEachIndexed { i, c -> ShelfDot(c, f.tint == c, "폴더 색 ${i + 1}") { act("폴더 색을 바꿨어요", ShelfPlan(listOf(f.copy(color = c.toArgb())), viewer = viewer)) } } }
             Group("", *listOfNotNull(Triple(Glyph.FACE, "이모지") { step = "emoji" }, Triple(Glyph.PEN, "이름 바꾸기") { step = "name" }, open?.let { Triple(Glyph.FOLDER, "열기") { close(); it() } },
+                Triple(Glyph.STAR, if (f.favorite) "즐겨찾기 빼기" else "즐겨찾기") { close(); act("'${f.plainName}' 폴더를 즐겨찾기${if (f.favorite) "에서 뺐어요" else "에 넣었어요"}", ShelfPlan(listOf(f.copy(favorite = !f.favorite)), viewer = viewer)) },
                 Triple(Glyph.UP, if (f.pinned) "고정 풀기" else "맨 앞에 고정") { close(); act(if (f.pinned) "'${f.plainName}' 폴더의 고정을 풀었어요" else "'${f.plainName}' 폴더를 맨 앞에 고정했어요", ShelfPlan(listOf(f.copy(pinned = !f.pinned)), viewer = viewer)) }).toTypedArray())
             Spacer(Modifier.height(6.dp))
             WideRow("폴더 들고 옮기기", Glyph.RIGHT) { close(); grab() }

@@ -113,7 +113,7 @@ class PhotoTest {
         c.onNodeWithText("여러 장").performClick(); settle(); tap("예시 1"); tap("예시 2"); c.onNodeWithText("2장 엮음").assertIsDisplayed(); shot("pdn-many")
     }
     @Test fun `표지 사진은 서랍에서 한 장만 고른다`() {
-        val (s, _) = drawer(); c.runOnIdle { s.tab = 2 }; settle(); tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); c.onAllNodesWithText("표지").onLast().performClick(); settle()
+        val (s, _) = drawer(); c.runOnIdle { s.tab = 2 }; settle(); tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); c.onAllNodesWithText("더보기").onLast().performClick(); settle(); c.onAllNodesWithText("표지").onLast().performClick(); settle()
         shot("pc-list"); c.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("사진으로")); settle(); c.onNodeWithText("사진으로").performClick(); settle(); shot("pc-open"); c.onNodeWithText("여러 장").assertDoesNotExist(); tap("예시 3"); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("이 표지로").fetchSemanticsNodes().isNotEmpty() }; shot("pc-cover")
         c.onNodeWithContentDescription("사진 목록").assertDoesNotExist()
     }

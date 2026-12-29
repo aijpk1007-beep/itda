@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -71,7 +72,7 @@ internal fun ShelfView.cells(room: Dp): GridCells = when {
 
 /** 책장 위의 줄. 보기와 정렬은 왼쪽, 거르기는 오른쪽이다 */
 @Composable
-internal fun ShelfBar(view: ShelfView, order: String, up: Boolean, narrowed: Boolean, accent: Color, onView: () -> Unit, onOrder: () -> Unit, onFilter: () -> Unit, inset: Boolean = true, chips: @Composable RowScope.() -> Unit = {}) {
+internal fun ShelfBar(view: ShelfView, order: String, up: Boolean, narrowed: Boolean, accent: Color, onView: () -> Unit, onOrder: () -> Unit, onFilter: () -> Unit, inset: Boolean = true, star: Boolean = false, onStar: () -> Unit = {}, chips: @Composable RowScope.() -> Unit = {}) {
     val p = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = if (inset) 12.dp else 0.dp).offset(x = if (inset) 0.dp else (-8).dp), verticalAlignment = Alignment.CenterVertically) {
         @Composable
@@ -81,6 +82,7 @@ internal fun ShelfBar(view: ShelfView, order: String, up: Boolean, narrowed: Boo
         word(view.label, "보기 방식, 지금은 ${view.label}", true, go = onView)
         word(order, "정렬, $order", false, if (up) " ↑" else "", onOrder)
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 4.dp), Arrangement.spacedBy(6.dp, Alignment.End), Alignment.CenterVertically) { chips() }
+        Box(Modifier.offset(x = if (inset) 6.dp else 22.dp).size(42.dp, 46.dp).toggleable(star, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = androidx.compose.ui.semantics.Role.Checkbox) { onStar() }.semantics { contentDescription = "즐겨찾기만 보기" }, Alignment.Center) { StarMark(star, 21.dp) }
         Box(Modifier.height(46.dp).offset(x = if (inset) 0.dp else 16.dp).tap(onClick = onFilter).padding(horizontal = 8.dp), Alignment.Center) { T("거르기", 15.sp, color = if (narrowed) accent else p.mut, weight = if (narrowed) FontWeight.Bold else FontWeight.Normal) }
     }
 }
@@ -94,13 +96,12 @@ internal fun Modifier.headRow() = layout { m, c -> val box = m.measure(c); layou
 
 /** 폴더와 노트를 나누는 작은 제목. [open]이 있으면 눌러서 접고 편다 */
 @Composable
-internal fun ShelfHead(text: String, count: Int, open: Boolean? = null, toggle: () -> Unit = {}) {
+internal fun ShelfHead(text: String, count: Int, open: Boolean? = null, toggle: () -> Unit = {}, line: Boolean = false, /** 목록은 칸 사이가 좁아서 줄이지 않는다 */ list: Boolean = false) {
     val p = LocalPalette.current
     // 칸 사이가 넓어서 제목은 제 아래 것에 가까이 붙인다
-    Row(Modifier.headRow().height(40.dp).then(if (open == null) Modifier else Modifier.tap(onClick = toggle).semantics(mergeDescendants = true) { contentDescription = if (open) "$text 접기" else "$text $count, 펴기" }), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-        T(text, 14.sp, color = p.mut, weight = FontWeight.Medium, lines = 1)
-        if (open == false) T("$count", 14.sp, color = p.mut, lines = 1)
-        if (open != null) Icon(if (open) Glyph.DOWN else Glyph.RIGHT, 13.dp, p.mut)
+    Row((if (line) Modifier.fillMaxWidth().drawBehind { drawLine(p.ln, androidx.compose.ui.geometry.Offset.Zero, androidx.compose.ui.geometry.Offset(size.width, 0f), 1.dp.toPx()) }.padding(top = 6.dp) else Modifier).then(if (list) Modifier else Modifier.headRow()).height(44.dp).then(if (open == null) Modifier else Modifier.tap(onClick = toggle).semantics(mergeDescendants = true) { contentDescription = if (open) "$text 접기" else "$text $count, 펴기" }), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        T(text, 19.sp, weight = FontWeight.Bold, lines = 1); T("$count", 15.sp, color = p.mut, weight = FontWeight.Medium, lines = 1)
+        if (open != null) Icon(if (open) Glyph.DOWN else Glyph.RIGHT, 15.dp, p.mut)
     }
 }
 

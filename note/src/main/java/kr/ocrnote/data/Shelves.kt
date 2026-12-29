@@ -20,6 +20,11 @@ object NestMigration : Migration(16, 17) {
     }
 }
 
+/** 폴더의 즐겨찾기 */
+object StarMigration : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE Folder ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0")
+}
+
 /**
  * 0.1.18까지는 Note와 Viewer가 폴더를 함께 썼다. 문서가 든 폴더를 Viewer에도 똑같이 하나 만들어 준다.
  * Note의 폴더와 그 안의 것은 건드리지 않는다. [only]가 있으면 그 노트들만 본다(예전 백업을 더할 때)

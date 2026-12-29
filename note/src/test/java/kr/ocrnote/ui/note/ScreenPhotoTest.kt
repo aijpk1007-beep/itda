@@ -1631,9 +1631,9 @@ class ScreenPhotoTest {
         fun row(id: String) = runBlocking(Dispatchers.IO) { db.notes().note(id)!! }
         fun until(what: () -> Boolean) = ui.waitUntil(10000) { ui.waitForIdle(); what() }
         until { ui.onAllNodesWithText("독서").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithContentDescription("책장 더보기").press(); ui.onNodeWithText("여러 권 고르기").performClick(); ui.waitForIdle()
+        ui.onNodeWithContentDescription("책장 더보기").press(); ui.onNodeWithText("여러 개 고르기").performClick(); ui.waitForIdle()
         ui.onNodeWithText("독서").performClick(); ui.onNodeWithText("일기").performClick()
-        photos("select", "2권")
+        photos("select", "2개 고름")
         ui.onAllNodesWithText("폴더").onLast().performClick(); ui.onAllNodesWithText("업무").onLast().performClick()
         until { row("b0").folderId == "work" && row("b2").folderId == "work" && !model.busy }
         // 폴더로 옮겨도 고친 때는 그대로라서 차례가 바뀌지 않는다
@@ -1646,10 +1646,10 @@ class ScreenPhotoTest {
         // 폴더만 지우면 공책은 남는다
         ui.onNodeWithContentDescription("폴더 업무, 2권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); ui.onNodeWithText("폴더만 지우기").press()
         until { row("b0").folderId == null && !model.busy }; until { ui.onNodeWithText("독서").isDisplayed() }
-        ui.onNodeWithContentDescription("책장 더보기").press(); ui.onNodeWithText("여러 권 고르기").performClick(); ui.waitForIdle()
+        ui.onNodeWithContentDescription("책장 더보기").press(); ui.onNodeWithText("여러 개 고르기").performClick(); ui.waitForIdle()
         ui.onAllNodesWithText("전체").onLast().performClick()
-        ui.onNodeWithText("3권").assertIsDisplayed(); ui.onNodeWithText("휴지통").performClick()
-        ui.onNodeWithText("3권을 휴지통으로 옮길까요?").assertIsDisplayed()
+        ui.onNodeWithText("3개 고름").assertIsDisplayed(); ui.onNodeWithText("휴지통").performClick()
+        until { listOf("b0", "b1", "b2").all { row(it).trashed } }
     }
 
     @Test @Config(qualifiers = "ko-rKR-sw800dp-w1200dp-h800dp-land-mdpi")
@@ -1760,7 +1760,7 @@ class ScreenPhotoTest {
         ui.onNodeWithText("여행").performClick()
         ui.waitUntil(10000) { ui.runOnIdle { model.folder == "trip" } && ui.onAllNodesWithText(note.title)[0].isDisplayed() }
         photos("folder", "거르기")
-        ui.onAllNodesWithText(note.title)[0].performTouchInput { longClick() }
+        ui.onAllNodesWithText(note.title)[0].performTouchInput { longClick() }; ui.waitForIdle(); ui.onAllNodesWithText("더보기").onLast().performClick()
         photos("actions", "보내기")
         ui.onAllNodesWithText("표지").onLast().performClick()
         ui.onNodeWithText("사진으로").assertIsDisplayed()
@@ -2533,7 +2533,7 @@ class ScreenPhotoTest {
             ui.waitForIdle()
             ui.onNodeWithText("내 노트").isDisplayed() && ui.onAllNodesWithText(book.title)[0].isDisplayed()
         }
-        ui.onAllNodesWithText(book.title)[0].performTouchInput { longClick() }
+        ui.onAllNodesWithText(book.title)[0].performTouchInput { longClick() }; ui.waitForIdle(); ui.onAllNodesWithText("더보기").onLast().performClick()
         choose("보내기")
         ui.waitUntil(10000) { ui.onAllNodesWithText("숨긴 층").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("인쇄").assertExists(); dismiss()

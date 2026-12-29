@@ -56,7 +56,7 @@ class OrganizeTest {
             folder("vr", "설비", 0, viewer = true); folder("vm", "매뉴얼", 0, "vr", 3, viewer = true); folder("ve", "시험", 1, color = 4, viewer = true)
         }
         c.setContent { ItdaTheme(dark) { App(s, notes) { s.now } } }; c.runOnIdle { s.tab = tab }
-        until { hasText("폴더") || has("폴더 접기") }; return s
+        until { hasText("폴더") || has("폴더 접기") || has("파일트리") }; return s
     }
     private fun place(id: String) = notes.let { runBlocking(Dispatchers.IO) { it.store.load(id)!!.note } }
     private fun tidy() { tap("책장 더보기"); text("정리하기"); until { has("정리하기 닫기") } }
@@ -130,10 +130,46 @@ class OrganizeTest {
         until { FolderTree(notes.allFolders()).let { t -> notes.allNotes().any { it.shelfId == "vm" && it.folderId == null } } }; tap("정리하기 닫기"); tap("폴더 설비, 문서 1"); tap("폴더 매뉴얼, 문서 1"); shot("fo-viewer-in"); assertTrue(hasText("펌프 매뉴얼"))
     }
 
+    private fun hold(t: String) { c.onAllNodesWithText(t).onFirst().performTouchInput { longClick() }; settle() }
+    @Test fun `별을 누르고 여러 개를 골라 별을 넣고 뺀다`() {
+        val s = open(); fun stars() = notes.allNotes().filter { it.favorite }.map { it.id }.toSet()
+        val was = notes.allNotes().associate { it.id to it.updatedAt }; val first = stars()
+        shot("st-phone"); c.onNodeWithContentDescription("장보기 즐겨찾기").performClick(); until { "o4" in stars() }; assertEquals("즐겨찾기에 넣었어요", s.notice?.text); c.runOnIdle { s.notice!!.undo!!.invoke() }; until { stars() == first }
+        hold("장보기"); text("12월 점검"); shot("st-pick"); assertTrue(hasText("2개 고름")); text("즐겨찾기"); until { stars() == first + setOf("o3", "o4") }; assertEquals(was["o3"], notes.allNotes().single { it.id == "o3" }.updatedAt)
+        hold("장보기"); text("12월 점검"); text("즐겨찾기 빼기"); until { stars() == first }
+        // 폴더에도 별을 단다. 별만 보기에 폴더와 노트가 함께 나온다
+        long("폴더 공부, 1권"); text("즐겨찾기"); until { notes.allFolders().single { it.name == "공부" }.favorite }; c.onNodeWithContentDescription("장보기 즐겨찾기").performClick(); until { "o4" in stars() }; tap("즐겨찾기만 보기"); shot("st-only"); assertTrue(has("폴더 공부, 1권") && hasText("장보기")); assertFalse(hasText("12월 점검"))
+    }
+    /** 동그라미를 누른 채 아래로 훑는다. 되돌아오면 풀린다 */
+    @Test fun `동그라미를 훑어 여러 개를 고른다`() {
+        open(); tap("보기 방식, 지금은 표지"); text("목록"); c.onNodeWithContentDescription("폴더 접기").press(); settle(); hold("12월 점검"); text("12월 점검"); assertTrue(hasText("0개 고름"))
+        fun y(t: String) = c.onAllNodesWithText(t).onFirst().fetchSemanticsNode().boundsInRoot.center.y
+        val x = 34 * c.density.density; val a = y("12월 점검"); val b = y("장보기"); assertTrue("$a $b", a < b)
+        c.onAllNodes(isRoot()).onFirst().performTouchInput { down(androidx.compose.ui.geometry.Offset(x, a)); for (i in 1..12) { advanceEventTime(16); moveTo(androidx.compose.ui.geometry.Offset(x, a + (b - a) * i / 12)) } }; settle(); shot("st-sweep"); assertTrue(hasText("2개 고름"))
+        c.onAllNodes(isRoot()).onFirst().performTouchInput { for (i in 1..12) { advanceEventTime(16); moveTo(androidx.compose.ui.geometry.Offset(x, b + (a - b) * i / 12)) }; up() }; settle(); assertTrue(hasText("1개 고름"))
+        text("전체"); text("폴더"); shot("st-move"); tap("업무 펼치기"); text("점검"); until { notes.allNotes().single { it.id == "o4" }.folderId == "k" }
+    }
+    @Test fun `휴대폰은 파일트리가 밀려 나온다`() {
+        open(); tap("파일트리 열기"); shot("tr-drawer"); tap("업무 펼치기"); shot("tr-drawer-open"); tap("파일트리 점검, 3개"); assertEquals("k", notes.folder); assertFalse(has("파일트리"))
+        tap("파일트리 열기"); tap("휴지통, 0개"); assertTrue(hasText("휴지통이 비었습니다."))
+    }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `넓은 화면은 파일트리가 옆에 있고 여러 개를 끌어 넣는다`() {
+        open(); shot("tr-wide"); assertTrue(has("파일트리")); assertFalse(has("폴더 접기")); hold("장보기"); text("12월 점검"); assertTrue(hasText("2개 고름"))
+        val to = c.onNodeWithContentDescription("파일트리 여행, 0개").fetchSemanticsNode().boundsInRoot.center; val from = c.onAllNodesWithText("장보기").onFirst().fetchSemanticsNode().boundsInRoot.center
+        c.mainClock.autoAdvance = false; val root = c.onAllNodes(isRoot()).onFirst(); root.performTouchInput { down(from) }; c.mainClock.advanceTimeBy(700); root.performTouchInput { for (i in 1..10) { advanceEventTime(16); moveTo(from + (to - from) * (i / 10f)) } }; c.mainClock.advanceTimeBy(200)
+        root.captureRoboImage("build/outputs/roborazzi/tr-drag.png"); root.performTouchInput { up() }; c.mainClock.autoAdvance = true
+        until { notes.allNotes().count { it.folderId == "x0" } == 2 }; tap("파일트리 여행, 2개"); shot("tr-in"); tap("파일트리 접기"); assertFalse(has("파일트리")); shot("tr-shut")
+    }
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-320dpi") fun `Viewer도 똑같이 고르고 별을 단다`() {
+        open(3); shot("tr-viewer"); assertTrue(has("파일트리")); hold("펌프 매뉴얼"); shot("tr-viewer-pick"); text("즐겨찾기"); until { notes.allNotes().single { it.title == "펌프 매뉴얼" }.favorite }
+        tap("즐겨찾기만 보기"); assertTrue(hasText("펌프 매뉴얼")); hold("펌프 매뉴얼"); text("휴지통"); if (hasText("지우기")) text("지우기"); until { notes.allNotes().single { it.title == "펌프 매뉴얼" }.trashed }
+        tap("휴지통, 1개"); shot("tr-viewer-gone"); hold("펌프 매뉴얼"); text("되돌리기"); until { !notes.allNotes().single { it.title == "펌프 매뉴얼" }.trashed }
+    }
+
     private fun pdf(name: String, pages: Int): android.net.Uri { val f = java.io.File(c.activity.cacheDir, "$name.pdf")
         com.tom_roush.pdfbox.pdmodel.PDDocument().use { d -> repeat(pages) { d.addPage(com.tom_roush.pdfbox.pdmodel.PDPage()) }; if (pages > 0) d.save(f) else f.writeText("깨진 파일") }; return android.net.Uri.fromFile(f) }
     @Test fun `PDF 여러 권을 고른 폴더에 넣는다`() {
-        open(3); val r = notes.reader; c.runOnIdle { r.pickedPdfs(listOf(pdf("하나", 2), pdf("둘", 3))) }; settle(); shot("fo-import"); tap("설비 안의 폴더"); shot("fo-import-in"); text("매뉴얼")
+        open(3); val r = notes.reader; c.runOnIdle { r.pickedPdfs(listOf(pdf("하나", 2), pdf("둘", 3))) }; settle(); shot("fo-import"); tap("설비 펼치기"); shot("fo-import-in"); text("매뉴얼")
         until { notes.allNotes().count { it.shelfId == "vm" } == 2 }; assertTrue(notes.allNotes().filter { it.shelfId == "vm" }.all { it.folderId == null })
         c.runOnIdle { r.folder = "vm" }; settle(); shot("fo-import-done"); assertTrue(hasText("3쪽"))
         // 깨진 파일이 섞여도 나머지는 들어가고, 다음에는 방금 넣은 폴더가 먼저 나온다

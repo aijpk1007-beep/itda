@@ -179,7 +179,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
                     *listOfNotNull(outside?.let { o -> Triple(Glyph.TIE, "잇기") { cancel(); o.tie(listOf(Material(note.id, null, 0, note.displayTitle, note.id in pdfs)), null) } },
                         pin?.let { Triple(Glyph.UP, if (pinned) "고정 풀기" else "고정") { it(); cancel() } }).toTypedArray(),
                     Triple(Glyph.COPY, "복제") { model.copyBook(note.id); cancel() }, Triple(Glyph.TRASH, "휴지통") { action = Action.DELETE })
-                Group("더", Triple(Glyph.STAR, if (note.favorite) "즐겨찾기 해제" else "즐겨찾기") { update(note.copy(favorite = !note.favorite)) }, Triple(Glyph.TAG, "태그") { action = Action.TAG },
+                Group("더", Triple(Glyph.STAR, if (note.favorite) "즐겨찾기 해제" else "즐겨찾기") { model.updateAll(listOf(note.copy(favorite = !note.favorite))); cancel() }, Triple(Glyph.TAG, "태그") { action = Action.TAG },
                     Triple(Glyph.SHARE, SEND) { cancel(); model.export.open(note.id) })
             }
         }
@@ -187,7 +187,7 @@ internal fun BookActions(note: Note, folders: List<Folder>, model: NotesModel, p
 }
 
 /** 지우기 전에, 이어진 일정과 날을 알려 준다 */
-private fun places(outside: Outside?, notes: List<Note>): String {
+internal fun places(outside: Outside?, notes: List<Note>): String {
     val l = notes.flatMap { outside?.uses?.invoke(it.id).orEmpty() }.distinct()
     return if (l.isEmpty()) "" else "\n${l.take(3).joinToString(", ")}${if (l.size > 3) " 등 ${l.size}곳" else ""}에 이어져 있어요."
 }
@@ -214,28 +214,25 @@ internal fun BookName(text: String, modifier: Modifier = Modifier, faint: Boolea
 /** 책 한 권. 고르는 중이면 왼쪽 위에 동그라미가 나온다. 메뉴는 꾹 눌러 연다 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookTile(note: Note, model: NotesModel, shelf: StudyShelf, view: ShelfView, textbook: Boolean, first: String?, picked: Boolean?, pinned: Boolean, date: String, modifier: Modifier, open: () -> Unit, menu: () -> Unit) {
+private fun BookTile(note: Note, model: NotesModel, shelf: StudyShelf, view: ShelfView, textbook: Boolean, first: String?, hand: ShelfHand, inside: String?, star: ((Boolean) -> Unit)?, pinned: Boolean, date: String, modifier: Modifier, open: () -> Unit) {
     val p = LocalPalette.current; val list = view == ShelfView.LIST; val big = view == ShelfView.BIG
     val tags = note.tagNames.lines().filter(String::isNotBlank)
     val beside = shelf.tabs[note.id].orEmpty().size
     val none = note.plainTitle.isBlank(); val name = note.plainTitle.ifBlank { first ?: "제목 없음" }
-    val more = listOfNotNull("문서".takeIf { textbook }, "노트 $beside".takeIf { beside > 0 })
+    val picked = hand.picked?.contains(note.id); val more = listOfNotNull(inside, "문서".takeIf { textbook }, "노트 $beside".takeIf { beside > 0 })
     @Composable
-    fun mark(small: Boolean) = Box(Modifier.padding(if (small) 3.dp else 7.dp).size(if (small) 22.dp else 26.dp).clip(CircleShape).background(if (picked == true) p.note else p.sf.copy(alpha = .85f)).border(1.dp, if (picked == true) p.note else p.mut, CircleShape), Alignment.Center) {
-        if (picked == true) Icon(Glyph.OK, 15.dp, p.onAccent, 2.4f)
-    }
-    @Composable
-    fun signs() { if (pinned) Pinned(); if (note.favorite) Box(Modifier.semantics { contentDescription = "즐겨찾기" }) { Icon(Glyph.STAR, 13.dp, p.note, 2.4f) } }
-    val press = modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = open).semantics { if (picked != null) selected = picked; onLongClick("메뉴") { menu(); true } }
-    if (list) Row(press.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Box(Modifier.width(42.dp), Alignment.Center) { SmallFace(note, model, textbook, Modifier.width(38.dp)); if (picked != null) mark(true) }
+    fun signs() { if (pinned) Pinned() }
+    val press = modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = open).semantics { if (picked != null) selected = picked }
+    if (list) Row(press.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 6.dp), Arrangement.spacedBy(if (star == null) 14.dp else 10.dp), Alignment.CenterVertically) {
+        if (picked != null) Box(Modifier.size(34.dp, 48.dp), Alignment.Center) { ShelfTick(picked, p.note) }
+        Box(Modifier.width(42.dp), Alignment.Center) { SmallFace(note, model, textbook, Modifier.width(38.dp)) }
         Column(Modifier.weight(1f)) {
             T((if (note.emoji.isEmpty()) "" else note.emoji + " ") + name, 16.sp, Modifier.semantics { contentDescription = note.displayTitle }, if (none) p.mut else p.ink, if (none) FontWeight.Normal else FontWeight.SemiBold, 2)
             (more + tags.map { "#$it" }).takeIf { it.isNotEmpty() }?.let { T(it.joinToString(", "), 13.sp, Modifier.padding(top = 1.dp), p.mut, lines = 1) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { signs(); T(date, 13.sp, color = p.mut, lines = 1) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) { signs(); T(date, 13.sp, color = p.mut, lines = 1); star?.let { StarTap(note, false, set = it) } }
     } else Column(press) {
-        Box { if (beside > 0 && !big) BundleCover(note, model, shelf) else BookFace(note, model, textbook, big, Modifier.fillMaxWidth()); if (picked != null) mark(false) }
+        Box { if (beside > 0 && !big) BundleCover(note, model, shelf) else BookFace(note, model, textbook, big, Modifier.fillMaxWidth()); CoverMarks(hand, note, p.note, star) }
         ShelfLabel(if (note.showsPage(textbook, big) && !note.white(textbook) && note.emoji.isNotEmpty()) "${note.emoji} $name" else name, none, note.displayTitle) { signs(); T((listOf(date) + more).joinToString(", "), 12.sp, color = p.mut, lines = 1) }
     }
 }
@@ -246,7 +243,7 @@ private fun Pinned() = Box(Modifier.semantics { contentDescription = "맨 위에
 /** 정렬. [down]이면 최근이나 큰 것부터다 */
 private enum class Order(val label: String, val down: Boolean) { MODIFIED("최신순", true), OPENED("최근에 연 순", true), CREATED("만든 날짜순", true), TITLE("이름순", false) }
 private enum class Shown(val label: String) { ALL("모두"), NOTE("노트"), BOOK("문서") }
-private enum class Up { MAKE, VIEW, SORT, FILTER, MORE, MOVE }
+private enum class Up { MAKE, VIEW, SORT, FILTER, MORE }
 
 @Composable
 internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit) {
@@ -313,23 +310,23 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     fun sort(o: Order) { turned = o == order && !turned; order = o; prefs.edit().putString("order.$where", o.name).putBoolean("turned.$where", turned).apply() }
     var pins by remember { mutableStateOf(prefs.getStringSet("pins", null).orEmpty().toSet()) }
     fun pin(id: String) { pins = if (id in pins) pins - id else pins + id; prefs.edit().putStringSet("pins", pins).apply() }
-    // 고르는 중이 아니면 null
-    var picked by remember { mutableStateOf<Set<String>?>(null) }
+    val hand = remember { ShelfHand() }; var drawer by rememberSaveable { mutableStateOf(false) }; var treeSide by remember { mutableStateOf(treeOpen(prefs)) }
     var up by rememberSaveable { mutableStateOf<Up?>(null) }
     var addingTag by rememberSaveable { mutableStateOf(false) }
     var addingFolder by rememberSaveable { mutableStateOf(false) }
     var folderMenu by rememberSaveable { mutableStateOf<String?>(null) }
-    var throwing by remember { mutableStateOf(false) }
     val narrowed = tag != null || star || kind != Shown.ALL
     val opened = { id: String -> model.views.getLong("$id.opened", 0) }
     // 탭을 떠나면 열어 둔 창과 거르기를 접는다. 책장은 그대로 남아 있다
     val shown = kr.itda.ui.LocalShown.current
-    if (!shown) SideEffect { up = null; picked = null; addingTag = false; addingFolder = false; folderMenu = null; target = null; throwing = false; trash = false; star = false; tag = null; kind = Shown.ALL }
-    val rows = remember(shown, all, folders, folderId, star, tag, trash, kind, pdfs, order, turned, pins) {
+    if (!shown) SideEffect { up = null; hand.reset(); drawer = false; addingTag = false; addingFolder = false; folderMenu = null; target = null; trash = false; star = false; tag = null; kind = Shown.ALL }
+    // 옆에 파일트리가 있으면 폴더 그림 줄이 없으니 모두에는 폴더 안의 것도 놓는다
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current; var wide by remember { mutableStateOf(narrow.screenWidthDp.dp >= TREE_ROOM) }; val side = wide && treeSide
+    val rows = remember(shown, all, folders, folderId, star, tag, trash, kind, pdfs, order, turned, pins, side) {
         val ids = pdfs.toSet(); val known = folders.mapTo(HashSet()) { it.id }
         val found = all.filter { n ->
             // 첫 화면에는 폴더에 넣지 않은 것만 놓는다. 거르는 동안에는 폴더 안의 것도 함께 찾는다
-            if (trash) n.trashed else !n.trashed && n.formId == null && (if (folderId != null) (if (narrowed) tree.within(n.folderId, folderId) else n.folderId == folderId) else narrowed || n.folderId == null || n.folderId !in known) && (!star || n.favorite) && (tag == null || tag in n.tagNames.lines()) &&
+            if (trash) n.trashed else !n.trashed && n.formId == null && (if (folderId != null) (if (narrowed) tree.within(n.folderId, folderId) else n.folderId == folderId) else narrowed || side || n.folderId == null || n.folderId !in known) && (!star || n.favorite) && (tag == null || tag in n.tagNames.lines()) &&
                 when (kind) { Shown.ALL -> true; Shown.NOTE -> n.id !in ids; Shown.BOOK -> n.id in ids }
         }
         val up = when (order) { Order.MODIFIED -> found.sortedBy { it.updatedAt }; Order.OPENED -> found.sortedBy { opened(it.id) }; Order.CREATED -> found.sortedBy { it.createdAt }; Order.TITLE -> found.sortedWith(compareBy(naturalNames) { it.plainTitle.ifBlank { "제목 없음" } }) }
@@ -337,18 +334,14 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     }
     val inside = tree[folderId]; val outer = tree.above(folderId)
     LaunchedEffect(shelved, folderId) { if (shelved != null && folderId != null && folderId !in tree) model.enter(null) }
-    BackHandler(picked != null || trash || narrowed || folderId != null) {
-        when { picked != null -> picked = null; trash -> trash = false; narrowed -> { tag = null; star = false; kind = Shown.ALL }; else -> model.enter(outer) }
+    BackHandler(hand.picked != null || trash || narrowed || folderId != null) {
+        when { hand.picked != null -> hand.picked = null; trash -> trash = false; narrowed -> { tag = null; star = false; kind = Shown.ALL }; else -> model.enter(outer) }
     }
     val accent = MaterialTheme.colorScheme.primary
     // 방금 만든 폴더. 보이는 곳까지 옮겨 가고 잠깐 색을 채운다
     var fresh by remember { mutableStateOf<String?>(null) }
     val grid = model.shelf; val top = rememberCoroutineScope()
-    var held by remember { mutableStateOf(false) }
-    // 끌고 있는 책과 그 자리, 폴더가 놓인 자리
-    var drag by remember { mutableStateOf<Pair<Note, Offset>?>(null) }
-    val spots = remember { mutableStateMapOf<String, Rect>() }
-    val haptic = LocalHapticFeedback.current
+    SideEffect { hand.rows = rows.map { it.id }; hand.picked?.let { l -> val live = all.mapTo(HashSet()) { it.id }; if (l.any { it !in live }) hand.picked = l.filterTo(HashSet()) { it in live } } }
     var folded by remember { mutableStateOf(prefs.getBoolean("folders.shut", false)) }
     var spread by remember { mutableStateOf(prefs.getBoolean("folders.all", false)) }
     fun fold(v: Boolean) { folded = v; prefs.edit().putBoolean("folders.shut", v).apply() }
@@ -366,129 +359,104 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
     if (addingTag) NameDialog("새 태그", "", { addingTag = false }) { model.addTag(it.replace('\n', ' ').take(20), accent.toArgb(), tags.size) }
     if (addingFolder) NameDialog("폴더 추가", "", { addingFolder = false }) { fresh = newFolder(tree, it, folderId, false).also(model::addFolder).id; tag = null; star = false; kind = Shown.ALL }
     val act = shelver(model)
-    fun chosen() = all.filter { it.id in picked.orEmpty() }
-    fun many(done: String, change: (Note) -> Note) {
-        val old = chosen(); picked = null
-        model.updateAll(old.map(change)); outside?.say?.invoke(done, null) { model.updateAll(old) }
+    val work = ShelfWork(model, hand, false, tree, outside, act)
+    fun visit(at: String) { drawer = false; hand.picked = null; tag = null; kind = Shown.ALL; trash = at == Twig.GONE; star = at == Twig.STAR; model.enter(at.takeIf { it in tree }) }
+    fun look(note: Note) {
+        // 묶음의 공책을 열면 교재와 나란히 연다.
+        val home = shelf.tabs.entries.find { (id, l) -> id != note.id && l.any { it.member.noteId == note.id } }?.key
+        if (home != null && note.id !in shelf.tabs) {
+            model.views.edit().putString("$home.member", note.id).putBoolean("$home.paired", true).apply()
+            model.open(home)
+        } else if (note.id in pdfs && outside?.read != null) outside.read.invoke(note.id, null, null)
+        else model.open(note.id)
     }
     val allTags = (tags.map { it.name } + books.flatMap { it.tagNames.lines() }).filter(String::isNotBlank).distinct()
 
     val totals = remember(tree, books) { tree.totals(books, false) }
     // 폴더도 노트와 같은 차례로 놓는다. 안에 든 노트 가운데 가장 나중 것을 따른다
-    val shelves = remember(tree, books, folderId, trash, narrowed, order, turned) {
-        if (trash || narrowed) return@remember emptyList()
+    val shelves = remember(tree, books, folderId, trash, narrowed, order, turned, star, tag, kind, side) {
+        if (!trash && star && tag == null && kind == Shown.ALL) return@remember tree.all.filter { it.favorite && (folderId == null || tree.within(it.id, folderId)) }.sortedWith(byName)
+        if (trash || narrowed || side) return@remember emptyList()
         if (order == Order.TITLE) return@remember tree.shown(folderId, byName, turned)
         val last = HashMap<String, Long>(); for (n in books) { val v = when (order) { Order.OPENED -> opened(n.id); Order.CREATED -> n.createdAt; else -> n.updatedAt }; for (f in tree.way(n.folderId)) last[f.id] = maxOf(last[f.id] ?: 0, v) }
         tree.shown(folderId, compareByDescending { if (order == Order.CREATED) it.createdAt else last[it.id] ?: it.createdAt }, turned)
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
-        val broad = maxWidth >= 420.dp
-        fun dropAt(o: Offset) = spots.entries.firstOrNull { (k, r) -> r.contains(o) && (k == OUT || folders.any { it.id == k }) }?.key
-        val over = drag?.let { dropAt(it.second) }
-        fun move(n: Note, to: String?) {
-            if (n.folderId == to) return
-            prefs.usedFolder(false, to); act(tree[to]?.let { "'${it.name}' 폴더에 넣었어요" } ?: "폴더에서 꺼냈어요", ShelfPlan(place = mapOf(n.id to to)))
-        }
+        val broad = maxWidth >= 420.dp; wide = maxWidth >= TREE_ROOM; val space = maxWidth - if (side) TREE_WIDE else 0.dp
+        fun able(k: String) = k == OUT || k in tree
+        val over = hand.over { able(it) }
+        fun drop(ids: Set<String>, at: Offset) { val k = hand.spots.entries.firstOrNull { (k, r) -> r.contains(at) && able(k) }?.key ?: return; work.move(all.filter { it.id in ids }, if (k == OUT) outer else k) }
+        val at = when { trash -> Twig.GONE; star && folderId == null -> Twig.STAR; else -> folderId ?: Twig.ALL }
+        @Composable
+        fun trees(modifier: Modifier, hand: ShelfHand?) = ShelfTree(tree, books, all.count { it.trashed }, at, false, hand, modifier, { visit(it) }) { drawer = false; look(it) }
         var origin by remember { mutableStateOf(Offset.Zero) }
         Column(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
-            Row(Modifier.fillMaxWidth().height(60.dp).padding(start = if (trash || inside != null && !LocalBarBack.current) 4.dp else 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hand.picked != null) PickHead(hand, p.note) else Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconTap(Glyph.TREE, if (side) "파일트리 접기" else "파일트리 열기", size = 24.dp, box = 46.dp, color = if (side) p.note else p.ink) { if (wide) { treeSide = !treeSide; prefs.edit().putBoolean("tree.side", treeSide).apply() } else drawer = true }
                 if (trash) BackTile("책장으로", p.note, p.noteB) { trash = false }
                 else if (inside != null && !LocalBarBack.current) BackTile(tree[outer]?.let { "${it.plainName} 폴더로" } ?: "내 노트로", p.note, p.noteB) { model.enter(outer) }
                 if (inside != null && !trash) Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                     if (broad && outer == null) { T("내 노트", 16.sp, Modifier.tap { model.enter(null) }.padding(vertical = 10.dp), p.mut, lines = 1); T("›", 16.sp, color = p.mut) }
                     T(inside.name, 20.sp, Modifier.weight(1f, false), weight = FontWeight.Bold, lines = 1)
-                } else T(if (trash) "휴지통" else "내 노트", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+                } else T(if (trash) "휴지통" else if (star) "즐겨찾기" else "내 노트", 20.sp, Modifier.weight(1f).padding(start = 6.dp), weight = FontWeight.Bold, lines = 1)
                 if (!trash) {
                     IconTap(Glyph.FIND, "찾기", box = 46.dp) { outside?.find?.invoke() ?: run { searching = true } }
                     IconTap(Glyph.ADD, "추가", size = 24.dp, box = 46.dp) { up = Up.MAKE }
                     IconTap(Glyph.MORE, "책장 더보기", box = 46.dp) { up = Up.MORE }
                 }
             }
-            if (outer != null && !trash) WayBar(tree, folderId, "내 노트", Modifier.padding(horizontal = 10.dp)) { model.enter(it) }
+            Row(Modifier.weight(1f)) {
+            if (side) trees(Modifier.treeEdge(), hand)
+            Column(Modifier.weight(1f)) {
+            if (outer != null && !trash && !side) WayBar(tree, folderId, "내 노트", Modifier.padding(horizontal = 10.dp)) { model.enter(it) }
             if (!trash) Box(Modifier.fillMaxWidth().height(48.dp)) {
-                if (drag != null && folderId != null) Row(Modifier.padding(horizontal = 14.dp).fillMaxSize().onGloballyPositioned { spots[OUT] = it.boundsInRoot() }.clip(RoundedCornerShape(12.dp)).background(if (over == OUT) p.noteB else p.sf).border(1.dp, if (over == OUT) p.note else p.ln, RoundedCornerShape(12.dp)), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    DisposableEffect(Unit) { onDispose { spots.remove(OUT) } }
+                if (hand.drag != null && folderId != null) Row(Modifier.padding(horizontal = 14.dp).fillMaxSize().onGloballyPositioned { hand.spots[OUT] = it.boundsInRoot() }.clip(RoundedCornerShape(12.dp)).background(if (over == OUT) p.noteB else p.sf).border(1.dp, if (over == OUT) p.note else p.ln, RoundedCornerShape(12.dp)), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    DisposableEffect(Unit) { onDispose { hand.spots.remove(OUT) } }
                     Icon(Glyph.UP, 18.dp, p.note); T(tree[outer]?.let { "여기에 놓으면 '${it.plainName}'로 나가요" } ?: "여기에 놓으면 폴더에서 꺼내요", 14.sp, color = p.note)
-                } else ShelfBar(mode, order.label, order.down == turned, narrowed, p.note, { up = Up.VIEW }, { up = Up.SORT }, { up = Up.FILTER }) {
+                } else ShelfBar(mode, order.label, order.down == turned, narrowed, p.note, { up = Up.VIEW }, { up = Up.SORT }, { up = Up.FILTER }, star = star, onStar = { star = !star }) {
                     if (kind != Shown.ALL) Chip(kind.label, true, Glyph.CLOSE) { kind = Shown.ALL }
-                    if (star) Chip("즐겨찾기", true, Glyph.CLOSE) { star = false }
                     tag?.let { Chip("#$it", true, Glyph.CLOSE) { tag = null } }
                 }
             }
             val list = mode == ShelfView.LIST
             key(trash, star, tag, folderId, kind) {
                 // 하나씩 읽히는 대로 놓으면 나중에 온 폴더가 위로 밀려나 숨는다. 다 읽고 한 번에 놓는다
-                if (loaded != null && shelved != null) LazyVerticalGrid(mode.cells(this@BoxWithConstraints.maxWidth), Modifier.fillMaxSize(), grid,
-                    contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, if (picked != null) 100.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 24.dp)) {
+                if (loaded != null && shelved != null) LazyVerticalGrid(mode.cells(space), Modifier.fillMaxSize().shelfSweep(hand, grid, list), grid,
+                    contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, if (hand.picked != null) 110.dp else 40.dp), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalArrangement = Arrangement.spacedBy(if (list) 0.dp else 24.dp)) {
                     if (due.isNotEmpty() && !trash && !narrowed && folderId == null) item(span = { GridItemSpan(maxLineSpan) }) {
                         Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(14.dp)).background(p.sf).tap { reviewing = true }.padding(horizontal = 14.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                             Icon(Glyph.LOOP, 20.dp, p.note); T("오늘 복습 ${due.size}", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold); Icon(Glyph.RIGHT, 18.dp, p.mut)
                         }
                     }
-                    val room = this@BoxWithConstraints.maxWidth - 40.dp
-                    if (shelves.isNotEmpty()) item("folders", { GridItemSpan(maxLineSpan) }) { StripHead(shelves.size, !folded, spread.takeIf { shelves.size > fitting(room) }, p.note, { fold(!folded) }) { spread = !spread; prefs.edit().putBoolean("folders.all", spread).apply() } }
+                    val room = space - 40.dp
+                    if (shelves.isNotEmpty()) item("folders", { GridItemSpan(maxLineSpan) }) { StripHead(shelves.size, !folded, spread.takeIf { shelves.size > fitting(room) }, p.note, { fold(!folded) }, list) { spread = !spread; prefs.edit().putBoolean("folders.all", spread).apply() } }
                     if (shelves.isNotEmpty() && !folded) item("strip", { GridItemSpan(maxLineSpan) }) {
-                        FolderStrip(shelves, { "${totals[it.id] ?: 0}권" }, spread && shelves.size > fitting(room), p.note, over, fresh, spots, { drag?.second }, { if (picked == null) model.enter(it.id) }) { if (picked == null) folderMenu = it.id }
+                        FolderStrip(shelves, { "${totals[it.id] ?: 0}권" }, spread && shelves.size > fitting(room), p.note, over, fresh, hand.spots, { hand.drag?.at }, { if (hand.picked == null) { star = false; model.enter(it.id) } }) { if (hand.picked == null) folderMenu = it.id }
                     }
                     if (rows.isEmpty() && loaded != null && shelves.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(Modifier.fillMaxWidth().padding(top = 36.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
-                            T(if (trash) "휴지통이 비었습니다." else if (books.isEmpty()) "아직 노트가 없습니다." else if (inside != null && !narrowed) "아직 비어 있어요. 첫 화면에서 책을 꾹 눌러 끌어다 넣으세요." else "이 조건에 맞는 노트가 없습니다.", 15.sp, color = p.mut)
+                            T(if (trash) "휴지통이 비었습니다." else if (star) "별을 누르면 여기에 모여요" else if (books.isEmpty()) "아직 노트가 없습니다." else if (inside != null && !narrowed) "아직 비어 있어요. 첫 화면에서 책을 꾹 눌러 끌어다 넣으세요." else "이 조건에 맞는 노트가 없습니다.", 15.sp, color = p.mut)
                             if (!trash && books.isEmpty()) Column(Modifier.size(160.dp, 208.dp).drawBehind { drawRoundRect(p.note, cornerRadius = CornerRadius(16.dp.toPx()), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))) }
                                 .tap { up = Up.MAKE }, Arrangement.spacedBy(8.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Icon(Glyph.ADD, 30.dp, p.note); T("만들기", 16.sp, weight = FontWeight.Bold) }
                         }
                     }
-                    if (shelves.isNotEmpty() && rows.isNotEmpty()) item("notes", { GridItemSpan(maxLineSpan) }) { ShelfHead("노트", rows.size) }
+                    if (rows.isNotEmpty() && !trash) item("notes", { GridItemSpan(maxLineSpan) }) { ShelfHead(if (kind == Shown.BOOK) "문서" else "노트", rows.size, line = shelves.isNotEmpty(), list = list) }
                     items(rows, key = { it.id }) { note ->
-                        var at by remember { mutableStateOf(Offset.Zero) }
-                        val menu = { if (picked == null) target = note.id }
                         val date = when (order) { Order.OPENED -> opened(note.id).takeIf { it > 0 }; Order.CREATED -> note.createdAt; else -> note.updatedAt }?.let { dayName(dayOf(it), LocalDate.now()) } ?: "아직 안 엶"
-                        val current by rememberUpdatedState(note)
-                        // 꾹 누르고 떼면 메뉴, 꾹 누른 채 움직이면 폴더로 끈다
-                        val carry = Modifier.onGloballyPositioned { at = it.positionInRoot() }.pointerInput(note.id, picked != null, trash) {
-                            if (picked != null) return@pointerInput
-                            var way = 0f // 뗄 때 책이 함께 열리지 않게 held로 막는다
-                            detectDragGesturesAfterLongPress({ way = 0f; held = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress); drag = current to at + it }, {
-                                val d = drag; drag = null; held = false
-                                if (way < 12.dp.toPx()) menu() else if (d != null && !trash) dropAt(d.second)?.let { k -> move(d.first, if (k == OUT) outer else k) }
-                            }, { val still = drag != null && way < 12.dp.toPx(); drag = null; held = false; if (still) menu() }) { c, o -> c.consume(); way += o.getDistance(); drag = drag?.let { it.first to it.second + o } }
+                        BookTile(note, model, shelf, mode, note.id in pdfs, firsts[note.id], hand, tree[note.folderId]?.plainName?.takeIf { note.folderId != folderId }, if (trash) null else { on -> work.star(note, on) }, note.id in pins && !trash, date,
+                            Modifier.shelfHold(hand, note, wide, trash, { x, y -> drop(x, y) }).alpha(if (hand.drag?.ids?.contains(note.id) == true) .35f else 1f)) {
+                            when { hand.held -> Unit; hand.picked != null -> hand.tap(note.id); trash -> target = note.id; else -> look(note) }
                         }
-                        BookTile(note, model, shelf, mode, note.id in pdfs, firsts[note.id], picked?.let { note.id in it }, note.id in pins && !trash, date, carry.alpha(if (drag?.first?.id == note.id) .35f else 1f), open = {
-                            val now = picked
-                            when {
-                                held -> Unit
-                                now != null -> picked = if (note.id in now) now - note.id else now + note.id
-                                trash -> target = note.id
-                                else -> {
-                                    // 묶음의 공책을 열면 교재와 나란히 연다.
-                                    val home = shelf.tabs.entries.find { (id, l) -> id != note.id && l.any { it.member.noteId == note.id } }?.key
-                                    if (home != null && note.id !in shelf.tabs) {
-                                        model.views.edit().putString("$home.member", note.id).putBoolean("$home.paired", true).apply()
-                                        model.open(home)
-                                    } else if (note.id in pdfs && outside?.read != null) outside.read.invoke(note.id, null, null)
-                                    else model.open(note.id)
-                                }
-                            }
-                        }, menu = menu)
                     }
                 }
             }
+            } }
         }
-        drag?.let { (n, o) -> Box(Modifier.offset { (o - origin).let { IntOffset((it.x - 34.dp.toPx()).toInt(), (it.y - 60.dp.toPx()).toInt()) } }.width(68.dp).shadow(10.dp, RoundedCornerShape(6.dp))) { SmallFace(n, model, n.id in pdfs, Modifier.fillMaxWidth()) } }
-        picked?.let { now ->
-            Row(Modifier.align(Alignment.BottomCenter).padding(12.dp).widthIn(max = 460.dp).fillMaxWidth().height(58.dp).shadow(8.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(p.sf).padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                T("${now.size}권", 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
-                @Composable
-                fun act(t: String, on: Boolean = now.isNotEmpty(), color: Color = p.ink, go: () -> Unit) = Box(Modifier.height(48.dp).then(if (on) Modifier.tap(onClick = go) else Modifier).padding(horizontal = 9.dp), Alignment.Center) { T(t, 14.sp, color = if (on) color else p.mut.copy(alpha = .5f), weight = if (color != p.ink) FontWeight.Bold else FontWeight.Normal, lines = 1) }
-                act("전체", rows.isNotEmpty()) { picked = if (now.size == rows.size) emptySet() else rows.mapTo(HashSet()) { it.id } }
-                act("폴더") { up = Up.MOVE }
-                act("즐겨찾기") { many("${now.size}권을 즐겨찾기에 넣었어요") { it.copy(favorite = true) } }
-                act("휴지통") { throwing = true }
-                act("완료", true, p.note) { picked = null }
-            }
-        }
+        DragFace(hand, origin, model) { it.id in pdfs }
+        PickBar(work, all, folders, tree, trash) { n, done -> BookActions(n, folders, model, n.id in pins, { pin(n.id) }, cancel = done) }
+        TreeDrawer(drawer && !wide, "노트 찾아가기", { drawer = false }) { trees(Modifier.fillMaxSize(), null) }
     }
-    if (throwing) ConfirmDelete("${picked.orEmpty().size}권을 휴지통으로 옮길까요?" + places(outside, chosen()), { throwing = false }) { throwing = false; many("${picked.orEmpty().size}권을 휴지통으로 옮겼어요") { it.copy(trashed = true) } }
     val shut = { up = null }
     when (up) {
         null -> {}
@@ -513,12 +481,11 @@ internal fun NoteList(model: NotesModel, startReview: Boolean, scan: () -> Unit)
         Up.MORE -> ShelfSheet("책장", shut) {
             val gone = all.count { it.trashed }
             Group("다시 보기", Triple(Glyph.LOOP, if (due.isEmpty()) "복습" else "복습 ${due.size}") { shut(); reviewing = true }, Triple(Glyph.CUT, "발췌 모음") { shut(); cut = true },
-                Triple(Glyph.TRASH, if (gone == 0) "휴지통" else "휴지통 $gone") { shut(); picked = null; trash = true })
+                Triple(Glyph.TRASH, if (gone == 0) "휴지통" else "휴지통 $gone") { shut(); hand.picked = null; trash = true })
             WideRow("정리하기", Glyph.FOLDER) { shut(); model.desk = Tidy(false, folderId) }
-            WideRow("여러 권 고르기", Glyph.RIGHT) { shut(); picked = emptySet() }
+            WideRow("여러 개 고르기", Glyph.RIGHT) { shut(); hand.picked = emptySet() }
             Group("관리", Triple(Glyph.SAVE, "백업과 복원") { shut(); model.backups.page = BackupPage.MENU }, Triple(Glyph.GEAR, "설정") { shut(); settings() })
         }
-        Up.MOVE -> ShelfSheet("폴더로 옮기기", shut) { FolderPick(tree, model, false, null, false) { id -> shut(); val l = picked.orEmpty(); picked = null; act(tree[id]?.let { "${l.size}권을 '${it.name}' 폴더로 옮겼어요" } ?: "${l.size}권을 폴더로 옮겼어요".takeIf { id != null } ?: "${l.size}권을 폴더에서 뺐어요", ShelfPlan(place = l.associateWith { id })) } }
     }
     tree[folderMenu]?.let { f -> FolderMenu(f, tree, model, all.filter { it.folderId == f.id }, false, act, { model.enter(f.id) }, { model.desk = Tidy(false, tree.above(f.id), setOf(f.id)) }) { folderMenu = null } }
     all.find { it.id == target }?.let { n -> BookActions(n, folders, model, n.id in pins, { pin(n.id) }) { target = null } }

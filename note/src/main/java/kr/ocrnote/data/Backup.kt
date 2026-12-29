@@ -168,6 +168,8 @@ fun NoteDatabase.restore(root: File, source: File, replace: Boolean, extra: Back
                         for ((key, default) in info.migrationDefaults(table)) {
                             row.put(key, default ?: JSONObject.NULL)
                         }
+                        // 파일 판을 올리지 않고 더한 것이라 예전 파일에는 없다. 예전 앱은 모르는 것을 지나친다
+                        if (table == "Folder" && !row.has("favorite")) row.put("favorite", 0)
                         // 원본이 없어진 복습은 되돌리지 않는다
                         val target = if (table in reviewed) ids.known(row.getString(if (table == "Review") "id" else "target"), "Excerpt", "Stroke", "Highlight") ?: continue else null
                         val values = keys.map { key ->

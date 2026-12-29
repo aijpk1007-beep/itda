@@ -101,7 +101,7 @@ class ViewerScreenTest {
         fun file(i: android.content.Intent): java.io.File { @Suppress("DEPRECATION") val u = i.getParcelableExtra<android.net.Uri>(android.content.Intent.EXTRA_STREAM)!!; return java.io.File(c.activity.cacheDir, "backup-share").walk().single { it.isFile && it.name == u.lastPathSegment!!.substringAfterLast('/') } }
         var i: android.content.Intent? = null; waitFor { i = i ?: sent(); i != null }; assertEquals("application/pdf", i!!.type)
         val f = file(i!!); assertEquals("소방설비기사 문서.pdf", f.name); com.tom_roush.pdfbox.pdmodel.PDDocument.load(f).use { assertEquals(1, it.numberOfPages) }
-        c.runOnIdle { notes.reader.toHome() }; settle(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); text("보내기"); waitFor { c.onAllNodesWithText("it:da 파일").fetchSemanticsNodes().isNotEmpty() }
+        c.runOnIdle { notes.reader.toHome() }; settle(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); text("더보기"); text("보내기"); waitFor { c.onAllNodesWithText("it:da 파일").fetchSemanticsNodes().isNotEmpty() }
         text("it:da 파일"); shot("v-send-own"); c.onNodeWithText("인쇄").assertDoesNotExist(); text("다른 앱으로"); i = null; waitFor { i = i ?: sent(); i != null }
         val own = file(i!!); assertEquals("펌프 매뉴얼.ocrnote", own.name); java.util.zip.ZipFile(own).use { z -> assertNotNull(z.getEntry("rows.jsonl")) }
     }

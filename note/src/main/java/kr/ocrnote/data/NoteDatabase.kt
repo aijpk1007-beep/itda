@@ -17,6 +17,7 @@ data class Folder(
     @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
     /** Viewer의 폴더. Note의 폴더와 섞이지 않는다 */
     @ColumnInfo(defaultValue = "0") val viewer: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val favorite: Boolean = false,
 )
 
 @Entity(foreignKeys = [ForeignKey(Folder::class, ["id"], ["folderId"], onDelete = ForeignKey.SET_NULL),
@@ -337,7 +338,7 @@ interface NoteDao {
 
 @TypeConverters(InkConverter::class)
 @Database(entities = [Folder::class, Note::class, Page::class, Layer::class, Element::class, Stroke::class, StudyBundle::class, Member::class,
-    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class, TableForm::class], version = 17, exportSchema = true)
+    SearchEntry::class, Tag::class, Excerpt::class, ExcerptTag::class, Review::class, ReviewLog::class, Recording::class, Shortcut::class, Highlight::class, TableForm::class], version = 18, exportSchema = true)
 abstract class NoteDatabase : RoomDatabase() {
     abstract fun notes(): NoteDao
     abstract fun search(): SearchDao

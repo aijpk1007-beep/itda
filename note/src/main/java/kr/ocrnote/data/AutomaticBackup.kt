@@ -12,7 +12,7 @@ const val BACKUP_MIME = "application/vnd.ocrnote"
 
 internal fun Context.notesDatabase() = Room.databaseBuilder(this, NoteDatabase::class.java, "notes.db").addCallback(Journal.notes)
     .addMigrations(PaperMigration(filesDir), FolderMigration, StrokeMigration, TextScaleMigration,
-        PdfMigration, LinkMigration, SearchMigration, PracticeMigration, ReviewMigration, RecordingMigration, FormattingMigration, LibraryMigration, SetMigration, HighlightMigration, TiltMigration, NestMigration).build()
+        PdfMigration, LinkMigration, SearchMigration, PracticeMigration, ReviewMigration, RecordingMigration, FormattingMigration, LibraryMigration, SetMigration, HighlightMigration, TiltMigration, NestMigration, StarMigration).build()
 
 internal fun Context.scheduleBackup(tree: Uri?, days: Int, keep: Int) {
     val work = WorkManager.getInstance(this)

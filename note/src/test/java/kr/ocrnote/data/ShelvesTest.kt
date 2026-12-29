@@ -35,7 +35,7 @@ class ShelvesTest {
             execSQL("INSERT INTO Element(id,layerId,z,type,x,y,w,h,text) VALUES ('t','l',0,'TEXT',0,0,200,60,'글')")
             close()
         }
-        helper.runMigrationsAndValidate("nest", 17, true, NestMigration).close()
+        helper.runMigrationsAndValidate("nest", 18, true, NestMigration, StarMigration).close()
         val db = Room.databaseBuilder(context, NoteDatabase::class.java, "nest").allowMainThreadQueries().build()
         try {
             val note = db.shelves(false); assertEquals(listOf("🧯 업무", "공부", "빈 폴더"), note.of(null).map { it.name })
@@ -88,7 +88,7 @@ class ShelvesTest {
         try {
             val dao = db.notes()
             // 안쪽 폴더가 먼저 저장돼 있어도 된다
-            dao.put(Folder("in", "안", position = 0, parentId = "out", pinned = true)); dao.put(Folder("out", "밖", position = 0)); dao.put(Folder("v", "문서함", position = 0, viewer = true)); dao.put(Folder("no", "상관없음", position = 3))
+            dao.put(Folder("in", "안", position = 0, parentId = "out", pinned = true, favorite = true)); dao.put(Folder("out", "밖", position = 0)); dao.put(Folder("v", "문서함", position = 0, viewer = true)); dao.put(Folder("no", "상관없음", position = 3))
             dao.put(Note("n", folderId = "in", shelfId = "v")); dao.put(Note("m"))
             dao.insert(Page("p", "n", 0, Paper.GRID)); dao.insert(Layer("l", "p")); dao.insert(listOf(Element("t", "l", 0, BlockType.TABLE, 1f, 2f, 3f, 4f, grid = "표")))
             dao.insertStrokes(listOf(Stroke("s", "l", 1, InkTool.PEN, 1, 1f, InkPoints(listOf(InkPoint(1f, 1f), InkPoint(2f, 2f))), cell = "k/1/2"))); dao.put(TableForm("tf", "점검", "표"))
@@ -97,7 +97,7 @@ class ShelvesTest {
             db.backup(root, BackupScope(), file.outputStream()); copy.restore(root, file, true); copy.restore(root, file, false)
             val all = copy.notes().allFolders(); assertEquals(8, all.size); val t = FolderTree(all.filter { !it.viewer })
             val again = runBlocking { copy.notes().books().first() }.single { it.id != "n" && it.folderId != null }
-            assertEquals("밖 › 안", t.path(again.folderId)); assertTrue(again.folderId != "in" && t[again.folderId]!!.pinned); assertEquals("문서함", all.single { it.id == again.shelfId }.name)
+            assertEquals("밖 › 안", t.path(again.folderId)); assertTrue(again.folderId != "in" && t[again.folderId]!!.pinned && t[again.folderId]!!.favorite); assertEquals("문서함", all.single { it.id == again.shelfId }.name)
             val sheet = NoteStore(copy, root).load(again.id)!!.sheets.single(); assertEquals("표", sheet.elements.single().grid); assertEquals("k/1/2", sheet.strokes.single().cell)
             assertEquals(2, runBlocking { copy.notes().tableForms().first() }.size)
             // 0.1.18의 백업
@@ -112,7 +112,7 @@ class ShelvesTest {
             }
 for (replace in listOf(true, false)) copy.restore(root, old, replace)
             val folders = copy.notes().allFolders(); assertEquals(2 to 2, folders.count { it.viewer } to folders.count { !it.viewer })
-            for (n in runBlocking { copy.notes().books().first() }) { assertEquals("교재", folders.single { it.id == n.folderId && !it.viewer }.name); assertEquals("교재", folders.single { it.id == n.shelfId && it.viewer }.name) }
+            assertTrue(folders.none { it.favorite }); for (n in runBlocking { copy.notes().books().first() }) { assertEquals("교재", folders.single { it.id == n.folderId && !it.viewer }.name); assertEquals("교재", folders.single { it.id == n.shelfId && it.viewer }.name) }
         } finally { db.close(); copy.close(); root.deleteRecursively() }
     }
 }

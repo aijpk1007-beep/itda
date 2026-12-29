@@ -51,11 +51,11 @@ class ShelfTest {
         tap("책장 더보기"); shot("sf-more"); dismiss()
         tap("보기 방식, 지금은 표지"); shot("sf-view"); text("목록"); shot("sf-list"); tap("보기 방식, 지금은 목록"); text("크게"); shot("sf-big"); tap("보기 방식, 지금은 크게"); text("표지")
         tap("정렬, 최신순"); shot("sf-sort"); text("이름순"); dismiss(); shot("sf-name"); tap("정렬, 이름순"); text("최신순"); dismiss()
-        tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
+        tap("폴더 공부, 1권"); c.onAllNodesWithText("전기 공부").onFirst().performTouchInput { longClick() }; settle(); shot("sf-pick"); text("더보기"); shot("sf-book"); text("잇기"); settle(); assertTrue("${s.sheet}", s.sheet is kr.itda.ui.cal.Sheet.PlaceBook)
         c.runOnIdle { s.sheet = null }; settle(); tap("뒤로")
         // 휴지통으로 옮기고 되돌린다
-        tap("책장 더보기"); text("여러 권 고르기"); text("펌프 점검표"); text("휴지통"); shot("sf-throw"); text("지우기")
-        c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "1권을 휴지통으로 옮겼어요" && !notes.busy }; settle(); c.onNodeWithText("펌프 점검표").assertDoesNotExist()
+        tap("책장 더보기"); text("여러 개 고르기"); text("펌프 점검표"); text("휴지통"); if (c.onAllNodesWithText("지우기").fetchSemanticsNodes().isNotEmpty()) { shot("sf-throw"); text("지우기") }
+        c.waitUntil(15000) { c.waitForIdle(); s.notice?.text == "1개를 휴지통으로 옮겼어요" && !notes.busy }; settle(); c.onNodeWithText("펌프 점검표").assertDoesNotExist()
         c.runOnIdle { s.notice!!.undo!!.invoke() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("펌프 점검표").fetchSemanticsNodes().isNotEmpty() }
     }
     private fun dismiss() { c.onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Dismiss)).onLast().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.Dismiss); settle() }
@@ -71,8 +71,8 @@ class ShelfTest {
         c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("노트 2쪽").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homeOff = emptySet())) }; settle()
         c.onNodeWithText("노트 2쪽").performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
     }
-    @Test fun `표지를 꾹 눌렀다 떼면 메뉴만 열린다`() {
-        open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long")
+    @Test fun `표지를 꾹 누르면 고르기가 시작되고 메뉴는 더보기에 있다`() {
+        open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long"); c.onNodeWithText("1개 고름").assertExists(); text("더보기")
         c.onNodeWithText("고정").assertExists(); c.onNodeWithText("보내기").assertExists()
     }
 
@@ -83,13 +83,13 @@ class ShelfTest {
         assertEquals("🧯 점심 식사", s.event("e")!!.name)
     }
     @Test fun `이모지를 붙이고 떼고 폴더 색을 바꾼다`() {
-        open(); fun menu() { c.onAllNodesWithText("펌프 점검표", substring = true).onFirst().performTouchInput { longClick() }; settle() }
+        open(); fun menu() { c.onAllNodesWithText("펌프 점검표", substring = true).onFirst().performTouchInput { longClick() }; settle(); text("더보기") }
         fun title() = kotlinx.coroutines.runBlocking { notes.nameOf("form") }
         menu(); text("이모지"); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodes(hasText("🧯")).fetchSemanticsNodes().isNotEmpty() }; shot("em-pick")
         c.onNode(hasSetTextAction()).performTextInput("소화기"); settle(); shot("em-find"); text("🧯"); c.waitUntil(15000) { c.waitForIdle(); title() == "🧯 펌프 점검표" }; settle(); shot("em-shelf")
         // 이름을 바꿔도 이모지는 남고, 떼면 이름만 남는다
         menu(); text("이름"); c.onNode(hasSetTextAction()).performTextReplacement("순찰표"); text("확인"); c.waitUntil(15000) { c.waitForIdle(); title() == "🧯 순찰표" }; settle()
-        c.onAllNodesWithText("순찰표", substring = true).onFirst().performTouchInput { longClick() }; settle(); text("이모지"); text("떼기"); c.waitUntil(15000) { c.waitForIdle(); title() == "순찰표" }; settle()
+        c.onAllNodesWithText("순찰표", substring = true).onFirst().performTouchInput { longClick() }; settle(); text("더보기"); text("이모지"); text("떼기"); c.waitUntil(15000) { c.waitForIdle(); title() == "순찰표" }; settle()
         fun folder() = c.onNodeWithContentDescription("폴더 공부, 1권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick).also { settle() }
         folder(); tap("폴더 색 3"); c.onNodeWithContentDescription("폴더 색 3").assertIsSelected(); text("이모지"); text("📚"); settle(); shot("em-folder"); c.onAllNodesWithText("📚").onFirst().assertExists()
         c.onNodeWithContentDescription("폴더 공부, 1권").assertExists()
@@ -105,6 +105,7 @@ class ShelfTest {
         c.onRoot().performTouchInput { for (i in 1..10) { advanceEventTime(16); moveTo(from + (to - from) * (i / 10f)) } }; c.mainClock.advanceTimeBy(100)
         c.onAllNodes(isRoot()).onFirst().captureRoboImage("build/outputs/roborazzi/sf-drag.png")
         c.onRoot().performTouchInput { up() }; c.mainClock.autoAdvance = true
+        settle();
         c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithContentDescription("폴더 점검, 1권").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("sf-folder")
         c.onNodeWithText("펌프 매뉴얼").assertDoesNotExist(); tap("폴더 점검, 1권"); c.onAllNodesWithText("펌프 매뉴얼").onFirst().assertExists(); shot("sf-inside"); tap("뒤로")
         c.onNodeWithContentDescription("폴더 점검, 1권").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick); settle(); shot("sf-folder-menu"); text("이름 바꾸기")
@@ -144,7 +145,7 @@ class ShelfTest {
         var all = emptyList<kr.ocrnote.data.Note>(); val watch = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch { notes.books.collect { all = it } }; settle()
         fun cover() = kr.ocrnote.core.note.CoverShot.parse(all.first { it.id == "c1" }.cover)!!
         val before = cover()
-        c.onAllNodesWithText("여름 여행").onFirst().performTouchInput { longClick() }; settle(); text("표지"); shot("wh-covers"); text("사진 고치기"); shot("wh-photo-full")
+        c.onAllNodesWithText("여름 여행").onFirst().performTouchInput { longClick() }; settle(); text("더보기"); text("표지"); shot("wh-covers"); text("사진 고치기"); shot("wh-photo-full")
         text("동그라미"); shot("wh-photo-circle"); c.onNodeWithContentDescription("사진에서 온 색").assertIsSelected()
         c.onNodeWithContentDescription("사진 자리").performTouchInput { val m = center; down(0, m - androidx.compose.ui.geometry.Offset(20f, 0f)); down(1, m + androidx.compose.ui.geometry.Offset(20f, 0f)); repeat(10) { i -> updatePointerTo(0, m - androidx.compose.ui.geometry.Offset(20f + 8 * i, 0f)); updatePointerTo(1, m + androidx.compose.ui.geometry.Offset(20f + 8 * i, 0f)); move() }; up(0); up(1) }; settle()
         c.onNodeWithContentDescription("사진 자리").performTouchInput { down(center); repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(-14f, 6f)) }; up() }; settle(); shot("wh-photo-moved")
