@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>새 홈 화면 시안</title>
+<meta name="claude:search" content="it:da 앱의 Home 화면 개편 시안. 안쪽 탭 셋을 없애고 오늘 일정, 이어 하기, 오늘에 이은 것, 할 일, 즐겨찾기를 한 화면에 모은 프로토타입. 지금 홈과 새 홈, 휴대폰과 태블릿, 일정이 있는 날과 없는 날을 바꿔 가며 본다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#dde2f0,#12141a);--pi:light-dark(#292e36,#e8eaf0);--pm:light-dark(#4f586c,#a9b1c2);--ps:light-dark(#fffdf7,#1f232c);--on:light-dark(#4562a5,#a9bdf0);--onk:light-dark(#fff,#131a2c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pi);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+main{max-width:1300px;margin:auto;padding:24px 16px 56px}
+h1{font-size:clamp(27px,6vw,40px);line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:21px;margin:34px 0 6px}p{margin:0;max-width:44em}ul{margin:8px 0 0;padding-left:1.2em;max-width:46em}li{margin:5px 0}.sm{font-size:14px;color:var(--pm);margin-top:12px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}button:focus-visible{outline:3px solid #4b8fd8;outline-offset:-2px}
+.sw{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0}.seg{display:flex;background:var(--ps);border-radius:16px;padding:4px}.seg button{min-height:44px;padding:0 15px;border-radius:12px;font-weight:500;white-space:nowrap}.seg [aria-pressed=true]{background:var(--on);color:var(--onk)}.seg[hidden]{display:none}
+.pan{overflow-x:auto;padding:8px;margin:0 -8px}.dev{position:relative;margin:auto;border-radius:26px;overflow:hidden;box-shadow:0 0 0 7px #23262e}
+#app{position:absolute;top:0;left:0;transform-origin:0 0;background:#fffdf7;color:#292e36;font-size:15px;line-height:1.35;display:flex;flex-direction:column;overflow:hidden;--ac:#4562a5}
+#app svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+#app>img{position:absolute;inset:0;width:100%;height:100%}.hot{position:absolute}
+.bar{display:flex;align-items:center;height:62px;padding:0 10px;gap:8px;flex:none}.bar img{width:42px;height:42px;display:block}.bar .cur{border:2px solid var(--ac);border-radius:13px}.bar i{font-size:23px;margin-left:4px}.sp{flex:1}.ib{width:46px;height:48px;display:grid;place-items:center;flex:none}
+.sc{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 40px;scrollbar-width:none}.sc::-webkit-scrollbar{display:none}
+.two{flex:1;display:flex;min-height:0}.two .sc:first-child{flex:0 0 432px;border-right:1px solid #e3e1da}.two .sc:last-child{padding:0 24px 40px}
+.day{display:flex;gap:14px;align-items:center;margin:6px 0 12px}.day b{font-size:58px;line-height:1;letter-spacing:-.03em}.day span{color:#5b6571;line-height:1.55}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;margin-bottom:12px}.wk button{text-align:center;height:76px;display:flex;flex-direction:column;align-items:center;font-size:13px;color:#5b6571}.wk em{font-style:normal;font-size:17px;color:#292e36;width:34px;height:34px;line-height:34px;border-radius:50%}.wk .t em{background:var(--ac);color:#fff;font-weight:700}.wk .r,.wk .r em{color:#b14456}.wk small{font-size:12.5px;line-height:1.4}.wk .d{color:#3f66ad}.wk .n{color:#b14456}
+.say{font-size:18.5px;line-height:1.55;margin:0 0 14px}
+.mm{display:flex;align-items:center;width:100%;height:50px;border-radius:17px;background:#fff0b8;color:#7b5b0a;padding:0 16px;font:25px/1 "Nanum Pen Script",cursive}.mm svg{margin-left:auto}.ms{display:flex;gap:8px;margin-top:8px;align-items:center;color:#5b6571}.ms span{background:#fff0b8;border-radius:11px;padding:7px 12px;font:22px/1 "Nanum Pen Script",cursive;color:#292e36;white-space:nowrap}
+.h{display:flex;align-items:center;font-size:19px;font-weight:700;height:48px;margin-top:18px}.h small{font-size:14px;font-weight:500;color:#5b6571;margin-left:7px}.h button{margin-left:auto;font-size:14.5px;font-weight:700;color:var(--ac);height:48px;display:flex;align-items:center;gap:3px}
+.e{border-top:1px solid #e6e5de}.e>button{display:flex;align-items:center;width:100%;min-height:54px}.e .tm{width:52px;font-variant-numeric:tabular-nums;font-weight:500;flex:none}.e .br{width:5px;height:28px;border-radius:3px;margin-right:13px;flex:none}.e b{font-weight:600;font-size:16px;flex:1}.e .in{color:#b14456;font-size:13.5px;font-weight:700;margin-right:8px}.e .fl{color:#5b6571;font-size:13.5px;margin-right:8px}.e svg.i{color:#5b6571;transition:transform .15s}.e.o svg.a{transform:rotate(180deg)}
+.st{padding:0 0 10px 70px}.st p{font:22px/1.2 "Nanum Pen Script",cursive;color:#4b5460;margin:0 0 4px}.st button{display:flex;align-items:center;gap:11px;min-height:44px;width:100%}
+.ck{width:22px;height:22px;border-radius:50%;border:1.8px solid #5b6571;flex:none;display:grid;place-items:center;color:#fff}.ck svg{opacity:0}.x .ck{background:#aeb6bf;border-color:#aeb6bf}.x .ck svg{opacity:1}.x .nn{text-decoration:line-through;color:#7b848f}
+.go{display:flex;gap:12px;overflow-x:auto;margin:0 -16px;padding:4px 16px 10px;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}.go::-webkit-scrollbar{display:none}.go>button{flex:0 0 128px;scroll-snap-align:start}.two .go{margin:0 -24px;padding-inline:24px;scroll-padding:24px}.two .sc:last-child>.h:first-child{margin-top:4px}.two .go>button{flex-basis:164px}
+.pv{display:block;height:104px;border-radius:14px;overflow:hidden;border:1px solid #dfe2e6;background:#fff;position:relative}.two .pv{height:134px}.pv svg{width:100%;height:100%;display:block}.pv i{position:absolute;left:7px;bottom:7px;border-radius:8px;padding:2px 8px;font:500 12px/1.5 "Noto Sans KR",sans-serif}.k0{background:#fae8d8;color:#81430f}.k1{background:#ece1f6;color:#64378f}.k2{background:#d9eef2;color:#14606f}
+.go b,.fv b{display:block;font-weight:600;font-size:15px;margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.go small{color:#5b6571;font-size:13px}
+.tb{background:#e5ebf1;border-radius:20px;padding:10px;display:flex;gap:9px}.tb button{flex:1;background:#fff;border-radius:13px;overflow:hidden;height:112px;position:relative}.tb button.y{background:#fff0b8;padding:10px;font:21px/1.25 "Nanum Pen Script",cursive}.tb svg.p{width:100%;height:76px;display:block}.tb span{display:block;padding:0 10px;font-size:13px;font-weight:500;line-height:34px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.two .tb button{height:128px}.two .tb svg.p{height:92px}
+.wy{font-size:13.5px;color:#5b6571;margin:7px 2px 0;max-width:none}
+.td{display:flex;align-items:center;width:100%;min-height:52px;border-top:1px solid #e6e5de;gap:12px}.td .nn{flex:1;font-size:16px}.td small{font-size:13.5px;color:#5b6571}.td.l small{color:#b9501b;font-weight:700}
+.fv{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.two .fv{grid-template-columns:repeat(6,1fr);gap:18px}.fv button{text-align:center}.cv{display:block;aspect-ratio:3/4;border-radius:4px 12px 12px 4px;box-shadow:0 1px 4px #0003;position:relative;overflow:hidden}.cv::before{content:"";position:absolute;inset:0 auto 0 0;width:7%;background:#0002}.fv b{font-size:13.5px}
+.nx{display:flex;align-items:center;min-height:56px;gap:14px;border-top:1px solid #e6e5de;width:100%}.nx em{font-style:normal;font-weight:700;color:var(--ac);width:44px}.nx b{font-weight:600;font-size:16px;flex:1}.nx small{color:#5b6571;font-size:13.5px}
+.ov{position:absolute;inset:0;background:#23262e59;opacity:0;pointer-events:none;transition:opacity .18s;z-index:5}.ov.s{opacity:1;pointer-events:auto}.sh{position:absolute;left:50%;bottom:0;width:min(100%,460px);z-index:6;transform:translate(-50%,102%);visibility:hidden;transition:transform .22s cubic-bezier(.22,1,.36,1);background:#fffdf7;border-radius:26px 26px 0 0;padding:18px 14px 24px}.sh.s{transform:translate(-50%,0);visibility:visible}.sh h3{margin:0 8px 10px;font-size:19px}.mg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mg button{height:76px;border-radius:16px;background:#fff;text-align:center;font-weight:500}.mg svg{margin:0 auto 6px;color:var(--ac)}
+.to{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:7;background:#292e36;color:#fff;border-radius:16px;padding:12px 18px;white-space:nowrap;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s}.to.s{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>새 홈 화면</h1>
+<p>오늘 할 일을 보고, 하던 것을 바로 이어 하는 화면이에요. <b>지금 홈</b>과 바꿔 가며 보세요.</p>
+<div class="sw"><div class="seg" id="s0" role="group" aria-label="홈 모양"><button>지금 홈</button><button>새 홈</button></div><div class="seg" id="s1" role="group" aria-label="기기"><button>휴대폰</button><button>태블릿</button></div><div class="seg" id="s2" role="group" aria-label="날"><button>일정 있는 날</button><button>없는 날</button></div></div>
+<div class="pan"><div class="dev" id="dev"><div id="app"></div></div></div>
+<p class="sm" id="hint" role="status" style="text-align:center;margin-inline:auto"></p>
+<h2>달라지는 것</h2>
+<ul><li><b>안쪽 탭 셋을 없애고 한 화면으로.</b> 아래로 내리기만 하면 다 보여요.</li>
+<li><b>일정은 한 줄씩.</b> 지금은 할 순서와 메모까지 펼쳐져서 길어요. 새 홈에서는 누른 일정만 펼쳐져요.</li>
+<li><b>이어 하기 한 줄.</b> 노트, 문서, 이음판을 최근에 본 순서로 섞어 놓고, 보던 자리에서 열어요.</li>
+<li><b>오늘에 이은 것, 못 끝낸 것</b>은 있을 때만 나와요. 빈칸이나 안내 글은 두지 않아요.</li>
+<li><b>즐겨찾기.</b> 책장에서 별을 누른 노트와 문서가 모여요.</li></ul>
+<h2>자리를 옮기는 것</h2>
+<ul><li><b>책장과 폴더</b>는 Note와 Viewer에 있으니 홈에서는 빼요.</li>
+<li><b>최근에 이은 것, 많이 이어진 노트, 안 이은 노트</b>는 이음 탭으로 옮겨요.</li>
+<li><b>일정, 복무, 자료 더하기</b>는 위의 + 하나로 모아요.</li>
+<li>설정에서 홈에 보일 것을 켜고 끄는 기능은 그대로예요.</li></ul>
+<p class="sm">일정과 노트는 모두 예시예요. 지금 홈은 실제 앱 화면을 찍은 그림이에요.</p>
+</main>
+<script>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)]
+const G={find:'<circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.300 15.300L20.500 20.500"/>',add:'<path d="M12 4.500v15M4.500 12h15"/>',down:'<path d="M5.500 9l6.500 6.500L18.500 9"/>',right:'<path d="M9 5.500l6.500 6.500L9 18.500"/>',ok:'<path d="M5.500 12.500l4.300 4.300L18.500 8"/>',pen:'<path d="M4.500 19.500l1-4L16 5l3 3L8.500 18.500z"/>',sun:'<circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.300 6.300l1.400 1.400M16.300 16.300l1.400 1.400M6.300 17.700l1.400-1.400M16.300 7.700l1.400-1.400"/>',cal:'<rect x="4" y="5.500" width="16" height="14" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',todo:'<circle cx="12" cy="12" r="8"/><path d="M8.500 12.200l2.500 2.500 4.500-5"/>',duty:'<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 8V5h6v3M4 13h16"/>',memo:'<path d="M5 4.500h14V15l-4.500 4.500H5zM14.500 19.500V15H19"/>',note:'<rect x="5" y="3.500" width="14" height="17" rx="2"/><path d="M8.500 3.500v17"/>',tie:'<path d="M9.500 14.500l5-5M10 7l2-2a4.200 4.200 0 0 1 6 6l-2 2M14 17l-2 2a4.200 4.200 0 0 1-6-6l2-2"/>'}
+const I=(n,s=22,c='')=>`<svg class="i ${c}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${G[n]}</svg>`
+const ln=[1,2,3,4,5].map(i=>`<path d="M0 ${i*18}h160" stroke="#dde5ec"/>`).join('')
+const V={ink:`<svg class="p" viewBox="0 0 160 104" preserveAspectRatio="xMinYMin slice">${ln}<text x="14" y="15" font-size="10" fill="#292e36">직렬 회로</text><path d="M14 44q6-10 12 0t12 0 12 0 12 0 12 0 12-1M14 62q6-9 12 0t12 0 12 0 12 0" fill="none" stroke="#2f62c4" stroke-width="2"/><path d="M14 80q6-8 12 0t12 0 12 0" fill="none" stroke="#292e36" stroke-width="2"/></svg>`,
+doc:`<svg class="p" viewBox="0 0 160 104" preserveAspectRatio="xMinYMin slice"><text x="14" y="20" font-size="11" font-weight="700" fill="#292e36">1. 직류회로</text><rect x="14" y="27" width="118" height="9" fill="#ffe58e"/><path d="M14 32h118M14 43h96" stroke="#7b848f" stroke-width="2.500"/><rect x="14" y="52" width="132" height="26" fill="#f1eafa"/><text x="80" y="69" text-anchor="middle" font-size="12" fill="#64378f">V = I × R</text></svg>`,
+map:`<svg class="p" viewBox="0 0 160 104" preserveAspectRatio="xMidYMid slice"><rect width="160" height="104" fill="#eef2f4"/><path d="M58 42C80 42 78 22 100 22M58 42C80 42 78 62 100 62" fill="none" stroke="#1f7384" stroke-width="2"/><rect x="14" y="30" width="46" height="24" rx="5" fill="#bfe0e8"/><rect x="98" y="11" width="46" height="21" rx="5" fill="#fff0b8"/><rect x="98" y="51" width="46" height="21" rx="5" fill="#dcebdf"/></svg>`,
+list:`<svg class="p" viewBox="0 0 160 104" preserveAspectRatio="xMinYMin slice"><path d="M16 18h70" stroke="#292e36" stroke-width="4"/><path d="M34 36h96M34 52h80M34 68h104" stroke="#aab2bb" stroke-width="2.500"/><path d="M16 32h8v8h-8zM16 48h8v8h-8zM16 64h8v8h-8z" fill="none" stroke="#5b6571" stroke-width="1.500"/></svg>`}
+const C=['#9ecbb7','#8fafd8','#e7ce94','#e2adb8','#b9aedd','#e3ae83'],pat=['','radial-gradient(#fff9 2px,#0000 2.500px) 0 0/12px 12px,','repeating-linear-gradient(135deg,#fff4 0 4px,#0000 4px 10px),']
+const EV=[['10:00','전기설비 점검','#5fa07c','20분 뒤','베어링 소리 다시 확인',[['작업 전 확인',1],['차단기 내리기',0],['절연저항 재기',0]]],['12:00','점심 식사','#cf8a52'],['14:00','업무 회의','#6f8fcd','','안건 세 가지 뽑아 가기',[['지난 회의 정리',1],['자료 뽑기',0]]],['19:00','전기 공부','#8d7fd6','','85쪽 병렬부터']]
+const TD=[['점검표 제출','어제 17:00','l',0],['필터 주문','11:00','',0],['소화기 압력 확인','14:00','',0],['장보기','','',0],['택배 받기','9:00','',1]]
+const GO=[['전기 공부','ink',0,'노트','3쪽 쓰는 중'],['소방설비기사 문서','doc',1,'문서','12쪽 보는 중'],['점검 준비','map',2,'이음','카드 6개'],['펌프 점검표','list',1,'문서','1쪽 보는 중'],['업무 회의','ink',0,'노트','어제'],['여행 계획','map',2,'이음','20일']]
+const FV=[['점검 요령',0,0],['펌프 매뉴얼',2,1],['전기 공부',4,2],['연락처',1,0],['회의 양식',3,2],['공구 목록',5,1]]
+let nw=1,tab=0,dv=innerWidth<700?0:1,ev=1,op=new Set,sheet=false
+const head=(t,s='',b='')=>`<div class="h">${t}${s?`<small>${s}</small>`:''}${b}</div>`
+const today=()=>`<div class="day"><b>22</b><span>12월 화요일<br>주간 08:00 – 17:00</span></div><div class="wk">${[['월',21,'',''],['화',22,'주','d'],['수',23,'야','n'],['목',24,'',''],['금',25,'주','d'],['토',26,'야','n'],['일',27,'','']].map(([w,d,k,c])=>`<button class="${d==22?'t':d==25||d==27?'r':''}" data-say="${d}일 하루 카드가 떠요" aria-label="${d}일 ${w}요일">${w}<em>${d}</em><small class="${c}">${k}</small></button>`).join('')}</div>
+<p class="say">${ev?'<b>20분 뒤</b> 전기설비 점검이 있어요. 근무는 <b>7시간 20분</b> 남았어요.':'오늘은 적어 둔 일정이 없어요. 내일은 <b>야간근무</b>예요.'}</p>
+<button class="mm" data-say="메모 쓰는 창이 열려요">메모 적기${I('pen',21)}</button><div class="ms"><span>드라이버 챙기기</span><span>펌프 소음 물어보기</span></div>`
+const plan=()=>ev?head('오늘 일정','4','<button data-say="하루 시간표가 열려요">하루 시간표'+I('right',15)+'</button>')+EV.map((e,i)=>{const f=e[5],o=op.has(i);return `<div class="e${o?' o':''}"><button data-ev="${i}" aria-expanded="${o}"><span class="tm">${e[0]}</span><i class="br" style="background:${e[2]}"></i><b>${e[1]}</b>${e[3]?`<span class="in">${e[3]}</span>`:''}${f?`<span class="fl">${f.filter(x=>x[1]).length}/${f.length}</span>`:''}${f||e[4]?I('down',15,'a'):''}</button>${o?`<div class="st">${e[4]?`<p>${e[4]}</p>`:''}${(f||[]).map((x,j)=>`<button class="${x[1]?'x':''}" data-st="${i},${j}"><span class="ck" style="border-radius:7px">${I('ok',14)}</span><span class="nn">${x[0]}</span></button>`).join('')}</div>`:''}</div>`}).join(''):''
+const cont=()=>head('이어 하기')+`<div class="go">${GO.map(g=>`<button data-say="'${g[0]}'을 보던 자리에서 열어요"><span class="pv">${V[g[1]]}<i class="k${g[2]}">${g[3]}</i></span><b>${g[0]}</b><small>${g[4]}</small></button>`).join('')}</div>`
+const ties=()=>ev?head('오늘에 이은 것','3','<button data-say="오늘의 이음판이 열려요">펼쳐 보기'+I('right',15)+'</button>')+`<div class="tb"><button data-say="'소방설비기사 문서' 2쪽을 열어요">${V.doc}<span>문서 2쪽</span></button><button class="y" data-say="메모를 크게 봐요">지난번 점검<br>2번 차단기 헐거움</button><button data-say="'전기 공부'를 열어요">${V.ink}<span>전기 공부</span></button></div><p class="wy">10:00 전기설비 점검, 19:00 전기 공부</p>`:''
+const todo=()=>{const l=TD.map((t,i)=>[t,i]).sort((a,b)=>a[0][3]-b[0][3]);return head('할 일',TD.filter(t=>!t[3]).length,`<button data-say="할 일을 적는 칸이 열려요" aria-label="할 일 적기" style="padding:0 6px">${I('add',22)}</button>`)+l.map(([t,i])=>`<button class="td ${t[3]?'x':t[2]}" data-td="${i}" aria-pressed="${!!t[3]}"><span class="ck">${I('ok',14)}</span><span class="nn">${t[0]}</span><small>${t[1]}</small></button>`).join('')}
+const fav=()=>head('즐겨찾기')+`<div class="fv">${FV.slice(0,dv?6:4).map(f=>`<button data-say="'${f[0]}' 열기"><span class="cv" style="background:${pat[f[2]]}${C[f[1]]}"></span><b>${f[0]}</b></button>`).join('')}</div>`
+const next=()=>head('다가오는 일정')+[['내일','펌프실 순회','17:30'],['D-3','부산 여행','25일부터 27일까지'],['30일','월 정산','11:00']].map(n=>`<button class="nx" data-say="그날의 하루 카드가 떠요"><em>${n[0]}</em><b>${n[1]}</b><small>${n[2]}</small></button>`).join('')
+const bar=()=>`<div class="bar">${dv?[0,1,2,3,4].map(i=>`<img class="${i?'':'cur'}" src="img/i${i}.png" alt="">`).join('')+'<i>Home</i>':`<img src="img/i0.png" alt=""><i>Home</i>${I('down',15)}`}<span class="sp"></span><span class="ib">${I('find')}</span><button class="ib" data-plus aria-label="더하기">${I('add')}</button><span class="ib">${I('sun')}</span></div>`
+function draw(){const a=$('#app'),y=$$('#app .sc').map(x=>x.scrollTop),gx=$('#app .go')?.scrollLeft
+ if(!nw)a.innerHTML=dv?'<img src="img/ot.webp" alt="지금 태블릿 홈. 왼쪽에 오늘, 오른쪽에 노트와 이음 탭이 있다">':`<img src="img/o${tab}.webp" alt="지금 휴대폰 홈의 ${['오늘','노트','이음'][tab]} 쪽">`+[0,1,2].map(i=>`<button class="hot" data-old="${i}" aria-label="${['오늘','노트','이음'][i]}" style="left:${8+i*49}px;top:62px;width:49px;height:48px"></button>`).join('')
+ else a.innerHTML=bar()+(dv?`<div class="two"><div class="sc">${today()}${plan()}${todo()}</div><div class="sc">${cont()}${ties()}${fav()}${next()}</div></div>`:`<div class="sc">${today()}${plan()}${cont()}${ties()}${todo()}${fav()}${next()}</div>`)+`<div class="ov${sheet?' s':''}" data-x></div><div class="sh${sheet?' s':''}"><h3>더하기</h3><div class="mg">${[['cal','일정'],['todo','할 일'],['duty','복무'],['memo','메모'],['note','새 노트'],['tie','자료']].map(x=>`<button data-say="${x[1]}: 지금 앱에 있는 창이 열려요">${I(x[0])}${x[1]}</button>`).join('')}</div></div><div class="to" role="status"></div>`
+ $$('#app .sc').forEach((x,i)=>x.scrollTop=y[i]||0);if(gx&&$('#app .go'))$('#app .go').scrollLeft=gx
+ ;[nw,dv,ev?0:1].forEach((v,k)=>$$(`#s${k} button`).forEach((b,i)=>b.setAttribute('aria-pressed',i==v)));$('#s2').hidden=!nw
+ const [w,h]=dv?[1280,800]:[390,800],room=$('main').clientWidth-32,k=dv?Math.max(Math.min(room/w,innerHeight*.88/h,1),.55):Math.min(room/w,1);$('#dev').style.width=w*k+'px';$('#dev').style.height=h*k+'px';Object.assign(a.style,{width:w+'px',height:h+'px',transform:`scale(${k})`})
+ $('#hint').textContent=!nw&&!dv?'위쪽의 오늘, 노트, 이음을 눌러 보세요.':dv&&w*k>room+4?'화면이 좁아서 일부만 보여요. 옆으로 밀면 나머지가 보여요.':nw?'위아래로 밀어 보고, 일정과 할 일을 눌러 보세요.':''}
+let tt;$('#app').onclick=e=>{const q=n=>e.target.closest(`[data-${n}]`)?.dataset[n];let v
+ if((v=q('old'))!=null){tab=+v;draw()}else if((v=q('ev'))!=null){v=+v;if(EV[v][4]){op.has(v)?op.delete(v):op.add(v);draw()}}
+ else if(v=q('st')){const[i,j]=v.split(',');EV[i][5][j][1]^=1;draw()}else if((v=q('td'))!=null){TD[v][3]^=1;draw()}
+ else if(q('plus')!=null){sheet=true;draw()}else if(q('x')!=null){sheet=false;draw()}
+ else if(v=q('say')){if(sheet){sheet=false;draw()}const t=$('.to');t.textContent=v.replace(/'(.+)'을/,(m,w)=>{const c=w.charCodeAt(w.length-1)-44032;return `'${w}'${c%28?'을':'를'}`});t.classList.add('s');clearTimeout(tt);tt=setTimeout(()=>$('.to')?.classList.remove('s'),1900)}}
+const top=()=>$$('#app .sc').forEach(x=>x.scrollTop=0)
+$$('#s0 button').forEach((b,i)=>b.onclick=()=>{nw=i;draw()});$$('#s1 button').forEach((b,i)=>b.onclick=()=>{dv=i;draw();top()});$$('#s2 button').forEach((b,i)=>b.onclick=()=>{ev=1-i;draw();top()})
+addEventListener('resize',draw);addEventListener('keydown',e=>{if(e.key=='Escape'&&sheet){sheet=false;draw()}});draw()
+}</script></body></html>
