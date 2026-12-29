@@ -30,11 +30,17 @@ fun heavens(at: LocalDateTime, lat: Double, lon: Double): Heavens {
 
 /**
  * 풍경 그림 하나. [area]는 '경남 양산시'처럼 동네 목록의 이름, [line]은 땅이나 물이 시작하는 높이(0에서 1), [water]면 물에 해와 달이 비친다.
- * [lights]는 밤에 불이 켜지는 네모다. 왼쪽, 위, 폭, 높이, 개수
+ * [lights]는 밤에 불이 켜지는 창 하나하나다. 왼쪽, 위, 폭, 높이. 앞에 있는 것부터 켜진다
  */
-data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>, /** 명소의 자리. 없으면 동네 어디서나 쓴다 */ val lat: Double? = null, val lon: Double? = null, /** 명소가 닿는 거리(km) */ val reach: Double = 2.5)
-fun readScenes(text: String): List<Scene> = text.lineSequence().filter { it.isNotBlank() && it[0] != '!' }.map { l -> val c = l.split('|')
-    Scene(c[0], c[1], c[2].toFloat(), c[3] == "1", c.getOrElse(4) { "" }.split(';').filter { it.isNotBlank() }.map { b -> b.split(',').map { it.toFloat() } }).let { s -> c.getOrNull(5)?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size >= 2 }?.let { s.copy(lat = it[0], lon = it[1], reach = it.getOrElse(2) { s.reach }) } ?: s } }.toList()
+data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>, /** 명소의 자리. 없으면 동네 어디서나 쓴다 */ val lat: Double? = null, val lon: Double? = null, /** 명소가 닿는 거리(km) */ val reach: Double = 2.5,
+    /** 명소 이름 */ val name: String = "", /** 줄지어 선 등 */ val lamps: List<Lamps> = emptyList(), /** 도는 등대의 자리 */ val beam: Pair<Float, Float>? = null, /** 내가 넣은 그림의 파일 이름. 앱에 든 그림이면 null */ val file: String? = null) {
+    /** 시도 */ val region: String get() = area.substringBefore(' ')
+}
+/** 줄지어 선 등. [color]가 없으면 빛이 무지개로 흐른다. [at]은 x, y가 번갈아 든다 */
+data class Lamps(val color: Int?, val at: List<Float>)
+fun readScenes(text: String): List<Scene> = text.lineSequence().filter { it.isNotBlank() && it[0] != '!' }.map { l -> val c = l.split('|'); val row = c.getOrElse(6) { "" }.split('@')
+    Scene(c[0], c[1], c[2].toFloat(), c[3] == "1", c.getOrElse(4) { "" }.split(';').filter { it.isNotBlank() }.map { b -> b.split(',').map { it.toFloat() } }, name = c.getOrElse(7) { "" },
+        lamps = row[0].split(';').filter { ',' in it }.map { b -> val x = b.split(','); Lamps(x[0].toIntOrNull(16), x.drop(1).map { it.toFloat() }) }, beam = row.getOrNull(1)?.split(',')?.mapNotNull { it.toFloatOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }).let { s -> c.getOrNull(5)?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size >= 2 }?.let { s.copy(lat = it[0], lon = it[1], reach = it.getOrElse(2) { s.reach }) } ?: s } }.toList()
 /** 그 동네의 그림. 구, 시군, 시도 차례로 찾고 없으면 목록의 첫 그림이다 */
 fun List<Scene>.at(area: String): Scene? { val w = area.split(' '); return (w.size downTo 1).firstNotNullOfOrNull { n -> val a = w.take(n).joinToString(" "); firstOrNull { it.area == a } } ?: firstOrNull() }
 /**

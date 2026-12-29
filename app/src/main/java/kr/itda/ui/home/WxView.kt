@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -95,7 +96,7 @@ internal fun OnScene(t: String, size: androidx.compose.ui.unit.TextUnit, modifie
 @Composable
 internal fun HomeScene(x: HomeWx, high: androidx.compose.ui.unit.Dp, modifier: Modifier, rise: androidx.compose.ui.unit.Dp = 0.dp) = androidx.compose.animation.Crossfade(x.scene, modifier.size(high * 3, high + rise), androidx.compose.animation.core.tween(900), label = "") { sc -> if (sc != null) {
     val d = androidx.compose.ui.platform.LocalDensity.current; val h = with(d) { high.roundToPx() }; val up = with(d) { rise.roundToPx() }; val b = rememberBaked(x.now, sc, h * 3, h, 1f, true, up); val dark = LocalPalette.current.dark
-    Canvas(Modifier.size(high * 3, high + rise)) { if (b != null) { drawImage(b.base, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = if (dark && x.now.dark.not()) .8f else 1f); alive(b, if (b.moves) x.clock?.value ?: 0f else 0f, true) } } } }
+    Canvas(Modifier.size(high * 3, high + rise).graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)) { if (b != null) { drawImage(b.base, dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()), alpha = if (dark && x.now.dark.not()) .8f else 1f); alive(b, if (b.moves) x.clock?.value ?: 0f else 0f, true, x.now.sky == kr.itda.core.Sky.THUNDER) } } } }
 
 /** 특보 한 줄: 이름, 구역, 시작할 때 */
 @Composable

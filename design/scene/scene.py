@@ -13,7 +13,7 @@ WIDE = {'s_hwarang', 's_ttukseom', 's_kyunghee', 's_museum', 's_olybridge', 's_h
 rows = [l.strip().split('|') for l in open(here / 'scenes.txt') if l.strip() and l[0] != '!']; only = sys.argv[2:]; rows = [r for r in rows if not only or r[0] in only]
 def one(r):
     key, area, line, *more = r
-    x0, x1 = map(int, more[3].split('-')) if len(more) > 3 else (5, 260)
+    x0, x1 = map(int, more[3].split('-')) if len(more) > 3 and more[3] else (5, 260)
     f = src / f'{key}.png'
     if not f.exists(): print('없음', key); return None
     im = Image.open(f).convert('RGB'); assert abs(im.width / im.height - 3) < .02, (key, im.size); im = im.resize((1500, 500), Image.LANCZOS); im.save(out / f'{key}.webp', quality=84, method=6)
@@ -36,4 +36,4 @@ def one(r):
 with multiprocessing.Pool(4) as p: tiles = [x for x in p.map(one, rows) if x]
 sheet = Image.new('RGB', (1800, 300 * ((len(tiles) + 1) // 2)))
 for n, t in enumerate(tiles): sheet.paste(t, (n % 2 * 900, n // 2 * 300))
-sheet.save(src / 'check.png'); (out / 'index.txt').write_text(open(here / 'scenes.txt').read())
+sheet.save(src / 'check.png')  # 이어서 lights.py를 돌려 밤의 빛과 index.txt를 만든다
