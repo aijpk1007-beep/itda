@@ -288,6 +288,7 @@ private fun Head(s: CalState, d: LocalDate) {
         }
         if (d == s.today) WxSpot(s)
     }
+    if (d == s.today) WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
     WeekStrip(s, d, s::card, turned = s::select)
 }
 

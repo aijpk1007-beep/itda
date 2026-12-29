@@ -18,7 +18,7 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 /** 기상청 관측소 하나 */
-data class Station(val id: Int, val lon: Double, val lat: Double, val name: String, val place: String = "") {
+data class Station(val id: Int, val lon: Double, val lat: Double, val name: String, val place: String = "", /** 예보구역 코드 */ val zone: String = "") {
     /** '부산 중구'처럼 짧게 */
     val area: String get() = place.split(' ').filter { it.isNotBlank() }.take(2).mapIndexed { i, w -> if (i == 0) shortCity(w) else w }.joinToString(" ").ifEmpty { name }
 }
@@ -48,6 +48,7 @@ object Kma {
     fun text(t: LocalDateTime): String = t.format(stamp)
     private fun lines(t: String) = t.lineSequence().map { it.trim() }.filter { it.isNotEmpty() && it[0] != '#' && it[0].isDigit() }
     private fun cells(l: String) = l.trimEnd('=', ',', ' ').split(if (',' in l) Regex("\\s*,\\s*") else Regex("\\s+"))
+    private val ZONE = Regex("[12]1[A-H][0-9]{5}")
     /** 재지 못한 자리는 -50보다 작은 수로 온다 */
     private fun num(l: List<String>, i: Int) = l.getOrNull(i)?.toDoubleOrNull()?.takeIf { it > -50 }
 
@@ -57,7 +58,7 @@ object Kma {
         val lon = c.getOrNull(1)?.toDoubleOrNull()?.takeIf { it in 120.0..135.0 } ?: return@mapNotNull null; val lat = c.getOrNull(2)?.toDoubleOrNull()?.takeIf { it in 30.0..44.0 } ?: return@mapNotNull null
         val at = c.indexOfFirst { w -> w.any { it in '가'..'힣' } }; if (at < 0) return@mapNotNull null
         val rest = c.drop(at + 1); val from = rest.indexOfFirst { w -> w.any { it in '가'..'힣' } }
-        Station(id, lon, lat, c[at], if (from < 0) "" else rest.drop(from).filter { w -> w.any { it in '가'..'힣' } }.joinToString(" "))
+        Station(id, lon, lat, c[at], if (from < 0) "" else rest.drop(from).filter { w -> w.any { it in '가'..'힣' } }.joinToString(" "), rest.firstOrNull { ZONE.matches(it) }.orEmpty())
     }.distinctBy { it.id }.toList()
 
     /** 매분 자료: 시각, 지점, 풍향, 풍속, 돌풍 풍향, 돌풍, 10분 풍향, 10분 풍속, 기온, 강수 감지, 15분, 60분, 12시간, 하루 강수, 습도 */

@@ -42,6 +42,7 @@ fun ColumnScope.WeatherSheet(s: CalState) {
         Title("날씨"); Help("Home의 날짜 옆에 지금 온도와 그림을 보여 줘요. 기상청에서 바로 받고, 5km 칸의 번호만 보내요. 켜기 전에는 아무것도 나가지 않아요.")
         Sub("기상청 인증키 받기 (무료)")
         listOf("기상청 API허브에 가입하고 로그인해요.", "아래 네 가지를 찾아 `활용신청`을 눌러요. 바로 승인돼요.", "마이페이지의 인증키를 복사해 여기에 붙여 넣어요.").forEachIndexed { i, t -> Step(i + 1, t) { if (i == 1) listOf(Weather.STATION, Weather.MINUTE, Weather.AHEAD, Weather.NEAR).forEach { T(it, 14.sp, Modifier.padding(top = 3.dp), weight = FontWeight.Bold) } } }
+        Help("같이 신청하면 좋은 것: 특보는 '${Weather.ALERT}', 열흘 예보는 '${Weather.FAR_HEAT}'와 '${Weather.FAR_SKY}'. 없어도 날씨는 나와요.")
         Next("기상청 API허브 열기") { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Weather.HOST)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
         var key by remember { mutableStateOf("") }; Find(key, "인증키 붙여 넣기", slim = true, done = { w.start(key) }) { key = it.trim().take(200) }
         Trouble(); Busy("켜기") { w.start(key) }; Help("인증키는 이 기기에만 잠가 두고 동기화와 백업에 넣지 않아요. 다른 기기에서는 다시 넣어 주세요.")
@@ -59,7 +60,8 @@ fun ColumnScope.WeatherSheet(s: CalState) {
     } else {
         Title("날씨"); Flip("Home에 날씨 보이기", w.on, "Home이 보일 때만 받아요") { if (it) w.resume() else w.stop() }
         if (w.on) { Trouble(); Go("동네", w.spot?.name.orEmpty()) { w.trouble = null; moving = true }
-            val m = w.measured; if (m != null) T("마지막으로 받은 때 ${clock(m.at.hour * 60 + m.at.minute)}, ${w.station?.name} 관측소", 13.sp, Modifier.padding(vertical = 8.dp), p.mut); Next("지금 다시 받기", Glyph.LOOP) { w.again() } }
+            val m = w.measured; if (m != null) T("마지막으로 받은 때 ${clock(m.at.hour * 60 + m.at.minute)}, ${w.station?.name} 관측소", 13.sp, Modifier.padding(vertical = 8.dp), p.mut); Next("지금 다시 받기", Glyph.LOOP) { w.again() }
+            if (w.wanting.isNotEmpty()) { Sub("신청하면 더 나와요"); w.wanting.forEach { T(it, 14.sp, Modifier.padding(top = 3.dp), weight = FontWeight.Bold) }; Help("기상청 API허브에서 같은 이름을 찾아 활용신청을 하고 '지금 다시 받기'를 눌러 주세요. 특보와 열흘 예보에 쓰여요."); Next("기상청 API허브 열기") { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Weather.HOST)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } } }
         Next("인증키 바꾸기") { w.trouble = null; again = true }; Next("인증키와 받은 날씨 지우기", Glyph.TRASH) { w.wipe() }
     }
 }

@@ -43,6 +43,7 @@ import kr.itda.core.DAY_MINUTES
 import kr.itda.core.Holidays
 import kr.itda.core.WeatherNow
 import kr.itda.core.clock
+import kr.itda.core.duration
 import kr.itda.core.sunTimes
 import kr.itda.data.Weather
 import kr.itda.ui.LocalPalette
@@ -75,6 +76,19 @@ internal fun WxSpot(s: CalState) {
     }
 }
 
+/** 특보 한 줄: 이름, 구역, 시작할 때 */
+@Composable
+private fun AlertRow(a: kr.itda.core.Alert, now: java.time.LocalDateTime) { val p = LocalPalette.current; val c = alertTint(a, p.dark)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).background(c.copy(alpha = .12f)).padding(16.dp, 11.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c)); T(a.title, 15.5.sp, color = c, weight = FontWeight.Bold, lines = 1); T(listOfNotNull(a.zone.ifEmpty { null }, a.since(now)).joinToString(" · "), 14.sp, Modifier.weight(1f), p.mut, lines = 2) } }
+private fun alertTint(a: kr.itda.core.Alert, dark: Boolean) = Color(when { a.level >= 3 -> if (dark) 0xFFFF9A8A else 0xFFC0392B; a.level == 2 -> if (dark) 0xFFF2B56B else 0xFFA85E00; else -> if (dark) 0xFFB9C2D0 else 0xFF5B6571 })
+
+/** Home의 특보 한 줄. 주의보와 경보만 보이고, 누르면 날씨 자세히 */
+@Composable
+internal fun WxAlert(s: CalState, modifier: Modifier = Modifier) { val w = LocalWeather.current ?: return; if (!w.on) return; val l = w.alerts.filter { it.level > 1 }; val a = l.firstOrNull() ?: return; val p = LocalPalette.current; val c = alertTint(a, p.dark)
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.copy(alpha = .12f)).tap("날씨 자세히") { s.sheet = Sheet.Weather }.padding(14.dp, 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c)); T(l.joinToString(", ") { it.title }, 15.sp, Modifier.weight(1f, false), c, FontWeight.Bold, 2); T(listOfNotNull(a.zone.ifEmpty { null }, a.since(s.now)).joinToString(" · "), 13.sp, color = p.mut, lines = 1) } }
+
 /** 날씨 자세히: 풍경, 오가는 길의 한 문장, 시간마다, 이번 주 */
 @Composable
 internal fun ColumnScope.WeatherDetail(s: CalState) {
@@ -85,14 +99,15 @@ internal fun ColumnScope.WeatherDetail(s: CalState) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }
         Text(buildAnnotatedString { n.line.forEach { x -> if (x.strong) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kr.itda.ui.keepWords(x.text)) } else append(kr.itda.ui.keepWords(x.text)) } }, color = p.ink, fontSize = 15.5.sp, lineHeight = 1.5.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
     }
+    w.alerts.forEach { a -> AlertRow(a, s.now) }
     @Composable fun Head(t: String) = T(t, 17.sp, Modifier.padding(top = 22.dp, bottom = 10.dp), weight = FontWeight.Bold)
     val hours = n.forecast.hours.filter { it.temp != null && Duration.between(s.now, it.at).toMinutes() > -60 }.take(24)
     if (hours.size > 1) { Head("시간마다"); Hours(s, n, hours) }
-    val days = remember(n) { n.forecast.hours.groupBy { it.at.toLocalDate() }.filter { (d, l) -> d == n.today || d > n.today && l.size >= 4 }.keys.sorted().mapNotNull { d -> n.range(d)?.takeIf { it.low != null && it.high != null } } }
-    if (days.isNotEmpty()) { Head("이번 주"); val low = days.minOf { it.low!! } - 1; val wide = (days.maxOf { it.high!! } + 1 - low).coerceAtLeast(1.0)
-        days.forEach { r -> val h = n.plain(r.day)
+    val days = remember(n) { n.forecast.hours.groupBy { it.at.toLocalDate() }.filter { (d, l) -> d == n.today || d > n.today && l.size >= 4 }.keys.sorted().mapNotNull { d -> n.range(d)?.takeIf { it.low != null && it.high != null } } }.let { l -> l + w.farDays.filter { it.day > (l.lastOrNull()?.day ?: n.today) }.map { kr.itda.core.DayRange(it.day, it.low, it.high) } }
+    if (days.isNotEmpty()) { Head(if (days.size > 7) "열흘" else "이번 주"); val low = days.minOf { it.low!! } - 1; val wide = (days.maxOf { it.high!! } + 1 - low).coerceAtLeast(1.0)
+        days.forEach { r -> val h = n.plain(r.day) ?: w.farDays.firstOrNull { it.day == r.day }?.sky
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                T(if (r.day == n.today) "오늘" else nameOf(r.day), 15.sp, Modifier.width(52.dp), lines = 1); Box(Modifier.size(34.dp, 30.dp), Alignment.Center) { if (h != null) WxPicture(n.plain(h), Modifier.size(30.dp), clock) }
+                Row(Modifier.width(52.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { T(if (r.day == n.today) "오늘" else nameOf(r.day), 15.sp, lines = 1); if (r.day != n.today) T("${r.day.dayOfMonth}", 13.sp, color = p.mut, lines = 1) }; Box(Modifier.size(34.dp, 30.dp), Alignment.Center) { if (h != null) WxPicture(n.plain(h), Modifier.size(30.dp), clock) }
                 T(if (h != null && h.chance > 0) "${h.chance}%" else "", 13.sp, Modifier.width(44.dp), if (p.dark) Color(0xFF9CC4F2) else Color(0xFF3D6BA8), lines = 1)
                 T(WeatherNow.deg(r.low), 15.sp, Modifier.width(38.dp), p.mut, lines = 1, align = androidx.compose.ui.text.style.TextAlign.End)
                 Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(p.ln).drawBehind { val a = ((r.low!! - low) / wide).toFloat() * size.width; val b = ((r.high!! - low) / wide).toFloat() * size.width; drawRoundRect(Brush.horizontalGradient(listOf(Color(0xFF8FAFD8), Color(0xFFE6A866)), a, b), Offset(a, 0f), Size((b - a).coerceAtLeast(size.height), size.height), CornerRadius(size.height / 2)) })
@@ -140,7 +155,9 @@ private fun Hours(s: CalState, n: WeatherNow, l: List<kr.itda.core.Hourly>) {
         // 띠 아래의 이름과 끝나는 시각. 겹칠 만큼 짧으면 이름을 뺀다
         var last = 0.dp
         duty.forEach { (name, a, b) -> val x0 = x(a).coerceAtLeast(14.dp); val x1 = x(b); val ends = x1 < all - 14.dp; val mid = x1.coerceAtLeast(52.dp)
-            val room = (if (ends) mid - 42.dp else all) - x0; if (room > 56.dp && x0 >= last) T(name, 12.sp, Modifier.offset(x0, 159.dp).widthIn(max = room), p.home, FontWeight.Medium, 1)
+            val left = if (a <= s.now && s.now < b) "${duration(Duration.between(s.now, b).toMinutes().toInt())} 남음" else null
+            // 일하는 중이면 남은 시간을 1분마다 고쳐 적는다. 곧 끝나서 자리가 좁으면 퇴근 시각 뒤에 적는다
+            val room = (if (ends) mid - 42.dp else all) - x0; if (left != null && room < 170.dp) T(left, 12.sp, Modifier.offset(mid + 42.dp, 159.dp), p.home, FontWeight.Medium, 1) else if (room > 56.dp && x0 >= last) T(if (left == null) name else "$name · $left", 12.sp, Modifier.offset(x0, 159.dp).widthIn(max = room), p.home, FontWeight.Medium, 1)
             if (ends) { Box(Modifier.offset(mid - 60.dp, 159.dp).width(120.dp), Alignment.Center) { T("${clock(b.hour * 60 + b.minute)} 퇴근", 12.sp, Modifier, p.home, FontWeight.Bold, 1) }; last = mid + 42.dp } }
     }
 }
