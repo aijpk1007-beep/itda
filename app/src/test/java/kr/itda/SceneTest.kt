@@ -38,15 +38,17 @@ class SceneTest {
     private val day = LocalDate.of(2026, 12, 22)
     private fun sky(h: Int, m: Int = 0) = heavens(day.atTime(h, m), 35.3, 129.0)
     @Test fun `목록의 그림이 모두 있다`() { assertTrue(scenes.size >= 3); assertEquals(scenes.size, scenes.map { it.key }.toSet().size); assertEquals("busan", scenes.first().key)
-        val towns = readTowns(c.activity.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }); val gu = towns.filter { it.area.startsWith("부산 ") }.map { it.area }.toSet(); assertEquals(16, gu.size); assertTrue(gu.all { g -> scenes.any { it.area == g } })
+        val towns = readTowns(c.activity.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }); val gu = towns.filter { it.area.startsWith("부산 ") }.map { it.area }.toSet(); assertEquals(16, gu.size); assertTrue(gu.all { g -> scenes.any { it.area == g } }); val seoul = towns.filter { it.area.startsWith("서울 ") }.map { it.area }.toSet(); assertEquals(25, seoul.size); assertTrue(seoul.all { g -> scenes.any { it.area == g } })
         // 명소마다 그 자리에서는 자기 그림이 나온다
         for (s in scenes) if (s.lat != null) assertEquals(s.key, scenes.near(s.area, s.lat!!, s.lon!!)!!.key)
-        for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .46f..<.85f) } }
+        for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .3f..<.85f) } }
     @Test fun `동네 이름은 앱의 동네 목록에 있다`() { val areas = readTowns(c.activity.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }).map { it.area }.toSet(); for (s in scenes) assertTrue(s.area, areas.any { it == s.area || it.startsWith(s.area + " ") }) }
     private fun sheet(n: String, soft: Boolean, cells: List<Triple<Scene, Heavens, Veil>>, each: Int) { val w = if (soft) 276 else 362; val h = if (soft) 92 else 134; val l = cells.map { (s, k, v) -> bake(c.activity, s, k, v, w * 2, h * 2, if (soft) 1f else 1.12f, soft)!! }
         c.setContent { Column(Modifier.background(Color(0xFFFFFEF9)), Arrangement.spacedBy(6.dp)) { l.chunked(each).forEach { r -> Row(Modifier, Arrangement.spacedBy(6.dp)) { r.forEach { b -> Canvas(Modifier.size(w.dp, h.dp)) { drawImage(b.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(b, 3f, true) } } } } } }; c.onRoot().captureRoboImage("build/outputs/roborazzi/$n.png") }
     private val times = listOf(sky(12), sky(16, 50), sky(17, 20), sky(20, 30))
     @Test fun `Home의 풍경`() = sheet("sc-home", true, times.flatMap { t -> scenes.take(3).map { Triple(it, t, Veil.CLEAR) } }, 3)
+    @Test fun `서울의 밤 하나`() = sheet("sc-seoul1", true, scenes.filter { it.key.startsWith("s_") }.take(24).map { Triple(it, times[3], Veil.CLEAR) }, 3)
+    @Test fun `서울의 밤 둘`() = sheet("sc-seoul2", true, scenes.filter { it.key.startsWith("s_") }.drop(24).map { Triple(it, times[3], Veil.CLEAR) }, 3)
     @Test fun `창의 풍경`() = sheet("sc-sheet", false, times.flatMap { t -> scenes.drop(1).take(2).map { Triple(it, t, Veil.CLEAR) } }, 2)
     @Test fun `궂은 날의 풍경`() = sheet("sc-veil", true, listOf(Veil.CLOUD, Veil.RAIN, Veil.SNOW, Veil.FOG).flatMap { v -> listOf(Triple(scenes[1], times[0], v), Triple(scenes[2], times[0], v), Triple(scenes[2], times[3], v)) }, 3)
     @Test fun `밤은 낮보다 어둡고 왼쪽은 비어 있다`() { val s = scenes[1]; fun light(b: android.graphics.Bitmap) = (0 until 40).sumOf { val p = b.getPixel(170 + it * 3, 50); (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }

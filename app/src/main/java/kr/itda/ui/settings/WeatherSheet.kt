@@ -4,7 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -61,10 +61,10 @@ fun ColumnScope.WeatherSheet(s: CalState) {
 @Composable
 fun ColumnScope.PlacePick(w: Weather, done: (() -> Unit)?) { val p = LocalPalette.current
     fun go() { w.here(); done?.invoke() }
-    val ask = rememberLauncherForActivityResult(RequestPermission()) { if (it) go() else w.trouble = "위치를 허용하지 않았어요. 아래에서 동네를 골라 주세요." }; var word by remember { mutableStateOf("") }
+    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { if (w.allowed()) go() else w.trouble = "위치를 허용하지 않았어요. 아래에서 동네를 골라 주세요." }; var word by remember { mutableStateOf("") }
     fun pick(x: kr.itda.core.Town) { w.pick(x); done?.invoke() }
-    Title("어느 동네를 볼까요?"); Wide(w.doing.ifEmpty { "지금 있는 곳" }, Glyph.OK, w.doing.isEmpty(), solid = w.doing.isEmpty()) { if (w.doing.isEmpty()) { if (w.allowed()) go() else ask.launch(Manifest.permission.ACCESS_COARSE_LOCATION) } }
-    Help("대략의 위치만 묻고 1km까지만 남겨요. 옮겨 다니면 Home을 열 때 따라가요."); w.trouble?.let { T(it, 14.sp, Modifier.padding(vertical = 6.dp), p.cal, FontWeight.Bold) }
+    Title("어느 동네를 볼까요?"); Wide(w.doing.ifEmpty { "지금 있는 곳" }, Glyph.OK, w.doing.isEmpty(), solid = w.doing.isEmpty()) { if (w.doing.isEmpty()) { if (w.sharp()) go() else ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } }
+    Help("정확한 위치를 허용하면 가까운 명소의 그림이 맞게 나와요. 정확한 자리는 저장하거나 보내지 않아요."); w.trouble?.let { T(it, 14.sp, Modifier.padding(vertical = 6.dp), p.cal, FontWeight.Bold) }
     if (w.recent.isNotEmpty() && word.isBlank()) { Sub("최근에 본 동네"); w.recent.forEach { x -> Next(x.full) { pick(x) } } }
     Find(word, "동네 찾기 (물금읍, 해운대구)") { word = it }
     val found = remember(word) { w.places(word) }; found.forEach { x -> Next(x.full) { pick(x) } }

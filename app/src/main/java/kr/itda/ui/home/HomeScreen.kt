@@ -287,6 +287,8 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?) {
             c.consume(); sum += x; val to = (sum / 2).coerceIn(-most, most); scope.launch { pull.snapTo(to) }
         }
     }) { val room = maxWidth
+    // 큰 날짜의 오른쪽은 어디를 눌러도 날씨. 근무처럼 따로 누르는 것은 이 위에 놓인다
+    if (wx?.scene != null) Box(Modifier.align(Alignment.TopEnd).size(room - 97.dp, art).tap("날씨 자세히") { s.sheet = Sheet.Weather })
     Row(Modifier.fillMaxWidth().heightIn(min = if (tall) art else 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         T("${d.dayOfMonth}", 64.sp, Modifier.graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -298,7 +300,6 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?) {
             }
         }
     }
-    if (wx?.scene != null) Box(Modifier.align(Alignment.TopEnd).size(art * 1.2f, art).tap("날씨 자세히") { s.sheet = Sheet.Weather })
     }
     WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
     // 다른 날은 그날로 옮겨 가고, 골라진 날을 한 번 더 누르면 하루 카드
