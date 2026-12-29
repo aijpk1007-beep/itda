@@ -171,11 +171,16 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     }
     val ieum = kr.itda.ui.ieum.IeumState(state) { put, gone -> ieums.save(put to gone) }
     /** 저장하지 못한 것이 있으면 다시 저장한다 */
-    fun retry() { saver.retry(); ieums.retry() }
+    fun retry() { saver.retry(); ieums.retry(); views.retry() }
     /** 날씨. 켜기 전에는 아무것도 하지 않는다 */
-    val weather = kr.itda.data.Weather(app, viewModelScope, kr.itda.sync.DeviceLocker("itda-weather"))
+    val weather = kr.itda.data.Weather(app, viewModelScope, kr.itda.sync.DeviceLocker("itda-weather"), mine = { sights.nearby })
+    /** 풍경첩: 가본 곳, 가고 싶은 곳, 내 명소 */
+    val sights: kr.itda.data.Sights = kr.itda.data.Sights(app) { put, gone -> views.save(put to gone) }
+    private val views: Saver<Pair<List<kr.itda.data.SightRow>, List<String>>> = Saver(viewModelScope, failed = { state.notice = kr.itda.ui.cal.Notice("저장하지 못했어요. 저장 공간이 넉넉한지 봐 주세요", go = "다시 저장" to { retry() }) }, reload = { val l = dao.sights().first(); { sights.show(l) } }) { (put, gone) ->
+        withContext(Dispatchers.IO) { dao.changeSights(put, gone) }
+    }
     /** 다른 기기와 맞추기. 켜기 전에는 아무것도 하지 않는다 */
-    val sync: kr.itda.sync.Sync = kr.itda.sync.GoogleAccess(app).let { g -> kr.itda.sync.Sync(app, viewModelScope, { kr.itda.sync.Rows(app) }, g, kr.itda.sync.Drive(g), kr.itda.sync.DeviceLocker(), settle = { ieum.pad.flush(); while (saver.busy || ieums.busy) delay(30) }, after = { out ->
+    val sync: kr.itda.sync.Sync = kr.itda.sync.GoogleAccess(app).let { g -> kr.itda.sync.Sync(app, viewModelScope, { kr.itda.sync.Rows(app) }, g, kr.itda.sync.Drive(g), kr.itda.sync.DeviceLocker(), settle = { ieum.pad.flush(); while (saver.busy || ieums.busy || views.busy) delay(30) }, after = { out ->
         // 보던 창과 알림 띠는 그대로 두고 설정만 새로 읽는다
         if ("view" in out.tables) state.landed(ViewPrefs.load(app))
         ieum.landed(out.rows.filter { it.startsWith("ieum|") }.mapTo(HashSet()) { it.substringAfter('|') })
@@ -195,10 +200,11 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.records().collect { rows -> saver.seen { state.records = rows.mapNotNull { it.record() } } } }
         viewModelScope.launch { dao.todos().collect { rows -> saver.seen { state.todos = rows.map { it.todo() }; state.roll() } } }
         viewModelScope.launch { dao.ieums().map { l -> l.map { it.ieum() } }.flowOn(Dispatchers.Default).collect { l -> ieums.seen { ieum.show(l) } } }
+        viewModelScope.launch { dao.sights().collect { l -> views.seen { sights.show(l) } } }
         // 백업을 되돌리면 설정도 새로 읽고, 되돌리기 전의 "되돌리기" 단추는 없앤다
         viewModelScope.launch { CalendarBackup.restored.drop(1).collect { state.renewed(ViewPrefs.load(app)); withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } } } }
         viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) }
-        viewModelScope.launch(Dispatchers.IO) { val l = dao.ieums().first().map { it.ieum() }; kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet() + kr.itda.ui.ieum.usedPhotos(l)); kr.itda.ui.ieum.sweepClips(app, l) }
+        viewModelScope.launch(Dispatchers.IO) { val l = dao.ieums().first().map { it.ieum() }; kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet() + kr.itda.ui.ieum.usedPhotos(l)); kr.itda.ui.ieum.sweepClips(app, l); kr.itda.data.sweepSights(app, dao.sights().first()) }
     }
 }
 
@@ -223,7 +229,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val o = model.state.prefs; val d = androidx.compose.ui.platform.LocalDensity.current
             ItdaTheme(when (o.bright) { kr.itda.data.Bright.AUTO -> androidx.compose.foundation.isSystemInDarkTheme(); kr.itda.data.Bright.LIGHT -> false; kr.itda.data.Bright.DARK -> true }) {
-                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, kr.itda.ui.home.LocalWeather provides model.weather, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
+                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, kr.itda.ui.home.LocalWeather provides model.weather, kr.itda.ui.home.LocalSights provides model.sights, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
             }
         }
     }
@@ -236,8 +242,9 @@ class MainActivity : ComponentActivity() {
         val left = kept.getLong("at", 0); val s = model.state
         if (System.currentTimeMillis() - left in 0..3 * 3_600_000L) { if (!alive && s.tab == 0) kept.getString("spot", null)?.let(Spot::decode)?.let { kr.itda.ui.restore(it, s, notes, model.ieum) } }
         else if (left != 0L && !s.writing) { trail.restart(); s.sheet = null; s.find = null; s.timeline = false; s.workOpen = false; s.board = null; s.dayOpen = false; s.dayCard = false; s.setting = null; s.tab = 0; s.select(s.today) }
+        kept.getLong("gone", 0).let { if (it != 0L) s.returned(System.currentTimeMillis() - it) }
     }
-    override fun onStop() { super.onStop(); model.ieum.pad.flush(); model.retry(); model.sync.leave(); kr.itda.ui.spot(model.state, notes, model.ieum)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
+    override fun onStop() { super.onStop(); model.ieum.pad.flush(); model.retry(); model.sync.leave(); kept.edit().putLong("gone", System.currentTimeMillis()).apply(); kr.itda.ui.spot(model.state, notes, model.ieum)?.let { kept.edit().putLong("at", System.currentTimeMillis()).putString("spot", it.encode()).apply() } }
     override fun onRestart() { super.onRestart(); model.state.tick(LocalDateTime.now()); resume(true) }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); openDay(intent) }

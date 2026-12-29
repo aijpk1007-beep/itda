@@ -47,6 +47,15 @@ class HomeSwipeTest {
         drag(Offset(w * .1f, week.center.y), .7f); assertEquals(today, s.home)
     }
 
+    @Test fun `한 주를 넘겼다가 바로 되돌려도 오늘로 온다`() {
+        val s = open(); val week = at(hasContentDescription("날짜 줄")); val y = week.center.y; val w = week.width
+        for (gap in listOf(0L, 40, 120, 240, 400, 700)) {
+            c.onRoot().performTouchInput { fun go(k: Float) { down(Offset(if (k < 0) w * .8f else w * .2f, y)); repeat(6) { moveBy(Offset(w * k / 6, 0f), 16) }; up() }; go(-.6f); if (gap > 0) advanceEventTime(gap); go(.6f) }
+            settle(); assertEquals("$gap", today, s.home) }
+        c.onRoot().performTouchInput { down(Offset(w * .8f, y)); repeat(6) { moveBy(Offset(-w * .1f, 0f), 16) }; up() }; settle(); assertEquals(today.plusDays(7), s.home)
+        s.returned(9 * 60_000L); assertEquals(today.plusDays(7), s.home); s.returned(11 * 60_000L); settle(); assertEquals(today, s.home)
+    }
+
     private fun name(t: String) = c.onNodeWithContentDescription(t)
     private fun until(ok: () -> Boolean) = c.waitUntil(15000) { c.waitForIdle(); ok() }
 

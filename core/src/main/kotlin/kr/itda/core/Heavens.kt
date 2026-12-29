@@ -47,5 +47,8 @@ fun List<Scene>.at(area: String): Scene? { val w = area.split(' '); return (w.si
  * 그 자리의 그림. 같은 시군구에서는 [Scene.reach] 안, 옆 시군구라도 1.2km 안이면 가장 가까운 명소가 나오고, 없으면 동네의 첫 그림이다.
  * [was]는 지금 보이는 그림. 두 명소의 가운데에서 그림이 오락가락하지 않게 조금 더 벗어나야 바뀐다
  */
-fun List<Scene>.near(area: String, lat: Double, lon: Double, was: String? = null): Scene? =
-    filter { it.lat != null }.map { it to apart(lat, lon, it.lat!!, it.lon!!) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) s.reach else 1.2 }.minByOrNull { it.second }?.first ?: at(area)
+fun List<Scene>.near(area: String, lat: Double, lon: Double, was: String? = null, /** 근처에 가면 그림을 보일 내 명소 */ mine: List<Scene> = emptyList()): Scene? =
+    (this + mine).filter { it.lat != null }.map { it to apart(lat, lon, it.lat!!, it.lon!!) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) s.reach else 1.2 }.minByOrNull { it.second }?.first ?: at(area)
+/** 와 있는 명소. 그림이 바뀌는 거리보다 좁게, 1km 안에서 가장 가까운 곳이다. [kept]는 이미 가봤거나 물어본 곳 */
+fun List<Scene>.here(lat: Double, lon: Double, kept: Set<String>): Scene? =
+    filter { it.lat != null && it.name.isNotEmpty() }.map { it to apart(lat, lon, it.lat!!, it.lon!!) }.filter { (s, d) -> d <= minOf(s.reach, 1.0) }.minByOrNull { it.second }?.first?.takeIf { it.key !in kept }

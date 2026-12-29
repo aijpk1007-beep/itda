@@ -2,12 +2,50 @@ package kr.itda.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
+import java.time.LocalDate
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
+import kr.itda.core.Scene
+import kr.itda.core.readScenes
 
 /** 내가 넣은 명소의 그림을 두는 곳 */
 fun sightDir(c: Context) = File(c.filesDir, "sights")
+
+/** 아무 명소도 쓰지 않는 그림을 치운다. 방금 지운 것은 되돌릴 수 있게 하루를 둔다 */
+fun sweepSights(c: Context, l: List<SightRow>, now: Long = System.currentTimeMillis()) { val used = l.mapNotNullTo(HashSet()) { it.file }; sightDir(c).listFiles()?.forEach { f -> if (f.name !in used && now - f.lastModified() > 86_400_000) f.delete() } }
+
+/** 풍경첩. 앱에 든 명소와 내가 넣은 명소에, 가본 곳과 가고 싶은 곳을 적는다. 이름과 자리는 이 기기에 두고, 동기화를 켰을 때만 잠가서 다른 기기로 간다 */
+class Sights(private val app: Context, private val save: (List<SightRow>, List<String>) -> Unit = { _, _ -> }) {
+    private val built: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()).filter { it.name.isNotEmpty() } }
+    private var rows by mutableStateOf<Map<String, SightRow>>(emptyMap()); var ready by mutableStateOf(false); private set
+    var mine by mutableStateOf<List<Scene>>(emptyList()); private set
+    /** 근처에 가면 Home에 보일 내 명소 */ var nearby by mutableStateOf<List<Scene>>(emptyList()); private set
+    /** Home에서 방금 넣은 곳. 되돌릴 수 있게 잠깐 보인다 */ var added by mutableStateOf<String?>(null)
+    val all: List<Scene> get() = built + mine
+    /** 물어보지 않을 곳: 가봤거나 한 번 물었다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked }.mapTo(HashSet()) { it.id }
+    fun show(l: List<SightRow>) { put(l.associateBy { it.id }); ready = true }
+    private fun put(m: Map<String, SightRow>) { rows = m; val own = m.values.filter { it.file != null }.sortedBy { it.made }
+        fun SightRow.scene() = Scene(id, area.orEmpty(), (line ?: .64).toFloat(), false, emptyList(), lat, lon, name = name.orEmpty(), file = file)
+        val a = own.map { it.scene() }; val b = own.filter { it.near && it.lat != null }.map { it.scene() }; if (a != mine) mine = a; if (b != nearby) nearby = b }
+    operator fun get(id: String): SightRow = rows[id] ?: SightRow(id)
+    /** 그림이 이 기기에 있는 명소. 아직 받지 않은 그림이면 null */
+    fun scene(id: String): Scene? = if (id.isEmpty()) null else all.firstOrNull { it.key == id }?.takeIf { it.file == null || File(sightDir(app), it.file!!).exists() }
+    fun set(r: SightRow) { put(rows + (r.id to r)); save(listOf(r), emptyList()) }
+    fun visit(id: String, day: LocalDate? = null) = set(this[id].copy(been = true, day = day?.toEpochDay(), want = false))
+    fun leave(id: String) = set(this[id].copy(been = false, day = null))
+    fun want(id: String) = set(this[id].let { it.copy(want = !it.want) })
+    /** 내 명소를 지운다. 되돌리는 일을 준다 */
+    fun remove(id: String): () -> Unit { val was = this[id]; put(rows - id); save(emptyList(), listOf(id)); return { set(was) } }
+    /** 고른 사진에서 가로 3, 세로 1을 잘라 넣는다. [at]은 위아래의 자리(0에서 1). 옆이 남으면 오른쪽을 남긴다 */
+    fun store(pic: Bitmap, at: Float): Pair<String, Double?> { val wide = minOf(pic.width, pic.height * 3); val high = (wide / 3).coerceIn(1, pic.height); val cut = Bitmap.createBitmap(pic, pic.width - wide, ((pic.height - high) * at.coerceIn(0f, 1f)).toInt(), wide, high)
+        val out = Bitmap.createScaledBitmap(cut, 1500, 500, true); val name = "${UUID.randomUUID()}.jpg"; val dir = sightDir(app).apply { mkdirs() }; val part = File(dir, "$name.part")
+        part.outputStream().use { check(out.compress(Bitmap.CompressFormat.JPEG, 90, it)) }; check(part.renameTo(File(dir, name))); return name to landOf(out).second?.toDouble() }
+}
 
 /**
  * 사진에서 하늘과 땅을 나눈다. 맨 윗줄에서 비슷한 빛깔을 따라 내려가며 하늘을 찾는다.

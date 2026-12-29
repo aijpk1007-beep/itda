@@ -106,6 +106,7 @@ sealed interface Sheet {
     data object Colors : Sheet
     /** 다른 기기와 맞추기 */ data object Sync : Sheet
     /** 날씨 자세히 */ data object Weather : Sheet
+    /** 풍경첩. [open]이 있으면 그 명소부터 보인다 */ data class Album(val back: Boolean = false, val open: String? = null) : Sheet
     /** 날씨 켜기와 자리 */ data object WeatherSet : Sheet
     /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */
     /** 그날의 근무와 복무 종류 고르기 */ data class Work(val day: LocalDate, /** 시간표에서 고른 시간 */ val start: Int? = null, val end: Int? = null) : Sheet
@@ -147,6 +148,9 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
         now = t
         if (today != was) { if (home == was) home = today; if (day == was) select(today); roll() }
     }
+
+    /** 앱을 떠난 지 10분이 넘어 돌아오면 Home은 오늘을 보인다. 쓰던 일정이 있으면 그대로 둔다 */
+    fun returned(away: Long) { if (away > 10 * 60_000L && !writing) home = today }
 
     /** 백업을 되돌린 뒤. 저장한 설정을 다시 읽은 것이다 */
     /** 그날의 일정. 달력은 같은 날을 여러 번 물으니 일정이 바뀔 때까지 적어 둔다 */

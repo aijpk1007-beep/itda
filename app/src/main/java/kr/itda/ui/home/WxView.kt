@@ -71,7 +71,7 @@ private fun WeatherNow.tint(): Color { val p = LocalPalette.current; return if (
 
 /** 보고 있는 동네의 풍경 그림 */
 @Composable
-internal fun sceneOf(w: Weather): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; LaunchedEffect(w.spot, w.exact) { it = w.scene() }; return it }
+internal fun sceneOf(w: Weather): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine) { it = w.scene() }; return it }
 
 /** Home의 날짜에 쓰는 날씨. 날짜 줄의 그림과 온도, 그 오른쪽에 스미는 풍경이 같은 시계로 움직인다 */
 internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || it !in SKY_SAYS } }
@@ -79,7 +79,7 @@ internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val c
 internal fun homeWx(s: CalState): HomeWx? {
     val w = LocalWeather.current ?: return null; if (!w.on) return null
     LaunchedEffect(s.now, w.on, w.spot) { w.refresh() }
-    val n = weatherNow(s) ?: return null; return HomeWx(n, sceneOf(w), wxClock(s.sheet == null))
+    val n = weatherNow(s) ?: return null; val town = sceneOf(w); return HomeWx(n, LocalSights.current?.scene(s.prefs.hung) ?: town, wxClock(s.sheet == null))
 }
 /** 날짜 옆의 작은 그림과 온도. 누르면 자세히 */
 @Composable
@@ -119,6 +119,7 @@ internal fun ColumnScope.WeatherDetail(s: CalState) {
     Title("날씨"); if (w == null || n == null) { Help(if (w?.on == true && w.spot != null && w.trouble == null) "날씨를 받고 있어요." else w?.trouble ?: "아직 받은 날씨가 없어요."); return }
     val clock = wxClock(true)
     WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w), clock) { w.trouble = null; moving = true }
+    AlbumRow(s)
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)).padding(16.dp, 13.dp)) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }
         Text(buildAnnotatedString { n.line.forEach { x -> if (x.strong) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kr.itda.ui.keepWords(x.text)) } else append(kr.itda.ui.keepWords(x.text)) } }, color = p.ink, fontSize = 15.5.sp, lineHeight = 1.5.em, style = TextStyle(lineBreak = LineBreak.Paragraph))

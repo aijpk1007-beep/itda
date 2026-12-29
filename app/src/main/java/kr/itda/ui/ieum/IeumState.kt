@@ -230,7 +230,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
 
     fun open(i: String, flash: Set<String> = emptySet()) {
         val x = all.firstOrNull { it.id == i } ?: return
-        if (id != i) { id = i; page = 0; cams.keys.removeAll { it.startsWith("$i|") } }
+        if (id != i) { unbare(); id = i; page = 0; cams.keys.removeAll { it.startsWith("$i|") } }
         if (flash.isNotEmpty()) x.pans.indexOfFirst { p -> flash.any { it in p } }.let { if (it >= 0) page = it }
         calm(); panel = null; mapOn = flash.isEmpty() && s.prefs.ties.mapFirst && x.map != null; this.flash = flash
         // 책상을 쓴 적이 없고 판에 놓인 것이 있으면 예전 이음판이다. 판부터 보인다
@@ -238,7 +238,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         noteOnly = x.desk.doc == null && x.desk.note != null
     }
     private fun calm() { asking = false; aid = null; sel = null; cord = null; coloring = null; tying = null; trial = null; hand = Hand.MOVE; pick = emptyList(); quiet = false; pre = null; spreading = null; naming = null; lining = false; glide = null; big = null; files = false; tall = false; shown = null; onlyUnsure = false }
-    fun close() { id = null; panel = null; calm() }
+    fun close() { unbare(); id = null; panel = null; calm() }
     fun turn(p: Int) { page = p; calm() }
     fun look(map: Boolean) { mapOn = map; calm(); if (map) panel = null }
     /** 뒤로. 열린 것이 있으면 그것부터 닫는다 */
@@ -320,7 +320,10 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         val t = stamp(); return Ieum(UUID.randomUUID().toString(), called, made = t).also { put(listOf(it)) }
     }
     /** 새 판을 연다. [src]가 있으면 그곳부터 펴 준다 */
-    fun start(src: Source? = null) { val x = make(); open(x.id); deskOn = false; mapOn = false; desk { it.copy(board = true) }; panel = src ?: Source.CAL.takeIf { s.prefs.ties.panel }; if (panel == Source.CAL) day = s.today }
+    fun start(src: Source? = null) { val x = make(); open(x.id); deskOn = false; mapOn = false; desk { it.copy(board = true) }; panel = src; if (panel == Source.CAL) day = s.today; bare = now }
+    /** 방금 만든 빈 판. 아무것도 놓지 않고 이름도 그대로면 나갈 때 치운다 */
+    private var bare: Ieum? = null
+    private fun unbare() { val f = bare ?: return; bare = null; val x = all.firstOrNull { it.id == f.id } ?: return; if (x.copy(touched = f.touched, desk = f.desk) == f && (x.desk == f.desk || x.desk.empty)) { put(emptyList(), listOf(f.id)); past.remove(f.id); ahead.remove(f.id) } }
     /** 빈 프로젝트를 책상에서 시작한다 */
     fun project() { val x = make("새 프로젝트"); open(x.id); deskOn = true; noteOnly = false; s.sheet = Sheet.IeumName(x.id) }
     /** 일정과 거기에 이은 것으로 새 이음을 만든다 */

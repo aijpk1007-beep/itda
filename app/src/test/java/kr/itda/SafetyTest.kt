@@ -50,18 +50,20 @@ class SafetyTest {
     private val prefs = ViewPrefs(lines = 3, plans = listOf(threeTwo(day)), cuts = mapOf("ㅈㄱ" to "점검"), pastel = true)
 
     private fun <T> io(f: suspend () -> T): T { var r: Result<T>? = null; Thread { r = runCatching { runBlocking { f() } } }.apply { start(); join() }; return r!!.getOrThrow() }
-    private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row())); dao.changeIeums(listOf(ieum.row()), emptyList()) }; clip().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(4, 5)) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
+    private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row())); dao.changeIeums(listOf(ieum.row()), emptyList()); dao.changeSights(sights, emptyList()) }; own().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(7)) }; clip().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(4, 5)) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
     private val ieum = Ieum("i", "점검 준비", made = 3).with(Thing.of(ThingKind.EVENT, events[0].id)).with(Thing("clip", ThingKind.CLIP, ratio = 1.5f)).pan(0) { it.copy(spots = mapOf("event:${events[0].id}" to Pt(1f, 2f), "clip" to Pt(300f, 2f))) }
     private fun clip() = File(app.filesDir, "ieum/clip.jpg")
+    private val sights = listOf(kr.itda.data.SightRow("gwangan", true, 20000), kr.itda.data.SightRow("own", want = true, name = "산책길", lat = 35.2, lon = 129.0, file = "own.jpg", line = .5, made = 1))
+    private fun own() = File(app.filesDir, "sights/own.jpg")
     private fun picture() = File(app.filesDir, "photos/abc.jpg")
-    private fun wipe() { io { dao.change(emptyList(), events.map { it.id }, memosGone = memos.map { it.id }, tiesGone = listOf("t1", "t2"), todosGone = listOf("d1"), recordsGone = listOf("r1")); Store.get(app).clearAllTables() }; ViewPrefs().save(app); picture().delete(); clip().delete() }
+    private fun wipe() { io { dao.change(emptyList(), events.map { it.id }, memosGone = memos.map { it.id }, tiesGone = listOf("t1", "t2"), todosGone = listOf("d1"), recordsGone = listOf("r1")); Store.get(app).clearAllTables() }; ViewPrefs().save(app); picture().delete(); clip().delete(); own().delete() }
     private fun saved() = File(app.cacheDir, "all.ocrnote").also { f -> io { notes.backup(app.filesDir, BackupScope(), f.outputStream(), CalendarBackup(app)) } }
     private fun check() {
         val w = io { dao.whole() }
         assertEquals(events.toSet(), w.events.map { it.event() }.toSet()); assertEquals(memos.toSet(), w.memos.map { it.memo() }.toSet())
         assertEquals(setOf(tie, photo), w.ties.map { it.tie() }.toSet()); assertEquals(listOf(board), w.boards.map { it.board() })
         assertEquals(listOf(todo), w.todos.map { it.todo() }); assertEquals(listOf(record), w.records.map { it.record() })
-        assertArrayEquals(byteArrayOf(1, 2, 3), picture().readBytes()); assertEquals(listOf(ieum), io { dao.ieums().first() }.map { it.ieum() }); assertArrayEquals(byteArrayOf(4, 5), clip().readBytes())
+        assertArrayEquals(byteArrayOf(1, 2, 3), picture().readBytes()); assertEquals(listOf(ieum), io { dao.ieums().first() }.map { it.ieum() }); assertArrayEquals(byteArrayOf(4, 5), clip().readBytes()); assertEquals(sights, io { dao.sights().first() }); assertArrayEquals(byteArrayOf(7), own().readBytes())
         ViewPrefs.load(app).let { assertEquals(prefs, it) }
     }
 

@@ -61,6 +61,16 @@ class IeumScreenTest {
     private fun hit(t: String) { c.onAllNodesWithText(t).onFirst().performClick(); settle() }
     private fun label(t: String) { c.onAllNodesWithContentDescription(t).onFirst().performClick(); settle() }
 
+    @Test fun `새 판은 비어 열리고 그대로 나가면 사라진다`() {
+        open(); val had = ie.live.size; c.runOnIdle { ie.start() }; settle(); assertNull(ie.panel); assertEquals(had + 1, ie.live.size); shot("ie-p-bare")
+        c.runOnIdle { ie.back() }; settle(); assertNull(ie.id); assertEquals(had, ie.live.size)
+        c.runOnIdle { ie.start(Source.NOTE) }; settle(); assertEquals(Source.NOTE, ie.panel); c.runOnIdle { ie.open("i1") }; settle(); assertEquals(had, ie.live.size)
+        // 이름을 바꿨거나 무엇이든 놓았으면 남는다. 전부터 있던 빈 판은 건드리지 않는다
+        c.runOnIdle { ie.start(); ie.rename(ie.id!!, "내일 할 것"); ie.close() }; settle(); assertEquals(had + 1, ie.live.size)
+        c.runOnIdle { ie.start(); ie.place(listOf(Thing("tt", ThingKind.TEXT, "글"))); ie.close() }; settle(); assertEquals(had + 2, ie.live.size)
+        val x = c.runOnIdle { ie.make("빈 것").id }; c.runOnIdle { ie.open(x); ie.close() }; settle(); assertEquals(had + 3, ie.live.size)
+    }
+
     @Test fun `휴대폰에서 판과 마인드맵을 본다`() { walk("p") }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿에서 판과 마인드맵을 본다`() { walk("t") }
     @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세운 태블릿에서 판과 마인드맵을 본다`() { walk("u") }

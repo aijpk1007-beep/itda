@@ -73,7 +73,7 @@ internal fun kmaGet(url: String): ByteArray {
  * 기상청 날씨. 사용자가 켜고 자기 인증키를 넣기 전에는 아무것도 보내지 않는다.
  * 인증키는 이 기기의 보관소로 잠가 두고 동기화와 백업에 넣지 않는다. 나가는 자리는 5km 칸의 번호뿐이다.
  */
-class Weather(private val app: Context, private val scope: CoroutineScope, private val locker: Locker, private val get: (String) -> ByteArray = ::kmaGet, private val clock: () -> LocalDateTime = { LocalDateTime.now(KOREA) }) {
+class Weather(private val app: Context, private val scope: CoroutineScope, private val locker: Locker, private val get: (String) -> ByteArray = ::kmaGet, /** 근처에 가면 그림을 보일 내 명소 */ private val mine: () -> List<Scene> = { emptyList() }, private val clock: () -> LocalDateTime = { LocalDateTime.now(KOREA) }) {
     private val kept = app.getSharedPreferences("weather", Context.MODE_PRIVATE); private val dir = File(app.noBackupFilesDir, "weather")
     var on by mutableStateOf(kept.getBoolean("on", false)); private set
     var hasKey by mutableStateOf(kept.contains("key")); private set
@@ -91,11 +91,11 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private var triedHere: LocalDateTime? = null; private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
     /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
     private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
-    private val scenes: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()) }
+    /** 앱에 든 풍경 그림 */ val scenes: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()) }
     /** 보고 있는 동네의 풍경 그림. 앱에 든 목록에서만 찾는다 */
     suspend fun scene(): Scene? { val p = spot ?: return null; val e = exact; return withContext(Dispatchers.IO) { val t = townOf(p)
         // 시군구만 골랐으면 그곳의 첫 그림, 읍면동을 골랐으면 그 동네, 따라가는 중이면 있는 곳에서 가까운 명소
-        when { p.here -> scenes.near(t.area, e?.first ?: p.lat, e?.second ?: p.lon, shown); t.name.isEmpty() -> scenes.at(t.area); else -> scenes.near(t.area, t.lat, t.lon) }.also { shown = it?.key } } }
+        when { p.here -> scenes.near(t.area, e?.first ?: p.lat, e?.second ?: p.lon, shown, mine()); t.name.isEmpty() -> scenes.at(t.area); else -> scenes.near(t.area, t.lat, t.lon, mine = mine()) }.also { shown = it?.key } } }
     @Volatile private var shown: String? = null
     /** 방금 잰 자리 그대로. 가까운 명소를 고를 때만 쓰고, 남기거나 보내지 않는다 */
     var exact by mutableStateOf<Pair<Double, Double>?>(null); private set
@@ -148,6 +148,8 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private fun has(p: String) = app.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     /** 있는 곳으로 정한다. 정확한 위치를 허용하지 않았으면 대략의 위치로 찾는다 */
     fun here() { trouble = null; doing = "있는 곳을 찾는 중"; scope.launch { val l = locate(3, 15_000) ?: last(30); doing = ""; if (l == null) trouble = "있는 곳을 찾지 못했어요. 아래에서 동네를 골라 주세요." else { keep(); move(l, true); again() } } }
+    /** 지금 있는 자리를 한 번 잰다. 내 명소의 자리를 적을 때만 쓴다. 찾지 못하면 null */
+    fun whereabouts(got: (Pair<Double, Double>, Town) -> Unit, none: () -> Unit) { scope.launch { val l = locate(3, 15_000) ?: last(30); if (l == null) none() else { val t = withContext(Dispatchers.IO) { nearest(l.latitude, l.longitude)!! }; got(l.latitude to l.longitude, t) } } }
     fun pick(x: Town) { keep(x); exact = null; set(Spot(cut(x.lat), cut(x.lon), x.short, false)); again() }
     /** 고를 수 있는 동네. 앱에 든 읍면동 목록에서 찾고, 없으면 관측소 이름(산과 섬)에서 찾는다 */
     fun places(word: String): List<Town> { val w = word.trim(); if (w.isEmpty()) return emptyList(); return dongs.find(w).ifEmpty { stations.filter { w in it.name || w in it.place }.sortedBy { it.area }.distinctBy { it.area + it.name }.take(30).map { Town(it.area, it.name, it.lat, it.lon) } } }

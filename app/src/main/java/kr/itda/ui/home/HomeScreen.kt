@@ -3,6 +3,7 @@ package kr.itda.ui.home
 import kr.itda.ui.cal.TodoBlock
 import kr.itda.ui.cal.tone
 import java.time.YearMonth
+import kotlin.math.roundToInt
 import kr.itda.core.Shift
 import kotlinx.coroutines.flow.drop
 import android.view.HapticFeedbackConstants
@@ -302,6 +303,7 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?) {
     }
     }
     WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
+    if (d == s.today) Arrived(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     // 다른 날은 그날로 옮겨 가고, 골라진 날을 한 번 더 누르면 하루 카드
     WeekStrip(s, d, { if (it == d) s.card(it) else s.select(it) }, turned = s::select)
 }
@@ -319,6 +321,25 @@ internal fun weekMonday(page: Int): LocalDate = LocalDate.ofEpochDay(page * 7L -
 /** 넘긴 주에서 고를 날. 이번 주로 돌아오면 오늘, 다른 주는 보던 요일이다 */
 internal fun dayOnPage(page: Int, from: LocalDate, today: LocalDate): LocalDate = if (page == weekPage(today)) today else weekMonday(page).plusDays(from.dayOfWeek.value - 1L)
 
+/** 한 번 밀면 한 주만 간다. 넘어가는 중에 되돌려도 [aim](가려던 주)에서 센다 */
+private class OneWeek(val pager: androidx.compose.foundation.pager.PagerState, val base: androidx.compose.foundation.gestures.TargetedFlingBehavior, /** 이보다 빠르면 던진 쪽으로 간다 */ val quick: Float) : androidx.compose.foundation.gestures.TargetedFlingBehavior {
+    var aim = pager.currentPage
+    /** 넘김이 끝까지 갔을 때. 도중에 다시 잡으면 부르지 않는다 */ var done: () -> Unit = {}
+    override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(initialVelocity: Float, onRemainingDistanceUpdated: (Float) -> Unit): Float {
+        val step = (pager.layoutInfo.pageSize + pager.layoutInfo.pageSpacing).toFloat(); fun at() = pager.currentPage + pager.currentPageOffsetFraction
+        val to = at().coerceIn(aim - 1f, aim + 1f)
+        if (step <= 0f || to == at()) {
+            // 넘어가기 시작하자마자 다시 잡을 수 있어 갈 주를 먼저 적는다
+            aim = (if (initialVelocity > quick) kotlin.math.ceil(at()) else if (initialVelocity < -quick) kotlin.math.floor(at()) else at()).roundToInt()
+            val rest = with(base) { performFling(initialVelocity) { left -> /* 처음에는 0을 알리고 갈 거리는 그다음에 온다 */ if (step > 0f && left != 0f) aim = (at() + left / step).roundToInt(); onRemainingDistanceUpdated(left) } }
+            aim = pager.currentPage; done(); return rest
+        }
+        aim = to.roundToInt(); val far = (to - at()) * step; onRemainingDistanceUpdated(far); var gone = 0f
+        androidx.compose.animation.core.animate(0f, far, animationSpec = androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { v, _ -> gone += scrollBy(v - gone) }
+        done(); return 0f
+    }
+}
+
 /** 한 주씩 밀리는 날짜 줄. 주가 바뀔 때와 날짜를 누를 때 짧게 울린다 */
 @Composable
 internal fun WeekStrip(s: CalState, d: LocalDate, pick: (LocalDate) -> Unit = s::select, tint: Color = LocalPalette.current.home, soft: Color = LocalPalette.current.homeB, side: androidx.compose.ui.unit.Dp = 12.dp, /** 주를 넘겼을 때 */ turned: (LocalDate) -> Unit = pick, /** 날짜 하나를 다루는 법. 없으면 누르기만 한다 */ cell: (@Composable (LocalDate) -> Modifier)? = null) {
@@ -327,15 +348,16 @@ internal fun WeekStrip(s: CalState, d: LocalDate, pick: (LocalDate) -> Unit = s:
     // 휴대폰의 터치 진동을 꺼 두면 울리지 않는다
     fun tick() { view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) }
     val pager = rememberPagerState(weekPage(d)) { 7000 }
+    val base = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager); val quick = with(androidx.compose.ui.platform.LocalDensity.current) { 400.dp.toPx() }; val fling = remember(pager, base) { OneWeek(pager, base, quick) }
     val held by pager.interactionSource.collectIsDraggedAsState()
     /** 손으로 민 것만 울린다 */
     var mine by remember { mutableStateOf(false) }
     if (held) mine = true
-    LaunchedEffect(d) { if (weekPage(d) != pager.currentPage && !held) { mine = false; pager.animateScrollToPage(weekPage(d)) } }
+    LaunchedEffect(d) { if (weekPage(d) != pager.currentPage && !held) { mine = false; fling.aim = weekPage(d); pager.animateScrollToPage(weekPage(d)) } }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.drop(1).collect { if (mine) tick() } }
-    LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { if (mine && it != weekPage(now)) go(dayOnPage(it, now, s.today)); mine = false } }
+    fling.done = { val x = pager.currentPage; if (x != weekPage(now)) go(dayOnPage(x, now, s.today)); mine = false }
     val used = s.book.used
-    HorizontalPager(pager, Modifier.keepSide().fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = side), pageSpacing = 12.dp) { page ->
+    HorizontalPager(pager, Modifier.keepSide().fillMaxWidth().height(if (used) 94.dp else 74.dp).semantics { contentDescription = "날짜 줄" }, PaddingValues(horizontal = side), pageSpacing = 12.dp, flingBehavior = fling) { page ->
         val monday = weekMonday(page)
         Row(Modifier.fillMaxWidth()) {
             repeat(7) { i ->

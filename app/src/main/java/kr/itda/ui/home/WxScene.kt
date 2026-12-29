@@ -65,13 +65,13 @@ internal val SKY_SAYS = setOf("쨍한 빛살", "빛 번짐", "초승달과 별",
 
 private class Shot(val key: String, val pic: Bitmap, /** 땅과 물이 있는 곳 */ val land: Bitmap, /** 밤에 비추는 빛. 검은 바탕이다 */ val glow: Bitmap?)
 @Volatile private var held: Shot? = null
-private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == s.key } ?: runCatching {
+private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file ?: s.key) } ?: runCatching {
     fun read(n: String) = c.assets.open("scene/$n").use { BitmapFactory.decodeStream(it)!! }
     fun alpha(m: Bitmap) = Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ALPHA_8).also { a -> val b = m.extractAlpha(); Canvas(a).drawBitmap(b, 0f, 0f, null) }
     val f = s.file?.let { java.io.File(kr.itda.data.sightDir(c), it) }
     if (f == null) Shot(s.key, read("${s.key}.webp"), alpha(read("${s.key}_m.webp")), read("${s.key}_l.webp"))
     // 내가 넣은 사진은 하늘과 땅을 나누지 못했으면 모두 땅으로 본다. 그때는 전체의 빛깔만 바뀐다
-    else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(s.key, pic, kr.itda.data.landOf(pic).first, null) } }.getOrNull()?.also { held = it }
+    else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(s.file!!, pic, kr.itda.data.landOf(pic).first, null) } }.getOrNull()?.also { held = it }
 
 /** 구워 둔 바탕과 그 위에서 움직일 것들 */
 internal class Baked(val scene: Scene, val base: ImageBitmap, val sky: Heavens, val veil: Veil, /** 그림이 놓인 왼쪽과 폭(틀의 폭이 1) */ val left: Float, val wide: Float, /** 종이로 스미는 꼴 */ val soft: Boolean, val stars: List<Triple<Float, Float, Float>>, /** 그림 위로 번진 하늘(그림 높이가 1) */ val rise: Float, /** 땅과 물만. 그 뒤로 구름이 지나간다 */ val front: ImageBitmap? = null, /** 가끔 켜지고 꺼지는 창 */ val blink: List<List<Float>> = emptyList()) {

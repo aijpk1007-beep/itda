@@ -131,11 +131,11 @@ class Engine(private val cloud: Cloud, private val vault: Vault, private val me:
     companion object {
         private const val FORMAT = 1
         /** 노트와 일정 데이터베이스의 판. 판이 오르면 여기도 올린다 */
-        val VERSIONS = 17 to 8
+        val VERSIONS = 17 to 9
         private const val FEW = 4L * 1024 * 1024
         private const val WEEK = 7 * 86_400_000L
         /** 받은 이름이 앱의 다른 파일을 가리키지 못하게 한다 */
-        private val SAFE = Regex("note-images/[A-Za-z0-9_-]+(\\.original)?|pdfs/[A-Za-z0-9_-]+\\.pdf|recordings/[A-Za-z0-9_-]+\\.m4a|(photos|ieum)/[A-Za-z0-9_-]+\\.jpg|ties/[A-Za-z0-9_-]+\\.webp")
+        private val SAFE = Regex("note-images/[A-Za-z0-9_-]+(\\.original)?|pdfs/[A-Za-z0-9_-]+\\.pdf|recordings/[A-Za-z0-9_-]+\\.m4a|(photos|ieum|sights)/[A-Za-z0-9_-]+\\.jpg|ties/[A-Za-z0-9_-]+\\.webp")
         private val IMAGE = Regex("note-images/[A-Za-z0-9_-]+")
     }
 }

@@ -22,6 +22,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.flow.first
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -84,6 +85,11 @@ class EngineTest {
     @Test fun `지운 것은 다른 기기에서도 지워지고 쓰지 않는 그림은 이레 뒤에 드라이브에서 치운다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); a.events(event("x", "회의")); picture(a, "pic-4", 3000); settle(a, b); assertEquals(1, cloud.list(Kind.FILE).size)
         a.db.events().change(emptyList(), listOf("x")); a.book.openHelper.writableDatabase.execSQL("DELETE FROM Note"); settle(a, b); assertNull(b.event("x")); assertEquals(0, b.store.files().size); assertEquals(1, cloud.list(Kind.FILE).size)
         a.now += 8 * 86_400_000L; a.sync(); assertEquals(0, cloud.list(Kind.FILE).size) }
+
+    @Test fun `가본 곳과 내 명소가 그림까지 함께 간다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); fun Machine.sight(id: String) = runBlocking { db.events().sights().first() }.firstOrNull { it.id == id }
+        val pic = ByteArray(9000) { it.toByte() }; a.put("sights/abc.jpg", pic); a.db.events().changeSights(listOf(kr.itda.data.SightRow("gwangan", true, 20000), kr.itda.data.SightRow("own", true, name = "산책길", area = "부산 북구", lat = 35.2, lon = 129.0, near = true, file = "abc.jpg", line = .5, made = 3)), emptyList())
+        a.sync(); b.sync(); assertEquals(a.sight("own"), b.sight("own")); assertEquals(20000L, b.sight("gwangan")!!.day); assertArrayEquals(pic, b.file("sights/abc.jpg").readBytes()); settle(a, b)
+        b.db.events().changeSights(emptyList(), listOf("own")); settle(a, b); assertNull(a.sight("own")) }
 
     @Test fun `이은 부분의 그림도 함께 간다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); a.db.events().putTies(listOf(TieRow("t", "n1", "p1", 0, "문서", true, 0, null, 20000, "0.1,0.1,0.5,0.5")))
         val path = a.rows.files().single(); a.put(path, ByteArray(500) { 3 }); a.sync(); b.sync(); assertTrue(path, b.file(path).exists()) }
