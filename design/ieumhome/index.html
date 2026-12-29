@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>새 이음 첫 화면 시안</title>
+<meta name="claude:search" content="it:da 앱 이음 탭의 첫 화면 개편 시안. 하던 이음 이어 하기, 새로 시작하는 단추 한 줄, 그림이 보이는 프로젝트 카드, 노트와 문서와 일정이 이어진 모양을 보여 주는 이음 지도, 최근에 이은 것을 담은 프로토타입.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nanum+Pen+Script&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#d5e7ea,#0f1618);--pi:light-dark(#292e36,#e8eaf0);--pm:light-dark(#4f586c,#a9b1c2);--ps:light-dark(#fffdf7,#1f232c);--on:light-dark(#1f7082,#8fd0de);--onk:light-dark(#fff,#0d2227)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pi);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+main{max-width:1300px;margin:auto;padding:24px 16px 56px}
+h1{font-size:clamp(27px,6vw,40px);line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}h2{font-size:21px;margin:34px 0 6px}p{margin:0;max-width:44em}ul{margin:8px 0 0;padding-left:1.2em;max-width:46em}li{margin:5px 0}.sm{font-size:14px;color:var(--pm);margin-top:12px}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer;text-align:inherit}button:focus-visible{outline:3px solid #4b8fd8;outline-offset:-2px}
+.sw{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0}.seg{display:flex;background:var(--ps);border-radius:16px;padding:4px}.seg button{min-height:44px;padding:0 15px;border-radius:12px;font-weight:500;white-space:nowrap}.seg [aria-pressed=true]{background:var(--on);color:var(--onk)}.seg[hidden]{display:none}
+.pan{overflow-x:auto;padding:8px;margin:0 -8px}.dev{position:relative;margin:auto;border-radius:26px;overflow:hidden;box-shadow:0 0 0 7px #23262e}
+#app{position:absolute;top:0;left:0;transform-origin:0 0;background:#fffdf7;color:#292e36;font-size:15px;line-height:1.35;display:flex;flex-direction:column;overflow:hidden;--ac:#1f7082}
+#app svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+#app>img{position:absolute;inset:0;width:100%;height:100%}.hot{position:absolute}
+.bar{display:flex;align-items:center;height:62px;padding:0 10px;gap:8px;flex:none}.bar img{width:42px;height:42px;display:block}.bar .cur{border:2px solid var(--ac);border-radius:13px}.bar i{font-size:23px;margin-left:4px}.sp{flex:1}.ib{width:46px;height:48px;display:grid;place-items:center;flex:none}
+.sc{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 16px 40px;scrollbar-width:none}.sc::-webkit-scrollbar{display:none}
+.two{flex:1;display:flex;min-height:0}.two .sc:first-child{flex:0 0 432px;border-right:1px solid #e3e1da}.two .sc:last-child{padding:0 24px 40px}
+.h{display:flex;align-items:center;font-size:19px;font-weight:700;height:48px;margin-top:18px}.h small{font-size:14px;font-weight:500;color:#5b6571;margin-left:7px}.h button{margin-left:auto;font-size:14.5px;font-weight:700;color:var(--ac);height:48px;display:flex;align-items:center;gap:3px}
+.to{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);z-index:7;background:#292e36;color:#fff;border-radius:16px;padding:12px 18px;white-space:nowrap;font-size:14px;opacity:0;pointer-events:none;transition:opacity .15s}.to.s{opacity:1}
+.two .sc:first-child{flex:1.12 1 0!important;padding:0 24px 40px!important}.two .sc:last-child{flex:1 1 0}.sc>.h:first-child{margin-top:4px}
+.hot2{display:block;width:100%;background:#e3f1f4;border-radius:24px;overflow:hidden}.hot2>button{display:block;width:100%}.hot2 .bd{height:176px;position:relative;overflow:hidden}.two .hot2 .bd{height:236px}.hot2 .bd svg{width:100%;height:100%;display:block}
+.hot2 .ft{display:flex;align-items:center;padding:12px 12px 14px 18px;background:#fff;border:1px solid #d9e8eb;border-top:0;border-radius:0 0 24px 24px}.hot2 .ft>div{flex:1}.hot2 b{font-size:18px;display:block}.hot2 small{color:#5b6571;font-size:13.5px}.hot2 .ft button{height:46px;border-radius:15px;padding:0 16px;font-weight:700;margin-left:7px;background:#dceef1;color:#14606f}.hot2 .ft .m{background:#1f7082;color:#fff}
+.lnk{stroke-dasharray:1;stroke-dashoffset:1;animation:lk .7s .25s cubic-bezier(.4,0,.2,1) forwards}@keyframes lk{to{stroke-dashoffset:0}}
+.mk{display:flex;margin:16px -4px 0;justify-content:space-between}.mk button{flex:1;text-align:center;font-size:13px;font-weight:500;line-height:1.3}.mk span{display:grid;place-items:center;width:54px;height:54px;border-radius:18px;background:#fff;border:1px solid #dfe6e8;margin:0 auto 6px;color:#1f7082}.mk button:first-child span{background:#1f7082;color:#fff;border:0}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pg>div{background:#fff;border:1px solid #e0e4e6;border-radius:20px;overflow:hidden;position:relative}.pg .pv{height:112px;display:block;width:100%;background:#eef4f5}.two .pg .pv{height:140px}.pg .pv svg{width:100%;height:100%;display:block}.pg .tx{padding:10px 40px 12px 14px;display:block;width:100%}.pg b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15.5px}.pg small{display:block;color:#5b6571;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pg .mo{position:absolute;right:2px;bottom:12px;width:40px;height:44px;display:grid;place-items:center}
+.em{display:flex;align-items:center;width:100%;min-height:52px;color:#5b6571;margin-top:6px;gap:6px}.em svg{transition:transform .15s}.em[aria-expanded=true] svg{transform:rotate(180deg)}.el{background:#f1f3f2;border-radius:18px;padding:2px 14px 4px}.el div{display:flex;align-items:center;min-height:46px;border-bottom:1px solid #e0e3e1}.el div:last-child{border:0}.el small{margin-left:auto;color:#5b6571;font-size:13px}.el button{color:#1f7082;font-weight:700;font-size:14.5px;height:44px}
+.mp{background:#f0f5f5;border-radius:24px;position:relative;overflow:hidden}.mp svg.g{width:100%;display:block;touch-action:manipulation}.nd{cursor:pointer;transition:opacity .2s}.nd:focus-visible{outline:none}.nd:focus-visible circle.c{stroke:#2f7fd8;stroke-width:4}.nd text{font-size:12.5px;font-weight:500;text-anchor:middle;fill:#292e36;stroke:#f0f5f5;stroke-width:4px;stroke-linejoin:round;paint-order:stroke}.nd.q{opacity:.42}.lk.q{opacity:.32}.lk{stroke:#6aa3af;stroke-width:2;transition:opacity .2s}.lk.s{stroke:#1f7082;stroke-width:3.500}.nd.z circle.c{fill:#fffdf7;stroke:#97a1aa;stroke-dasharray:4 4}.nd.at circle.c{stroke:#1f7082;stroke-width:3.500}
+.nf{animation:nf 7s ease-in-out infinite}@keyframes nf{50%{transform:translateY(-3px)}}
+.ds{background:#fff;margin:0 10px 10px;border-radius:18px;padding:12px 8px 12px 16px;display:flex;align-items:center;min-height:68px}.ds div{flex:1}.ds b{display:block;font-size:16px}.ds small{color:#5b6571;font-size:13.5px;display:block;line-height:1.45}.ds button{height:46px;padding:0 15px;border-radius:15px;font-weight:700;background:#dceef1;color:#14606f;margin-left:8px;white-space:nowrap}
+.lg{display:flex;gap:13px;padding:12px 16px 0;font-size:12.5px;color:#4b5460}.lg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.rc{display:flex;align-items:center;width:100%;min-height:62px;border-top:1px solid #e6e5de;gap:12px}.rc span{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none}.rc b{font-weight:600;font-size:15.500px;display:block}.rc small{color:#5b6571;font-size:13.500px}.rc em{font-style:normal;margin-left:auto;color:#5b6571;font-size:13px;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.lnk{stroke-dashoffset:0}}
+</style></head><body><main>
+<h1>새 이음 첫 화면</h1>
+<p>하던 것을 바로 잇고, 무엇이 서로 이어져 있는지 한눈에 보는 화면이에요. 아래쪽 <b>이음 지도</b>의 동그라미를 눌러 보세요.</p>
+<div class="sw"><div class="seg" id="s0" role="group" aria-label="화면"><button>지금</button><button>새 화면</button></div><div class="seg" id="s1" role="group" aria-label="기기"><button>휴대폰</button><button>태블릿</button></div></div>
+<div class="pan"><div class="dev" id="dev"><div id="app"></div></div></div>
+<p class="sm" id="hint" role="status" style="text-align:center;margin-inline:auto"></p>
+<h2>달라지는 것</h2>
+<ul><li><b>이어 하기.</b> 마지막에 하던 이음이 맨 위에 크게 나와요. 책상이나 판으로 바로 들어가요.</li>
+<li><b>새로 시작하는 단추를 한 줄로.</b> 지금은 화면의 거의 절반을 차지해요. 다섯 가지는 그대로 두고 작게 모았어요.</li>
+<li><b>프로젝트 그림.</b> 지금은 색 상자만 보여서 무엇인지 알기 어려워요. 카드의 글과 그림이 보이게 해요.</li>
+<li><b>비어 있는 이음은 한 줄로.</b> 자리를 차지하지 않게 접어 두고, 펼치면 한꺼번에 지울 수 있어요. 앱이 저절로 지우지는 않아요.</li>
+<li><b>이음 지도.</b> 홈에 있던 많이 이어진 노트와 안 이은 노트를 한 그림에 담았어요. 많이 이어진 것은 크고, 안 이은 것은 점선이에요.</li>
+<li><b>최근에 이은 것</b>도 홈에서 옮겨 왔어요. 무엇과 무엇을 이었는지 함께 보여요.</li></ul>
+<p class="sm">이름과 내용은 모두 예시예요. 지금 화면은 실제 앱을 찍은 그림이에요.</p>
+</main>
+<script>{
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)]
+const G={find:'<circle cx="10.5" cy="10.5" r="6.3"/><path d="M15.300 15.300L20.500 20.500"/>',down:'<path d="M5.500 9l6.500 6.500L18.500 9"/>',right:'<path d="M9 5.500l6.500 6.500L9 18.500"/>',more:'<path d="M5.500 12h.01M12 12h.01M18.500 12h.01" stroke-width="3"/>',add:'<path d="M12 4.500v15M4.500 12h15"/>',board:'<rect x="3.500" y="9" width="6.500" height="6" rx="1.500"/><rect x="14.500" y="4" width="6" height="6" rx="1.500"/><rect x="14.500" y="14" width="6" height="6" rx="1.500"/><path d="M10 12h2.300M14.500 7h-1a1.500 1.500 0 0 0-1.500 1.500v7a1.500 1.500 0 0 0 1.500 1.500h1"/>',cal:'<rect x="4" y="5.500" width="16" height="14" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/>',mark:'<path d="M9 14.500l-1.500 3H12l1-1L19.500 8 16 4.500 9 12zM4 20.500h16"/>',web:'<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17"/>',note:'<rect x="5" y="3.500" width="14" height="17" rx="2"/><path d="M8.500 3.500v17"/>',doc:'<path d="M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h6"/>',memo:'<path d="M5 4.500h14V15l-4.500 4.500H5zM14.500 19.500V15H19"/>',sun:'<circle cx="12" cy="12" r="3"/><path d="M12 4v2M12 18v2M4 12h2M18 12h2M6.300 6.300l1.400 1.400M16.300 16.300l1.400 1.400M6.300 17.700l1.400-1.400M16.300 7.700l1.400-1.400"/>'}
+const I=(n,s=22)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${G[n]}</svg>`
+const head=(t,s='',b='')=>`<div class="h">${t}${s?`<small>${s}</small>`:''}${b}</div>`
+/* 판 그림 */
+const box=(x,y,w,h,f,t,k='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="${f}" stroke="#0001"/><text x="${x+w/2}" y="${y+h/2+4.500}" text-anchor="middle" font-size="12.500" font-weight="${k||500}" fill="#292e36">${t}</text>`
+const lnk=d=>`<path class="lnk" pathLength="1" d="${d}" fill="none" stroke="#1f7082" stroke-width="2"/>`
+const page=(x,y,w,h)=>`<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="6" fill="#fff" stroke="#0002"/><path d="M9 14h${w*.5}" stroke="#292e36" stroke-width="3"/><rect x="9" y="21" width="${w*.72}" height="6" fill="#ffe58e"/><path d="M9 35h${w*.76}M9 43h${w*.6}" stroke="#aab2bb" stroke-width="2"/></g>`
+const pen=(x,y,t,w=96)=>`<rect x="${x}" y="${y}" width="${w}" height="34" rx="7" fill="#fff0b8"/><text x="${x+w/2}" y="${y+23}" text-anchor="middle" font-size="19" fill="#292e36" style="font-family:'Nanum Pen Script',cursive">${t}</text>`
+const svg=(vb,c)=>`<svg viewBox="${vb}" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${c}</svg>`
+const B0=svg('0 0 356 176',lnk('M122 88C150 88 142 42 172 42')+lnk('M122 88C150 88 142 88 172 88')+lnk('M122 88C150 88 142 138 172 138')+lnk('M262 42H284')+box(26,68,96,40,'#bfe0e8','전기설비 점검',700)+page(172,14,90,56)+box(172,72,96,32,'#dcebdf','공구 챙기기')+pen(172,121,'2번 차단기 헐거움',122)+box(284,26,56,32,'#ece1f6','2쪽'))
+const PB=[svg('0 0 168 112',lnk('M84 56C98 56 92 30 106 30')+lnk('M84 56C98 56 92 82 106 82')+page(10,16,74,80)+box(106,16,54,28,'#ece1f6','공식')+box(106,68,54,28,'#dcebdf','오답')),
+svg('0 0 168 112',lnk('M58 56H76')+lnk('M118 56C130 56 126 30 138 30')+box(8,40,50,32,'#bfe0e8','부산',700)+pen(72,39,'숙소',48)+box(120,14,42,30,'#fbe0cc','맛집')+box(120,68,42,30,'#dcebdf','기차')),
+svg('0 0 168 112',page(16,14,62,84)+page(90,14,62,84)),
+svg('0 0 168 112',lnk('M84 42V60')+lnk('M60 76H46')+box(46,14,76,28,'#bfe0e8','연말 정리',700)+box(60,60,50,30,'#fff0b8','남은 일')+box(8,62,38,28,'#dcebdf','보고'))]
+const PR=[['소방설비기사 자격증','문서 2, 노트 1','어제 문서를 담음'],['부산 여행','메모 3, 일정 1','20일 판에 카드 놓음'],['안전 교육 준비','문서 2','18일 노트에 씀'],['연말 정리','노트 1, 메모 2','15일 줄을 이음']]
+/* 이음 지도: 이름, 갈래, 자리, 이어진 곳 */
+const K={n:['노트','#f3cfae'],d:['문서','#d6c3ee'],e:['일정','#b9dcc7'],m:['메모','#ffe58e']}
+const N=[['전기 공부','n',178,128],['소방설비기사 문서','d',84,72],['전기설비 점검','e',272,84],['펌프 점검표','d',300,186],['오답 정리','n',84,190],['2번 차단기','m',190,38],['펌프실 순회','e',206,226],['회의 메모','n',36,262],['여행 계획','n',118,272],['연락처','n',318,264]]
+const E=[[0,1],[0,2],[0,4],[0,5],[2,5],[2,3],[3,6],[1,4],[0,6]]
+const RC=[['doc','#ece1f6','#64378f','소방설비기사 문서 2쪽','전기설비 점검에 이음','오늘'],['note','#fae8d8','#81430f','전기 공부','오늘 날짜에 이음','오늘'],['memo','#fff0b8','#7b5b0a','2번 차단기','전기 공부에 이음','어제'],['doc','#ece1f6','#64378f','펌프 점검표','펌프실 순회에 이음','20일']]
+let nw=1,dv=innerWidth<700?0:1,at=0,em=false,gone=false
+const deg=i=>E.filter(e=>e.includes(i)).length,near=i=>E.filter(e=>e.includes(i)).map(e=>e[0]==i?e[1]:e[0])
+const go=()=>head('이어 하기')+`<div class="hot2"><button data-say="'전기설비 점검 준비'의 판이 열려요" aria-label="전기설비 점검 준비 열기"><span class="bd" style="display:block">${B0}</span></button><div class="ft"><div><b>전기설비 점검 준비</b><small>어제 20:45 카드를 놓음</small></div><button data-say="책상이 열려요">책상</button><button class="m" data-say="판이 열려요">판</button></div></div>`
+const mk=()=>`<div class="mk">${[['add','새 프로젝트'],['board','새 판'],['cal','일정에서'],['mark','칠한 글에서'],['web','인터넷에서']].map(x=>`<button data-say="${x[1]}: 지금 앱에 있는 창이 열려요"><span>${I(x[0],24)}</span>${x[1]}</button>`).join('')}</div>`
+const pr=()=>head('프로젝트',PR.length)+`<div class="pg">${PR.map((p,i)=>`<div><button class="pv" data-say="'${p[0]}' 열기" aria-label="${p[0]} 열기">${PB[i]}</button><button class="tx" data-say="'${p[0]}' 열기"><b>${p[0]}</b><small>${p[1]}</small><small>${p[2]}</small></button><button class="mo" data-say="고정, 이름, 휴지통 메뉴가 열려요" aria-label="${p[0]} 메뉴">${I('more',20)}</button></div>`).join('')}</div>${gone?'':`<button class="em" data-em aria-expanded="${em}">비어 있는 이음 3개 ${I('down',15)}</button>${em?`<div class="el">${['새 이음 8','새 이음 5','새 이음 2'].map(x=>`<div>${x}<small>28일에 만듦</small></div>`).join('')}<div><button data-gone>모두 휴지통으로</button></div></div>`:''}`}`
+const map=()=>{const nb=near(at),z=!deg(at),lit=i=>i==at||nb.includes(i);return head('이음 지도')+`<div class="mp"><div class="lg">${Object.values(K).map(k=>`<span><i style="background:${k[1]}"></i>${k[0]}</span>`).join('')}</div><svg class="g" viewBox="0 0 356 306" role="group" aria-label="이어진 모양">${E.map(([a,b])=>`<line class="lk${a==at||b==at?' s':' q'}" x1="${N[a][2]}" y1="${N[a][3]}" x2="${N[b][2]}" y2="${N[b][3]}"/>`).join('')}${N.map((n,i)=>{const d=deg(i),r=d?12+d*3.200:12;return `<g class="nd${d?'':' z'}${i==at?' at':''}${lit(i)||(!d&&!z)?'':' q'}" data-n="${i}" tabindex="0" role="button" aria-label="${n[0]}, ${K[n[1]][0]}, 이어진 것 ${d}개"><circle cx="${n[2]}" cy="${n[3]}" r="28" fill="#0000"/><circle class="c" cx="${n[2]}" cy="${n[3]}" r="${r}" fill="${K[n[1]][1]}" stroke="#fff" stroke-width="2.500"/><text x="${n[2]}" y="${n[3]+r+15}">${n[0]}</text></g>`}).join('')}</svg><div class="ds"><div><b>${N[at][0]}</b><small>${z?'아직 이은 것이 없어요':nb.map(i=>N[i][0]).join(', ')}</small></div>${z?`<button data-say="어디에 이을지 고르는 창이 열려요">잇기</button>`:`<button data-say="'${N[at][0]}' 열기">열기</button>`}</div></div>`}
+const rc=()=>head('최근에 이은 것')+RC.map(r=>`<button class="rc" data-say="'${r[3]}' 열기"><span style="background:${r[1]};color:${r[2]}">${I(r[0])}</span><div><b>${r[3]}</b><small>${r[4]}</small></div><em>${r[5]}</em></button>`).join('')
+const bar=()=>`<div class="bar">${dv?[0,1,2,3,4].map(i=>`<img class="${i==4?'cur':''}" src="img/i${i}.png" alt="">`).join('')+'<b style="font-size:22px;font-weight:500;margin-left:4px">이음</b>':`<img src="img/i4.png" alt=""><b style="font-size:22px;font-weight:500">이음</b>${I('down',15)}`}<span class="sp"></span><span class="ib">${I('find')}</span><span class="ib">${I('sun')}</span></div>`
+function draw(){const a=$('#app'),y=$$('#app .sc').map(x=>x.scrollTop)
+ a.innerHTML=!nw?`<img src="img/${dv?'t':'p'}.webp" alt="지금 이음 첫 화면. 새로 시작하는 단추 다섯 개와 프로젝트 카드가 있다">`:bar()+(dv?`<div class="two"><div class="sc">${go()}${mk()}${pr()}</div><div class="sc">${map()}${rc()}</div></div>`:`<div class="sc">${go()}${mk()}${pr()}${map()}${rc()}</div>`)+'<div class="to" role="status"></div>'
+ $$('#app .sc').forEach((x,i)=>x.scrollTop=y[i]||0);[nw,dv].forEach((v,k)=>$$(`#s${k} button`).forEach((b,i)=>b.setAttribute('aria-pressed',i==v)))
+ const [w,h]=dv?[1280,800]:[390,800],room=$('main').clientWidth-32,k=dv?Math.max(Math.min(room/w,innerHeight*.88/h,1),.55):Math.min(room/w,1);$('#dev').style.width=w*k+'px';$('#dev').style.height=h*k+'px';Object.assign(a.style,{width:w+'px',height:h+'px',transform:`scale(${k})`})
+ $('#hint').textContent=dv&&w*k>room+4?'화면이 좁아서 일부만 보여요. 옆으로 밀면 나머지가 보여요.':''}
+/* 다시 그릴 때는 줄 긋는 동작을 되풀이하지 않는다 */
+const still=()=>{draw();$$('.lnk').forEach(e=>{e.style.animation='none';e.style.strokeDashoffset=0})}
+let tt;const say=(v,u)=>{const t=$('.to');t.innerHTML=u?`${v}<button data-undo style="margin-left:16px;font-weight:700;color:#a9e0ec;height:32px;pointer-events:auto">${u}</button>`:v;t.classList.add('s');clearTimeout(tt);tt=setTimeout(()=>$('.to')?.classList.remove('s'),1900)}
+$('#app').onclick=e=>{const q=n=>e.target.closest(`[data-${n}]`)?.dataset[n];let v;if((v=q('n'))!=null){at=+v;still()}else if(q('gone')!=null){gone=true;still();say('3개를 휴지통으로 옮겼어요','되돌리기')}else if(q('undo')!=null){gone=false;still();say('되돌렸어요')}else if(q('em')!=null){em=!em;still()}else if(v=q('say'))say(v)}
+$('#app').addEventListener('keydown',e=>{const n=e.target.closest('[data-n]');if(n&&(e.key=='Enter'||e.key==' ')){e.preventDefault();at=+n.dataset.n;still();$(`[data-n="${at}"]`).focus()}})
+$$('#s0 button').forEach((b,i)=>b.onclick=()=>{nw=i;gone=em=false;draw()});$$('#s1 button').forEach((b,i)=>b.onclick=()=>{dv=i;draw();$$('#app .sc').forEach(x=>x.scrollTop=0)});addEventListener('resize',still);draw()
+}</script></body></html>
