@@ -147,7 +147,7 @@ private fun Again(i: IeumState, x: Ieum, high: Dp) {
     Column(Modifier.fillMaxWidth().clip(shape).background(p.sf).border(1.dp, p.ln, shape)) {
         Box(Modifier.fillMaxWidth().tap("이음 열기") { i.open(x.id) }.semantics { contentDescription = "${x.name} 열기" }) { Look(i, x, Modifier.fillMaxWidth().height(high), .4f) }
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 11.dp, bottom = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) { T(x.name, 18.sp, weight = FontWeight.Bold, lines = 1); T(i.lately(x), 13.5.sp, color = p.mut, lines = 1) }
+            Column(Modifier.weight(1f).tap("이음 열기") { i.open(x.id) }) { T(x.name, 18.sp, weight = FontWeight.Bold, lines = 1); T(i.lately(x), 13.5.sp, color = p.mut, lines = 1) }
             IconTap(Glyph.MORE, "${x.name} 더 보기", size = 18.dp, box = 40.dp) { i.s.sheet = Sheet.IeumMenu(x.id) }
             Quiet("책상", soft = true) { i.open(x.id); i.turnDesk(true) }; Go(null, "판") { i.open(x.id); i.turnDesk(false) }
         }

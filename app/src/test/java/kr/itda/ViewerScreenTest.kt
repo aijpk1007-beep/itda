@@ -248,7 +248,7 @@ class ViewerScreenTest {
     }
     @Test fun `글을 칠하는 동안 손잡이 없이 칠해질 모습이 보인다`() {
         open(); tap("형광펜"); settle(); val n = marks().size
-        mouse(30, 97, 140, 97, up = false); val live = look(); shot("v-brush-live"); assertEquals(n, marks().size); lift()
+        mouse(30, 97, 140, 97, up = false); settle(); val live = look(); shot("v-brush-live"); assertEquals(n, marks().size); lift()
         waitFor { marks().size == n + 1 }; settle(); shot("v-brush-left"); val left = look()
         var far = 0; for (y in live.height / 8 until live.height * 3 / 4 step 3) for (x in 0 until live.width * 93 / 100 step 3) if (kotlin.math.abs(android.graphics.Color.red(live.getPixel(x, y)) - android.graphics.Color.red(left.getPixel(x, y))) > 24) far++
         assertTrue("달라진 점 $far", far < 12); assertEquals("이 관계를 옴의 법칙이라고", marks().last().quote)
