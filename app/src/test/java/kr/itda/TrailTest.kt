@@ -93,7 +93,7 @@ class TrailTest {
         c.runOnIdle { s.openTimeline(d.plusDays(1)) }; settle(); shot("d-leave-next")
         c.runOnIdle { s.timeline = false; s.openDay(d, true) }; settle(); shot("d-list")
         c.runOnIdle { s.now = d.plusDays(1).atTime(3, 0); s.dayOpen = false; trail.restart(); s.tab = 0; s.select(s.today) }; settle(); shot("d-dawn")
-        c.onNodeWithText("야간근무 중, 08:00까지").assertExists()
+        c.onNodeWithText("08:00까지", useUnmergedTree = true).assertIsDisplayed(); c.onNodeWithText("야간근무 중", substring = true).assertExists()
     }
     @Test fun `빈 시간에서 복무를 넣고 근무 줄을 눌러 고친다`() {
         val s = open(); c.runOnIdle { trail.restart(); s.tab = 1; s.openTimeline(LocalDate.of(2026, 12, 24)) }; settle()
