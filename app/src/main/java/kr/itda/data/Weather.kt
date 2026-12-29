@@ -157,8 +157,8 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
         if (m != null) runCatching { station = l.first { it.id == m[0].toInt() }; measured = Measured(LocalDateTime.parse(m[1]), m[0].toInt(), m[2].toDouble(), wind = m[3].toDoubleOrNull(), humid = m[4].toDoubleOrNull()) } }
     private fun cellOf() = spot?.let { Kma.cell(it.lat, it.lon).toString() }.orEmpty()
 
-    /** 손으로 다시 받는다 */
-    fun again() { clean(); refresh() }
+    /** 손으로 다시 받는다. 받던 중이면 그만두고 처음부터 받는다 */
+    fun again() { job?.cancel(); job = null; clean(); refresh() }
     /** Home이 보일 때 1분마다 부른다. 잰 값은 10분, 예보는 새로 발표됐을 때만 받는다 */
     fun refresh() { if (!on || !hasKey || job?.isActive == true) return; job = scope.launch { load(); if (spot?.here == true && triedNow.old(30)) locate(false)?.let(::move); val p = spot ?: return@launch
         val at = clock(); val today = at.toLocalDate()
