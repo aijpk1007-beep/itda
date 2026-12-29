@@ -289,7 +289,8 @@ private fun Head(s: CalState, d: LocalDate) {
         if (d == s.today) WxSpot(s)
     }
     if (d == s.today) WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
-    WeekStrip(s, d, s::card, turned = s::select)
+    // 다른 날은 그날로 옮겨 가고, 골라진 날을 한 번 더 누르면 하루 카드
+    WeekStrip(s, d, { if (it == d) s.card(it) else s.select(it) }, turned = s::select)
 }
 
 /** 날짜 줄의 한 쪽은 월요일부터 한 주다 */

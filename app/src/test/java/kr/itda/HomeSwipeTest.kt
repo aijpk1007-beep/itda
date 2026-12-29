@@ -58,8 +58,10 @@ class HomeSwipeTest {
         c.onNodeWithText("D-3").performClick(); settle(); assertTrue(s.dayCard); assertEquals(LocalDate.of(2026, 12, 25), s.day); assertEquals(today, s.home); shot("hm-card")
     }
 
-    @Test fun `날짜를 누르면 하루 카드가 뜨고 자세히는 달력으로 간다`() {
-        val s = open(); name("12월 24일 보기").performClick(); settle(); assertTrue(s.dayCard); assertEquals(today, s.home); shot("hm-day")
+    @Test fun `날짜는 옮겨 가고 한 번 더 누르면 하루 카드, 자세히는 달력으로 간다`() {
+        val s = open(); name("12월 22일 보기").performClick(); settle(); assertTrue(s.dayCard); assertEquals(today, s.home); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle()
+        name("12월 24일 보기").performClick(); settle(); assertEquals(false, s.dayCard); assertEquals(LocalDate.of(2026, 12, 24), s.home); shot("hm-other")
+        name("12월 24일 보기").performClick(); settle(); assertTrue(s.dayCard); assertEquals(LocalDate.of(2026, 12, 24), s.home); shot("hm-day")
         c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(false, s.dayCard); assertEquals(0, s.tab)
         name("12월 24일 보기").performClick(); settle(); c.onNodeWithText("자세히").performClick(); settle(); assertEquals(1, s.tab); assertTrue(s.dayOpen); assertEquals(LocalDate.of(2026, 12, 24), s.day)
         c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(0, s.tab)
