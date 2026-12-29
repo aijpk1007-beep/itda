@@ -1,6 +1,6 @@
 diff -ru a/src/parser/pptx_shapes.rs b/src/parser/pptx_shapes.rs
---- a/src/parser/pptx_shapes.rs	2026-12-28 13:23:43.633675428 +0000
-+++ b/src/parser/pptx_shapes.rs	2026-12-28 13:36:38.329737070 +0000
+--- a/src/parser/pptx_shapes.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/parser/pptx_shapes.rs	2026-12-29 00:14:20.203967546 +0000
 @@ -810,6 +810,23 @@
                  bottom: inset,
              })
@@ -25,9 +25,123 @@ diff -ru a/src/parser/pptx_shapes.rs b/src/parser/pptx_shapes.rs
          _ => None,
      }
  }
+diff -ru a/src/parser/xlsx_pagination.rs b/src/parser/xlsx_pagination.rs
+--- a/src/parser/xlsx_pagination.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/parser/xlsx_pagination.rs	2026-12-29 00:14:20.199051129 +0000
+@@ -62,6 +62,7 @@
+     header_footer_scales_with_doc: bool,
+ ) -> Vec<SheetPage> {
+     let page: SheetPage = fit_page_to_pages(page, fit, header_footer_scales_with_doc);
++    let page: SheetPage = widen_paper(page);
+     let printable_width: f64 = page.size.width - page.margins.left - page.margins.right;
+     let total_width: f64 = page.table.column_widths.iter().sum();
+     if total_width <= printable_width || page.table.column_widths.len() <= 1 {
+@@ -253,6 +254,102 @@
+         || cell.icon_text.is_some()
+ }
+ 
++/// it:da: a sheet is read on a screen, so paper wider than A4 costs nothing
++/// while columns cut off onto later pages lose the table. Grow the paper, both
++/// ways by one factor, until every inked column stands on one page; a page
++/// whose rows end early is shortened to them. Sheets that already fit keep
++/// the paper they declare.
++fn widen_paper(mut page: SheetPage) -> SheetPage {
++    /// Typst and PDF viewers take larger pages, but type on them is unreadable.
++    const WIDEST_PT: f64 = 6000.0;
++    let sides: f64 = page.margins.left + page.margins.right;
++    let printable: f64 = page.size.width - sides;
++    let (drawn_right, drawn_bottom) = drawings_extent(&page);
++    let wide = |page: &SheetPage| page.table.column_widths.iter().sum::<f64>().max(drawn_right);
++    if wide(&page) <= printable || printable <= 0.0 {
++        return page;
++    }
++    // Trailing columns that only carry a number format or an alignment paint
++    // nothing; keeping them would leave the table small on a wide blank page.
++    let columns: usize = page.table.column_widths.len();
++    let last: usize = last_inked_column(&page.table);
++    if last > 0 && last < columns {
++        page.table = slice_table_columns(&page.table, 0, last).table;
++        if wide(&page) <= printable {
++            return page;
++        }
++    }
++    if wide(&page) > WIDEST_PT {
++        let shrink: f64 = WIDEST_PT / (wide(&page) + 1.0);
++        page = scale_sheet_page(page, shrink, false);
++    }
++    // One point spare: widths are summed again when the page is drawn.
++    let width: f64 = drawings_extent(&page).0.max(page.table.column_widths.iter().sum()) + sides + 1.0;
++    let height: f64 = page.size.height * width / page.size.width;
++    let rows: Option<f64> = page.table.rows.iter().map(|row| row.height).sum();
++    let short: Option<f64> = rows.map(|rows| {
++        // Rows can come out slightly taller than declared; leave room for it.
++        let content: f64 = rows.max(drawn_bottom.min(height)) * 1.08 + 24.0;
++        (content + page.margins.top + page.margins.bottom).max(width * 0.5)
++    });
++    page.size.width = width;
++    page.size.height = short.map_or(height, |short| short.min(height));
++    page
++}
++
++/// Right and bottom edges of everything anchored over the grid, in points.
++fn drawings_extent(page: &SheetPage) -> (f64, f64) {
++    let images = page.images.iter().map(|image| {
++        (image.x_offset_pt + image.image.width.unwrap_or(0.0), image.y_offset_pt + image.image.height.unwrap_or(0.0))
++    });
++    let boxes = page.text_boxes.iter().map(|text| (text.x_offset_pt + text.width, text.y_offset_pt + text.height));
++    let shapes = page.shapes.iter().map(|shape| (shape.x_offset_pt + shape.width, shape.y_offset_pt + shape.height));
++    let charts = page.charts.iter().filter_map(|chart| chart.placement.as_ref()).map(|place| {
++        (place.x_offset_pt + place.width * place.print_scale, place.y_offset_pt + place.height * place.print_scale)
++    });
++    images.chain(boxes).chain(shapes).chain(charts).fold((0.0, 0.0), |a, b| (a.0.max(b.0), a.1.max(b.1)))
++}
++
++/// Number of leading columns that hold all of the table's ink.
++fn last_inked_column(table: &Table) -> usize {
++    let columns: usize = table.column_widths.len();
++    let mut covered: Vec<usize> = vec![0; columns];
++    let mut last: usize = 0;
++    for row in &table.rows {
++        let mut at: usize = 0;
++        for cell in &row.cells {
++            while at < columns && covered[at] > 0 {
++                covered[at] -= 1;
++                at += 1;
++            }
++            if at >= columns {
++                break;
++            }
++            let mut end: usize = (at + cell.col_span.max(1) as usize).min(columns);
++            for below in &mut covered[at..end] {
++                *below = cell.row_span.max(1) as usize - 1;
++            }
++            let next: usize = end;
++            if cell_carries_ink(cell) {
++                // An unwrapped line paints on across the empty columns.
++                let reach: f64 = cell.spill_width.map_or(0.0, |spill| cell.spill_line_extent.map_or(spill, |line| line.reach_pt().min(spill)));
++                let mut width: f64 = table.column_widths[at..end].iter().sum();
++                while end < columns && width < reach {
++                    width += table.column_widths[end];
++                    end += 1;
++                }
++                last = last.max(end);
++            }
++            at = next;
++        }
++        while at < columns {
++            covered[at] = covered[at].saturating_sub(1);
++            at += 1;
++        }
++    }
++    last
++}
++
+ /// End the printed page sequence at its last row carrying ink.
+ ///
+ /// Excel prints the page-columns down, then over, and stops after the last
 diff -ru a/src/render/font_subst.rs b/src/render/font_subst.rs
---- a/src/render/font_subst.rs	2026-12-28 13:23:43.636258747 +0000
-+++ b/src/render/font_subst.rs	2026-12-28 13:23:43.684204161 +0000
+--- a/src/render/font_subst.rs	2006-07-24 01:21:28.000000000 +0000
++++ b/src/render/font_subst.rs	2026-12-29 00:14:20.204092924 +0000
 @@ -1204,6 +1204,7 @@
              // put 29 slide titles declaring a serif `a:ea` into a geometric
              // sans at a much heavier weight (issue #687).

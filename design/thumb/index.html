@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>엄지 버튼 시안</title>
+<meta name="claude:search" content="it:da 앱의 메인탭을 엄지로 바꾸는 버튼 시안. 휴대폰과 소형 태블릿 화면의 아래쪽 버튼을 누른 채 밀면 다섯 탭이 부채꼴이나 한 줄로 펼쳐지고, 손을 떼면 그 탭으로 간다. 오른손과 왼손, 펼치는 모양을 바꿔 볼 수 있는 눌러 보는 프로토타입, 파이 메뉴, 원형 메뉴.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dfe5f6,#12151d);--ink:light-dark(#292e36,#e8ebf0);--mut:light-dark(#4d5663,#a9b2bd);--sf:light-dark(#fffdf7,#20242e);--on:light-dark(#3d5796,#aebff0);--onk:light-dark(#fff,#161b28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;word-break:keep-all;overflow-x:clip}
+main{max-width:1180px;margin:auto;padding:24px 16px 48px}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.15;margin:0 0 6px;letter-spacing:-.02em}
+h2{font-size:20px;margin:32px 0 8px}p{margin:0;max-width:44em}
+.set{display:flex;flex-wrap:wrap;gap:8px 12px;margin:18px 0}
+.seg{display:flex;background:var(--sf);border-radius:16px;padding:4px}
+.seg button{border:0;background:none;color:var(--ink);font:500 15px/1 inherit;font-family:inherit;min-height:44px;padding:0 14px;border-radius:12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--onk)}
+button:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+#box{margin:auto;position:relative}
+#dev{position:relative;overflow:hidden;background:#fffdf7;border-radius:30px;box-shadow:0 0 0 7px #23262e,0 18px 40px #0004;touch-action:pan-y}
+#fit{position:absolute;top:0;transform-origin:0 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#fit img{pointer-events:none;-webkit-user-drag:none}
+.pg{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .22s}.pg.on{opacity:1}
+#dim{position:absolute;inset:0;background:#fffdf7;opacity:0;pointer-events:none;transition:opacity .16s}
+.open #dim{opacity:.72;pointer-events:auto}
+#btn{position:absolute;width:56px;height:56px;margin:-28px;border:0;padding:0;border-radius:19px;background:#fffdf7;box-shadow:0 2px 10px #0003;touch-action:none;cursor:pointer;opacity:.86;transition:transform .16s,opacity .16s}
+#btn img{width:44px;height:44px;display:block;margin:6px;border-radius:13px}
+.open #btn{opacity:1;transform:scale(.86)}
+.it{position:absolute;width:52px;height:52px;margin:-26px;opacity:0;transform:scale(.4);pointer-events:none;transition:left .22s cubic-bezier(.22,1,.36,1),top .22s cubic-bezier(.22,1,.36,1),opacity .14s,transform .16s;border:0;background:none;padding:0;cursor:pointer}
+.open .it{opacity:1;transform:none;pointer-events:auto}
+.it img{width:52px;height:52px;display:block;border-radius:16px;box-shadow:0 2px 9px #0002}
+.it.cur img{outline:2px solid var(--c)}
+.it.hit{transform:scale(1.24)!important;z-index:2}.it.hit img{outline:3px solid var(--c)}
+.nm{position:absolute;color:#292e36;font:500 13px/18px "Noto Sans KR",sans-serif;white-space:nowrap;transform:translate(-50%,-50%);opacity:0;pointer-events:none;transition:opacity .14s}
+.open .nm{opacity:1}.open .nm.off{opacity:0}.nm.hit{background:var(--c);color:#fff;padding:3px 10px;border-radius:12px;z-index:3}
+#say{min-height:28px;margin:16px auto 0;text-align:center;font-weight:500;max-width:none}
+ul{margin:0;padding-left:1.2em;max-width:46em}li{margin:6px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 40px}
+.sm{color:var(--mut);font-size:14px;margin-top:8px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>엄지 버튼</h1>
+<p>아래쪽 버튼을 <b>누른 채로 밀고, 가려는 탭에서 손을 떼세요.</b> 톡 눌러서 펼친 뒤에 골라도 돼요.</p>
+<div class="set">
+<div class="seg" data-k="dev" role="group" aria-label="기기"><button id="d0">휴대폰</button><button id="d1">소형 태블릿</button></div>
+<div class="seg" data-k="hand" role="group" aria-label="쓰는 손"><button id="h0">오른손</button><button id="h1">왼손</button></div>
+<div class="seg" data-k="form" role="group" aria-label="펼치는 모양"><button id="f0">부채꼴</button><button id="f1">세로 한 줄</button></div>
+</div>
+<div id="box"><div id="dev"><div id="fit"></div></div></div>
+<p id="say" role="status">지금은 Home이에요</p>
+<div class="two">
+<section><h2>앱에서는 이렇게 움직여요</h2><ul>
+<li>왼쪽 위의 탭 자리는 지금 그대로 있어요. 길이 하나 더 생기는 거예요.</li>
+<li>어느 탭에서나 버튼 자리가 같아요. 달력의 + 버튼과 겹치지 않게 그 위에 있어요.</li>
+<li>처음 자리로 되돌아와서 손을 떼면 아무 데도 가지 않아요.</li>
+<li>탭 순서를 바꿔 두었으면 펼친 순서도 같이 바뀌어요.</li></ul></section>
+<section><h2>시안에는 없지만 앱에 넣을 것</h2><ul>
+<li>노트에 쓰거나 문서를 읽을 때, 글자판이 나왔을 때는 숨어요.</li>
+<li>아래로 내려 읽으면 숨고, 위로 올리면 다시 나와요.</li>
+<li>탭을 옮겨 갈 때마다 손끝에 가볍게 떨림이 와요.</li>
+<li>설정에서 오른쪽, 왼쪽, 끄기를 골라요. 큰 태블릿은 처음부터 꺼져 있어요.</li></ul></section></div>
+<p class="sm">화면 속 일정과 노트는 모두 예시예요. 화면 그림이라 엄지 버튼만 눌려요.</p>
+</main>
+<script>{
+const N=['Home','Calendar','Note','Viewer','이음'],C=['#4964a5','#2f6d54','#8a5024','#7349a0','#1f6f83'],$=q=>document.querySelector(q)
+const D=[{w:390,h:800,p:'p',max:390},{w:1280,h:800,p:'t',max:1148}]
+const st={dev:0,hand:0,form:0};let tab=0,open=false,k=1,hit=-1
+try{Object.assign(st,JSON.parse(localStorage.thumb||'{}'))}catch{}
+const fit=$('#fit'),dev=$('#dev'),box=$('#box'),say=$('#say')
+const at=()=>{const d=D[st.dev];return[st.hand?44:d.w-44,d.h-114]}
+const spot=i=>{const[x,y]=at(),s=st.hand?1:-1
+ if(st.form)return{x,y:y-70-(4-i)*60,nx:x+s*62,ny:y-70-(4-i)*60}
+ const a=(91-i*24.5)*Math.PI/180,r=136,q=r+(i==0||i==4?41:44);return{x:x+s*Math.cos(a)*r,y:y-Math.sin(a)*r,nx:x+s*Math.cos(a)*(q+(i>2?8:0)),ny:y-Math.sin(a)*q}}
+function draw(){const d=D[st.dev]
+ fit.innerHTML=[0,1,2,3,4].map(i=>`<img class="pg" src="img/${d.p}${i}.webp" alt="${N[i]} 화면" draggable="false">`).join('')+'<div id="dim"></div>'+N.map((n,i)=>`<button class="it" id="t${i}" style="--c:${C[i]}" aria-label="${n}" tabindex="-1"><img src="img/i${i}.png" alt="" draggable="false"></button><span class="nm" style="--c:${C[i]}">${n}</span>`).join('')+'<button id="btn" aria-label="메인탭 펼치기" aria-expanded="false"><img alt="" draggable="false"></button>'
+ document.querySelectorAll('.seg').forEach(g=>[...g.children].forEach((b,i)=>b.setAttribute('aria-pressed',st[g.dataset.k]==i)))
+ size();paint();bind()}
+function size(){const d=D[st.dev],w=Math.min(d.max,box.parentNode.clientWidth-32-14);k=st.dev?Math.max(.62,w/d.w):w/d.w
+ Object.assign(box.style,{width:w+'px'});Object.assign(dev.style,{height:d.h*k+'px'});Object.assign(fit.style,{width:d.w+'px',height:d.h+'px',transform:`scale(${k})`,left:st.hand?0:w-d.w*k+'px'})}
+function paint(){const[x,y]=at(),b=$('#btn');b.style.left=x+'px';b.style.top=y+'px';b.firstChild.src=`img/i${tab}.png`;b.setAttribute('aria-expanded',open);fit.className=open?'open':''
+ document.querySelectorAll('.pg').forEach((e,i)=>e.classList.toggle('on',i==tab))
+ document.querySelectorAll('.it').forEach((e,i)=>{const s=spot(i);e.style.left=(open?s.x:x)+'px';e.style.top=(open?s.y:y)+'px';e.className='it'+(i==tab?' cur':'')+(i==hit?' hit':'');e.tabIndex=open?0:-1})
+ document.querySelectorAll('.nm').forEach((e,i)=>{const s=spot(i);e.style.left=s.nx+(i==hit&&st.form?(st.hand?1:-1)*10:0)+'px';e.style.top=s.ny-(i==hit&&!st.form?8:0)+'px';e.className='nm'+(i==hit?' hit':hit>=0&&!st.form?' off':'')})}
+function go(i){open=false;hit=-1;if(i>=0){tab=i;say.textContent=N[i]+(i==4?'으로 왔어요':'로 왔어요')}paint()}
+function near(e){const r=fit.getBoundingClientRect(),x=(e.clientX-r.left)/k,y=(e.clientY-r.top)/k,[bx,by]=at();if(Math.hypot(x-bx,y-by)<48)return-1
+ let b=-1,m=st.form?46:1e9;if(st.form){for(let i=0;i<5;i++){const s=spot(i),g=Math.abs(x-s.x)<110?Math.abs(y-s.y):99;if(g<m)m=g,b=i}return b}
+ const A=Math.atan2(by-y,(x-bx)*(st.hand?1:-1))*180/Math.PI;for(let i=0;i<5;i++){const g=Math.abs(A-(91-i*24.5));if(g<m)m=g,b=i}return m<32?b:-1}
+function bind(){const b=$('#btn');let was=false,moved=false,down=false
+ b.onpointerdown=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch{}down=true;was=open;moved=false;open=true;hit=-1;paint();say.textContent='가려는 탭 쪽으로 미세요'}
+ b.onpointermove=e=>{if(!down)return;const n=near(e);if(n>=0)moved=true;if(n!=hit){hit=n;if(n>=0)try{navigator.vibrate?.(8)}catch{}paint();say.textContent=n>=0?`손을 떼면 ${N[n]}`:'여기서 손을 떼면 그대로 있어요'}}
+ b.onpointerup=e=>{if(!down)return;down=false;const n=near(e);if(n>=0)go(n);else if(moved||was){go(-1);say.textContent=`그대로 ${N[tab]}이에요`}else say.textContent='탭을 고르세요'}
+ b.onpointercancel=()=>{down=false;go(-1)}
+ b.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();open=!open;paint();if(open)$('#t'+tab).focus()}}
+ b.oncontextmenu=e=>e.preventDefault()
+ document.querySelectorAll('.it').forEach((e,i)=>e.onclick=()=>go(i))
+ $('#dim').onclick=()=>{go(-1);say.textContent=`그대로 ${N[tab]}이에요`}}
+document.querySelectorAll('.seg').forEach(g=>[...g.children].forEach((b,i)=>b.onclick=()=>{st[g.dataset.k]=i;open=false;hit=-1;try{localStorage.thumb=JSON.stringify(st)}catch{}draw()}))
+addEventListener('keydown',e=>{if(e.key=='Escape'&&open)go(-1)})
+const ro=new ResizeObserver(()=>size());ro.observe($('main'))
+draw()
+}</script></body></html>
