@@ -14,14 +14,39 @@ pt = lambda s: tuple(float(v) for v in s.split(','))
 rgb = lambda c: np.array([int(c[i:i + 2], 16) for i in (0, 2, 4)]) / 255
 blur = lambda a, r: np.asarray(Image.fromarray(np.clip(a, 0, 255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(float)
 def windows(im, land, boxes, key):
-    """네모 안에서 둘레보다 어두운 작은 칸(창)을 찾아 골고루 고른다. 숲과 하늘은 뺀다"""
-    a = im.astype(float); lum = a @ [.3, .59, .11]; far = blur(lum, 7) - lum; green = (a[..., 1] > a[..., 2] + 14) & (a[..., 1] > a[..., 0] - 4);  r = np.random.default_rng(zlib.crc32(key.encode())); got = []
-    for x, y, w, h, n in boxes:
-        near = h > .15; ok = (far > (9 if near else 6)) & ~green & land; cw, ch = (6, 7) if near else (4, 4); x0, y0, x1, y1 = int(x * W), int(y * H), int((x + w) * W), int((y + h) * H); cells = []
-        for j in range(y0, min(y1, H - ch), ch + 1):
-            for i in range(x0, min(x1, W - cw), cw + 1):
-                m = ok[j:j + ch, i:i + cw]
-                if m.mean() > .42: ys, xs = np.nonzero(m); cells.append((i + int(xs.min()), j + int(ys.min()), max(2, int(np.ptp(xs)) + 1), max(2, int(np.ptp(ys)) + 1)))
+    """네모 안에서 창 하나하나를 모양대로 찾아 골고루 고른다. 벽보다 어두운 네모난 조각만 창으로 치고 숲, 지붕, 그늘은 뺀다"""
+    pic = lambda q: Image.fromarray(q.astype('uint8')); a = im.astype(float); lum = a @ [.3, .59, .11]; r = np.random.default_rng(zlib.crc32(key.encode())); got = []; seen = np.zeros((H, W), bool)
+    green = (a[..., 1] > a[..., 2] + 14) & (a[..., 1] > a[..., 0] + 6); leaf = blur(green * 255, 2.2) / 255; warm = a[..., 0] > a[..., 2] + 70
+    for x, y, w, h, n, *small in boxes:
+        near = h > .15 and not small; k = 17 if near else 9
+        # 좁고 어두운 곳만 메워 본 밝기(벽의 밝기)와 견준다. 넓은 그늘은 메워지지 않아 창으로 치지 않는다
+        x0, y0, x1, y1 = int(x * W), int(y * H), min(int((x + w) * W), W), min(int((y + h) * H), H); cells = []; u0, v0, u1, v1 = max(x0 - 40, 0), max(y0 - 40, 0), min(x1 + 40, W), min(y1 + 40, H)
+        l = lum[v0:v1, u0:u1]; wall = np.asarray(pic(l).filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))).astype(float); gap = (wall - l) / np.maximum(wall, 1); bar = (l - np.asarray(pic(l).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5)))) / np.maximum(wall, 1); top = 16 if near else 8
+        ok = np.zeros(l.shape, bool); ok[y0 - v0:y1 - v0, x0 - u0:x1 - u0] = True; ok &= (wall > 70) & ((leaf < .3) & land & ~seen & ~warm)[v0:v1, u0:u1]
+        # 벽이 초록이면 숲이나 옥상이다
+        side = [np.asarray(pic(a[v0:v1, u0:u1, c]).filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))).astype(float) for c in range(3)]; ok &= ~((side[1] > side[0] + 9) & (side[1] > side[2] - 12)) & ~((side[1] > side[0] + 45) & (side[1] < 190))
+        if not near: q = a[v0:v1, u0:u1]; ok &= ~((q[..., 1] > q[..., 0] + 12) & (q[..., 1] > q[..., 2] - 4))
+        # 유리는 벽보다 푸르거나 아주 어둡다. 회색 벽과 그늘은 뺀다
+        q = a[v0:v1, u0:u1]; blue = q[..., 2] - q[..., 0]; ok &= (blue > side[2] - side[0] + (18 if near else 4)) | (l < 58)
+        # 옆 창과 붙어 있으면 조금씩 더 엄하게 재어 창살에서 나눈다
+        for cut, thin in (((.2, 1), (.27, 1), (.34, 1), (.41, 1), (.48, 1), (.55, 1), (.2, .12), (.2, .08), (.2, .05), (.26, .04), (.32, .03)) if near else ((.17, 1), (.22, 1), (.27, 1), (.34, 1), (.41, 1), (.2, .08), (.2, .05))):
+            now = ok & (gap > cut) & (bar < thin); ok = np.zeros_like(ok)
+            for j, i in np.argwhere(now):
+                if not now[j, i]: continue
+                part = [(j, i)]; now[j, i] = False
+                for v, u in part:
+                    for q, s in ((v + 1, u), (v - 1, u), (v, u + 1), (v, u - 1)):
+                        if 0 <= q < now.shape[0] and 0 <= s < now.shape[1] and now[q, s]: now[q, s] = False; part.append((q, s))
+                ys, xs = np.array(part).T; ww, hh = int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1
+                if ww > top or hh > top + 2 or len(part) < .66 * ww * hh: ok[ys, xs] = True; continue
+                if len(part) >= (12 if near else 4) and min(ww, hh) >= (3 if near else 2) and hh <= ww * 3 and ww <= hh * 2.5: cells.append((u0 + int(xs.min()), v0 + int(ys.min()), ww, hh)); seen[v0 + ys, u0 + xs] = True
+        # 벽 전체가 유리라 창이 나뉘지 않는 고층은 유리면 안쪽에만 층을 맞춰 더한다
+        if near and len(cells) < n * 1.5:
+            hue = a[..., 2] - a[..., 0]; pane = (hue > 24) & (lum < 150) & (leaf < .15) & land & ~seen; more = []
+            for j in range(y0, y1 - 5, 7):
+                for i in range(x0, x1 - 4, 6):
+                    if pane[max(j - 1, 0):j + 6, max(i - 1, 0):i + 5].mean() > .97: more.append((i, j, 4, 5))
+            r.shuffle(more); cells += more[:int(n * 1.7) - len(cells)]
         r.shuffle(cells); got += cells[:int(n * 2.2)]
     r.shuffle(got); return got
 def one(row):
@@ -49,6 +74,8 @@ def one(row):
         ripple = .72 + .28 * np.sin(np.arange(H) * 1.1)[:, None] * np.sin(np.arange(W) * .05 + np.arange(H)[:, None] * .3); light += (w2 * 1.5 + water * .16) * np.clip(1 - light.max(axis=2) * 5, 0, 1)[..., None] * (wet * ripple * np.clip(1.15 - (np.arange(H)[:, None] - top) / (H - top) * .9, 0, 1))[..., None]
     Image.fromarray(np.clip(light * 255, 0, 255).astype('uint8')).resize((750, 250), Image.LANCZOS).save(out / f'{k}_l.webp', quality=78, method=6)
     f = lambda v: f'{v:.4f}'.lstrip('0').rstrip('0') or '0'
+    # 창틀이 남게 조금 안쪽만 비춘다
+    wins = [(x + e, y + e, w - 2 * e, h - 2 * e) for x, y, w, h in wins for e in [1 if min(w, h) >= 7 else .5 if min(w, h) >= 4 else 0]]
     row = row + [''] * (8 - len(row)); row[4] = ';'.join(f'{f(x / W)},{f(y / H)},{f(w / W)},{f(h / H)},1' for x, y, w, h in wins); row[6] = ';'.join(f'{c},' + ','.join(f(v) for q in along(p, n) for v in q) for p, c, n in lamps) + '@' + beam
     return row
 def along(path, n):

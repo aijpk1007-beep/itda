@@ -114,10 +114,10 @@ internal fun bake(c: Context, s: Scene, h0: Heavens, v: Veil, w: Int, h: Int, zo
     if (night > 0) { cover(lay(0f to toward(hex(0xFF101D5C), night * .93f), s.line to toward(hex(0xFF3C55AB), night * .93f), s.line + .01f to toward(hex(0xFF2B4290), night * .93f), 1f to toward(hex(0xFF1C2C66), night * .93f)), PorterDuff.Mode.MULTIPLY); sky(lay(0f to fade(hex(0xFF0B1650), night * .4f), s.line to fade(hex(0xFF33499A), night * .4f), 1f to fade(hex(0xFF33499A), night * .4f))) }
     if (v == Veil.FOG) cover(lay(0f to hex(0x40E9EEF2), s.line * .6f to hex(0x99E9EEF2), s.line to hex(0xD0E9EEF2), 1f to hex(0x70E9EEF2)).takeIf { night < .5f } ?: lay(0f to hex(0x305A6688), s.line to hex(0xB05A6688), 1f to hex(0x605A6688)))
     // 밤의 불빛: 비추는 빛을 더하고, 창은 어두워지는 대로 하나씩 켠다
-    val lit = if (night > .3f) ((night - .3f) / .6f).coerceAtMost(1f) * (if (v == Veil.FOG) .55f else 1f) else 0f; val share = lit.coerceAtMost(1f) * .62f * when (hour) { 23 -> .8f; 0 -> .65f; 1 -> .5f; 2, 3, 4 -> .38f; 5 -> .5f; else -> 1f }; val blink = ArrayList<List<Float>>()
+    val lit = if (night > .3f) ((night - .3f) / .6f).coerceAtMost(1f) * (if (v == Veil.FOG) .55f else 1f) else 0f; val share = lit.coerceAtMost(1f) * .5f * when (hour) { 23 -> .8f; 0 -> .65f; 1 -> .5f; 2, 3, 4 -> .38f; 5 -> .5f; else -> 1f }; val blink = ArrayList<List<Float>>()
     if (lit > 0) { shot.glow?.let { l -> p.color = fade(-1, lit); p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN); g.drawBitmap(l, null, frame, p); p.xfermode = null }
         s.lights.forEachIndexed { i, b -> val k = i / s.lights.size.toFloat(); if (k > share + .05f) return@forEachIndexed; if (k > share - .05f) { blink += b; return@forEachIndexed }
-            p.color = fade(pane(i), lit * .95f); g.drawRect(left + b[0] * wide, top + b[1] * high, left + (b[0] + b[2]) * wide, top + (b[1] + b[3]) * high, p) }
+            p.color = fade(pane(i), lit * bright(i)); halves(b) { x, w -> g.drawRect(left + x * wide, top + b[1] * high, left + (x + w) * wide, top + (b[1] + b[3]) * high, p) } }
         s.lamps.forEach { l -> val c = l.color ?: return@forEach; for (i in l.at.indices step 2) { val x = left + l.at[i] * wide; val y = top + l.at[i + 1] * high; p.color = fade((0xFF shl 24) or c, lit * .3f); g.drawCircle(x, y, high * .013f, p); p.color = fade((0xFF shl 24) or c, lit); g.drawCircle(x, y, max(.8f, high * .0052f), p) } }; p.color = -1 }
     // 구름보다 앞에 있는 땅
     val near = if (s.file == null || shot.land.getPixel(shot.land.width / 8, 2) ushr 24 < 20) out.copy(Bitmap.Config.ARGB_8888, true).also { f -> val n = Canvas(f); p.color = -1; p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
@@ -140,6 +140,10 @@ internal fun bake(c: Context, s: Scene, h0: Heavens, v: Veil, w: Int, h: Int, zo
 }
 /** 창의 빛깔. 거의 노랗고 가끔 희다 */
 internal fun pane(i: Int): Int { val k = i * 37 % 100; return if (k < 8) hex(0xFFE1EBFF) else (0xFF shl 24) or (255 shl 16) or ((200 + k * 40 / 100) shl 8) or 130 }
+/** 집마다 밝기가 다르다 */
+internal fun bright(i: Int): Float = .5f + i * 53 % 100 * .0046f
+/** 넓은 창은 가운데 창살을 남기고 두 쪽으로 비춘다 */
+private inline fun halves(b: List<Float>, draw: (x: Float, w: Float) -> Unit) { val bar = .0009f; if (b[2] < .0046f) draw(b[0], b[2]) else { val w = (b[2] - bar) / 2; draw(b[0], w); draw(b[0] + w + bar, w) } }
 /** 달의 모양은 날짜를 따른다 */
 private fun moon(g: Canvas, p: Paint, o: Offset, r: Float, phase: Double, a: Float) {
     p.shader = RadialGradient(o.x, o.y, r * 2.6f, fade(hex(0xFFFFF1BE), .45f * a), hex(0x00FFF1BE), Shader.TileMode.CLAMP); g.drawCircle(o.x, o.y, r * 2.6f, p); p.shader = null
@@ -198,7 +202,7 @@ internal fun DrawScope.alive(b: Baked, t: Float, wet: Boolean, storm: Boolean = 
     }
     // 밤: 한 집씩 켜지고 꺼지는 창, 흐르는 무지갯빛, 도는 등대
     val lit = ((night - .3f) / .6f).coerceIn(0f, 1f) * if (veil == Veil.FOG) .55f else 1f
-    if (lit > 0) { b.blink.forEachIndexed { i, w -> val k = sin(t * .16f + i * 2.4f) * 9; drawRect(Color(pane(i)), at(w[0], w[1]), Size(w[2] * wide, w[3] * high), (k.coerceIn(0f, 1f)) * lit * .95f, blendMode = TOP) }
+    if (lit > 0) { b.blink.forEachIndexed { i, w -> val k = sin(t * .16f + i * 2.4f) * 9; halves(w) { x, ww -> drawRect(Color(pane(i)), at(x, w[1]), Size(ww * wide, w[3] * high), (k.coerceIn(0f, 1f)) * lit * bright(i), blendMode = TOP) } }
         b.scene.lamps.forEach { l -> if (l.color == null) for (i in l.at.indices step 2) { val c = Color.hsl(part(205 + 95 * sin(t * .4f + i * .05f), 360f), .92f, .74f); val o = at(l.at[i], l.at[i + 1]); drawCircle(c, high * .014f, o, lit * .32f, blendMode = TOP); drawCircle(c, high * .0062f, o, lit, blendMode = TOP) } }
         if (b.scene.key == "busan" && veil != Veil.FOG) lamps(t, lit, high, ::at, ::dim)
         b.scene.beam?.let { beam(t, lit, high, at(it.first, it.second)) } }
