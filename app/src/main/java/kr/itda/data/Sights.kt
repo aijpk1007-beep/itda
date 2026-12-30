@@ -11,7 +11,12 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
 import kr.itda.core.Scene
+import kr.itda.core.Trip
+import kr.itda.core.Visit
 import kr.itda.core.readScenes
+import kr.itda.core.readVisits
+import kr.itda.core.text
+import kr.itda.core.with
 
 /** 내가 넣은 명소의 그림을 두는 곳 */
 fun sightDir(c: Context) = File(c.filesDir, "sights")
@@ -20,7 +25,7 @@ fun sightDir(c: Context) = File(c.filesDir, "sights")
 fun sweepSights(c: Context, l: List<SightRow>, now: Long = System.currentTimeMillis()) { val used = l.mapNotNullTo(HashSet()) { it.file }; sightDir(c).listFiles()?.forEach { f -> if (f.name !in used && now - f.lastModified() > 86_400_000) f.delete() } }
 
 /** 풍경첩. 앱에 든 명소와 내가 넣은 명소에, 가본 곳과 가고 싶은 곳을 적는다. 이름과 자리는 이 기기에 두고, 동기화를 켰을 때만 잠가서 다른 기기로 간다 */
-class Sights(private val app: Context, private val save: (List<SightRow>, List<String>) -> Unit = { _, _ -> }) {
+class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<String>) -> Unit = { _, _ -> }, private val save: (List<SightRow>, List<String>) -> Unit = { _, _ -> }) {
     private val built: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()).filter { it.name.isNotEmpty() } }
     private var rows by mutableStateOf<Map<String, SightRow>>(emptyMap()); var ready by mutableStateOf(false); private set
     var mine by mutableStateOf<List<Scene>>(emptyList()); private set
@@ -37,7 +42,23 @@ class Sights(private val app: Context, private val save: (List<SightRow>, List<S
     fun scene(id: String): Scene? = if (id.isEmpty()) null else all.firstOrNull { it.key == id }?.takeIf { it.file == null || File(sightDir(app), it.file!!).exists() }
     fun set(r: SightRow) { put(rows + (r.id to r)); save(listOf(r), emptyList()) }
     fun visit(id: String, day: LocalDate? = null) = set(this[id].copy(been = true, day = day?.toEpochDay(), want = false))
-    fun leave(id: String) = set(this[id].copy(been = false, day = null))
+    /** 가본 곳에서 뺀다. 되돌리는 일을 준다 */
+    fun leave(id: String): () -> Unit { val was = this[id]; set(was.copy(been = false, day = null, days = null)); return { set(was) } }
+    fun set(l: List<SightRow>) { if (l.isEmpty()) return; put(rows + l.associateBy { it.id }); save(l, emptyList()) }
+    /** 다녀온 날들. 손으로 적은 날도 든다 */
+    fun visits(id: String): List<Visit> = this[id].let { r -> if (!r.been) return emptyList(); val l = readVisits(r.days); if (r.day == null || l.any { it.day == r.day }) l else l.with(listOf(Visit(r.day))) }
+    val went: List<Pair<Scene, List<Visit>>> get() = all.filter { this[it.key].been }.map { it to visits(it.key) }.filter { it.second.isNotEmpty() }
+    /** 그날의 사진이 한 장 늘거나 준다. 마지막 사진이 빠지면 그날도 빠진다 */
+    fun bump(id: String, day: Long, minute: Int, by: Int) { val r = this[id]; val was = visits(id); val v = was.firstOrNull { it.day == day }; if (v == null && by < 0) return
+        if (by > 0) return set(r.copy(been = true, want = false, day = r.day ?: day, days = was.with(listOf(Visit(day, (v?.count ?: 0) + 1, minOf(v?.from ?: minute, minute), maxOf(v?.to ?: minute, minute)))).text()))
+        if (v!!.count > 1) set(r.copy(days = was.with(listOf(v.copy(count = v.count - 1))).text())) else drop(id, day) }
+    /** 다녀온 날 하나를 뺀다 */
+    fun drop(id: String, day: Long): () -> Unit { val was = this[id]; val left = visits(id).filter { it.day != day }; set(was.copy(been = left.isNotEmpty(), day = if (was.day == day) left.lastOrNull()?.day else was.day, days = left.text())); return { set(was) } }
+
+    /** 여행. 새 여행부터 */ var trips by mutableStateOf<List<Trip>>(emptyList()); private set
+    fun showTrips(l: List<Trip>) { trips = l.sortedByDescending { it.day } }
+    fun set(t: Trip) = setTrips(listOf(t), emptyList())
+    fun setTrips(put: List<Trip>, gone: List<String>) { if (put.isEmpty() && gone.isEmpty()) return; val ids = put.mapTo(HashSet()) { it.id } + gone; showTrips(trips.filter { it.id !in ids } + put); saveTrips(put, gone) }
     fun quiet(id: String) = set(this[id].let { it.copy(quiet = !it.quiet) })
     /** 가본 곳으로 세는가 */ fun counts(id: String) = this[id].let { it.been && !it.quiet }
     fun want(id: String) = set(this[id].let { it.copy(want = !it.want) })

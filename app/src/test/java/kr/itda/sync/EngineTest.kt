@@ -89,6 +89,7 @@ class EngineTest {
     @Test fun `가본 곳과 내 명소가 그림까지 함께 간다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); fun Machine.sight(id: String) = runBlocking { db.events().sights().first() }.firstOrNull { it.id == id }
         val pic = ByteArray(9000) { it.toByte() }; a.put("sights/abc.jpg", pic); a.db.events().changeSights(listOf(kr.itda.data.SightRow("gwangan", true, 20000, quiet = true), kr.itda.data.SightRow("own", true, name = "산책길", area = "부산 북구", lat = 35.2, lon = 129.0, near = true, file = "abc.jpg", line = .5, made = 3)), emptyList())
         a.sync(); b.sync(); assertEquals(a.sight("own"), b.sight("own")); assertEquals(20000L, b.sight("gwangan")!!.day); assertTrue(b.sight("gwangan")!!.quiet); assertArrayEquals(pic, b.file("sights/abc.jpg").readBytes()); settle(a, b)
+        a.db.events().changeSights(listOf(a.sight("gwangan")!!.copy(days = "20000:3:500:620")), emptyList()); a.db.events().changeTrips(listOf(kr.itda.data.TripRow("t", "제주 여행", 20000, 20002, "j_seongsan", 7)), emptyList()); settle(a, b); assertEquals("20000:3:500:620", b.sight("gwangan")!!.days); assertEquals("제주 여행", b.db.events().trips().first().single().name)
         b.db.events().changeSights(emptyList(), listOf("own")); settle(a, b); assertNull(a.sight("own")) }
 
     @Test fun `이은 부분의 그림도 함께 간다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); a.db.events().putTies(listOf(TieRow("t", "n1", "p1", 0, "문서", true, 0, null, 20000, "0.1,0.1,0.5,0.5")))

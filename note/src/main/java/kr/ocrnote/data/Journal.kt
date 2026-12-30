@@ -38,7 +38,7 @@ class Journal(private val watches: List<Watch>) : RoomDatabase.Callback() {
             Watch("Element", "page", LAYER, "Page"), Watch("Stroke", "page", LAYER, "Page"),
             Watch("TableForm", "table"), Watch("Recording", "recording"), Watch("Review", "review"), Watch("Tag", "tag"), Watch("Excerpt", "excerpt"), Watch("ExcerptTag", "excerpt", "@.excerptId", "Excerpt"),
             Watch("StudyBundle", "bundle", "@.bookId"), Watch("Member", "member", "@.bookId || '|' || @.noteId")))
-        val calendar = Journal(listOf("event", "memo", "tie", "todo", "ieum", "sight").map { Watch(it, it) } + Watch("work_record", "record") + Watch("board", "board", "@.eventId"))
+        val calendar = Journal(listOf("event", "memo", "tie", "todo", "ieum", "sight", "trip").map { Watch(it, it) } + Watch("work_record", "record") + Watch("board", "board", "@.eventId"))
     }
 }
 

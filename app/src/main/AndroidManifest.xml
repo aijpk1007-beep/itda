@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <!-- 휴대폰 달력(삼성 캘린더 등)의 일정을 베껴 올 때만 묻고 쓴다. 읽기만 한다 -->
+    <!-- 풍경첩에서 사진 속 자리로 다녀온 명소를 찾는다. 기기 안에서만 읽는다 -->
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <!-- 날씨를 켜고 `지금 있는 곳`을 고를 때만 묻는다. 정확한 위치는 받지 않는다 -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

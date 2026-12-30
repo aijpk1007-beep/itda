@@ -20,7 +20,7 @@ import org.json.JSONObject
 /** 동기화가 일정 쪽에서 쓰는 것. 일정, 할 일, 메모, 이음, 근무 기록과 보기 설정을 맡는다 */
 class Rows(private val c: Context, private val db: Store = Store.get(c), private val view: SharedPreferences = c.getSharedPreferences("view", Context.MODE_PRIVATE), private val phone: PhoneCalendar = PhoneCalendar(c)) {
     private val sql get() = db.openHelper.writableDatabase
-    val ledger = Ledger(db, tables, mapOf("event" to one("event"), "memo" to one("memo"), "tie" to one("tie"), "todo" to one("todo"), "ieum" to one("ieum"), "sight" to one("sight"), "record" to one("work_record"), "board" to listOf("board" to "eventId = ?"), "pref" to one("sync_pref")),
+    val ledger = Ledger(db, tables, mapOf("event" to one("event"), "memo" to one("memo"), "tie" to one("tie"), "todo" to one("todo"), "ieum" to one("ieum"), "sight" to one("sight"), "trip" to one("trip"), "record" to one("work_record"), "board" to listOf("board" to "eventId = ?"), "pref" to one("sync_pref")),
         mapOf("ieum" to ::join))
     private fun one(t: String) = listOf(t to "id = ?")
 
@@ -119,7 +119,7 @@ class Rows(private val c: Context, private val db: Store = Store.get(c), private
         val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb", "ieBrowser", "bright", "large", "ieRoom", "ieTools", "thumb")
         val tables = listOf(Kept("event", loud = setOf("name", "note", "steps"), units = listOf(setOf("day", "lastDay", "start", "end", "allDay"))), Kept("memo", loud = setOf("text"), units = listOf(setOf("eventId", "day"))), Kept("tie"),
             Kept("todo", loud = setOf("name"), units = listOf(setOf("day", "time", "before", "again"), setOf("done", "repeat"))), Kept("work_record", loud = setOf("name", "note"), units = listOf(setOf("day", "lastDay", "start", "end", "minutes", "other", "shift"))),
-            Kept("ieum"), Kept("sight", units = listOf(setOf("been", "day"))), Kept("board", listOf("eventId")), Kept("sync_pref"))
+            Kept("ieum"), Kept("sight", units = listOf(setOf("been", "day", "days"))), Kept("trip", units = listOf(setOf("day", "lastDay"))), Kept("board", listOf("eventId")), Kept("sync_pref"))
         private fun read(r: JSONObject) = Ieum.read(r.getString("id"), r.getString("name"), r.getString("body"), r.getInt("pinned") != 0, if (r.isNull("trashed")) null else r.getLong("trashed"), r.getLong("made"), r.getLong("touched"))
         private fun join(base: JSONObject?, early: JSONObject, late: JSONObject): JSONObject = joinIeum(base?.let(::read), read(early), read(late)).let { i ->
             JSONObject().put("id", i.id).put("name", i.name).put("pinned", if (i.pinned) 1 else 0).put("trashed", i.trashed ?: JSONObject.NULL).put("made", i.made).put("touched", i.touched).put("body", i.body()) }

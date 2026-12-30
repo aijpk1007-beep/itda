@@ -86,7 +86,7 @@ class CalendarBackup(private val c: Context) : BackupExtra {
         private const val ROWS = "itda/rows.jsonl"
         private const val PREFS = "itda/view.json"
         private const val TABLE = "_table"
-        private val TABLES = listOf("event", "memo", "tie", "board", "todo", "work_record", "ieum", "sight")
+        private val TABLES = listOf("event", "memo", "tie", "board", "todo", "work_record", "ieum", "sight", "trip")
         /** 이은 사진, 이은 부분의 그림, 이음 탭에 넣은 그림, 내 명소의 그림 */
         private val DIRS = listOf("photos", "ties", "ieum", "sights")
         private val NAME = Regex("[A-Za-z0-9_-]+(\\.[a-z0-9]+)?")

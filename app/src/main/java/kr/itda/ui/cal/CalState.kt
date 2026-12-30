@@ -106,7 +106,7 @@ sealed interface Sheet {
     data object Colors : Sheet
     /** 다른 기기와 맞추기 */ data object Sync : Sheet
     /** 날씨 자세히 */ data object Weather : Sheet
-    /** 풍경첩. [open]이 있으면 그 명소부터 보인다 */ data class Album(val back: Boolean = false, val open: String? = null) : Sheet
+    /** 풍경첩. [open]이 있으면 그 명소부터 보인다 */ data class Album(val back: Boolean = false, val open: String? = null, /** 이 여행부터 보인다 */ val trip: String? = null) : Sheet
     /** 날씨 켜기와 자리 */ data object WeatherSet : Sheet
     /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */
     /** 그날의 근무와 복무 종류 고르기 */ data class Work(val day: LocalDate, /** 시간표에서 고른 시간 */ val start: Int? = null, val end: Int? = null) : Sheet
@@ -148,6 +148,12 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
         now = t
         if (today != was) { if (home == was) home = today; if (day == was) select(today); roll() }
     }
+
+    /** 여행에서 일정이나 메모를 열었을 때. 그 창을 닫으면 [back]으로 돌아온다 */
+    var rest by mutableStateOf<Pair<Int, Sheet>?>(null)
+    fun visit(to: Sheet, back: Sheet) { rest = tab to back; sheet = to }
+    /** 그날의 메모를 새로 쓴다 */
+    fun memoOnDay(d: LocalDate, back: Sheet) { val m = Memo(java.util.UUID.randomUUID().toString(), "", today, System.currentTimeMillis(), day = d); apply(Change(memos = listOf(m))); visit(Sheet.MemoEdit(m.id, write = true), back) }
 
     /** 앱을 떠난 지 10분이 넘어 돌아오면 Home은 오늘을 보인다. 쓰던 일정이 있으면 그대로 둔다 */
     fun returned(away: Long) { if (away > 10 * 60_000L && !writing) home = today }

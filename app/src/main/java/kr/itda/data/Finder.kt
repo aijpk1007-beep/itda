@@ -1,0 +1,116 @@
+package kr.itda.data
+
+import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kr.itda.core.Guess
+import kr.itda.core.Scene
+import kr.itda.core.Seen
+import kr.itda.core.Trip
+import kr.itda.core.around
+import kr.itda.core.cell
+import kr.itda.core.findTrips
+import kr.itda.core.guesses
+import kr.itda.core.photoAt
+import kr.itda.core.settle
+import kr.itda.core.text
+import kr.itda.core.usual
+import kr.itda.core.with
+import kr.ocrnote.ui.photo.Access
+import kr.ocrnote.ui.photo.PhotoShelf
+import kr.ocrnote.ui.photo.ShelfPhoto
+import kr.ocrnote.ui.photo.Taken
+
+/**
+ * 사진 속 자리로 다녀온 명소를 찾는다. 사진은 읽기만 하고 옮기거나 베끼지 않는다.
+ * 사진의 자리는 견줄 때만 쓰고 버린다. 이 기기에만 두는 것은 사진의 번호와 명소 이름, 찍은 때, 자주 찍는 곳을 어림하는 30km 칸이다. 백업과 동기화에 넣지 않는다.
+ */
+class Finder(app: Context, private val scope: CoroutineScope, val shelf: PhotoShelf) {
+    private val file = File(app.noBackupFilesDir, "found.txt"); private val io = Dispatchers.IO.limitedParallelism(4)
+    /** 이 기기의 사진 */ var photos by mutableStateOf<Map<Long, ShelfPhoto>>(emptyMap()); private set
+    /** 명소가 정해진 사진 */ var seen by mutableStateOf<List<Seen>>(emptyList()); private set
+    /** 본 장 수와 볼 장 수. 찾는 중이 아니면 null */ var busy by mutableStateOf<Pair<Int, Int>?>(null); private set
+    /** 한 번이라도 다 찾아 봤다 */ var began by mutableStateOf(false); private set
+    /** 헷갈리는 두 명소 가운데 고른 곳 */ var picked by mutableStateOf<Map<Set<String>, String>>(emptyMap())
+    /** 여행의 표지로 고른 사진 */ var covers by mutableStateOf<Map<String, Long>>(emptyMap()); private set
+    private var looked = HashSet<Long>(); private var fixed = HashSet<Long>(); private var no by mutableStateOf<Set<String>>(emptySet()); private var home: Pair<Int, Int>? = null; private var mark = 0; private var loaded = false; private var job: Job? = null
+
+    // ---- 이 기기에 적어 두기
+    private suspend fun load() { if (loaded) return; val l = withContext(Dispatchers.IO) { runCatching { file.readLines() }.getOrDefault(emptyList()) }; if (loaded) return; loaded = true
+        fun longs(x: String) = x.split(',').mapNotNullTo(HashSet()) { it.toLongOrNull() }
+        val s = ArrayList<Seen>(); val n = HashSet<String>(); val v = HashMap<String, Long>()
+        for (x in l) runCatching { val c = x.split(' '); when (c[0]) { "p" -> s += Seen(c[1].toLong(), c[2], c[3].toLong(), c[4].toInt(), c.getOrNull(5)); "l" -> looked = longs(c[1]); "f" -> fixed = longs(c[1]); "n" -> n += c[1]; "h" -> home = c[1].toInt() to c[2].toInt(); "m" -> { mark = c[1].toInt(); began = true }; "c" -> v[c[1]] = c[2].toLong() } }
+        seen = s; no = n; covers = v }
+    private fun save() { val t = buildString { if (began) append("m $mark\n"); home?.let { append("h ${it.first} ${it.second}\n") }; append("l ${looked.joinToString(",")}\nf ${fixed.joinToString(",")}\n"); no.forEach { append("n $it\n") }; covers.forEach { (k, v) -> append("c $k $v\n") }
+            seen.forEach { append("p ${it.id} ${it.sight} ${it.day} ${it.minute}${it.rival?.let { r -> " $r" } ?: ""}\n") } }
+        scope.launch(Dispatchers.IO + NonCancellable) { synchronized(file) { runCatching { val part = File(file.path + ".part"); part.writeText(t); part.renameTo(file) } } } }
+
+    // ---- 찾기
+    val access: Access get() = shelf.access()
+    /** 사진과 사진 속 자리를 읽어도 되는가 */ val allowed: Boolean get() = access != Access.NONE && shelf.placed()
+    private fun mark(l: List<Scene>) = l.map { listOf(it.key, it.lat, it.lon, it.reach) }.hashCode()
+    /** 풍경첩을 열 때. 이미 찾아 본 적이 있으면 그 뒤의 새 사진만 조용히 본다 */
+    fun peek(all: List<Scene>) { if (job?.isActive == true) return; job = scope.launch { load(); if (access == Access.NONE) return@launch; list(); if (began && allowed) run(all, false) } }
+    /** 찾는다. 명소가 늘었으면 처음부터 다시 보고, 아니면 새 사진만 본다. 끝나면 [done] */
+    fun search(all: List<Scene>, done: () -> Unit) { val was = job; job = scope.launch { was?.cancel(); was?.join(); load(); busy = 0 to 0; try { list(); run(all, true); done() } finally { busy = null } } }
+    fun stop() { job?.cancel() }
+    private suspend fun list() { val l = shelf.list(); photos = l.associateBy { it.id }; if (access == Access.ALL && l.isNotEmpty() && seen.any { it.id !in photos }) { seen = seen.filter { it.id in photos }; looked.retainAll(photos.keys); fixed.retainAll(photos.keys) } }
+
+    private suspend fun run(all: List<Scene>, loud: Boolean) { val now = mark(all); val whole = !began || now != mark; if (whole && !loud) return
+        if (whole) { mark = now; began = true; looked = HashSet(fixed) }
+        val todo = photos.values.filter { it.id !in looked && it.album != "스크린샷" }; if (todo.isEmpty()) { save(); return }; if (loud) busy = 0 to todo.size
+        val got = HashMap<Long, Seen?>(); val days = HashMap<Pair<Int, Int>, HashSet<Long>>()
+        try { coroutineScope { for (part in todo.chunked(32)) { part.map { p -> async(io) { p to shelf.taken(p) } }.awaitAll().forEach { (p, t) -> got[p.id] = look(all, p, t, days) }; if (loud) busy = got.size to todo.size } }; if (whole || home == null) home = usual(days) }
+        finally { looked += got.keys; seen = seen.filter { it.id !in got } + got.values.filterNotNull(); save() } }
+    private fun look(all: List<Scene>, p: ShelfPhoto, t: Taken, days: HashMap<Pair<Int, Int>, HashSet<Long>>): Seen? { val a = t.lat ?: return null; val b = t.lon ?: return null; val at = t.at?.takeIf { it.year > 1995 && it < LocalDateTime.now().plusDays(2) } ?: return null
+        val d = at.toLocalDate().toEpochDay(); days.getOrPut(cell(a, b)) { HashSet() } += d; return all.photoAt(a, b)?.let { (x, y) -> Seen(p.id, x.key, d, at.hour * 60 + at.minute, y?.key) } }
+
+    // ---- 고르기
+    /** 물어볼 짝과 사진 수 */ fun asks(v: Sights): Map<Set<String>, Int> = settle(waiting(v), picked).second.filter { it.value > 0 }
+    private fun waiting(v: Sights): List<Seen> { val went = HashMap<String, Set<Long>>(); return seen.filter { x -> !v[x.sight].quiet && x.day !in went.getOrPut(x.sight) { v.visits(x.sight).filter { it.count > 0 }.mapTo(HashSet()) { it.day } } } }
+    /** 아직 풍경첩에 적지 않은 다녀온 곳. [new]면 전에 끈 날과 잠깐 지나친 곳, 늘 가는 곳은 뺀다 */
+    fun guess(v: Sights, new: Boolean = false): List<Guess> { val known = v.all.mapTo(HashSet()) { it.key }; val l = settle(waiting(v), picked).first.filter { it.sight in known && !v[it.sight].quiet && (!new || "${it.sight}|${it.day}" !in no) }
+        return guesses(l).filter { !new || !it.often && !it.brief }.sortedWith(compareBy({ !first(it) }, { -it.photos })) }
+    /** 처음부터 켜 둘 곳인가 */ fun first(g: Guess) = !g.often && !g.brief && g.visits.any { "${g.sight}|${it.day}" !in no }
+
+    class Filled(val sights: List<String>, val trips: List<Trip>, val undo: () -> Unit)
+    /** 고른 곳을 풍경첩에 적고 여행을 찾는다. 고르지 않은 날은 다음에 다시 권하지 않는다 */
+    fun fill(v: Sights, l: List<Guess>, on: Set<String>): Filled { val yes = l.filter { it.sight in on }; val was = yes.map { v[it.sight] }; val wasSeen = seen; val wasNo = no; val wasFixed = HashSet(fixed); val hadTrips = v.trips
+        val given = settle(waiting(v), picked).first.associateBy { it.id }; val now = seen.map { given[it.id]?.copy(rival = null) ?: it }; fixed += seen.filter { it.rival != null && it.id in given }.map { it.id }; seen = now
+        no = no + (l - yes.toSet()).flatMap { g -> g.visits.map { "${g.sight}|${it.day}" } }
+        v.set(yes.map { g -> v[g.sight].let { r -> val d = v.visits(g.sight).with(g.visits); r.copy(been = true, want = false, day = r.day ?: d.last().day, days = d.text()) } })
+        val trips = findTrips(v.went, yes.flatMapTo(HashSet()) { g -> g.visits.map { it.day } }, home, v.trips, { java.util.UUID.randomUUID().toString() }, System.currentTimeMillis()); v.setTrips(trips, emptyList()); save()
+        return Filled(yes.map { it.sight }, trips) { seen = wasSeen; no = wasNo; fixed = wasFixed; v.set(was); v.setTrips(hadTrips.filter { h -> trips.any { it.id == h.id } }, trips.map { it.id }.filter { id -> hadTrips.none { it.id == id } }); save() } }
+
+    // ---- 명소와 여행의 사진
+    fun of(sight: String, day: Long): List<ShelfPhoto> = seen.filter { it.sight == sight && it.day == day }.sortedBy { it.minute }.mapNotNull { photos[it.id] }
+    fun has(sight: String, p: ShelfPhoto) = seen.any { it.id == p.id && it.sight == sight }
+    fun at(id: Long): Seen? = seen.firstOrNull { it.id == id }
+    /** 자리가 적히지 않은 사진을 손으로 넣는다. 넣은 장 수를 준다 */
+    suspend fun add(v: Sights, sight: String, l: List<ShelfPhoto>): Int { load(); var n = 0; for (p in l) { if (p.id == 0L || has(sight, p)) continue
+            val t = shelf.taken(p).at ?: p.key.substringAfter('-').toLongOrNull()?.let { LocalDateTime.ofInstant(java.time.Instant.ofEpochSecond(it), ZoneId.systemDefault()) } ?: continue
+            if (p.id !in photos) photos = photos + (p.id to p); move(v, p.id, sight, t); n++ }; return n }
+    /** 사진을 다른 명소로 옮긴다. [to]가 없으면 이 명소에서 빼기만 한다. 되돌리는 일을 준다 */
+    fun move(v: Sights, id: Long, to: String?, at: LocalDateTime? = null): () -> Unit { val was = at(id); val day = at?.toLocalDate()?.toEpochDay() ?: was?.day ?: return {}; val minute = at?.let { it.hour * 60 + it.minute } ?: was!!.minute
+        val rows = listOfNotNull(was?.sight, to).distinct().map { v[it] }; seen = seen.filter { it.id != id } + listOfNotNull(to?.let { Seen(id, it, day, minute) }); looked += id; fixed += id
+        if (was != null) v.bump(was.sight, was.day, was.minute, -1); if (to != null) v.bump(to, day, minute, 1); save()
+        return { seen = seen.filter { it.id != id } + listOfNotNull(was); v.set(rows); save() } }
+    /** 이 사진이 찍힌 곳에서 가까운 다른 명소 */
+    suspend fun others(all: List<Scene>, id: Long): List<Scene> { val p = photos[id] ?: return emptyList(); val t = shelf.taken(p); return all.around(t.lat ?: return emptyList(), t.lon ?: return emptyList(), 3.0).map { it.first }.filter { it.key != at(id)?.sight }.take(4) }
+    /** 뺀 날은 다시 권하지 않는다 */
+    fun refuse(sight: String, day: Long) { no = no + "$sight|$day"; save() }
+    fun cover(trip: String, id: Long?) { covers = if (id == null) covers - trip else covers + (trip to id); save() }
+}

@@ -1,6 +1,6 @@
 # itda 개인정보처리방침
 
-시행일: 2026년 12월 29일
+시행일: 2026년 12월 30일
 
 itda(it:da, 잇다)는 자료를 사용자의 기기에 저장합니다. 개발자는 서버를 두지 않으며, 사용자의 자료를 모으거나 볼 수 없습니다. 광고와 이용 분석 도구를 넣지 않았습니다.
 
@@ -27,13 +27,15 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 - **글자 인식과 문서 스캔 부품:** 기기의 Google Play 서비스가 제공하며, 필요한 자료를 Play 서비스가 내려받을 수 있습니다. 인식은 기기 안에서 합니다.
 - **앱 안의 인터넷:** 사용자가 켜면 웹 페이지를 볼 수 있습니다. 여는 주소와 찾는 말은 해당 사이트로 전달되며, 그 사이트의 방침을 따릅니다. 앱의 노트와 일정은 보내지 않습니다.
 - **날씨:** 처음에 꺼져 있습니다. 사용자가 자기 기상청 API허브 인증키를 넣고 켜면, Home이 보일 때 기상청(apihub.kma.go.kr)에서 날씨를 바로 받습니다. 보내는 것은 인증키와 볼 동네가 든 5km 칸의 번호이고, 안개를 확인할 때는 가까운 관측소의 번호도 보냅니다. 열흘 예보를 받을 때는 그 지역의 예보구역 번호를 보냅니다. 동네 풍경 그림은 앱에 들어 있고, 해와 달의 자리는 기기에서 셈합니다. 특보는 전국 것을 받아 기기에서 고릅니다. 위도와 경도, 일정과 노트는 보내지 않습니다. 동네 이름은 앱에 든 목록에서 찾으므로 찾은 말은 나가지 않습니다. 인증키는 기기에서 잠가 두고 동기화와 백업에 넣지 않습니다. `설정 > Home > 날씨`에서 끄거나 인증키와 받은 날씨를 지울 수 있습니다.
+- **사진에서 찾기:** 풍경첩에서 사용자가 `사진에서 찾기`를 누르고 허락한 뒤에만 사진에 적힌 위치와 찍은 때를 읽습니다. 그 뒤로는 풍경첩을 열 때 새 사진만 더 봅니다. 위치는 기기 안에서 명소와 견준 다음 버리고, 저장하거나 보내지 않습니다. 사진을 옮기거나 베끼지 않습니다. 이 기기에만 남기는 것은 어느 사진이 어느 명소인지와 찍은 때, 이미 본 사진의 번호, 아니라고 한 날, 여행의 표지로 고른 사진, 여행인지 가릴 때 쓰는 자주 찍는 곳의 30km 칸입니다. 이것은 동기화와 백업에 넣지 않습니다. 사용자가 맞다고 한 명소의 다녀온 날, 그날의 사진 수, 첫 사진과 마지막 사진의 시각, 여행의 이름과 날짜는 다른 자료처럼 저장하고, 동기화를 켜면 기기에서 잠근 뒤 사용자 본인의 드라이브로 보내며, 백업 파일에도 들어갑니다.
 - **공유와 내보내기:** 사용자가 직접 고른 자료만 사용자가 고른 앱이나 위치로 보냅니다.
 
 ## 기기 권한
 
 | 권한 | 쓰는 곳 |
 |---|---|
-| 사진 | 사진을 골라 노트와 일정에 넣기 |
+| 사진 | 사진을 골라 노트와 일정, 명소에 넣기. `사진에서 찾기`를 눌렀을 때 다녀온 명소 찾기 |
+| 사진 속 위치 | `사진에서 찾기`에서 사진에 적힌 위치를 명소와 견주기. 저장하거나 보내지 않습니다 |
 | 캘린더 읽기 | 기기에 있는 일정 가져오기 |
 | 위치 | 날씨에서 `지금 있는 곳`을 골랐을 때 가까운 동네 찾기. Home이 보이는 동안에만 5분마다 다시 보고, 정확한 자리는 가까운 명소의 그림을 고르고 명소에 왔는지 물을 때만 쓰고 남기거나 보내지 않습니다. 동네는 1km까지만 기기에 남깁니다. `내 명소`를 넣으며 `지금 있는 곳`을 누르면 그 자리를 명소의 자리로 기기에 저장합니다. 대략의 위치만 허용해도 됩니다 |
 | 마이크 | 노트에서 녹음하기 |
@@ -54,3 +56,5 @@ itda가 구글 API에서 받은 정보를 쓰고 옮기는 일은 '제한적 사
 ## In English
 
 itda stores data on the user's device. The developer runs no server and cannot see user data. There are no ads or analytics. If the user turns on sync, data is encrypted on the device and stored in the app's private folder in the user's own Google Drive (`drive.appdata` scope only); it is used solely to sync the user's own devices, is never sold or shared, and is not used for advertising or AI training. Users can delete it in the app's sync settings. Weather is off by default; if the user turns it on with their own Korea Meteorological Administration API key, the app requests forecasts for a 5 km grid cell directly from that agency. The position of a sight the user adds is stored on the device and never sent with weather requests. itda's use and transfer of information received from Google APIs adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+Photo locations are read only after the user starts "find in photos" in the scenery album and grants permission. They are compared with sights on the device, then discarded; they are never stored or sent. Only the visits the user confirms (sight, date, photo count, first and last time) and trips are saved, and synced encrypted if sync is on. The list linking photos to sights stays on that device.

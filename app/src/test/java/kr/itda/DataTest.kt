@@ -160,6 +160,18 @@ class DataTest {
         Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5)), runBlocking { events().sights().first() }); close() }
     }
 
+    @Test fun `열째 판의 명소가 남고 다녀온 날들과 여행이 저장된다`() {
+        val name = "ten.db"; app.deleteDatabase(name); val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/10.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n -> val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } } } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made, quiet) VALUES('lct',1,20000,0,1,0,5,1)"); db.version = 10 }
+        val t = kr.itda.core.Trip("t", "제주 여행", 20000, 20002, "j_seongsan", 7); val x = kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5, quiet = true)
+        Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(x), runBlocking { events().sights().first() }); runBlocking { events().changeSights(listOf(x.copy(days = "20000:3:5:9")), emptyList()); events().changeTrips(listOf(t.row(), t.copy(id = "u").row()), emptyList()); events().changeTrips(emptyList(), listOf("u")) }
+            assertEquals("20000:3:5:9", runBlocking { events().sights().first() }.single().days); assertEquals(listOf(t), runBlocking { events().trips().first() }.map { it.trip() }); close() }
+    }
+
     @Test fun `여덟째 판에서 넘어와도 자료가 남고 풍경첩이 저장된다`() {
         val name = "eight.db"; app.deleteDatabase(name)
         val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/8.json").readText()).getJSONObject("database")

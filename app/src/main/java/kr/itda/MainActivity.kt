@@ -175,9 +175,11 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     /** 날씨. 켜기 전에는 아무것도 하지 않는다 */
     val weather = kr.itda.data.Weather(app, viewModelScope, kr.itda.sync.DeviceLocker("itda-weather"), mine = { sights.nearby })
     /** 풍경첩: 가본 곳, 가고 싶은 곳, 내 명소 */
-    val sights: kr.itda.data.Sights = kr.itda.data.Sights(app) { put, gone -> views.save(put to gone) }
-    private val views: Saver<Pair<List<kr.itda.data.SightRow>, List<String>>> = Saver(viewModelScope, failed = { state.notice = kr.itda.ui.cal.Notice("저장하지 못했어요. 저장 공간이 넉넉한지 봐 주세요", go = "다시 저장" to { retry() }) }, reload = { val l = dao.sights().first(); { sights.show(l) } }) { (put, gone) ->
-        withContext(Dispatchers.IO) { dao.changeSights(put, gone) }
+    val sights: kr.itda.data.Sights = kr.itda.data.Sights(app, { put, gone -> views.save { dao.changeTrips(put.map { it.row() }, gone) } }) { put, gone -> views.save { dao.changeSights(put, gone) } }
+    /** 사진에서 다녀온 명소 찾기. 누르기 전에는 아무것도 읽지 않는다 */
+    val finder = kr.itda.data.Finder(app, viewModelScope, kr.ocrnote.ui.photo.DeviceShelf(app))
+    private val views: Saver<suspend () -> Unit> = Saver(viewModelScope, failed = { state.notice = kr.itda.ui.cal.Notice("저장하지 못했어요. 저장 공간이 넉넉한지 봐 주세요", go = "다시 저장" to { retry() }) }, reload = { val l = dao.sights().first(); val t = dao.trips().first().map { it.trip() }; { sights.show(l); sights.showTrips(t) } }) { write ->
+        withContext(Dispatchers.IO) { write() }
     }
     /** 다른 기기와 맞추기. 켜기 전에는 아무것도 하지 않는다 */
     val sync: kr.itda.sync.Sync = kr.itda.sync.GoogleAccess(app).let { g -> kr.itda.sync.Sync(app, viewModelScope, { kr.itda.sync.Rows(app) }, g, kr.itda.sync.Drive(g), kr.itda.sync.DeviceLocker(), settle = { ieum.pad.flush(); while (saver.busy || ieums.busy || views.busy) delay(30) }, after = { out ->
@@ -201,6 +203,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.todos().collect { rows -> saver.seen { state.todos = rows.map { it.todo() }; state.roll() } } }
         viewModelScope.launch { dao.ieums().map { l -> l.map { it.ieum() } }.flowOn(Dispatchers.Default).collect { l -> ieums.seen { ieum.show(l) } } }
         viewModelScope.launch { dao.sights().collect { l -> views.seen { sights.show(l) } } }
+        viewModelScope.launch { dao.trips().collect { l -> views.seen { sights.showTrips(l.map { it.trip() }) } } }
         // 백업을 되돌리면 설정도 새로 읽고, 되돌리기 전의 "되돌리기" 단추는 없앤다
         viewModelScope.launch { CalendarBackup.restored.drop(1).collect { state.renewed(ViewPrefs.load(app)); withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } } } }
         viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) }
@@ -229,7 +232,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val o = model.state.prefs; val d = androidx.compose.ui.platform.LocalDensity.current
             ItdaTheme(when (o.bright) { kr.itda.data.Bright.AUTO -> androidx.compose.foundation.isSystemInDarkTheme(); kr.itda.data.Bright.LIGHT -> false; kr.itda.data.Bright.DARK -> true }) {
-                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, kr.itda.ui.home.LocalWeather provides model.weather, kr.itda.ui.home.LocalSights provides model.sights, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
+                CompositionLocalProvider(LocalHover provides button, kr.itda.ui.settings.LocalSync provides model.sync, kr.itda.ui.home.LocalWeather provides model.weather, kr.itda.ui.home.LocalSights provides model.sights, kr.itda.ui.home.LocalFinder provides model.finder, androidx.compose.ui.platform.LocalDensity provides if (o.large) androidx.compose.ui.unit.Density(d.density, d.fontScale * 1.15f) else d) { App(model.state, notes, trail, { moveTaskToBack(true) }, ie = model.ieum) }
             }
         }
     }
@@ -438,6 +441,9 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         } }
     }
     val photos: (kr.itda.ui.cal.Target, Boolean) -> Unit = { t, scan -> if (scan) { photoFor = t.eventId?.let { "e$it" } ?: "d${t.day!!.toEpochDay()}"; pick.scan() } else gallery(t) }
+    /** 명소에 사진을 손으로 넣는 서랍. 사진은 베끼지 않고 가리키기만 한다 */
+    val sights = kr.itda.ui.home.LocalSights.current; val finder = kr.itda.ui.home.LocalFinder.current
+    val sightPhotos: (kr.itda.core.Scene) -> Unit = { x -> if (sights != null && finder != null) drawer.show(DrawerPlace("sight ${x.key}", x.name, has = { finder.has(x.key, it) }) { shots, _ -> val n = finder.add(sights, x.key, shots.map { it.photo }); if (n == 0) s.notice = kr.itda.ui.cal.Notice(if (shots.all { it.photo.id == 0L }) "사진 보기를 허용해야 넣을 수 있어요" else "이미 있는 사진이에요"); n > 0 }) }
     // 부분을 이으면 그 그림도 저장한다. 원본이 없어져도 이음에 남는다. 공책은 고친 뒤 닫으면 새로 뜬다
     LaunchedEffect(s.links, shelf, editing || viewing || desking) {
         val all = shelf?.associateBy { it.id } ?: return@LaunchedEffect
@@ -485,7 +491,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val space = kr.itda.ui.Space(low, short, fold)
         // 눕힌 휴대폰의 책상에서는 맨 윗줄을 책상의 줄과 합친다
         val bare = fold || low && wide && desking || low && short && project || project && !ie.deskOn && !ie.mapOn && ie.full
-        CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie, kr.itda.ui.home.LocalDoors provides doors) {
+        CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.home.LocalSightPhotos provides sightPhotos, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie, kr.itda.ui.home.LocalDoors provides doors) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !spacious) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)
         // 엄지 버튼. 쓰거나 읽는 동안, 글자판이 올라왔을 때, 다른 창이 떠 있을 때는 숨는다
@@ -554,6 +560,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         if (ie.pad.ask != null && s.sheet == null) BackHandler { ie.pad.ask = null }
         // 내려가는 동안에도 내용이 남아 있어야 한다
         var sheet by remember { mutableStateOf(s.sheet) }
+        // 여행에서 연 창을 닫으면 여행으로 돌아온다. 다른 화면으로 갔으면 돌아오지 않는다. 빈 메모를 치우며 창이 닫혀도 돌아오게 잠깐 더 둔다
+        LaunchedEffect(s.sheet, s.writing) { val (at, r) = s.rest ?: return@LaunchedEffect; if (s.sheet == r) { delay(300); s.rest = null } else if (s.sheet == null) { if (s.writing || s.tab != at || s.timeline || s.board != null || s.dayOpen) s.rest = null else s.sheet = r } }
         s.sheet?.let { sheet = it }
         BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
         NoticeBar(s, desking)

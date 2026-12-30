@@ -11,6 +11,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -57,9 +58,16 @@ interface PhotoShelf {
     /** 바로 세운 그림. 긴 쪽이 [limit]을 넘지 않는다 */
     suspend fun full(p: ShelfPhoto, limit: Int): Bitmap?
     fun stream(p: ShelfPhoto): InputStream?
+    /** 사진에 적힌 자리를 읽어도 되는가 */
+    fun placed(): Boolean = true
+    /** 사진에 적힌 자리와 때. 적혀 있지 않으면 비어 있다 */
+    suspend fun taken(p: ShelfPhoto): Taken = Taken()
     /** 사진첩이 바뀌면 부른다. 돌려준 것을 부르면 그만 듣는다 */
     fun watch(changed: () -> Unit): () -> Unit = { }
 }
+
+/** 사진에 적힌 것. 이 기기 안에서만 읽는다 */
+data class Taken(val lat: Double? = null, val lon: Double? = null, val at: java.time.LocalDateTime? = null)
 
 /** 권한 이름. 안드로이드 14부터 고른 사진만 허용할 수 있다 */
 val PHOTO_PERMISSIONS: Array<String> = when {
@@ -67,6 +75,9 @@ val PHOTO_PERMISSIONS: Array<String> = when {
     Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
+
+/** 사진 속 자리까지 읽을 때. 안드로이드 10부터 따로 허락받아야 자리가 지워지지 않은 사진을 준다 */
+val PLACE_PERMISSIONS: Array<String> = if (Build.VERSION.SDK_INT >= 29) PHOTO_PERMISSIONS + Manifest.permission.ACCESS_MEDIA_LOCATION else PHOTO_PERMISSIONS
 
 class DeviceShelf(private val context: Context) : PhotoShelf {
     private val images = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -103,6 +114,9 @@ class DeviceShelf(private val context: Context) : PhotoShelf {
     override suspend fun full(p: ShelfPhoto, limit: Int): Bitmap? = withContext(Dispatchers.IO) {
         try { uprightPhoto(context, p.uri, limit) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
     }
+    override fun placed() = Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACCESS_MEDIA_LOCATION)
+    override suspend fun taken(p: ShelfPhoto): Taken = withContext(Dispatchers.IO) {
+        try { context.contentResolver.openFileDescriptor(if (Build.VERSION.SDK_INT >= 29 && placed()) MediaStore.setRequireOriginal(p.uri) else p.uri, "r")?.use { takenOf(ExifInterface(it.fileDescriptor)) } ?: Taken() } catch (e: CancellationException) { throw e } catch (_: Exception) { Taken() } }
     override fun stream(p: ShelfPhoto): InputStream? = context.contentResolver.openInputStream(p.uri)
 
     override fun watch(changed: () -> Unit): () -> Unit {
@@ -111,6 +125,12 @@ class DeviceShelf(private val context: Context) : PhotoShelf {
         return { context.contentResolver.unregisterContentObserver(o) }
     }
 }
+
+private val STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
+/** 0, 0처럼 자리를 모를 때 적히는 값은 버린다 */
+fun takenOf(x: ExifInterface): Taken { val p = FloatArray(2); val ok = x.getLatLong(p) && (kotlin.math.abs(p[0]) > .01f || kotlin.math.abs(p[1]) > .01f)
+    val at = listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME).firstNotNullOfOrNull { t -> x.getAttribute(t)?.let { runCatching { java.time.LocalDateTime.parse(it.trim().take(19), STAMP) }.getOrNull() } }
+    return Taken(if (ok) p[0].toDouble() else null, if (ok) p[1].toDouble() else null, at) }
 
 /** 사진이 든 모음의 이름. 카메라, 스크린샷, 문서가 아니면 폴더 이름 그대로다 */
 internal fun albumOf(bucket: String?, path: String?): String {
