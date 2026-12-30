@@ -95,7 +95,7 @@ private fun toward(c: Int, o: Float): Int { fun k(s: Int) = (255 + (((c shr s) a
 
 /** 지금의 풍경을 [w]x[h]로 굽는다. [zoom]은 그림 높이가 틀의 몇 배인가 */
 internal fun bake(c: Context, s: Scene, h0: Heavens, v0: Veil, w: Int, h: Int, zoom: Float, soft: Boolean, /** 그림 위로 하늘을 더 그리는 높이 */ rise: Int = 0, /** 지금의 시. 깊은 밤에는 켜진 창이 적다 */ hour: Int = 20): Baked? {
-    val shot = load(c, s) ?: return null; val high = h * zoom; val wide = high * 3; val left = w - wide; val top = rise + (h - high) / 2; val frame = RectF(left, top, left + wide, top + high)
+    val shot = load(c, s) ?: return null; val high = h * zoom; val wide = high * 3; val left = w - wide; val top = rise + (h - high) * (if (zoom > 1.13f) .3f else .5f); val frame = RectF(left, top, left + wide, top + high)
     val out = Bitmap.createBitmap(w, h + rise, Bitmap.Config.ARGB_8888); val g = Canvas(out); val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG); val full = RectF(0f, 0f, w.toFloat(), (h + rise).toFloat())
     // 실내와 동굴에는 날씨도 노을도 들지 않는다. 낮과 밤의 그림만 바뀐다
     val v = if (s.inside) Veil.CLEAR else v0; val night = h0.night.toFloat(); val grey = v != Veil.CLEAR; val dusk = if (grey || s.inside) 0f else h0.dusk.toFloat(); val line = top + s.line * high
