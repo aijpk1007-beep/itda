@@ -49,10 +49,10 @@ class SceneTest {
         // 명소마다 그 자리에서는 자기 그림이 나온다
         for (s in scenes) if (s.lat != null) assertEquals(s.key, scenes.near(s.area, s.lat!!, s.lon!!)!!.key)
         for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .3f..<.85f); assertEquals(s.key, s.key == "busan", s.name.isBlank()) }
-        val jeju = towns.filter { it.area.startsWith("제주 ") }.map { it.area }.toSet(); assertEquals(setOf("제주 제주시", "제주 서귀포시"), jeju); for (a in jeju) assertEquals(a, 12, scenes.count { it.area == a }); assertEquals(setOf("j_manjang", "j_aqua", "b_seongryu"), scenes.filter { it.inside }.map { it.key }.toSet())
+        val jeju = towns.filter { it.area.startsWith("제주 ") }.map { it.area }.toSet(); assertEquals(setOf("제주 제주시", "제주 서귀포시"), jeju); for (a in jeju) assertEquals(a, 12, scenes.count { it.area == a }); assertEquals(setOf("j_manjang", "j_aqua", "b_seongryu", "w_hwanseon", "w_daegeum"), scenes.filter { it.inside }.map { it.key }.toSet())
         val gn = towns.filter { it.area.startsWith("경남 ") }.map { it.area }.toSet(); assertEquals(22, gn.size); for (a in gn) assertTrue(a, scenes.any { it.area == a }); assertEquals(50, scenes.count { it.region == "경남" }); assertTrue(scenes.filter { it.region == "경남" }.all { it.area in gn })
         val gb = towns.filter { it.area.startsWith("경북 ") }.map { it.area }.toSet(); assertEquals(23, gb.size); for (a in gb) assertTrue(a, scenes.any { it.area == a }); assertEquals(60, scenes.count { it.region == "경북" }); assertTrue(scenes.filter { it.region == "경북" }.all { it.area in gb })
-        for ((r, gus, n) in listOf(Triple("대구", 9, 22), Triple("울산", 5, 16))) { val t = towns.filter { it.area.startsWith("$r ") }.map { it.area }.toSet(); assertEquals(gus, t.size); for (a in t) assertTrue(a, scenes.any { it.area == a }); assertEquals(n, scenes.count { it.region == r }); assertTrue(scenes.filter { it.region == r }.all { it.area in t }) }
+        for ((r, gus, n) in listOf(Triple("대구", 9, 22), Triple("울산", 5, 16), Triple("강원", 18, 56))) { val t = towns.filter { it.area.startsWith("$r ") }.map { it.area }.toSet(); assertEquals(gus, t.size); for (a in t) assertTrue(a, scenes.any { it.area == a }); assertEquals(n, scenes.count { it.region == r }); assertTrue(scenes.filter { it.region == r }.all { it.area in t }) }
         // 모든 명소에 밤 그림이 있다. 없는 그림을 더하면 앱이 그리는 불이라도 있어야 한다
         val dark = c.activity.assets.list("scene")!!.filter { it.endsWith("_n.webp") }.map { it.removeSuffix("_n.webp") }.toSet(); assertEquals(scenes.map { it.key }.toSet(), dark)
         assertEquals(emptySet<String>(), scenes.filter { it.key !in dark && it.lights.isEmpty() && it.lamps.isEmpty() && c.activity.assets.open("scene/${it.key}_l.webp").use { f -> android.graphics.BitmapFactory.decodeStream(f)!! }.let { b -> (0 until b.width step 10).all { x -> (0 until b.height step 5).all { y -> b.getPixel(x, y) and 0xFFFFFF == 0 } } } }.map { it.key }.toSet()) }
@@ -102,6 +102,13 @@ class SceneTest {
     @Test fun `경북의 밤 6`() = gyeongbuk(5, 3)
     @Test fun `경북의 밤 7`() = gyeongbuk(6, 3)
     @Test fun `경북의 밤 8`() = gyeongbuk(7, 3)
+    private fun gangwon(n: Int, t: Int, v: Veil = Veil.CLEAR) = sheet("sc-gw$t$n", false, scenes.filter { it.region == "강원" }.chunked(10)[n].map { Triple(it, times[t], v) }, 2)
+    @Test fun `강원의 낮 하나`() = gangwon(0, 0)
+    @Test fun `강원의 눈 둘`() = gangwon(1, 0, Veil.SNOW)
+    @Test fun `강원의 밤 셋`() = gangwon(2, 3)
+    @Test fun `강원의 노을 넷`() = gangwon(3, 2)
+    @Test fun `강원의 밤 다섯`() = gangwon(4, 3)
+    @Test fun `강원의 낮 여섯`() = gangwon(5, 0)
     private fun daegu(n: Int, t: Int, v: Veil = Veil.CLEAR) = sheet("sc-du$t$n" + if (v == Veil.CLEAR) "" else "r", false, scenes.filter { it.region == "대구" || it.region == "울산" }.chunked(10)[n].map { Triple(it, times[t], v) }, 2)
     @Test fun `대구와 울산의 노을 1`() = daegu(0, 2)
     @Test fun `대구와 울산의 노을 2`() = daegu(1, 2)

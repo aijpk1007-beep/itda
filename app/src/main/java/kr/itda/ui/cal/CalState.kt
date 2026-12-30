@@ -121,6 +121,8 @@ sealed interface Sheet {
     data class IeumMenu(val id: String) : Sheet
     data class IeumName(val id: String) : Sheet
     data object IeumTrash : Sheet
+    /** 처음부터 다시 쓰기. [backup]은 백업 화면을 연다 */
+    class Reset(val backup: () -> Unit) : Sheet
     /** 책상: 새로 만들기, 자료 한 줄의 ⋯, 폴더의 ⋯, 이름, 꺼내 올 것 고르기 */
     data class DeskAdd(val folder: String? = null) : Sheet
     data class DeskRow(val ref: String) : Sheet

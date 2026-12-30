@@ -113,6 +113,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("동기화", "기기 구글 드라이브 휴대폰 태블릿 맞추기 비밀번호") { val y = LocalSync.current; Go("동기화", if (y?.on != true) "꺼짐" else if (y.halt?.fix == true) "멈춤" else "켜짐") { s.sheet = Sheet.Sync } },
             SettingItem("백업과 복원", "저장 옮기기 자동") { Go("백업과 복원") { shut { s.tab = 2; notes.close(); notes.openBackup() } } },
             SettingItem("휴지통", "지운 이음 노트 되살리기") { Go("이음 휴지통", "${i.gone.size}") { s.sheet = Sheet.IeumTrash }; T("노트와 문서의 휴지통은 Note와 Viewer 책장의 ⋯에 있어요.", 13.sp, color = LocalPalette.current.mut) },
+            SettingItem("처음부터 다시 쓰기", "초기화 리셋 모두 지우기 비우기 풍경첩") { Go("처음부터 다시 쓰기") { s.sheet = Sheet.Reset { shut { s.sheet = null; s.tab = 2; notes.close(); notes.openBackup() } } } },
             SettingItem("권한", "알림 사진 마이크 허용") { val c = LocalContext.current; Go("권한", "휴대폰 설정") { runCatching { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
             SettingItem("앱 버전", "정보") { val c = LocalContext.current; val v = remember(c) { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() }; Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("앱 버전", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); T(v ?: "알 수 없음", 14.sp, color = LocalPalette.current.mut, lines = 1) } },
         )

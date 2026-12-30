@@ -29,20 +29,20 @@ const val AT = .1
  */
 fun List<Scene>.photoAt(lat: Double, lon: Double): Pair<Scene, Scene?>? = around(lat, lon).let { l -> val a = l.firstOrNull() ?: return null; if (a.first.shape?.within(lat, lon) == true) return l.firstOrNull { it.first.shape?.within(lat, lon) != true && it.second <= AT }?.let { it.first to a.first } ?: (a.first to null); a.first to l.getOrNull(1)?.takeIf { it.second - a.second < EVEN }?.first }
 /** 가까운 명소부터. 멀면 빠진다 */
-fun List<Scene>.around(lat: Double, lon: Double, far: Double = 1.0): List<Pair<Scene, Double>> = filter { it.lat != null && it.name.isNotEmpty() }.map { it to it.off(lat, lon) }.filter { (s, d) -> d <= s.close * far }.sortedBy { it.second }
+fun List<Scene>.around(lat: Double, lon: Double, far: Double = 1.0): List<Pair<Scene, Double>> = filter { it.lat != null && it.name.isNotEmpty() }.map { it to it.off(lat, lon) }.filter { (s, d) -> d <= s.close * far }.sortedWith(compareBy({ it.second }, { apart(lat, lon, it.first.lat!!, it.first.lon!!) }))
 
 /** 명소가 정해진 사진 하나. [rival]이 있으면 그 명소일 수도 있다 */
 data class Seen(val id: Long, val sight: String, val day: Long, val minute: Int, val rival: String? = null) { val pair: Set<String> get() = setOfNotNull(sight, rival) }
 
 /**
  * 어느 쪽인지 모르는 사진을 정한다. 그날 분명히 둘 가운데 한 곳에만 있었으면 그곳이고, 두 곳 다 갔으면 앞뒤 30분 안에 분명히 있던 곳이다. 그래도 모르면 고른 곳([picked]), 고르지 않았으면 더 가까운 곳이다.
- * 정해진 것과, 물어볼 짝마다의 사진 수를 준다
+ * 정해진 것과, 물어볼 짝마다의 사진들을 준다
  */
-fun settle(l: List<Seen>, picked: Map<Set<String>, String> = emptyMap()): Pair<List<Seen>, Map<Set<String>, Int>> {
-    val sure = l.filter { it.rival == null }.groupBy { it.day }; val ask = LinkedHashMap<Set<String>, Int>()
+fun settle(l: List<Seen>, picked: Map<Set<String>, String> = emptyMap()): Pair<List<Seen>, Map<Set<String>, List<Long>>> {
+    val sure = l.filter { it.rival == null }.groupBy { it.day }; val ask = LinkedHashMap<Set<String>, ArrayList<Long>>()
     return l.map { x -> if (x.rival == null) return@map x; val there = sure[x.day].orEmpty().filter { it.sight in x.pair }; val by = there.mapTo(HashSet()) { it.sight }; if (by.size == 1) return@map x.copy(sight = by.first(), rival = null)
         there.minByOrNull { abs(it.minute - x.minute) }?.takeIf { abs(it.minute - x.minute) <= 30 && there.none { o -> o.sight != it.sight && abs(o.minute - x.minute) == abs(it.minute - x.minute) } }?.let { return@map x.copy(sight = it.sight, rival = null) }
-        ask.merge(x.pair, 1, Int::plus); (picked[x.pair] ?: return@map x).let { x.copy(sight = it, rival = null) } } to ask
+        ask.getOrPut(x.pair) { ArrayList() } += x.id; (picked[x.pair] ?: return@map x).let { x.copy(sight = it, rival = null) } } to ask
 }
 
 /** 카메라로 찍은 사진 하나. [sight]는 [placed]일 때의 명소이고, 명소가 아닌 곳이면 null이다 */

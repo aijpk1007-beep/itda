@@ -107,11 +107,11 @@ def one(row):
     # 창틀이 남게 조금 안쪽만 비춘다
     if not dark: wins = [(x + e, y + e, w - 2 * e, h - 2 * e) for x, y, w, h in wins for e in [1 if min(w, h) >= 7 else .5 if min(w, h) >= 4 else 0]]
     row = row + [''] * (8 - len(row)); row[4] = ';'.join(f'{f(x / W)},{f(y / H)},{f(w / W)},{f(h / H)},1' for x, y, w, h in wins); row[6] = ';'.join(f'{c},' + ','.join(f(v) for q in along(p, n) for v in q) for p, c, n in lamps) + '@' + beam
-    row = row[:8] + [''.join(f'{int("".join(map(str, x[20:68].astype(int))), 2):012x}' for x in wetland(im, float(row[2]))) if row[3] == '1' else '']
+    row = row[:8] + [''.join(f'{int("".join(map(str, x[20:68].astype(int))), 2):012x}' for x in wetland(im, float(row[2]), .5 if row[0] == 'w_kkeomeok' else .8)) if row[3] == '1' else '']
     return row
-def wetland(im, line):
+def wetland(im, line, full=.8):
     """물인 자리: 가로 100, 세로 50칸. 물빛인 칸이 넓게 이어진 곳만 친다(그늘진 바닥이나 파란 지붕을 뺀다)"""
-    a = im.astype(float); r, g, b = a[..., 0], a[..., 1], a[..., 2]; c = ((b > r + 22) & (b > g - 14)).reshape(50, 10, 100, 15).mean(axis=(1, 3)) > .8; c[:int(line * 50 + .999)] = False; out = np.zeros_like(c); seen = ~c
+    a = im.astype(float); r, g, b = a[..., 0], a[..., 1], a[..., 2]; c = ((b > r + 22) & (b > g - 14)).reshape(50, 10, 100, 15).mean(axis=(1, 3)) > full; c[:int(line * 50 + .999)] = False; out = np.zeros_like(c); seen = ~c
     for s in zip(*np.nonzero(c)):
         if seen[s]: continue
         q = [s]; seen[s] = True

@@ -14,10 +14,10 @@ class TripsTest {
     @Test fun `가까운 명소를 고르고 비슷하면 둘 다 준다`() { assertEquals(temple to null, all.photoAt(35.7905, 129.3325)); assertEquals(setOf(road, tomb), all.photoAt(35.8375, 129.2101)!!.let { setOf(it.first, it.second) }); assertNull(all.photoAt(36.5, 128.0)); assertNull(all.photoAt(35.7900, 129.3440)) }
     @Test fun `모르는 사진은 그날 분명한 곳을 따르고 아니면 묻는다`() {
         val a = Seen(1, "황리단길", 1, 600, "대릉원"); val b = Seen(2, "대릉원", 1, 610); val c = Seen(3, "황리단길", 2, 600, "대릉원")
-        settle(listOf(a, b, c)).let { (l, ask) -> assertEquals(listOf("대릉원", "대릉원", "황리단길"), l.map { it.sight }); assertEquals(mapOf(setOf("황리단길", "대릉원") to 1), ask) }
+        settle(listOf(a, b, c)).let { (l, ask) -> assertEquals(listOf("대릉원", "대릉원", "황리단길"), l.map { it.sight }); assertEquals(mapOf(setOf("황리단길", "대릉원") to listOf(3L)), ask) }
         settle(listOf(c), mapOf(c.pair to "대릉원")).let { (l, ask) -> assertEquals("대릉원", l.single().sight); assertNull(l.single().rival); assertEquals(1, ask.size) } }
     @Test fun `두 곳 다 간 날은 앞뒤 사진을 따른다`() { val l = listOf(Seen(1, "a", 1, 600), Seen(2, "b", 1, 700), Seen(3, "a", 1, 690, "b"), Seen(4, "b", 1, 610, "a"), Seen(5, "a", 1, 650, "b"), Seen(6, "a", 1, 800, "b"))
-        settle(l).let { (x, ask) -> assertEquals(listOf("a", "b", "b", "a", "a", "a"), x.map { it.sight }); assertEquals(mapOf(setOf("a", "b") to 2), ask) } }
+        settle(l).let { (x, ask) -> assertEquals(listOf("a", "b", "b", "a", "a", "a"), x.map { it.sight }); assertEquals(mapOf(setOf("a", "b") to listOf(5L, 6L)), ask) } }
     @Test fun `자리가 없는 사진은 앞뒤 사진으로 정한다`() { fun p(id: Long, m: Int, s: String?) = Click(id, 1, m, true, s)
         fun q(id: Long, m: Int) = Click(id, 1, m, false, null)
         assertEquals(mapOf(2L to "a", 3L to "a"), between(listOf(p(1, 600, "a"), q(2, 615), q(3, 620), p(4, 640, "a"))).associate { it.id to it.sight }) // 양쪽이 같은 곳
@@ -26,7 +26,7 @@ class TripsTest {
     @Test fun `모양까지의 거리를 재고 안이면 그곳이다`() { val m = readGrounds("!머리\npark|0.3|A35.0,129.0 35.0,129.02 35.02,129.02 35.02,129.0\nroad|0.2|L35.0,129.0 35.0,129.1;P35.5,129.0\nbridge|0.2|P35.01,129.01")
         assertEquals(0.0, m["park"]!!.off(35.01, 129.005)); assertEquals(1.112, m["park"]!!.off(34.99, 129.01), .01); assertEquals(1.112, m["road"]!!.off(35.01, 129.05), .01); assertEquals(0.0, m["road"]!!.off(35.5, 129.0), .001); assertEquals(m["park"], readGrounds("park|0.3|A35.0,129.0 35.0,129.02 35.02,129.02 35.02,129.0")["park"])
         val l = listOf(s("park", "가", 35.01, 129.01), s("bridge", "가", 35.01, 129.01), s("x", "가", 36.0, 129.0)).shaped(m); assertNull(l[2].shape)
-        assertEquals(l[0] to null, l.photoAt(35.002, 129.002)); assertEquals(l[1] to l[0], l.photoAt(35.0105, 129.01)); assertEquals(l[0] to null, l.photoAt(34.998, 129.01)); assertNull(l.photoAt(34.99, 129.01))
+        assertEquals(l[0] to null, l.photoAt(35.002, 129.002)); assertEquals(l[1] to l[0], l.photoAt(35.0105, 129.01)); assertEquals(l[0] to null, l.photoAt(34.998, 129.01)); assertNull(l.photoAt(34.99, 129.01)); val lake = listOf(s("lake", "가", 35.05, 129.05), s("isle", "가", 35.01, 129.01)).shaped(readGrounds("lake|0.2|A35.0,129.0 35.0,129.1 35.1,129.1 35.1,129.0\nisle|0.2|A35.005,129.005 35.005,129.015 35.015,129.015 35.015,129.005")); assertEquals("isle", lake.photoAt(35.01, 129.01)!!.first.key); assertEquals("lake", lake.photoAt(35.04, 129.04)!!.first.key)
         assertEquals("bridge", l.near("가", 35.01, 129.01)!!.key); assertEquals("park", l.near("가", 35.005, 129.004)!!.key); assertEquals("bridge", l.here(35.0101, 129.01, emptySet())!!.key); assertNull(l.here(34.99, 129.01, emptySet())) }
     @Test fun `지나친 곳과 늘 가는 곳을 가린다`() { val g = guesses(listOf(Seen(1, "a", 1, 600), Seen(2, "a", 1, 605), Seen(3, "b", 1, 600), Seen(4, "b", 1, 700)) + (0 until 30).map { Seen(10L + it, "c", it.toLong(), 500) }).associateBy { it.sight }
         assertTrue(g["a"]!!.brief); assertFalse(g["b"]!!.brief); assertEquals(100, g["b"]!!.visits[0].stay); assertTrue(g["c"]!!.often); assertEquals(30, g["c"]!!.photos) }

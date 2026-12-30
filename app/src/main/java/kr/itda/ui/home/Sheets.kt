@@ -115,6 +115,7 @@ import kr.itda.ui.cal.Wide
 import kr.itda.ui.cal.dateColor
 import kr.itda.ui.cal.dateText
 import kr.itda.ui.cal.nameOf
+import kr.itda.ui.settings.ResetSheet
 import kr.itda.ui.settings.SyncSheet
 import kr.itda.ui.settings.WeatherSheet
 import kr.itda.ui.tap
@@ -149,6 +150,7 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = if (x == Sheet.PhoneCal) Phon
         Sheet.Cuts -> kr.itda.ui.cal.CutsSheet(s)
         Sheet.PhoneCal, is Sheet.Album -> {}
         Sheet.Sync -> SyncSheet(s)
+        is Sheet.Reset -> ResetSheet(s, x.backup)
         Sheet.Weather -> WeatherDetail(s)
         Sheet.WeatherSet -> WeatherSheet(s)
         Sheet.Colors -> kr.itda.ui.cal.ColorSheet(s)

@@ -59,6 +59,9 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     fun showTrips(l: List<Trip>) { trips = l.sortedByDescending { it.day } }
     fun set(t: Trip) = setTrips(listOf(t), emptyList())
     fun setTrips(put: List<Trip>, gone: List<String>) { if (put.isEmpty() && gone.isEmpty()) return; val ids = put.mapTo(HashSet()) { it.id } + gone; showTrips(trips.filter { it.id !in ids } + put); saveTrips(put, gone) }
+    /** 사진에서 찾은 날들과 여행을 모두 비운다. 손으로 적은 날, 가고 싶은 곳, 내 명소, 묻지 않는 곳은 남는다. 되돌리는 일을 준다 */
+    fun clear(): () -> Unit { val was = rows.values.filter { r -> visits(r.id).any { it.count > 0 } || readVisits(r.days).any { it.count > 0 } }; val had = trips
+        set(was.map { r -> val left = visits(r.id).filter { it.count == 0 }; r.copy(been = left.isNotEmpty(), day = left.lastOrNull()?.day, days = left.ifEmpty { null }?.text()) }); setTrips(emptyList(), had.map { it.id }); return { set(was); setTrips(had, emptyList()) } }
     fun quiet(id: String) = set(this[id].let { it.copy(quiet = !it.quiet) })
     /** 가본 곳으로 세는가 */ fun counts(id: String) = this[id].let { it.been && !it.quiet }
     fun want(id: String) = set(this[id].let { it.copy(want = !it.want) })

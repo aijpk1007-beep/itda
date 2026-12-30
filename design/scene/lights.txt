@@ -355,3 +355,5 @@ u_seuldo
 b .773,.192
 u_ganjeol
 b .764,.132
+w_mukho
+b .69,.185

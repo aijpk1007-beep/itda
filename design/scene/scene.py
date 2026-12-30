@@ -12,13 +12,19 @@ GAPS = {'songdo', 'gwangan', 'harborbridge', 'geumbit', 'huinnyeoul', 'igidae',
 # 줄이 촘촘한 다리(밤 그림이 있는 곳): 줄이 있는 자리
 CORDS = {'harborbridge': [[(918, 3), (914, 46), (838, 162), (1112, 162), (962, 40), (958, 3)], [(788, 98), (770, 162), (838, 162), (810, 98)]]}
 # 하늘빛이 옆으로 많이 달라지는 그림
-WIDE = {'d_gyesan', 'b_dansan', 's_hwarang', 's_ttukseom', 's_kyunghee', 's_museum', 's_olybridge', 's_hanyang', 'j_halla', 'j_jusang', 'j_soesokkak', 'j_camellia'}
+WIDE = {'w_hanbando', 'w_cheongnyeongpo', 'w_hwajinpo', 'w_paro', 'w_hanbanisland', 'w_naerin', 'd_gyesan', 'b_dansan', 's_hwarang', 's_ttukseom', 's_kyunghee', 's_museum', 's_olybridge', 's_hanyang', 'j_halla', 'j_jusang', 'j_soesokkak', 'j_camellia'}
 # 사이의 하늘을 이 높이 위에서만 찾는다(아래의 흰 벽과 폭포를 하늘로 치지 않게)
-ABOVE = {'j_jeongbang': .28, 'j_woljeong': .2, 'j_saeyeon': .62, 'j_oedolgae': .16, 'j_camellia': .3, 'g_yongji': .3, 'g_yeojwa': .5}
+ABOVE = {'w_jeongdongjin': .4, 'w_haslla': .02, 'w_guryongsa': .25, 'w_abai': .3, 'w_vivaldi': .3, 'w_samyang': .35, 'w_manhang': .5, 'w_taebaek': .3, 'w_hanbanisland': .2, 'w_birch': .4, 'w_wanggok': .35, 'w_ulsanbawi': .3, 'w_woljeongsa': .4,
+         'j_jeongbang': .28, 'j_woljeong': .2, 'j_saeyeon': .62, 'j_oedolgae': .16, 'j_camellia': .3, 'g_yongji': .3, 'g_yeojwa': .5}
 # 왼쪽은 하늘빛이 아래까지 내려오는 그림
 DEEP = {'b_hwangridan', 'b_dosan', 'b_jikji', 'b_wine', 'j_camellia', 'g_yeojwa', 'g_sangnim', 'g_haeinsa', 'g_movie'}
 # 하늘빛과 비슷해도 땅인 곳
-LAND = {'d_opera': [[(650, 109), (850, 125), (1000, 142), (1127, 159), (1292, 184), (1445, 227), (1445, 262), (1290, 222), (1127, 192), (850, 150), (650, 130)]],
+LAND = {'w_byeolmaro': [[(1000, 150), (1030, 80), (1080, 35), (1130, 28), (1190, 60), (1235, 110), (1250, 150)]],
+        'w_hanbando': [[(485, 192), (520, 172), (550, 152), (590, 128), (630, 114), (660, 106), (690, 94), (730, 80), (765, 72), (795, 78), (830, 63), (865, 50), (900, 58), (955, 56), (985, 64), (985, 130), (700, 180), (600, 250)], [(850, 100), (950, 82), (1040, 90), (1100, 80), (1170, 70), (1200, 66), (1260, 86), (1330, 76), (1380, 66), (1410, 62), (1470, 74), (1500, 84), (1500, 140), (850, 140)]],
+        'w_paro': [[(0, 250), (25, 252), (75, 244), (95, 246), (140, 236), (170, 233), (200, 237), (240, 236), (275, 229), (300, 233), (350, 219), (390, 215), (430, 218), (470, 204), (520, 194), (550, 192), (595, 199), (640, 194), (680, 191), (735, 178), (770, 180), (830, 168), (860, 170), (900, 150), (950, 132), (985, 128), (1025, 136), (1055, 122), (1095, 117), (1130, 125), (1165, 111), (1195, 119), (1235, 116), (1280, 107), (1330, 118), (1330, 200), (900, 280), (0, 280)]],
+        'w_hanbanisland': [[(1372, 52), (1405, 48), (1420, 43), (1445, 40), (1500, 44), (1500, 130), (1360, 130)]],
+        'w_hwajinpo': [[(600, 202), (650, 192), (715, 180), (755, 181), (790, 176), (850, 160), (900, 154), (950, 149), (1000, 158), (1045, 164), (1085, 156), (1130, 146), (1180, 158), (1240, 160), (1300, 152), (1300, 230), (600, 230)], [(900, 160), (1040, 158), (1100, 150), (1130, 144), (1180, 150), (1260, 158), (1260, 200), (900, 200)]],
+        'd_opera': [[(650, 109), (850, 125), (1000, 142), (1127, 159), (1292, 184), (1445, 227), (1445, 262), (1290, 222), (1127, 192), (850, 150), (650, 130)]],
         'd_stadium': [[(1080, 131), (1158, 129), (1249, 141), (1318, 169), (1345, 195), (1250, 192), (1158, 160)]], 'd_ayang': [[(1080, 32), (1200, 50), (1215, 110), (1120, 130)]],
         'u_ganjeol': [[(1110, 105), (1180, 105), (1180, 225), (1100, 225)], [(1192, 197), (1370, 203), (1370, 238), (1192, 235)]],
         'b_bohyeon': [[(1070, 150), (1085, 110), (1110, 82), (1150, 65), (1180, 63), (1220, 79), (1250, 110), (1264, 150), (1266, 175), (1285, 187), (1370, 192), (1370, 207), (1450, 238), (1400, 260), (1350, 300), (900, 290), (870, 272), (985, 255), (975, 215), (985, 195), (1075, 185)]],
@@ -60,13 +66,13 @@ def one(r):
     i = Image.fromarray((sky * 255).astype('uint8')).copy(); ImageDraw.floodfill(i, ((x0 + x1) // 2, 10), 128)
     # 다리의 줄이나 가지 사이로 보이는 하늘. 하늘빛인 넓은 조각은 하늘로 친다
     top = int(ABOVE.get(key, 1) * 500)
-    while (key in GAPS or key.startswith(('g_', 'b_', 'd_', 'u_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
+    while (key in GAPS or key.startswith(('g_', 'b_', 'd_', 'u_', 'w_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
         y, x = left[0]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     i = Image.fromarray(((np.asarray(i) != 128) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(3)); q = np.asarray(i).copy(); q[end:] = 255
     # 구름은 땅에 이어지지 않으니 하늘로 돌린다
     i = Image.fromarray(q).copy(); ImageDraw.floodfill(i, (10, 480) if key not in DEEP else (700, 480), 128)
     # 구름이 없는 그림이면 떨어진 것(멀리 있는 바람개비, 물보라)도 땅이다
-    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_')) or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
+    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_', 'w_')) or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
     if key in HANG: at = np.argwhere(q == 255); y, x = at[np.argmin(np.hypot(at[:, 1] - HANG[key][0], at[:, 0] - HANG[key][1]))]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     q = (np.asarray(i) == 128) * 255.
     if key in AIR: box = Image.new('L', im.size); ImageDraw.Draw(box).polygon(AIR[key], fill=255); q[(np.asarray(box) > 0) & (a[..., 2] - a[..., 0] > 90) & (a[..., 2] > 205)] = 0

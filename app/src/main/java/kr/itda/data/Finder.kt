@@ -71,6 +71,10 @@ class Finder(app: Context, private val scope: CoroutineScope, val shelf: PhotoSh
     /** 찾는다. 명소가 늘었으면 처음부터 다시 보고, 아니면 새 사진만 본다. 끝나면 [done] */
     fun search(all: List<Scene>, done: () -> Unit) { val was = job; job = scope.launch { was?.cancel(); was?.join(); load(); busy = 0 to 0; try { list(); run(all, true); done() } finally { busy = null } } }
     fun stop() { job?.cancel() }
+    /** 찾은 기록을 모두 비우고 처음 상태로 돌아간다. 사진은 건드리지 않는다. 되돌리는 일을 준다 */
+    fun reset(v: Sights, done: (() -> Unit) -> Unit) { val was = job; job = scope.launch { was?.cancel(); was?.join(); load(); val back = v.clear(); val s = seen; val l = looked; val x = fixed; val n = no; val g = gone; val c = covers; val k = picked; val h = home; val m = mark; val b = began
+        seen = emptyList(); looked = HashSet(); fixed = HashSet(); no = emptySet(); gone = emptySet(); covers = emptyMap(); picked = emptyMap(); home = null; mark = 0; began = false; save()
+        done { job?.cancel(); seen = s; looked = l; fixed = x; no = n; gone = g; covers = c; picked = k; home = h; mark = m; began = b; back(); save() } } }
     private suspend fun list() { val l = shelf.list(); photos = l.associateBy { it.id }; if (access == Access.ALL && l.isNotEmpty() && seen.any { it.id !in photos }) { seen = seen.filter { it.id in photos }; looked.retainAll(photos.keys); fixed.retainAll(photos.keys) } }
 
     private suspend fun run(all: List<Scene>, loud: Boolean) { val now = mark(all); val whole = !began || now != mark; if (whole && !loud) return
@@ -84,7 +88,7 @@ class Finder(app: Context, private val scope: CoroutineScope, val shelf: PhotoSh
         val d = at.toLocalDate().toEpochDay(); days.getOrPut(cell(a, b)) { HashSet() } += d; return all.photoAt(a, b)?.let { (x, y) -> Seen(p.id, x.key, d, at.hour * 60 + at.minute, y?.key) } }
 
     // ---- 고르기
-    /** 물어볼 짝과 사진 수 */ fun asks(v: Sights): Map<Set<String>, Int> = settle(waiting(v), picked).second.filter { it.value > 0 }
+    /** 물어볼 짝과 그 사진들. 찍은 차례다 */ fun asks(v: Sights): Map<Set<String>, List<ShelfPhoto>> { val l = waiting(v).associateBy { it.id }; return settle(l.values.toList(), picked).second.mapValues { (_, x) -> x.sortedBy { l.getValue(it).let { s -> s.day * 1440 + s.minute } }.mapNotNull { photos[it] } }.filter { it.value.isNotEmpty() } }
     private fun waiting(v: Sights): List<Seen> { val went = HashMap<String, Set<Long>>(); return seen.filter { x -> !v[x.sight].quiet && x.day !in went.getOrPut(x.sight) { v.visits(x.sight).filter { it.count > 0 }.mapTo(HashSet()) { it.day } } } }
     /** 아직 풍경첩에 적지 않은 다녀온 곳. [new]면 전에 끈 날과 잠깐 지나친 곳, 늘 가는 곳은 뺀다 */
     fun guess(v: Sights, new: Boolean = false): List<Guess> { val known = v.all.mapTo(HashSet()) { it.key }; val l = settle(waiting(v), picked).first.filter { it.sight in known && !v[it.sight].quiet && (!new || "${it.sight}|${it.day}" !in no) }

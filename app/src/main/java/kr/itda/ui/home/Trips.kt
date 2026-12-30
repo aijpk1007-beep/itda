@@ -114,20 +114,23 @@ internal fun ColumnScope.FindPhotos(s: CalState, v: Sights, f: Finder, back: () 
             T("%,d장".format(all), 38.sp, weight = FontWeight.Bold, lines = 1); T(if (all == 0) "사진첩을 여는 중" else "가운데 %,d장을 보았어요".format(n), 15.sp, Modifier.padding(top = 2.dp), p.mut)
             Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp).height(9.dp).clip(CircleShape).background(p.calB)) { if (all > 0 && n > 0) Box(Modifier.fillMaxWidth(n / all.toFloat()).fillMaxHeight().clip(CircleShape).background(p.cal)) }
             T("처음 한 번만 오래 걸려요. 그만두어도 본 곳부터 이어서 찾아요.", 14.sp, color = p.mut); T("명소의 자리 © OpenStreetMap 기여자", 12.sp, Modifier.padding(top = 10.dp), p.mut) } }
-        else -> { val l = remember(f.seen, f.picked, v.went, v.all) { f.guess(v) }; val on = l.filter { f.first(it) != (it.sight in flips) }.mapTo(HashSet()) { it.sight }; val by = v.all.associateBy { it.key }
+        else -> { val l = remember(f.seen, f.picked, v.went, v.all) { f.guess(v) }; val on = l.filter { f.first(it) != (it.sight in flips) }.mapTo(HashSet()) { it.sight }; val by = v.all.associateBy { it.key }; val asked = remember(f.seen, f.picked, v.went, v.all, f.photos) { f.asks(v) }
             Top(if (l.isEmpty()) "새로 찾은 곳이 없어요" else "다녀오신 것 같아요", back); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
                 if (l.isEmpty()) Help("위치가 적힌 사진과 그 앞뒤에 찍은 사진에서 찾아요. 카카오톡으로 받은 사진은 위치가 지워진 때가 많아요. 그런 사진은 명소를 열어 직접 넣어 주세요. 카메라 설정의 위치 태그도 확인해 보세요.") else Help("맞는 곳만 남겨 주세요. 잠깐 지나친 곳은 꺼 두었어요.")
                 val off = f.wrong(v); if (off.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(p.slip).padding(14.dp, 11.dp)) { T("전에 적은 ${off.size}곳은 자리가 틀렸어요", 15.5.sp, weight = FontWeight.Bold)
                     T(off.keys.mapNotNull { by[it]?.name }.joinToString(", "), 13.5.sp, Modifier.padding(top = 2.dp), p.slipMut); T("명소의 자리를 고치고 다시 보니 그날 사진은 다른 곳에서 찍은 것이에요.", 13.5.sp, Modifier.padding(top = 2.dp, bottom = 4.dp), p.slipMut); Act("풍경첩에서 빼기") { val undo = f.mend(v); s.notice = Notice("${off.size}곳을 뺐어요", undo = undo) } }
                 if (f.access == Access.SOME) Row(verticalAlignment = Alignment.CenterVertically) { T("허용한 사진만 보았어요", 14.sp, Modifier.weight(1f), p.mut); Act("더 고르기") { step = 0; ask.launch(PLACE_PERMISSIONS) } }
-                f.asks(v).forEach { (pair, n) -> val a = by[pair.first()]; val b = by[pair.last()]; if (a != null && b != null) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(p.slip).padding(14.dp, 11.dp)) {
-                    T("여기는 어디였나요?", 15.5.sp, weight = FontWeight.Bold); T("사진 ${n}장 · 두 곳이 ${far(a, b)} 떨어져 있어요", 13.5.sp, Modifier.padding(bottom = 8.dp), p.slipMut); Chips(listOf(a.key to a.name, b.key to b.name), f.picked[pair] ?: "") { f.picked = f.picked + (pair to it) } } }
+                asked.forEach { (pair, l) -> val a = by[pair.first()]; val b = by[pair.last()]; if (a != null && b != null) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(p.slip).padding(14.dp, 11.dp)) {
+                    T("여기는 어디였나요?", 15.5.sp, weight = FontWeight.Bold); T("사진 ${l.size}장 · 두 곳이 ${far(a, b)} 떨어져 있어요", 13.5.sp, Modifier.padding(bottom = 8.dp), p.slipMut); Puzzle(f, l); Spacer(Modifier.height(4.dp)); Chips(listOf(a.key to a.name, b.key to b.name), f.picked[pair] ?: "") { f.picked = f.picked + (pair to it) } } }
                 l.forEach { g -> by[g.sight]?.let { x -> androidx.compose.runtime.key(g.sight) { val yes = g.sight in on
                     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).tap { flips = if (g.sight in flips) flips - g.sight else flips + g.sight }.semantics(mergeDescendants = true) { selected = yes }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         SightFace(x, Modifier.size(78.dp, 54.dp).clip(RoundedCornerShape(12.dp)), !yes); Column(Modifier.weight(1f)) { T(x.name, 15.5.sp, weight = FontWeight.SemiBold, lines = 1); T(said(g), 13.5.sp, color = p.mut, lines = 1); T(x.area, 13.sp, color = p.mut, lines = 1) }
-                        Box(Modifier.size(26.dp).border(1.8.dp, if (yes) p.cal else p.mut, RoundedCornerShape(8.dp)).background(if (yes) p.cal else Color.Transparent, RoundedCornerShape(8.dp)), Alignment.Center) { if (yes) Icon(Glyph.OK, 16.dp, p.bg, 2.4f) } } } } } }
+                        Box(Modifier.size(26.dp).border(1.8.dp, if (yes) p.cal else p.mut, RoundedCornerShape(8.dp)).background(if (yes) p.cal else Color.Transparent, RoundedCornerShape(8.dp)), Alignment.Center) { if (yes) Icon(Glyph.OK, 16.dp, p.bg, 2.4f) } } } } }
+                var sure by remember { mutableStateOf(false) }; if (!sure) Next("처음부터 다시 찾기", Glyph.LOOP) { sure = true } else Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(p.s2).padding(14.dp, 11.dp)) { T("찾은 기록을 비우고 다시 찾을까요?", 15.5.sp, weight = FontWeight.Bold); Help(CLEARS); Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) { Act("비우고 다시 찾기") { f.reset(v) { undo -> s.notice = Notice("찾은 기록을 비웠어요", undo = undo); flips = emptySet(); step = 1 } }; Act("그만두기", p.mut) { sure = false } } } }
             if (l.isNotEmpty()) Box(Modifier.padding(bottom = 14.dp)) { Wide(if (on.isEmpty()) "모두 아니에요" else "${on.size}곳 채우기", Glyph.OK, true, solid = true) { val g = f.fill(v, l, on); s.notice = if (g.sights.isEmpty()) null else Notice("${g.sights.size}곳을 채웠어요" + when (g.trips.size) { 0 -> ""; 1 -> ". ${g.trips[0].name}도 찾았어요"; else -> ". 여행 ${g.trips.size}개도 찾았어요" }, undo = g.undo); if (g.sights.isEmpty()) back() else filled(g) } } } }
 }
+/** 찾은 기록을 비우면 사라지는 것과 남는 것 */
+internal const val CLEARS = "사진에서 찾아 적은 날과 여행이 사라져요. 손으로 적은 날, 가고 싶은 곳, 내 명소는 남아요. 갤러리의 사진은 그대로예요. 동기화를 켰으면 다른 기기의 풍경첩에서도 비워져요."
 private fun said(g: Guess) = when { g.often -> "자주 가는 곳 같아요 · ${g.visits.size}번"; g.brief -> "잠깐 지나친 것 같아요 · 사진 ${g.photos}장"; else -> "${g.visits.size}번 다녀옴 · 사진 ${g.photos}장" }
 
 private fun full(d: LocalDate) = "${d.year}년 ${dateText(d)} ${nameOf(d)}"
@@ -148,6 +151,13 @@ private fun Thumbs(f: Finder, l: List<ShelfPhoto>, count: Int, name: String, ope
     BoxWithConstraints(Modifier.fillMaxWidth()) { val n = (maxWidth / 116.dp).toInt().coerceIn(3, 8); val show = if (all) l else l.take(n); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { show.chunked(n).forEachIndexed { r, row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEachIndexed { c, x -> val i = r * n + c; val rest = if (!all && i == n - 1) l.size - n else 0; val b by thumb(f, x)
             Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(11.dp)).background(p.s2).tap { if (rest > 0) all = true else open(i) }.semantics { contentDescription = if (rest > 0) "사진 ${rest}장 더 보기" else "$name 사진 ${i + 1}" }, Alignment.Center) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (rest > 0) Box(Modifier.fillMaxSize().background(Color(0x80000000)), Alignment.Center) { T("+$rest", 17.sp, color = Color.White, weight = FontWeight.Bold) } } }
         repeat(n - row.size) { Spacer(Modifier.weight(1f)) } } } } } }
+
+/** 어디인지 묻는 사진들. 하나를 누르면 그 자리에서 크게 보고 찍은 때를 안다 */
+@Composable
+private fun Puzzle(f: Finder, l: List<ShelfPhoto>) { val p = LocalPalette.current; var on by remember(l) { mutableStateOf<Long?>(null) }; val x = l.firstOrNull { it.id == on }
+    if (x != null) { val b by produceState<ImageBitmap?>(null, x.id) { value = f.shelf.full(x, 1200)?.asImageBitmap() }; Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).tap("작게 보기") { on = null }, Alignment.Center) { b?.let { Image(it, "묻는 사진", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
+        f.at(x.id)?.let { T("${full(LocalDate.ofEpochDay(it.day))} ${clock(it.minute)}", 13.5.sp, Modifier.padding(top = 4.dp), p.slipMut, lines = 1) }; Spacer(Modifier.height(6.dp)) }
+    Thumbs(f, l, l.size, "묻는") { on = l[it].id.takeIf { id -> id != on } } }
 
 /** 사진 크게 보기. 옆으로 넘긴다 */
 @Composable
