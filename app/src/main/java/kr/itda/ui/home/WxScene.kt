@@ -120,9 +120,11 @@ internal fun bake(c: Context, s: Scene, h0: Heavens, v: Veil, w: Int, h: Int, zo
         p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN); val k = g.saveLayer(full, p); p.xfermode = null; g.drawBitmap(shot.land, null, frame, p); g.restoreToCount(k); g.restoreToCount(n) }
     if (v == Veil.FOG) cover(lay(0f to hex(0x40E9EEF2), s.line * .6f to hex(0x99E9EEF2), s.line to hex(0xD0E9EEF2), 1f to hex(0x70E9EEF2)).takeIf { night < .5f } ?: lay(0f to hex(0x305A6688), s.line to hex(0xB05A6688), 1f to hex(0x605A6688)))
     // 밤의 불빛: 비추는 빛을 더하고, 창은 어두워지는 대로 하나씩 켠다
-    val lit = if (night > .3f) ((night - .3f) / .6f).coerceAtMost(1f) * (if (v == Veil.FOG) .55f else 1f) else 0f; val share = lit.coerceAtMost(1f) * .5f * when (hour) { 23 -> .8f; 0 -> .65f; 1 -> .5f; 2, 3, 4 -> .38f; 5 -> .5f; else -> 1f }; val blink = ArrayList<List<Float>>()
+    val lit = if (night > .3f) ((night - .3f) / .6f).coerceAtMost(1f) * (if (v == Veil.FOG) .55f else 1f) else 0f; val share = (if (shot.dark != null) .97f else lit.coerceAtMost(1f) * .5f) * when (hour) { 23 -> .8f; 0 -> .65f; 1 -> .5f; 2, 3, 4 -> .38f; 5 -> .5f; else -> 1f }; val blink = ArrayList<List<Float>>()
     if (lit > 0) { shot.glow?.let { l -> p.color = fade(-1, lit); p.xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN); g.drawBitmap(l, null, frame, p); p.xfermode = null }
-        s.lights.forEachIndexed { i, b -> val k = i / s.lights.size.toFloat(); if (k > share + .05f) return@forEachIndexed; if (k > share - .05f) { blink += b; return@forEachIndexed }
+        // 밤 그림의 창은 이미 켜져 있다. 밤이 깊어 불을 끈 집만 어둡게 덮고, 가끔 켜지는 창은 그 위에 그린다
+        if (shot.dark != null) s.lights.forEachIndexed { i, b -> val k = i / s.lights.size.toFloat(); if (k > share - .05f) { p.color = fade(hex(0xFF1E2C4C), lit * .92f); g.drawRect(left + b[0] * wide, top + b[1] * high, left + (b[0] + b[2]) * wide, top + (b[1] + b[3]) * high, p); if (k <= share + .05f) blink += b } }
+        else s.lights.forEachIndexed { i, b -> val k = i / s.lights.size.toFloat(); if (k > share + .05f) return@forEachIndexed; if (k > share - .05f) { blink += b; return@forEachIndexed }
             p.color = fade(pane(i), lit * bright(i)); halves(b) { x, w -> g.drawRect(left + x * wide, top + b[1] * high, left + (x + w) * wide, top + (b[1] + b[3]) * high, p) } }
         s.lamps.forEach { l -> val c = l.color ?: return@forEach; for (i in l.at.indices step 2) { val x = left + l.at[i] * wide; val y = top + l.at[i + 1] * high; p.color = fade((0xFF shl 24) or c, lit * .3f); g.drawCircle(x, y, high * .013f, p); p.color = fade((0xFF shl 24) or c, lit); g.drawCircle(x, y, max(.8f, high * .0052f), p) } }; p.color = -1 }
     // 구름보다 앞에 있는 땅

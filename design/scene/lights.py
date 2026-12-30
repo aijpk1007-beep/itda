@@ -49,11 +49,33 @@ def windows(im, land, boxes, key):
             r.shuffle(more); cells += more[:int(n * 1.7) - len(cells)]
         r.shuffle(cells); got += cells[:int(n * 2.2)]
     r.shuffle(got); return got
+def burning(im, boxes, key):
+    """밤 그림에서 켜진 창을 찾는다. 앱은 밤이 깊으면 이 창들을 하나씩 끈다. 둘레보다 밝고 누런 작은 조각만 친다"""
+    a = im.astype(float); lum = a @ [.3, .59, .11]; dim = np.asarray(Image.fromarray(lum.astype('uint8')).filter(ImageFilter.MinFilter(9)).filter(ImageFilter.GaussianBlur(2))).astype(float); hot = (a[..., 0] > 125) & (a[..., 0] > a[..., 2] + 28) & (lum > dim + 42); seen = ~hot; got = []
+    for x, y, w, h, *_ in boxes:
+        x0, y0, x1, y1 = int(x * W), int(y * H), min(int((x + w) * W), W), min(int((y + h) * H), H)
+        for j, i in np.argwhere(~seen[y0:y1, x0:x1]) + [y0, x0]:
+            if seen[j, i]: continue
+            part = [(j, i)]; seen[j, i] = True
+            for v, u in part:
+                for q in ((v + 1, u), (v - 1, u), (v, u + 1), (v, u - 1)):
+                    if y0 <= q[0] < y1 and x0 <= q[1] < x1 and not seen[q]: seen[q] = True; part.append(q)
+            ys, xs = np.array(part).T; ww, hh = int(np.ptp(xs)) + 1, int(np.ptp(ys)) + 1
+            if len(part) >= 5 and 2 <= ww <= 13 and 2 <= hh <= 13 and len(part) > .55 * ww * hh:
+                # 창은 유리나 벽에 둘러싸여 있다. 잎과 담장 사이의 불빛은 뺀다
+                rim = a[max(j - 4, 0):j + hh + 4, max(int(xs.min()) - 4, 0):int(xs.max()) + 5]; rim = rim[rim.sum(axis=2) < 330]
+                if len(rim) < 12 or (rim[:, 1] > rim[:, 2] + 2).mean() > .4: continue
+                got.append((max(int(xs.min()) - .5, 0), max(int(ys.min()) - .5, 0), ww + 1, hh + 1))
+    np.random.default_rng(zlib.crc32(key.encode())).shuffle(got); return got
 def one(row):
     k = row[0]; im = np.asarray(Image.open(out / f'{k}.webp').convert('RGB')); m = np.asarray(Image.open(out / f'{k}_m.webp').convert('LA').resize((W, H)))[..., 1] / 255; land = m > .5; lum = (im.astype(float) @ [.3, .59, .11]) / 255
     veg = (im[..., 1] > im[..., 2] / .58) & (im[..., 1] > im[..., 0] * .95); bare = 1 - .88 * blur(veg * 255, 2) / 255; light = np.zeros((H, W, 3)); lamps = []; reflect = float(row[2]) if row[3] == '1' else None; beam = ''
     wins = windows(im, land, [tuple(map(float, b.split(','))) for b in row[4].split(';') if b], k)
+    # 밤 그림이 따로 있으면 불은 그림에 이미 켜져 있다. 움직이는 것(흐르는 무지갯빛, 등대)만 남긴다
+    dark = (out / f'{k}_n.webp').exists()
+    if dark: wins = burning(np.asarray(Image.open(out / f'{k}_n.webp').convert('RGB')), [tuple(map(float, b.split(','))) for b in row[4].split(';') if b], k); reflect = None
     for op, *a in spec.get(k, []):
+        if dark and not (op == 'b' or op == 'c' and a[-2] == 'rainbow'): continue
         if op == 'r': reflect = float(a[0]); continue
         if op == 'b': beam = a[0]; continue
         if op == 'g':
@@ -83,7 +105,7 @@ def one(row):
     Image.fromarray(np.clip(light * 255, 0, 255).astype('uint8')).resize((750, 250), Image.LANCZOS).save(out / f'{k}_l.webp', quality=78, method=6)
     f = lambda v: f'{v:.4f}'.lstrip('0').rstrip('0') or '0'
     # 창틀이 남게 조금 안쪽만 비춘다
-    wins = [(x + e, y + e, w - 2 * e, h - 2 * e) for x, y, w, h in wins for e in [1 if min(w, h) >= 7 else .5 if min(w, h) >= 4 else 0]]
+    if not dark: wins = [(x + e, y + e, w - 2 * e, h - 2 * e) for x, y, w, h in wins for e in [1 if min(w, h) >= 7 else .5 if min(w, h) >= 4 else 0]]
     row = row + [''] * (8 - len(row)); row[4] = ';'.join(f'{f(x / W)},{f(y / H)},{f(w / W)},{f(h / H)},1' for x, y, w, h in wins); row[6] = ';'.join(f'{c},' + ','.join(f(v) for q in along(p, n) for v in q) for p, c, n in lamps) + '@' + beam
     row = row[:8] + [''.join(f'{int("".join(map(str, x[20:68].astype(int))), 2):012x}' for x in wetland(im, float(row[2]))) if row[3] == '1' else '']
     return row
