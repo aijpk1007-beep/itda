@@ -39,9 +39,6 @@ import kr.itda.core.Town
 import kr.itda.core.Station
 import kr.itda.core.Scene
 import kr.itda.core.near
-import kr.itda.core.readScenes
-import kr.itda.core.readGrounds
-import kr.itda.core.shaped
 import kr.itda.core.WeatherNow
 import kr.itda.core.WorkBook
 import kr.itda.core.alerts
@@ -94,7 +91,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private var triedHere: LocalDateTime? = null; private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
     /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
     private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
-    /** 앱에 든 풍경 그림 */ val scenes: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) }.shaped(runCatching { app.assets.open("scene/where.txt").use { readGrounds(it.readBytes().decodeToString()) } }.getOrDefault(emptyMap())) }.getOrDefault(emptyList()) }
+    /** 앱에 든 풍경 그림 */ val scenes: List<Scene> by lazy { builtScenes(app) }
     /** 보고 있는 동네의 풍경 그림. 앱에 든 목록에서만 찾는다 */
     suspend fun scene(): Scene? { val p = spot ?: return null; val e = exact; return withContext(Dispatchers.IO) { val t = townOf(p)
         // 시군구만 골랐으면 그곳의 첫 그림, 읍면동을 골랐으면 그 동네, 따라가는 중이면 있는 곳에서 가까운 명소

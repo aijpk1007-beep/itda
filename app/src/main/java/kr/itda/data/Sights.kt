@@ -13,7 +13,9 @@ import kotlin.math.max
 import kr.itda.core.Scene
 import kr.itda.core.Trip
 import kr.itda.core.Visit
+import kr.itda.core.readGrounds
 import kr.itda.core.readScenes
+import kr.itda.core.shaped
 import kr.itda.core.readVisits
 import kr.itda.core.text
 import kr.itda.core.with
@@ -24,9 +26,13 @@ fun sightDir(c: Context) = File(c.filesDir, "sights")
 /** 아무 명소도 쓰지 않는 그림을 치운다. 방금 지운 것은 되돌릴 수 있게 하루를 둔다 */
 fun sweepSights(c: Context, l: List<SightRow>, now: Long = System.currentTimeMillis()) { val used = l.mapNotNullTo(HashSet()) { it.file }; sightDir(c).listFiles()?.forEach { f -> if (f.name !in used && now - f.lastModified() > 86_400_000) f.delete() } }
 
+/** 앱에 든 명소와 그 진짜 모양. Home과 풍경첩, 사진에서 찾기가 모두 이것을 쓴다 */
+fun builtScenes(c: Context): List<Scene> { fun read(n: String) = c.assets.open("scene/$n.txt").use { it.readBytes().decodeToString() }
+    return runCatching { readScenes(read("index")).shaped(runCatching { readGrounds(read("where")) }.getOrDefault(emptyMap())) }.getOrDefault(emptyList()) }
+
 /** 풍경첩. 앱에 든 명소와 내가 넣은 명소에, 가본 곳과 가고 싶은 곳을 적는다. 이름과 자리는 이 기기에 두고, 동기화를 켰을 때만 잠가서 다른 기기로 간다 */
 class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<String>) -> Unit = { _, _ -> }, private val save: (List<SightRow>, List<String>) -> Unit = { _, _ -> }) {
-    private val built: List<Scene> by lazy { runCatching { app.assets.open("scene/index.txt").use { readScenes(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()).filter { it.name.isNotEmpty() } }
+    private val built: List<Scene> by lazy { builtScenes(app).filter { it.name.isNotEmpty() } }
     private var rows by mutableStateOf<Map<String, SightRow>>(emptyMap()); var ready by mutableStateOf(false); private set
     var mine by mutableStateOf<List<Scene>>(emptyList()); private set
     /** 근처에 가면 Home에 보일 내 명소 */ var nearby by mutableStateOf<List<Scene>>(emptyList()); private set
