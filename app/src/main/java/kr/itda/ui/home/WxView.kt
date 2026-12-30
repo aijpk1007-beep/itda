@@ -74,7 +74,7 @@ private fun WeatherNow.tint(): Color { val p = LocalPalette.current; return if (
 internal fun sceneOf(w: Weather): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine) { it = w.scene() }; return it }
 
 /** Home의 날짜에 쓰는 날씨. 날짜 줄의 그림과 온도, 그 오른쪽에 스미는 풍경이 같은 시계로 움직인다 */
-internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || it !in SKY_SAYS } }
+internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || scene.inside || it !in SKY_SAYS } }
 @Composable
 internal fun homeWx(s: CalState): HomeWx? {
     val w = LocalWeather.current ?: return null; if (!w.on) return null

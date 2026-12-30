@@ -47,6 +47,7 @@ class SceneTest {
         // 명소마다 그 자리에서는 자기 그림이 나온다
         for (s in scenes) if (s.lat != null) assertEquals(s.key, scenes.near(s.area, s.lat!!, s.lon!!)!!.key)
         for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .3f..<.85f); assertEquals(s.key, s.key == "busan", s.name.isBlank()) }
+        val jeju = towns.filter { it.area.startsWith("제주 ") }.map { it.area }.toSet(); assertEquals(setOf("제주 제주시", "제주 서귀포시"), jeju); for (a in jeju) assertEquals(a, 12, scenes.count { it.area == a }); assertEquals(setOf("j_manjang", "j_aqua"), scenes.filter { it.inside }.map { it.key }.toSet())
         // 모든 명소에 밤 그림이 있다. 없는 그림을 더하면 앱이 그리는 불이라도 있어야 한다
         val dark = c.activity.assets.list("scene")!!.filter { it.endsWith("_n.webp") }.map { it.removeSuffix("_n.webp") }.toSet(); assertEquals(scenes.map { it.key }.toSet(), dark)
         assertEquals(emptySet<String>(), scenes.filter { it.key !in dark && it.lights.isEmpty() && it.lamps.isEmpty() && c.activity.assets.open("scene/${it.key}_l.webp").use { f -> android.graphics.BitmapFactory.decodeStream(f)!! }.let { b -> (0 until b.width step 10).all { x -> (0 until b.height step 5).all { y -> b.getPixel(x, y) and 0xFFFFFF == 0 } } } }.map { it.key }.toSet()) }
@@ -60,6 +61,20 @@ class SceneTest {
         val a = at(21); val b = at(3); fun on(x: kr.itda.ui.home.Baked) = x.base.asAndroidBitmap().let { p -> s.lights.count { l -> val q = p.getPixel(((l[0] + l[2] / 2) * 1500).toInt(), ((l[1] + l[3] / 2) * 500).toInt()); (q shr 16 and 255) > 120 } }
         assertTrue("${on(a)} ${on(b)}", on(b) < on(a) * .6f && on(b) > on(a) * .2f); assertTrue(a.blink.isNotEmpty() && b.blink.isNotEmpty()) }
     @Test fun `밤 그림의 움직임`() = sheet("sc-move", false, listOf("busan", "gwangan", "gwangalli", "gadeok", "geumbit", "mandeok", "citizens", "s_banpo").map { k -> Triple(scenes.first { it.key == k }, times[3], Veil.CLEAR) } + listOf(Veil.CLOUD, Veil.RAIN, Veil.SNOW, Veil.FOG).map { Triple(scenes.first { it.key == "haeundae" }, times[3], it) }, 2)
+    private fun jeju(n: Int, t: Int) = sheet("sc-jeju$t$n", false, scenes.filter { it.key.startsWith("j_") }.chunked(8)[n].map { Triple(it, times[t], Veil.CLEAR) }, 2)
+    @Test fun `제주의 낮 하나`() = jeju(0, 0)
+    @Test fun `제주의 낮 둘`() = jeju(1, 0)
+    @Test fun `제주의 낮 셋`() = jeju(2, 0)
+    @Test fun `제주의 노을 하나`() = jeju(0, 2)
+    @Test fun `제주의 노을 둘`() = jeju(1, 2)
+    @Test fun `제주의 노을 셋`() = jeju(2, 2)
+    @Test fun `제주의 밤 하나`() = jeju(0, 3)
+    @Test fun `제주의 밤 둘`() = jeju(1, 3)
+    @Test fun `제주의 밤 셋`() = jeju(2, 3)
+    @Test fun `제주의 비`() = sheet("sc-jeju4", true, scenes.filter { it.key.startsWith("j_") }.map { Triple(it, times[0], Veil.RAIN) }, 3)
+    /** 하늘이 없는 곳은 비가 와도 맑은 날과 똑같다 */
+    @Test fun `실내에는 날씨가 들지 않는다`() { for (s in scenes.filter { it.inside }) { fun at(v: Veil, h: Int) = bake(c.activity, s, sky(h), v, 300, 100, 1f, false)!!.base.asAndroidBitmap()
+        assertTrue(s.key, at(Veil.RAIN, 12).sameAs(at(Veil.CLEAR, 12))); assertFalse(s.key, at(Veil.CLEAR, 21).sameAs(at(Veil.CLEAR, 12))) } }
     @Test fun `서울의 밤 하나`() = sheet("sc-seoul1", true, scenes.filter { it.key.startsWith("s_") }.take(24).map { Triple(it, times[3], Veil.CLEAR) }, 3)
     @Test fun `서울의 밤 둘`() = sheet("sc-seoul2", true, scenes.filter { it.key.startsWith("s_") }.drop(24).map { Triple(it, times[3], Veil.CLEAR) }, 3)
     @Test fun `부산의 밤`() = sheet("sc-busan", true, scenes.filter { it.area.startsWith("부산") }.take(24).map { Triple(it, times[3], Veil.CLEAR) }, 3)

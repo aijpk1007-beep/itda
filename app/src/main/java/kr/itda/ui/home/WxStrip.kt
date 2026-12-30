@@ -119,17 +119,17 @@ private class Glass(val big: Boolean, val w: Int, val h: Int, private val u: Flo
 @Composable
 internal fun WxStrip(w: WeatherNow, place: String, scene: kr.itda.core.Scene?, clock: State<Float>?, modifier: Modifier = Modifier, /** 동네 이름을 누를 때 */ onPlace: () -> Unit) {
     BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(1000f / 370).clip(RoundedCornerShape(24.dp)).background(Brush.verticalGradient(if (w.dark) listOf(Color(0xFF0A1445), Color(0xFF3A5AA5)) else listOf(Color(0xFF1D6FD0), Color(0xFF7CC6F5)))).semantics(mergeDescendants = true) { contentDescription = "날씨 풍경" }) {
-        val wide = constraints.maxWidth; val high = constraints.maxHeight; val b = rememberBaked(w, scene, wide, high, 1.12f, false); val glassy = w.sky == Sky.RAIN || w.sky == Sky.POUR || w.sky == Sky.THUNDER
+        val wide = constraints.maxWidth; val high = constraints.maxHeight; val b = rememberBaked(w, scene, wide, high, 1.12f, false); val inside = scene?.inside == true; val glassy = !inside && (w.sky == Sky.RAIN || w.sky == Sky.POUR || w.sky == Sky.THUNDER)
         val glass = remember(b?.scene, glassy, w.sky == Sky.POUR, wide, high) { if (glassy && b != null) Glass(w.sky == Sky.POUR, wide, high, wide / 362f, listOf(b.base)) else null }
         Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)) { val t = clock?.value ?: 0f; val u = size.width / 362; if (b != null) { drawImage(b.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(b, t, false, w.sky == Sky.THUNDER) }
-            when (w.sky) { Sky.SUN -> if (scene?.water == true) gull(t, u); Sky.RAIN, Sky.THUNDER -> rain(t, u, 26, 1f); Sky.SNOW -> snow(t, u, 34, 1f); Sky.POUR -> rain(t, u, 60, 1.5f); Sky.HEAVY -> snow(t, u, 80, 1.5f); Sky.WIND -> leaves(t, u)
+            if (!inside) when (w.sky) { Sky.SUN -> if (scene?.water == true) gull(t, u); Sky.RAIN, Sky.THUNDER -> rain(t, u, 26, 1f); Sky.SNOW -> snow(t, u, 34, 1f); Sky.POUR -> rain(t, u, 60, 1.5f); Sky.HEAVY -> snow(t, u, 80, 1.5f); Sky.WIND -> leaves(t, u)
                 Sky.HEAT -> if (!w.dark) { val a = 1 - .6f * sway(t, 2.6f); drawRect(Brush.verticalGradient(0f to Color(0x00FFB04A), .5f to Color(0x66FFB04A), 1f to Color(0x00FFB04A), startY = size.height * .44f, endY = size.height * .86f), Offset(0f, size.height * .44f), Size(size.width, size.height * .42f), a) }; else -> {} }
             if (glass != null) drawIntoCanvas { glass.draw(it.nativeCanvas, t) }
         }
         val style = TextStyle(Color.White, shadow = Shadow(Color(0xA62B4A75), Offset(0f, 2f), 12f)); @Composable fun say(t: String, m: Modifier = Modifier) = Text(t, m, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, lineHeight = 1.25.em, maxLines = 1, style = style)
         Column(Modifier.offset(maxWidth * .06f, maxHeight * .075f - 5.dp)) {
             Row(Modifier.offset(x = (-8).dp).clip(RoundedCornerShape(12.dp)).tap("동네 바꾸기", onClick = onPlace).padding(8.dp, 5.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) { Canvas(Modifier.size(17.dp)) { val s = size.width / 24; withTransform({ scale(s, s, Offset.Zero) }) { drawPath(PIN, Color.White) } }; say(place); kr.itda.ui.Icon(kr.itda.ui.Glyph.DOWN, 13.dp, Color.White) }
-            Row(Modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(WeatherNow.deg(w.temp), fontSize = 42.sp, fontWeight = FontWeight.Light, lineHeight = 1.06.em, letterSpacing = (-.03).em, maxLines = 1, style = style); if (w.picture !in SKY_SAYS) WxPicture(w.picture, Modifier.size(if (w.sky.say != null) 52.dp else 44.dp), clock) }
+            Row(Modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Text(WeatherNow.deg(w.temp), fontSize = 42.sp, fontWeight = FontWeight.Light, lineHeight = 1.06.em, letterSpacing = (-.03).em, maxLines = 1, style = style); if (inside || w.picture !in SKY_SAYS) WxPicture(w.picture, Modifier.size(if (w.sky.say != null) 52.dp else 44.dp), clock) }
             Row(Modifier, Arrangement.spacedBy(10.dp)) { say(w.sky.label); if (w.high != null && w.low != null) say("${WeatherNow.deg(w.high)} / ${WeatherNow.deg(w.low)}") }
         }
     }

@@ -94,10 +94,11 @@ private fun toward(c: Int, o: Float): Int { fun k(s: Int) = (255 + (((c shr s) a
     return (0xFF shl 24) or (k(16) shl 16) or (k(8) shl 8) or k(0) }
 
 /** 지금의 풍경을 [w]x[h]로 굽는다. [zoom]은 그림 높이가 틀의 몇 배인가 */
-internal fun bake(c: Context, s: Scene, h0: Heavens, v: Veil, w: Int, h: Int, zoom: Float, soft: Boolean, /** 그림 위로 하늘을 더 그리는 높이 */ rise: Int = 0, /** 지금의 시. 깊은 밤에는 켜진 창이 적다 */ hour: Int = 20): Baked? {
+internal fun bake(c: Context, s: Scene, h0: Heavens, v0: Veil, w: Int, h: Int, zoom: Float, soft: Boolean, /** 그림 위로 하늘을 더 그리는 높이 */ rise: Int = 0, /** 지금의 시. 깊은 밤에는 켜진 창이 적다 */ hour: Int = 20): Baked? {
     val shot = load(c, s) ?: return null; val high = h * zoom; val wide = high * 3; val left = w - wide; val top = rise + (h - high) / 2; val frame = RectF(left, top, left + wide, top + high)
     val out = Bitmap.createBitmap(w, h + rise, Bitmap.Config.ARGB_8888); val g = Canvas(out); val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG); val full = RectF(0f, 0f, w.toFloat(), (h + rise).toFloat())
-    val night = h0.night.toFloat(); val grey = v != Veil.CLEAR; val dusk = if (grey) 0f else h0.dusk.toFloat(); val line = top + s.line * high
+    // 실내와 동굴에는 날씨도 노을도 들지 않는다. 낮과 밤의 그림만 바뀐다
+    val v = if (s.inside) Veil.CLEAR else v0; val night = h0.night.toFloat(); val grey = v != Veil.CLEAR; val dusk = if (grey || s.inside) 0f else h0.dusk.toFloat(); val line = top + s.line * high
     fun lay(vararg l: Pair<Float, Int>) = LinearGradient(0f, top, 0f, top + high, l.map { it.second }.toIntArray(), l.map { it.first }.toFloatArray(), Shader.TileMode.CLAMP)
     fun cover(sh: Shader, mode: PorterDuff.Mode? = null, on: Canvas = g) { p.shader = sh; p.xfermode = mode?.let(::PorterDuffXfermode); on.drawRect(full, p); p.shader = null; p.xfermode = null }
     fun carve(on: Canvas = g) { p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT); p.color = -1; on.drawBitmap(shot.land, null, frame, p); p.xfermode = null }
@@ -181,6 +182,7 @@ private val puff: ImageBitmap by lazy { val b = Bitmap.createBitmap(32, 32, Bitm
  * 자리는 그림 폭 900, 높이 300으로 센다. [wet]이 아니면 비와 눈은 부른 쪽에서 그린다.
  */
 internal fun DrawScope.alive(b: Baked, t: Float, wet: Boolean, storm: Boolean = false) {
+    if (b.scene.inside) return
     val ox = b.left * size.width; val wide = b.wide * size.width; val high = wide / 3; val oy = if (b.rise > 0) size.height - high else (size.height - high) / 2; val night = b.sky.night.toFloat(); val dusk = b.sky.dusk.toFloat(); fun at(x: Float, y: Float) = Offset(ox + x * wide, oy + y * high)
     fun dim(x: Float, y: Float) = if (b.soft) edge(x, y, b.rise) else 1f
     val u = high / 300; val up = b.rise * 300; val line = b.scene.line * 300; fun px(x: Float, y: Float) = Offset(ox + x * u, oy + y * u)
