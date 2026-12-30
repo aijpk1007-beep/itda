@@ -34,7 +34,7 @@ fun heavens(at: LocalDateTime, lat: Double, lon: Double): Heavens {
  */
 data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>, /** 명소의 자리. 없으면 동네 어디서나 쓴다 */ val lat: Double? = null, val lon: Double? = null, /** 명소가 닿는 거리(km) */ val reach: Double = 2.5,
     /** 명소 이름 */ val name: String = "", /** 줄지어 선 등 */ val lamps: List<Lamps> = emptyList(), /** 도는 등대의 자리 */ val beam: Pair<Float, Float>? = null, /** 내가 넣은 그림의 파일 이름. 앱에 든 그림이면 null */ val file: String? = null,
-    /** 물인 자리. 세로 50줄이고 줄마다 가로 100칸 가운데 20~67칸이다 */ val sea: List<Long> = emptyList(), /** 하늘이 없는 실내나 동굴. 해, 달, 구름, 비를 그리지 않는다 */ val inside: Boolean = false) {
+    /** 물인 자리. 세로 50줄이고 줄마다 가로 100칸 가운데 20~67칸이다 */ val sea: List<Long> = emptyList(), /** 하늘이 없는 실내나 동굴. 해, 달, 구름, 비를 그리지 않는다 */ val inside: Boolean = false, /** 명소의 진짜 자리와 모양. 내 명소에는 없다 */ val shape: Ground? = null) {
     /** 물 위인가. 자리를 모르면 그렇다고 친다. 물결을 땅이나 다리에 그리지 않게 한다 */
     fun wet(x: Float, y: Float): Boolean { if (sea.isEmpty()) return true; val c = (x * 100).toInt() - 20; val r = (y * 50).toInt(); return c in 0..47 && r in sea.indices && sea[r] shr (47 - c) and 1L == 1L }
     /** 시도 */ val region: String get() = area.substringBefore(' ')
@@ -51,7 +51,7 @@ fun List<Scene>.at(area: String): Scene? { val w = area.split(' '); return (w.si
  * [was]는 지금 보이는 그림. 두 명소의 가운데에서 그림이 오락가락하지 않게 조금 더 벗어나야 바뀐다
  */
 fun List<Scene>.near(area: String, lat: Double, lon: Double, was: String? = null, /** 근처에 가면 그림을 보일 내 명소 */ mine: List<Scene> = emptyList()): Scene? =
-    (this + mine).filter { it.lat != null }.map { it to apart(lat, lon, it.lat!!, it.lon!!) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) s.reach else 1.2 }.minByOrNull { it.second }?.first ?: at(area)
-/** 와 있는 명소. 그림이 바뀌는 거리보다 좁게, 1km 안에서 가장 가까운 곳이다. [kept]는 이미 가봤거나 물어본 곳 */
+    (this + mine).filter { it.lat != null }.map { it to it.rank(lat, lon) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) s.reach else 1.2 }.minWithOrNull(compareBy({ it.second }, { apart(lat, lon, it.first.lat!!, it.first.lon!!) }))?.first ?: at(area)
+/** 와 있는 명소. 그림이 바뀌는 거리보다 좁게, 모양의 둘레 안(내 명소는 1km 안)에서 가장 가까운 곳이다. [kept]는 이미 가봤거나 물어본 곳 */
 fun List<Scene>.here(lat: Double, lon: Double, kept: Set<String>): Scene? =
-    filter { it.lat != null && it.name.isNotEmpty() }.map { it to apart(lat, lon, it.lat!!, it.lon!!) }.filter { (s, d) -> d <= minOf(s.reach, 1.0) }.minByOrNull { it.second }?.first?.takeIf { it.key !in kept }
+    filter { it.lat != null && it.name.isNotEmpty() }.map { it to it.rank(lat, lon) }.filter { (s, d) -> d <= (s.shape?.margin?.coerceIn(.3, 1.0) ?: minOf(s.reach, 1.0)) }.minByOrNull { it.second }?.first?.takeIf { it.key !in kept }

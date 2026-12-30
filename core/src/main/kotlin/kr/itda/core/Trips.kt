@@ -2,6 +2,7 @@ package kr.itda.core
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlin.math.abs
 
 /** 한 명소에 다녀온 하루. [count]는 그날 거기서 찍은 사진 수, [from]과 [to]는 첫 사진과 끝 사진의 시각(분)이다. 사진 없이 적은 날은 0장이고 시각이 없다 */
 data class Visit(val day: Long, val count: Int = 0, val from: Int? = null, val to: Int? = null) {
@@ -17,27 +18,39 @@ fun List<Visit>.with(new: List<Visit>): List<Visit> { val d = new.mapTo(HashSet(
 /** 사진이 찍힌 자리와 때 */
 data class Shoot(val lat: Double, val lon: Double, val at: LocalDateTime)
 
-/** 사진이 이 명소의 것이라고 볼 거리(km). 넓은 명소일수록 멀다 */
-val Scene.close: Double get() = (reach * .4).coerceIn(.4, 1.6)
+/** 사진이 이 명소의 것이라고 볼 거리(km). 모양을 알면 그 둘레이고, 모르면 넓은 명소일수록 멀다 */
+val Scene.close: Double get() = shape?.margin ?: (reach * .4).coerceIn(.4, 1.6)
 /** 두 명소의 거리가 이만큼(km)도 차이 나지 않으면 어느 쪽인지 묻는다 */
 const val EVEN = .12
-/** 사진이 찍힌 명소와, 거의 비슷하게 가까운 다른 명소. 가까운 명소가 없으면 null */
-fun List<Scene>.photoAt(lat: Double, lon: Double): Pair<Scene, Scene?>? = around(lat, lon).let { l -> val a = l.firstOrNull() ?: return null; a.first to l.getOrNull(1)?.takeIf { it.second - a.second < EVEN }?.first }
+const val AT = .1
+/**
+ * 사진이 찍힌 명소와, 거의 비슷하게 가까운 다른 명소. 가까운 명소가 없으면 null.
+ * 넓은 공원 안에서 찍었으면 그 공원이다. 다만 공원 안의 다리처럼 100m 안에 다른 명소가 있으면 그쪽을 먼저 권하고 묻는다
+ */
+fun List<Scene>.photoAt(lat: Double, lon: Double): Pair<Scene, Scene?>? = around(lat, lon).let { l -> val a = l.firstOrNull() ?: return null; if (a.first.shape?.within(lat, lon) == true) return l.firstOrNull { it.first.shape?.within(lat, lon) != true && it.second <= AT }?.let { it.first to a.first } ?: (a.first to null); a.first to l.getOrNull(1)?.takeIf { it.second - a.second < EVEN }?.first }
 /** 가까운 명소부터. 멀면 빠진다 */
-fun List<Scene>.around(lat: Double, lon: Double, far: Double = 1.0): List<Pair<Scene, Double>> = filter { it.lat != null && it.name.isNotEmpty() }.map { it to apart(lat, lon, it.lat!!, it.lon!!) }.filter { (s, d) -> d <= s.close * far }.sortedBy { it.second }
+fun List<Scene>.around(lat: Double, lon: Double, far: Double = 1.0): List<Pair<Scene, Double>> = filter { it.lat != null && it.name.isNotEmpty() }.map { it to it.off(lat, lon) }.filter { (s, d) -> d <= s.close * far }.sortedBy { it.second }
 
 /** 명소가 정해진 사진 하나. [rival]이 있으면 그 명소일 수도 있다 */
 data class Seen(val id: Long, val sight: String, val day: Long, val minute: Int, val rival: String? = null) { val pair: Set<String> get() = setOfNotNull(sight, rival) }
 
 /**
- * 어느 쪽인지 모르는 사진을 정한다. 그날 분명히 둘 가운데 한 곳에만 있었으면 그곳이고, 아니면 고른 곳([picked]), 고르지 않았으면 더 가까운 곳이다.
+ * 어느 쪽인지 모르는 사진을 정한다. 그날 분명히 둘 가운데 한 곳에만 있었으면 그곳이고, 두 곳 다 갔으면 앞뒤 30분 안에 분명히 있던 곳이다. 그래도 모르면 고른 곳([picked]), 고르지 않았으면 더 가까운 곳이다.
  * 정해진 것과, 물어볼 짝마다의 사진 수를 준다
  */
 fun settle(l: List<Seen>, picked: Map<Set<String>, String> = emptyMap()): Pair<List<Seen>, Map<Set<String>, Int>> {
-    val sure = l.filter { it.rival == null }.groupBy { it.day }.mapValues { (_, x) -> x.mapTo(HashSet()) { it.sight } }; val ask = LinkedHashMap<Set<String>, Int>()
-    return l.map { x -> if (x.rival == null) return@map x; val there = x.pair.filter { it in sure[x.day].orEmpty() }; if (there.size == 1) return@map x.copy(sight = there[0], rival = null)
+    val sure = l.filter { it.rival == null }.groupBy { it.day }; val ask = LinkedHashMap<Set<String>, Int>()
+    return l.map { x -> if (x.rival == null) return@map x; val there = sure[x.day].orEmpty().filter { it.sight in x.pair }; val by = there.mapTo(HashSet()) { it.sight }; if (by.size == 1) return@map x.copy(sight = by.first(), rival = null)
+        there.minByOrNull { abs(it.minute - x.minute) }?.takeIf { abs(it.minute - x.minute) <= 30 && there.none { o -> o.sight != it.sight && abs(o.minute - x.minute) == abs(it.minute - x.minute) } }?.let { return@map x.copy(sight = it.sight, rival = null) }
         ask.merge(x.pair, 1, Int::plus); (picked[x.pair] ?: return@map x).let { x.copy(sight = it, rival = null) } } to ask
 }
+
+/** 카메라로 찍은 사진 하나. [sight]는 [placed]일 때의 명소이고, 명소가 아닌 곳이면 null이다 */
+data class Click(val id: Long, val day: Long, val minute: Int, val placed: Boolean, val sight: String?)
+/** 자리가 적히지 않은 사진의 명소를 앞뒤 사진으로 정한다. 앞뒤 30분 안의 두 사진이 같은 명소이거나, 한쪽만 있으면 10분 안일 때다 */
+fun between(l: List<Click>): List<Seen> = l.groupBy { it.day }.values.flatMap { d -> val s = d.sortedBy { it.minute }; s.mapIndexedNotNull { i, x -> if (x.placed) return@mapIndexedNotNull null
+    val a = s.subList(0, i).lastOrNull { it.placed }?.takeIf { x.minute - it.minute <= 30 }; val b = s.subList(i + 1, s.size).firstOrNull { it.placed }?.takeIf { it.minute - x.minute <= 30 }; val k = listOfNotNull(a, b)
+    val at = k.firstOrNull()?.sight ?: return@mapIndexedNotNull null; if (k.any { it.sight != at } || k.size == 1 && abs(k[0].minute - x.minute) > 10) null else Seen(x.id, at, x.day, x.minute) } }
 
 /** 다녀온 것 같은 명소 하나. [often]은 늘 다니는 곳, [brief]는 잠깐 지나친 곳 같다는 뜻이다 */
 data class Guess(val sight: String, val visits: List<Visit>, val often: Boolean, val brief: Boolean) { val photos: Int get() = visits.sumOf { it.count } }

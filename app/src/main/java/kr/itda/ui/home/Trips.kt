@@ -95,7 +95,7 @@ internal class Shown(val ids: List<Long>, val at: Int, val sight: Scene)
 internal fun FindRow(v: Sights, f: Finder, open: () -> Unit) { val p = LocalPalette.current; val n = remember(f.seen, f.picked, v.went, v.all) { if (f.began) f.guess(v, true).size else 0 }
     Row(Modifier.fillMaxWidth().padding(bottom = 12.dp).heightIn(min = 64.dp).clip(RoundedCornerShape(18.dp)).background(p.calB).tap(onClick = open).semantics(mergeDescendants = true) {}.padding(12.dp, 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(p.cal), Alignment.Center) { Icon(Glyph.PICTURE, 22.dp, p.bg) }
-        Column(Modifier.weight(1f)) { T("사진에서 찾기", 15.5.sp, weight = FontWeight.Bold, lines = 1); T(if (n > 0) "새로 다녀온 곳 ${n}곳을 찾았어요" else "갤러리 사진으로 다녀온 곳을 채워요", 13.5.sp, color = p.mut, lines = 1) }; Icon(Glyph.RIGHT, 18.dp, p.mut) } }
+        Column(Modifier.weight(1f)) { T("사진에서 찾기", 15.5.sp, weight = FontWeight.Bold, lines = 1); T(if (f.stale(v.all)) "명소 자리를 고쳤어요. 다시 찾아 주세요" else if (n > 0) "새로 다녀온 곳 ${n}곳을 찾았어요" else "갤러리 사진으로 다녀온 곳을 채워요", 13.5.sp, color = p.mut, lines = 1) }; Icon(Glyph.RIGHT, 18.dp, p.mut) } }
 
 private fun far(a: Scene, b: Scene): String { val m = (apart(a.lat!!, a.lon!!, b.lat!!, b.lon!!) * 100).toInt() * 10; return if (m >= 1000) "%.1fkm".format(m / 1000f) else "${m}m" }
 
@@ -113,10 +113,12 @@ internal fun ColumnScope.FindPhotos(s: CalState, v: Sights, f: Finder, back: () 
         1 -> { Top("사진에서 찾기", back); val (n, all) = f.busy ?: (0 to 0); Column(Modifier.fillMaxWidth().padding(vertical = 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             T("%,d장".format(all), 38.sp, weight = FontWeight.Bold, lines = 1); T(if (all == 0) "사진첩을 여는 중" else "가운데 %,d장을 보았어요".format(n), 15.sp, Modifier.padding(top = 2.dp), p.mut)
             Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp).height(9.dp).clip(CircleShape).background(p.calB)) { if (all > 0 && n > 0) Box(Modifier.fillMaxWidth(n / all.toFloat()).fillMaxHeight().clip(CircleShape).background(p.cal)) }
-            T("처음 한 번만 오래 걸려요. 그만두어도 본 곳부터 이어서 찾아요.", 14.sp, color = p.mut) } }
+            T("처음 한 번만 오래 걸려요. 그만두어도 본 곳부터 이어서 찾아요.", 14.sp, color = p.mut); T("명소의 자리 © OpenStreetMap 기여자", 12.sp, Modifier.padding(top = 10.dp), p.mut) } }
         else -> { val l = remember(f.seen, f.picked, v.went, v.all) { f.guess(v) }; val on = l.filter { f.first(it) != (it.sight in flips) }.mapTo(HashSet()) { it.sight }; val by = v.all.associateBy { it.key }
             Top(if (l.isEmpty()) "새로 찾은 곳이 없어요" else "다녀오신 것 같아요", back); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-                if (l.isEmpty()) Help("위치가 적힌 사진에서만 찾을 수 있어요. 카카오톡으로 받은 사진은 위치가 지워진 때가 많아요. 그런 사진은 명소를 열어 직접 넣어 주세요. 카메라 설정의 위치 태그도 확인해 보세요.") else Help("맞는 곳만 남겨 주세요. 잠깐 지나친 곳은 꺼 두었어요.")
+                if (l.isEmpty()) Help("위치가 적힌 사진과 그 앞뒤에 찍은 사진에서 찾아요. 카카오톡으로 받은 사진은 위치가 지워진 때가 많아요. 그런 사진은 명소를 열어 직접 넣어 주세요. 카메라 설정의 위치 태그도 확인해 보세요.") else Help("맞는 곳만 남겨 주세요. 잠깐 지나친 곳은 꺼 두었어요.")
+                val off = f.wrong(v); if (off.isNotEmpty()) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(p.slip).padding(14.dp, 11.dp)) { T("전에 적은 ${off.size}곳은 자리가 틀렸어요", 15.5.sp, weight = FontWeight.Bold)
+                    T(off.keys.mapNotNull { by[it]?.name }.joinToString(", "), 13.5.sp, Modifier.padding(top = 2.dp), p.slipMut); T("명소의 자리를 고치고 다시 보니 그날 사진은 다른 곳에서 찍은 것이에요.", 13.5.sp, Modifier.padding(top = 2.dp, bottom = 4.dp), p.slipMut); Act("풍경첩에서 빼기") { val undo = f.mend(v); s.notice = Notice("${off.size}곳을 뺐어요", undo = undo) } }
                 if (f.access == Access.SOME) Row(verticalAlignment = Alignment.CenterVertically) { T("허용한 사진만 보았어요", 14.sp, Modifier.weight(1f), p.mut); Act("더 고르기") { step = 0; ask.launch(PLACE_PERMISSIONS) } }
                 f.asks(v).forEach { (pair, n) -> val a = by[pair.first()]; val b = by[pair.last()]; if (a != null && b != null) Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(p.slip).padding(14.dp, 11.dp)) {
                     T("여기는 어디였나요?", 15.5.sp, weight = FontWeight.Bold); T("사진 ${n}장 · 두 곳이 ${far(a, b)} 떨어져 있어요", 13.5.sp, Modifier.padding(bottom = 8.dp), p.slipMut); Chips(listOf(a.key to a.name, b.key to b.name), f.picked[pair] ?: "") { f.picked = f.picked + (pair to it) } } }

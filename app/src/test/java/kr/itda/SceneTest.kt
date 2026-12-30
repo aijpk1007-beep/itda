@@ -36,7 +36,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "ko-rKR-w900dp-h800dp-land-320dpi")
 class SceneTest {
     @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
-    private val scenes by lazy { readScenes(c.activity.assets.open("scene/index.txt").use { it.readBytes().decodeToString() }) }
+    private val scenes by lazy { readScenes(c.activity.assets.open("scene/index.txt").use { it.readBytes().decodeToString() }).shaped(shapes) }
+    private val shapes by lazy { readGrounds(c.activity.assets.open("scene/where.txt").use { it.readBytes().decodeToString() }) }
     private val day = LocalDate.of(2026, 12, 22)
     private fun sky(h: Int, m: Int = 0) = heavens(day.atTime(h, m), 35.3, 129.0)
     @Test fun `물결은 물 위에만 있다`() { val h = scenes.first { it.key == "harborbridge" }; assertTrue(h.wet(.3f, .7f)); assertFalse(h.wet(.6f, .85f)); assertFalse(h.wet(.545f, .66f)); assertTrue(h.copy(sea = emptyList()).wet(.6f, .85f))
@@ -44,6 +45,7 @@ class SceneTest {
 
     @Test fun `목록의 그림이 모두 있다`() { assertTrue(scenes.size >= 3); assertEquals(scenes.size, scenes.map { it.key }.toSet().size); assertEquals("busan", scenes.first().key)
         val towns = readTowns(c.activity.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }); val gu = towns.filter { it.area.startsWith("부산 ") }.map { it.area }.toSet(); assertEquals(16, gu.size); assertTrue(gu.all { g -> scenes.any { it.area == g } }); val seoul = towns.filter { it.area.startsWith("서울 ") }.map { it.area }.toSet(); assertEquals(25, seoul.size); assertTrue(seoul.all { g -> scenes.any { it.area == g } })
+        assertEquals(scenes.filter { it.lat != null }.map { it.key }.toSet(), shapes.keys); for (s in scenes) if (s.lat != null) { assertTrue(s.key, s.off(s.lat!!, s.lon!!) < .02); assertTrue(s.key, s.close in .1..3.0) }
         // 명소마다 그 자리에서는 자기 그림이 나온다
         for (s in scenes) if (s.lat != null) assertEquals(s.key, scenes.near(s.area, s.lat!!, s.lon!!)!!.key)
         for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .3f..<.85f); assertEquals(s.key, s.key == "busan", s.name.isBlank()) }
