@@ -63,13 +63,13 @@ internal fun veil(w: WeatherNow): Veil = when (w.sky) { Sky.SUN, Sky.NIGHT -> Ve
 /** 풍경 속의 해와 달이 대신하는 그림. 풍경이 있으면 따로 보이지 않는다 */
 internal val SKY_SAYS = setOf("쨍한 빛살", "빛 번짐", "초승달과 별", "보름달")
 
-private class Shot(val key: String, val pic: Bitmap, /** 땅과 물이 있는 곳 */ val land: Bitmap, /** 밤에 비추는 빛. 검은 바탕이다 */ val glow: Bitmap?)
+private class Shot(val key: String, val pic: Bitmap, /** 땅과 물이 있는 곳 */ val land: Bitmap, /** 밤에 비추는 빛. 검은 바탕이다 */ val glow: Bitmap?, /** 따로 받은 밤 그림. 낮과 구도가 같다 */ val dark: Bitmap? = null)
 @Volatile private var held: Shot? = null
 private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file ?: s.key) } ?: runCatching {
     fun read(n: String) = c.assets.open("scene/$n").use { BitmapFactory.decodeStream(it)!! }
     fun alpha(m: Bitmap) = Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ALPHA_8).also { a -> val b = m.extractAlpha(); Canvas(a).drawBitmap(b, 0f, 0f, null) }
     val f = s.file?.let { java.io.File(kr.itda.data.sightDir(c), it) }
-    if (f == null) Shot(s.key, read("${s.key}.webp"), alpha(read("${s.key}_m.webp")), read("${s.key}_l.webp"))
+    if (f == null) Shot(s.key, read("${s.key}.webp"), alpha(read("${s.key}_m.webp")), read("${s.key}_l.webp"), runCatching { read("${s.key}_n.webp") }.getOrNull())
     // 내가 넣은 사진은 하늘과 땅을 나누지 못했으면 모두 땅으로 본다. 그때는 전체의 빛깔만 바뀐다
     else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(s.file!!, pic, kr.itda.data.landOf(pic).first, null) } }.getOrNull()?.also { held = it }
 
@@ -115,6 +115,9 @@ internal fun bake(c: Context, s: Scene, h0: Heavens, v: Veil, w: Int, h: Int, zo
         cover(lay(0f to toward(hex(0xFF9C7898), dusk * .8f), s.line to toward(hex(0xFFD8907A), dusk * .85f), s.line + .06f to toward(hex(0xFFE59E78), dusk * .8f), 1f to toward(hex(0xFF8A6C98), dusk * .85f)), PorterDuff.Mode.MULTIPLY)
         sky(lay(0f to fade(hex(0xFF6672C2), dusk * .88f), s.line * .5f to fade(hex(0xFFE39592), dusk * .92f), s.line * .82f to fade(hex(0xFFFFB45C), dusk * .95f), s.line to fade(hex(0xFFFFD68C), dusk * .97f), 1f to fade(hex(0xFFFFD68C), dusk * .97f))) }
     if (night > 0) { cover(lay(0f to toward(hex(0xFF101D5C), night * .93f), s.line to toward(hex(0xFF3C55AB), night * .93f), s.line + .01f to toward(hex(0xFF2B4290), night * .93f), 1f to toward(hex(0xFF1C2C66), night * .93f)), PorterDuff.Mode.MULTIPLY); sky(lay(0f to fade(hex(0xFF0B1650), night * .4f), s.line to fade(hex(0xFF33499A), night * .4f), 1f to fade(hex(0xFF33499A), night * .4f))) }
+    // 밤 그림이 따로 있으면 땅과 물은 그 그림으로 넘어간다. 하늘은 지금의 달과 별을 그린다
+    if (night > .2f) shot.dark?.let { d -> val n = g.saveLayerAlpha(full, (255 * ((night - .2f) / .6f).coerceAtMost(1f)).toInt()); if (grey) p.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(.75f) }); g.drawBitmap(d, null, frame, p); p.colorFilter = null
+        p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN); val k = g.saveLayer(full, p); p.xfermode = null; g.drawBitmap(shot.land, null, frame, p); g.restoreToCount(k); g.restoreToCount(n) }
     if (v == Veil.FOG) cover(lay(0f to hex(0x40E9EEF2), s.line * .6f to hex(0x99E9EEF2), s.line to hex(0xD0E9EEF2), 1f to hex(0x70E9EEF2)).takeIf { night < .5f } ?: lay(0f to hex(0x305A6688), s.line to hex(0xB05A6688), 1f to hex(0x605A6688)))
     // 밤의 불빛: 비추는 빛을 더하고, 창은 어두워지는 대로 하나씩 켠다
     val lit = if (night > .3f) ((night - .3f) / .6f).coerceAtMost(1f) * (if (v == Veil.FOG) .55f else 1f) else 0f; val share = lit.coerceAtMost(1f) * .5f * when (hour) { 23 -> .8f; 0 -> .65f; 1 -> .5f; 2, 3, 4 -> .38f; 5 -> .5f; else -> 1f }; val blink = ArrayList<List<Float>>()
