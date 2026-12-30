@@ -14,22 +14,30 @@ CORDS = {'harborbridge': [[(918, 3), (914, 46), (838, 162), (1112, 162), (962, 4
 # 하늘빛이 옆으로 많이 달라지는 그림
 WIDE = {'s_hwarang', 's_ttukseom', 's_kyunghee', 's_museum', 's_olybridge', 's_hanyang', 'j_halla', 'j_jusang', 'j_soesokkak', 'j_camellia'}
 # 사이의 하늘을 이 높이 위에서만 찾는다(아래의 흰 벽과 폭포를 하늘로 치지 않게)
-ABOVE = {'j_jeongbang': .28, 'j_woljeong': .2, 'j_saeyeon': .62, 'j_oedolgae': .16, 'j_camellia': .3}
+ABOVE = {'j_jeongbang': .28, 'j_woljeong': .2, 'j_saeyeon': .62, 'j_oedolgae': .16, 'j_camellia': .3, 'g_yongji': .3, 'g_yeojwa': .5}
+# 왼쪽은 하늘빛이 아래까지 내려오는 그림
+DEEP = {'j_camellia', 'g_yeojwa', 'g_sangnim', 'g_haeinsa', 'g_movie'}
 # 하늘빛과 비슷해도 땅인 곳
 LAND = {'j_saeyeon': [[(1243, 4), (1280, 43), (1313, 90), (1337, 133), (1353, 177), (1363, 227), (1364, 267), (1363, 307), (1312, 297), (1320, 247), (1322, 207), (1317, 160), (1303, 110), (1280, 63)],
-                      [(1243, 4), (1263, 43), (1275, 83), (1277, 160), (1270, 233), (1247, 307), (1213, 347), (1287, 300), (1295, 253), (1298, 207), (1297, 150), (1290, 100), (1280, 63)]]}
+                      [(1243, 4), (1263, 43), (1275, 83), (1277, 160), (1270, 233), (1247, 307), (1213, 347), (1287, 300), (1295, 253), (1298, 207), (1297, 150), (1290, 100), (1280, 63)]],
+        'g_yongji': [[(958, 125), (1030, 125), (1030, 280), (958, 280)]],
+        'g_wiyang': [[(0, 218), (25, 218), (60, 212), (100, 208), (150, 208), (185, 215), (225, 221), (260, 217), (310, 205), (340, 202), (395, 191), (430, 200), (500, 202), (500, 283), (0, 283)]],
+        'g_baenae': [[(250, 173), (275, 173), (320, 186), (365, 171), (400, 168), (430, 166), (470, 155), (500, 142), (515, 139), (540, 142), (600, 151), (560, 200), (440, 240), (300, 220)]],
+        'g_haeinsa': [[(650, 160), (700, 132), (780, 114), (830, 95), (860, 78), (900, 62), (930, 53), (960, 57), (1000, 59), (1050, 57), (1100, 67), (1160, 81), (1100, 200), (700, 200)], [(200, 500), (200, 480), (340, 440), (800, 410), (1190, 470), (1190, 500)], [(610, 315), (720, 315), (720, 360), (610, 360)]],
+        'g_mireuk': [[(0, 176), (30, 173), (90, 177), (130, 171), (180, 175), (230, 169), (250, 175), (300, 175), (340, 173), (420, 175), (450, 169), (500, 166), (500, 205), (0, 205)]],
+        'g_ybridge': [[(680, 194), (720, 184), (800, 168), (850, 149), (880, 142), (940, 153), (1000, 139), (1020, 180), (900, 200), (700, 205)]]}
 rows = [l.strip().split('|') for l in open(here / 'scenes.txt') if l.strip() and l[0] != '!']; only = sys.argv[2:]; rows = [r for r in rows if not only or r[0] in only]
 def one(r):
     key, area, line, *more = r
     x0, x1 = map(int, more[3].split('-')) if len(more) > 3 and more[3] else (5, 260)
     f = src / f'{key}.png'
     if not f.exists(): print('없음', key); return None
-    im = Image.open(f).convert('RGB'); assert abs(im.width / im.height - 3) < .02, (key, im.size); im = im.resize((1500, 500), Image.LANCZOS); im.save(out / f'{key}.webp', quality=84, method=6)
+    im = Image.open(f).convert('RGB'); assert abs(im.width / im.height - 3) < .02, (key, im.size); im = im.resize((1500, 500), Image.LANCZOS); im.save(out / f'{key}.webp', quality=70, method=6)
     # 밤 그림이 따로 있으면(<이름>_n.png, 낮과 같은 구도) 밤에는 그것을 쓴다
-    if (n := src / f'{key}_n.png').exists(): Image.open(n).convert('RGB').resize((1500, 500), Image.LANCZOS).save(out / f'{key}_n.webp', quality=86, method=6)
+    if (n := src / f'{key}_n.png').exists(): Image.open(n).convert('RGB').resize((1500, 500), Image.LANCZOS).save(out / f'{key}_n.webp', quality=70, method=6)
     # 하늘이 없는 곳은 모두 땅으로 친다
     if more[0] == '2': Image.merge('LA', (Image.new('L', (750, 250), 0), Image.new('L', (750, 250), 255))).save(out / f'{key}_m.webp', lossless=True, method=6); return im.resize((900, 300))
-    a = np.asarray(im).astype(int); end = 500 if key == 'j_camellia' else int(float(line) * 500); tone = np.median(a[:, x0:x1], axis=1)[:, None]
+    a = np.asarray(im).astype(int); end = 500 if key in DEEP else int(float(line) * 500); tone = np.median(a[:, x0:x1], axis=1)[:, None]
     # 재는 칸에서 하늘이 먼저 끝나면 마지막 하늘빛을 이어 쓴다
     for y in range(90, end):
         if np.abs(tone[y] - tone[y - 1]).max() > 14: tone[y:] = tone[y - 1]; break
@@ -37,13 +45,13 @@ def one(r):
     i = Image.fromarray((sky * 255).astype('uint8')).copy(); ImageDraw.floodfill(i, ((x0 + x1) // 2, 10), 128)
     # 다리의 줄이나 가지 사이로 보이는 하늘. 하늘빛인 넓은 조각은 하늘로 친다
     top = int(ABOVE.get(key, 1) * 500)
-    while key in GAPS and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
+    while (key in GAPS or key.startswith('g_')) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
         y, x = left[0]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     i = Image.fromarray(((np.asarray(i) != 128) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(3)); q = np.asarray(i).copy(); q[end:] = 255
     # 구름은 땅에 이어지지 않으니 하늘로 돌린다
-    i = Image.fromarray(q).copy(); ImageDraw.floodfill(i, (10, 480) if key != 'j_camellia' else (700, 480), 128)
+    i = Image.fromarray(q).copy(); ImageDraw.floodfill(i, (10, 480) if key not in DEEP else (700, 480), 128)
     # 구름이 없는 그림이면 떨어진 것(멀리 있는 바람개비, 물보라)도 땅이다
-    if key.startswith('j_'): i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
+    if key.startswith(('j_', 'g_')) or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
     if key in HANG: at = np.argwhere(q == 255); y, x = at[np.argmin(np.hypot(at[:, 1] - HANG[key][0], at[:, 0] - HANG[key][1]))]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     q = (np.asarray(i) == 128) * 255.
     if key in CORDS:

@@ -48,6 +48,7 @@ class SceneTest {
         for (s in scenes) if (s.lat != null) assertEquals(s.key, scenes.near(s.area, s.lat!!, s.lon!!)!!.key)
         for (s in scenes) { val b = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, false); assertNotNull(s.key, b); assertTrue(s.key, s.line in .3f..<.85f); assertEquals(s.key, s.key == "busan", s.name.isBlank()) }
         val jeju = towns.filter { it.area.startsWith("제주 ") }.map { it.area }.toSet(); assertEquals(setOf("제주 제주시", "제주 서귀포시"), jeju); for (a in jeju) assertEquals(a, 12, scenes.count { it.area == a }); assertEquals(setOf("j_manjang", "j_aqua"), scenes.filter { it.inside }.map { it.key }.toSet())
+        val gn = towns.filter { it.area.startsWith("경남 ") }.map { it.area }.toSet(); assertEquals(22, gn.size); for (a in gn) assertTrue(a, scenes.any { it.area == a }); assertEquals(50, scenes.count { it.region == "경남" }); assertTrue(scenes.filter { it.region == "경남" }.all { it.area in gn })
         // 모든 명소에 밤 그림이 있다. 없는 그림을 더하면 앱이 그리는 불이라도 있어야 한다
         val dark = c.activity.assets.list("scene")!!.filter { it.endsWith("_n.webp") }.map { it.removeSuffix("_n.webp") }.toSet(); assertEquals(scenes.map { it.key }.toSet(), dark)
         assertEquals(emptySet<String>(), scenes.filter { it.key !in dark && it.lights.isEmpty() && it.lamps.isEmpty() && c.activity.assets.open("scene/${it.key}_l.webp").use { f -> android.graphics.BitmapFactory.decodeStream(f)!! }.let { b -> (0 until b.width step 10).all { x -> (0 until b.height step 5).all { y -> b.getPixel(x, y) and 0xFFFFFF == 0 } } } }.map { it.key }.toSet()) }
@@ -72,6 +73,14 @@ class SceneTest {
     @Test fun `제주의 밤 둘`() = jeju(1, 3)
     @Test fun `제주의 밤 셋`() = jeju(2, 3)
     @Test fun `제주의 비`() = sheet("sc-jeju4", true, scenes.filter { it.key.startsWith("j_") }.map { Triple(it, times[0], Veil.RAIN) }, 3)
+    private fun gyeongnam(n: Int, t: Int) = sheet("sc-gn$t$n", false, scenes.filter { it.region == "경남" }.chunked(8)[n].map { Triple(it, times[t], Veil.CLEAR) }, 2)
+    @Test fun `경남의 밤 1`() = gyeongnam(0, 3)
+    @Test fun `경남의 밤 2`() = gyeongnam(1, 3)
+    @Test fun `경남의 밤 3`() = gyeongnam(2, 3)
+    @Test fun `경남의 밤 4`() = gyeongnam(3, 3)
+    @Test fun `경남의 밤 5`() = gyeongnam(4, 3)
+    @Test fun `경남의 밤 6`() = gyeongnam(5, 3)
+    @Test fun `경남의 밤 7`() = gyeongnam(6, 3)
     /** 하늘이 없는 곳은 비가 와도 맑은 날과 똑같다 */
     @Test fun `실내에는 날씨가 들지 않는다`() { for (s in scenes.filter { it.inside }) { fun at(v: Veil, h: Int) = bake(c.activity, s, sky(h), v, 300, 100, 1f, false)!!.base.asAndroidBitmap()
         assertTrue(s.key, at(Veil.RAIN, 12).sameAs(at(Veil.CLEAR, 12))); assertFalse(s.key, at(Veil.CLEAR, 21).sameAs(at(Veil.CLEAR, 12))) } }

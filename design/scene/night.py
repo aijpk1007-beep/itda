@@ -33,7 +33,7 @@ def one(a):
         for x, y, dx, dy, w in d: s[:, int(y) // 5, int(x) // 5] += np.float32([w * dx, w * dy, w])
         b = [cv2.GaussianBlur(s[i], (0, 0), wide / 5) for i in range(3)]; q = b[2] + 2e-6; mx += cv2.resize(b[0] / q, (W, H), interpolation=cv2.INTER_CUBIC); my += cv2.resize(b[1] / q, (W, H), interpolation=cv2.INTER_CUBIC)
     done = cv2.remap(n, xx + mx, yy + my, cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE); after = drift(e, lines(done)); far = lambda d: '%.1f/%.1f' % tuple(np.percentile(np.hypot(d[:, 2], d[:, 3]), (50, 90))) if len(d) else '-'
-    Image.fromarray(done).save(out / f'{key}_n.webp', quality=82, method=6); return f'{key}: {far(before)} -> {far(after)}, 가장 크게 {np.hypot(mx, my).max():.1f}{big}'
+    Image.fromarray(done).save(out / f'{key}_n.webp', quality=70, method=6); return f'{key}: {far(before)} -> {far(after)}, 가장 크게 {np.hypot(mx, my).max():.1f}{big}'
 if __name__ == '__main__':
     keys = [l.split('|')[0] for l in open(here / 'scenes.txt') if l.strip() and l[0] != '!']; jobs = []
     for f in sorted(pathlib.Path(sys.argv[1]).iterdir()):

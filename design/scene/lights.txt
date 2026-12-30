@@ -343,3 +343,5 @@ j_seopji
 b .834,.16
 j_udo
 b .861,.085
+g_somaemul
+b .82,.07
