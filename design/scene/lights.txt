@@ -345,3 +345,9 @@ j_udo
 b .861,.085
 g_somaemul
 b .82,.07
+b_sunrise
+b .745,.14
+b_jukbyeon
+b .735,.13
+b_dokdo
+b .849,.256
