@@ -87,6 +87,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     /** 단기예보 뒤로 열흘까지 */ var farDays by mutableStateOf<List<FarDay>>(emptyList()); private set
     /** 활용신청이 아직인 덤. 없어도 날씨는 나온다 */ var wanting by mutableStateOf<List<String>>(emptyList()); private set
     private var triedAlert: LocalDateTime? = null; private var baseFar: LocalDateTime? = null; private var triedFar: LocalDateTime? = null; @Volatile private var town: Pair<Spot, Town>? = null
+    /** 옆 동네에서 받은 예보를 새것이 올 때까지 보이는 중 */ private var borrowed = false
     private var stations: List<Station> = emptyList(); private var ready = false; private var job: Job? = null
     private var triedHere: LocalDateTime? = null; private var triedNow: LocalDateTime? = null; private var baseShort: LocalDateTime? = null; private var baseNear: LocalDateTime? = null; private var triedAhead: LocalDateTime? = null
     /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
@@ -159,7 +160,10 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private fun cut(v: Double) = round(v * 100) / 100
     private suspend fun move(l: Location, force: Boolean = false) { val a = cut(l.latitude); val b = cut(l.longitude); val o = spot; val name = withContext(Dispatchers.IO) { nearest(l.latitude, l.longitude)!!.area }; if (spot != o) return; exact = l.latitude to l.longitude
         if (!force && o != null && o.name == name && apart(o.lat, o.lon, a, b) < 1) return; set(Spot(a, b, name, true)) }
-    private fun set(p: Spot) { val moved = spot?.let { Kma.cell(it.lat, it.lon) } != Kma.cell(p.lat, p.lon); spot = p; kept.edit().putString("spot", "${p.lat}|${p.lon}|${p.name}|${if (p.here) 1 else 0}").apply(); if (moved) { alerts = emptyList(); farDays = emptyList(); forecast = Forecast(); measured = null; station = null; clean() } else { triedNow = null; triedAlert = null } }
+    private fun set(p: Spot) { val o = spot; val moved = o?.let { Kma.cell(it.lat, it.lon) } != Kma.cell(p.lat, p.lon); spot = p; kept.edit().putString("spot", "${p.lat}|${p.lon}|${p.name}|${if (p.here) 1 else 0}").apply(); 
+        // 따라가는 중에 옆 동네로 갔으면 새것이 올 때까지 받아 둔 날씨를 보인다. 비우면 그동안 Home에서 날씨와 풍경이 사라진다
+        if (moved && p.here && o?.here == true && apart(o.lat, o.lon, p.lat, p.lon) < NEXT) { borrowed = forecast.hours.isNotEmpty(); alerts = emptyList(); clean() }
+        else if (moved) { borrowed = false; alerts = emptyList(); farDays = emptyList(); forecast = Forecast(); measured = null; station = null; clean() } else { triedNow = null; triedAlert = null } }
     @SuppressLint("MissingPermission")
     private fun last(min: Int): Location? { if (!allowed()) return null; val m = app.getSystemService(LocationManager::class.java) ?: return null; val now = System.currentTimeMillis()
         return m.getProviders(true).mapNotNull { runCatching { m.getLastKnownLocation(it) }.getOrNull() }.filter { now - it.time < min * 60_000L }
@@ -181,8 +185,9 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private suspend fun load() { if (ready) return; val today = clock().toLocalDate()
         val (l, f, m) = withContext(Dispatchers.IO) { Triple(read("stations").orEmpty().lines().mapNotNull { x -> x.split('|').takeIf { it.size == 6 }?.let { c -> Station(c[0].toInt(), c[1].toDouble(), c[2].toDouble(), c[3], c[4], c[5]) } }, read("ahead")?.let(::unpackForecast), read("now")?.split('|')) }
         if (ready) return; stations = l; ready = true
-        if (f != null && kept.getString("cell", "") == cellOf()) { forecast = Forecast().over(f, today); baseShort = kept.getString("short", null)?.let(LocalDateTime::parse) }
-        if (kept.getString("cell", "") == cellOf()) farDays = withContext(Dispatchers.IO) { read("far")?.let(::unpackFar) }.orEmpty().filter { it.day >= today }
+        val same = kept.getString("cell", "") == cellOf(); val by = !same && spot?.here == true && kept.getString("from", null)?.split(',')?.map { it.toDouble() }?.let { (a, b) -> apart(a, b, spot!!.lat, spot!!.lon) < NEXT } == true
+        if (f != null && (same || by)) { forecast = Forecast().over(f, today); borrowed = by; if (same) baseShort = kept.getString("short", null)?.let(LocalDateTime::parse) }
+        if (same || by) farDays = withContext(Dispatchers.IO) { read("far")?.let(::unpackFar) }.orEmpty().filter { it.day >= today }
         if (m != null) runCatching { station = l.first { it.id == m[0].toInt() }; measured = Measured(LocalDateTime.parse(m[1]), m[0].toInt(), m[2].toDouble(), wind = m[3].toDoubleOrNull(), humid = m[4].toDoubleOrNull()) } }
     private fun cellOf() = spot?.let { Kma.cell(it.lat, it.lon).toString() }.orEmpty()
 
@@ -206,14 +211,14 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
                     if (spot == p) { station = s; measured = m.copy(sight = see); withContext(Dispatchers.IO) { save("now", "${s.id}|${m.at}|${m.temp}|${m.wind}|${m.humid}") } } } }
             val s = Kma.shortBase(at); val n = Kma.nearBase(at); val first = today.atTime(2, 0)
             if ((baseShort != s || baseNear != n) && triedAhead.old(3)) { triedAhead = at
-                var f = forecast; val had = baseShort
+                var f = if (borrowed) Forecast() else forecast; val had = baseShort
                 // 하루의 가장 낮고 높은 온도는 새벽 두 시 발표에 다 있다
                 val got = withContext(Dispatchers.IO) { val k = key(); listOfNotNull(if (s > first && (had == null || had < first)) askAhead(k, false, first, p) else null, if (had != s) askAhead(k, false, s, p) else null) to try { part = null; askAhead(k, true, n, p) } catch (e: IOException) { part = say(e, NEAR) + REST; null } }
                 if (spot != p) return@launch
                 for (x in got.first) f = f.over(x, today); got.second?.let { f = f.over(it, today) }
-                if (f.hours.isNotEmpty()) { forecast = f; baseNear = n; if (got.first.isNotEmpty() || had == s) baseShort = s
+                if (f.hours.isNotEmpty()) { forecast = f; borrowed = false; baseNear = n; if (got.first.isNotEmpty() || had == s) baseShort = s
                     val low = f.days.firstOrNull { it.day == today }?.low; val was = kept.getString("lowNow", null)?.split(',')
-                    kept.edit().apply { if (was != null && was[0] != today.toString()) putString("low", was.joinToString(",")); if (low != null) putString("lowNow", "$today,$low"); putString("short", s.toString()); putString("cell", cellOf()) }.apply(); withContext(Dispatchers.IO) { save("ahead", f.pack()) } } }
+                    kept.edit().apply { if (was != null && was[0] != today.toString()) putString("low", was.joinToString(",")); if (low != null) putString("lowNow", "$today,$low"); putString("short", s.toString()); putString("cell", cellOf()); if (p.here) putString("from", "${p.lat},${p.lon}") else remove("from") }.apply(); withContext(Dispatchers.IO) { save("ahead", f.pack()) } } }
             trouble = part
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, if (triedAhead == at) AHEAD else MINUTE) }
         extras(p, at) } }
@@ -231,5 +236,6 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
         } catch (e: IOException) { if (e is KmaNo && e.code in 401..403) { wanting = (wanting + what).distinct(); triedFar = at.plusHours(3) } } }
     private fun LocalDateTime?.old(min: Long) = this == null || Duration.between(this, clock()).toMinutes().let { it >= min || it < 0 }
 
-    companion object { val KOREA: ZoneId = ZoneId.of("Asia/Seoul"); const val HOST = "https://apihub.kma.go.kr"; const val STATION = "지상관측 지점정보"; const val MINUTE = "방재기상관측(AWS) 매분자료"; const val AHEAD = "단기예보 조회"; const val NEAR = "초단기예보 조회"; const val ALERT = "특보현황 조회 서비스(신규)"; const val FAR_HEAT = "중기기온 조회"; const val FAR_SKY = "중기육상예보 조회"; private const val REST = " 나머지 예보는 보여요." }
+    companion object { /** 이만큼(km) 안에서 옮겼으면 받아 둔 날씨를 잠깐 그대로 보인다 */ private const val NEXT = 50.0
+        val KOREA: ZoneId = ZoneId.of("Asia/Seoul"); const val HOST = "https://apihub.kma.go.kr"; const val STATION = "지상관측 지점정보"; const val MINUTE = "방재기상관측(AWS) 매분자료"; const val AHEAD = "단기예보 조회"; const val NEAR = "초단기예보 조회"; const val ALERT = "특보현황 조회 서비스(신규)"; const val FAR_HEAT = "중기기온 조회"; const val FAR_SKY = "중기육상예보 조회"; private const val REST = " 나머지 예보는 보여요." }
 }

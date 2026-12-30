@@ -107,6 +107,18 @@ class WeatherScreenTest {
         val w = at("물금읍"); put(35.2103, 129.0357); w.here(); wait { w.spot?.here == true && w.doing.isEmpty() }; assertEquals("부산 북구", w.spot!!.name); assertEquals("mandeok", runBlocking { w.scene() }!!.key); wait { w.forecast.hours.isNotEmpty() }; Thread.sleep(200); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         // 5분이 지나면 다시 보고, 가까이 다녀도 그림이 바뀐다
         put(35.2466, 129.0335); w.refresh(); Thread.sleep(200); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals("mandeok", runBlocking { w.scene() }!!.key); clock = clock.plusMinutes(6); wait { w.refresh(); w.spot!!.lat > 35.24 }; assertEquals("arboretum", runBlocking { w.scene() }!!.key) }
+    @Test fun `출근하며 동네가 바뀌어도 날씨가 사라지지 않는다`() { val m = org.robolectric.Shadows.shadowOf(c.activity.getSystemService(android.location.LocationManager::class.java)); org.robolectric.Shadows.shadowOf(c.activity.application).grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION); m.setProviderEnabled("network", true)
+        fun put(lat: Double, lon: Double) = m.setLastKnownLocation("network", android.location.Location("network").apply { latitude = lat; longitude = lon; time = System.currentTimeMillis(); elapsedRealtimeNanos = 1 })
+        fun rest() { Thread.sleep(300); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        fun temp(w: Weather) = w.now(clock, kr.itda.core.WorkBook(), false)?.temp
+        val f = Fake(); val w = ready(f); put(35.2103, 129.0357); w.here(); wait { w.spot?.here == true && w.measured != null && w.forecast.hours.isNotEmpty() && w.farDays.isNotEmpty() }; rest(); assertNotNull(temp(w))
+        // 기상청에 닿지 않는 동안에도 보이고, 닿으면 새것으로 모두 바뀐다
+        f.off = true; put(35.3380, 129.0260); clock = clock.plusMinutes(20); wait { w.refresh(); w.spot!!.name == "경남 양산시" }; rest(); assertNotNull("새것이 오기 전에도 보인다", temp(w))
+        // 그대로 앱이 꺼졌다 켜져도 보인다
+        val x = make(f); x.refresh(); wait { x.forecast.hours.isNotEmpty() }; assertNotNull(temp(x)); rest(); f.off = false; f.kind = "heat"; clock = clock.plusMinutes(11); wait { x.refresh(); x.forecast.hours.any { it.temp!! > 20 } }; assertTrue("옛 동네의 예보와 섞이지 않는다", x.forecast.hours.all { it.temp!! > 20 })
+        // 먼 곳으로 갔으면 비우고 새로 받는다
+        f.off = true; put(37.5700, 126.9800); clock = clock.plusMinutes(20); wait { x.refresh(); x.spot!!.name.startsWith("서울") }; assertNull(temp(x)) }
+
     @Test fun `풍경은 큰 날짜의 오른쪽 어디를 눌러도 날씨가 뜬다`() { val s = open(at("해운대구")); baked(); val d = c.activity.resources.displayMetrics.density
         val wide = (c.activity.resources.displayMetrics.widthPixels / d).toInt(); for ((x, y) in listOf(wide - 12 to 75, wide - 12 to 145, wide - 150 to 90, wide - 60 to 110, 110 to 72)) { s.sheet = null; baked(); c.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(x * d, y * d)) }; c.waitForIdle(); assertEquals("$x,$y", Sheet.Weather, s.sheet) }
         s.sheet = null; baked(); c.onNode(hasClickLabel("근무 적기")).performClick(); c.waitForIdle(); assertTrue(s.sheet is Sheet.Work) }
