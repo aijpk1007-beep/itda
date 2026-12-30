@@ -12,13 +12,16 @@ GAPS = {'songdo', 'gwangan', 'harborbridge', 'geumbit', 'huinnyeoul', 'igidae',
 # 줄이 촘촘한 다리(밤 그림이 있는 곳): 줄이 있는 자리
 CORDS = {'harborbridge': [[(918, 3), (914, 46), (838, 162), (1112, 162), (962, 40), (958, 3)], [(788, 98), (770, 162), (838, 162), (810, 98)]]}
 # 하늘빛이 옆으로 많이 달라지는 그림
-WIDE = {'b_dansan', 's_hwarang', 's_ttukseom', 's_kyunghee', 's_museum', 's_olybridge', 's_hanyang', 'j_halla', 'j_jusang', 'j_soesokkak', 'j_camellia'}
+WIDE = {'d_gyesan', 'b_dansan', 's_hwarang', 's_ttukseom', 's_kyunghee', 's_museum', 's_olybridge', 's_hanyang', 'j_halla', 'j_jusang', 'j_soesokkak', 'j_camellia'}
 # 사이의 하늘을 이 높이 위에서만 찾는다(아래의 흰 벽과 폭포를 하늘로 치지 않게)
 ABOVE = {'j_jeongbang': .28, 'j_woljeong': .2, 'j_saeyeon': .62, 'j_oedolgae': .16, 'j_camellia': .3, 'g_yongji': .3, 'g_yeojwa': .5}
 # 왼쪽은 하늘빛이 아래까지 내려오는 그림
 DEEP = {'b_hwangridan', 'b_dosan', 'b_jikji', 'b_wine', 'j_camellia', 'g_yeojwa', 'g_sangnim', 'g_haeinsa', 'g_movie'}
 # 하늘빛과 비슷해도 땅인 곳
-LAND = {'b_bohyeon': [[(1070, 150), (1085, 110), (1110, 82), (1150, 65), (1180, 63), (1220, 79), (1250, 110), (1264, 150), (1266, 175), (1285, 187), (1370, 192), (1370, 207), (1450, 238), (1400, 260), (1350, 300), (900, 290), (870, 272), (985, 255), (975, 215), (985, 195), (1075, 185)]],
+LAND = {'d_opera': [[(650, 109), (850, 125), (1000, 142), (1127, 159), (1292, 184), (1445, 227), (1445, 262), (1290, 222), (1127, 192), (850, 150), (650, 130)]],
+        'd_stadium': [[(1080, 131), (1158, 129), (1249, 141), (1318, 169), (1345, 195), (1250, 192), (1158, 160)]], 'd_ayang': [[(1080, 32), (1200, 50), (1215, 110), (1120, 130)]],
+        'u_ganjeol': [[(1110, 105), (1180, 105), (1180, 225), (1100, 225)], [(1192, 197), (1370, 203), (1370, 238), (1192, 235)]],
+        'b_bohyeon': [[(1070, 150), (1085, 110), (1110, 82), (1150, 65), (1180, 63), (1220, 79), (1250, 110), (1264, 150), (1266, 175), (1285, 187), (1370, 192), (1370, 207), (1450, 238), (1400, 260), (1350, 300), (900, 290), (870, 272), (985, 255), (975, 215), (985, 195), (1075, 185)]],
         'b_sunrise': [[(1080, 118), (1162, 118), (1170, 200), (1179, 250), (1065, 250)]],
         'b_sobaek': [[(795, 262), (850, 248), (895, 245), (920, 300), (780, 300)], [(1145, 60), (1175, 58), (1205, 66), (1205, 90), (1160, 88)]],
         'b_buncheon': [[(1000, 140), (1030, 132), (1060, 128), (1090, 130), (1120, 140), (1120, 170), (1000, 170)], [(1148, 135), (1320, 158), (1330, 230), (1480, 260), (1480, 330), (930, 330), (960, 285), (1090, 215)], [(470, 312), (500, 300), (520, 292), (540, 280), (580, 275), (700, 300), (780, 300), (780, 360), (440, 360)], [(620, 236), (660, 232), (720, 232), (720, 250), (610, 250)], [(905, 232), (925, 215), (950, 215), (972, 240), (972, 262), (905, 262)]],
@@ -57,13 +60,13 @@ def one(r):
     i = Image.fromarray((sky * 255).astype('uint8')).copy(); ImageDraw.floodfill(i, ((x0 + x1) // 2, 10), 128)
     # 다리의 줄이나 가지 사이로 보이는 하늘. 하늘빛인 넓은 조각은 하늘로 친다
     top = int(ABOVE.get(key, 1) * 500)
-    while (key in GAPS or key.startswith(('g_', 'b_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
+    while (key in GAPS or key.startswith(('g_', 'b_', 'd_', 'u_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
         y, x = left[0]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     i = Image.fromarray(((np.asarray(i) != 128) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(3)); q = np.asarray(i).copy(); q[end:] = 255
     # 구름은 땅에 이어지지 않으니 하늘로 돌린다
     i = Image.fromarray(q).copy(); ImageDraw.floodfill(i, (10, 480) if key not in DEEP else (700, 480), 128)
     # 구름이 없는 그림이면 떨어진 것(멀리 있는 바람개비, 물보라)도 땅이다
-    if key.startswith(('j_', 'g_', 'b_')) or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
+    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_')) or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
     if key in HANG: at = np.argwhere(q == 255); y, x = at[np.argmin(np.hypot(at[:, 1] - HANG[key][0], at[:, 0] - HANG[key][1]))]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     q = (np.asarray(i) == 128) * 255.
     if key in AIR: box = Image.new('L', im.size); ImageDraw.Draw(box).polygon(AIR[key], fill=255); q[(np.asarray(box) > 0) & (a[..., 2] - a[..., 0] > 90) & (a[..., 2] > 205)] = 0

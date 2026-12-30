@@ -351,3 +351,7 @@ b_jukbyeon
 b .735,.13
 b_dokdo
 b .849,.256
+u_seuldo
+b .773,.192
+u_ganjeol
+b .764,.132
