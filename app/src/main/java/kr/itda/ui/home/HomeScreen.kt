@@ -139,6 +139,8 @@ val LocalDoors = androidx.compose.runtime.compositionLocalOf<NoteDoors?> { null 
 
 /** Home 풍경의 높이 */
 private val SCENE = 92.dp
+/** 날짜 칸이 이보다 좁으면 풍경이 글자를 덮는다 */
+private val ASIDE = 400.dp
 /** Home은 한 화면이다. 위에서 아래로 오늘, 메모, 일정, 이어 하기, 이은 것, 할 일, 즐겨찾기, 다가오는 일정. 넓으면 두 칸으로 나눈다 */
 @Composable
 fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -147,16 +149,19 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
     fun top() { scope.launch { s.homeScroll.animateScrollTo(0, tween(300, easing = Ease)) } }
     val wx = homeWx(s); val tab = room >= 600.dp
     @Composable fun day() = Today(s, doors.quick, wx)
+    // 왼쪽 칸이 좁으면(작은 태블릿) 풍경이 날짜와 근무 글자를 덮는다. 그때는 오른쪽 칸의 맨 위에 둔다. 다른 날을 골라도 오른쪽 칸이 오르내리지 않게 자리는 늘 비운다
+    val part = if (!tab) room else (room - 1.dp) * (if (land) .337f else .46f); val aside = tab && part < ASIDE; val saved = LocalWeather.current.let { it?.on == true && it.spot != null }; val lift = if (aside) s.homeSide else s.homeScroll
+    @Composable fun gap() { if (aside && saved) Box(Modifier.fillMaxWidth().height(SCENE).then(if (wx?.scene != null && s.home == s.today) Modifier.tap("날씨 자세히") { s.sheet = Sheet.Weather } else Modifier)) }
     // 풍경은 맨 아래에 깐다. 휴대폰에서는 하늘이 메인탭 줄까지 번지고, 쪽을 올리면 따라 올라가며 사라진다
-    if (wx?.scene != null && s.home == s.today) { val rise = if (tab) 0.dp else 32.dp; val left = if (!tab) room else (room - 1.dp) * (if (land) .337f else .46f)
-        HomeScene(wx, SCENE, Modifier.offset(left - SCENE * 3, -rise).graphicsLayer { translationY = -s.homeScroll.value.toFloat(); alpha = (1 - s.homeScroll.value / SCENE.toPx()).coerceIn(0f, 1f) }, rise) }
+    if (wx?.scene != null && s.home == s.today) { val rise = if (tab) 0.dp else 32.dp; val left = if (aside) room else part
+        HomeScene(wx, SCENE, Modifier.offset(left - SCENE * 3, -rise).graphicsLayer { translationY = -lift.value.toFloat(); alpha = (1 - lift.value / SCENE.toPx()).coerceIn(0f, 1f) }, rise) }
     @Composable fun left() = Column(Modifier.padding(horizontal = 16.dp)) { if (HomePart.TODO !in off) { Spacer(Modifier.height(14.dp)); TodoBlock(s) }; if (HomePart.LEFT !in off) Left(s) { top() } }
     @Composable fun right(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STUDY !in off) GoOn(s, big, side); if (HomePart.TIES !in off) TiedToday(s, s.home, big, side, doors) }
     @Composable fun stars(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STAR !in off) HomeStars(notes, texts, big, side, { Box(Modifier.padding(top = 14.dp)) { Heading("즐겨찾기") } }, doors.open, doors.folder) }
     if (tab) Row(Modifier.fillMaxSize()) {
         Column(Modifier.weight(if (land) .337f else .46f).fillMaxHeight().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) { day(); left() }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
-        Column(Modifier.weight(if (land) .663f else .54f).fillMaxHeight().verticalScroll(s.homeSide).padding(bottom = 40.dp)) { val side = if (land) 24.dp else 18.dp; right(land, side); stars(land, side); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = side)) }
+        Column(Modifier.weight(if (land) .663f else .54f).fillMaxHeight().verticalScroll(s.homeSide).padding(bottom = 40.dp)) { val side = if (land) 24.dp else 18.dp; gap(); right(land, side); stars(land, side); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = side)) }
     } else Column(Modifier.fillMaxSize().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) {
         day(); right(false, 16.dp); left(); stars(false, 16.dp); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = 16.dp))
     }

@@ -208,7 +208,7 @@ internal fun BoxScope.PdfBackground(page: Page, width: Dp, preview: Boolean, mod
             width * (originalWidth / page.width), width * (originalHeight / page.width)),
             contentScale = ContentScale.FillBounds)
     }
-        ?: if (failed || slow) Muted(if (away) "문서 파일이 아직 오지 않았어요" else if (failed) "PDF를 열 수 없어요" else "불러오는 중") else Unit
+        ?: if (failed || slow) Box(Modifier.padding(if (preview) 12.dp else 0.dp)) { Muted(if (away) "문서 파일이 아직 오지 않았어요" else if (failed) "PDF를 열 수 없어요" else "불러오는 중") } else Unit
     val sharp = LocalSharp.current
     if (preview && sharp != null && edge > 768) {
         val at = sharp.let { b -> val x = b.x.coerceIn(0f, originalWidth - 1); val y = b.y.coerceIn(0f, originalHeight - 1); kr.ocrnote.core.note.PaperBox(x, y, minOf(b.w, originalWidth - x), minOf(b.h, originalHeight - y)) }

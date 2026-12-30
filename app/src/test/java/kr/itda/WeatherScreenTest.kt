@@ -20,6 +20,7 @@ import kr.itda.sync.Locker
 import kr.itda.ui.ItdaTheme
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Sheet
+import androidx.compose.ui.semantics.getOrNull
 import kr.itda.ui.home.LocalWeather
 import kr.ocrnote.ui.note.NotesModel
 import org.junit.Assert.*
@@ -159,6 +160,12 @@ class WeatherScreenTest {
     @Test fun `어두운 화면의 풍경`() { open(at("해운대구"), true); baked(); shot("wx-sc-dark") }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-240dpi") fun `태블릿의 풍경`() { val s = open(at("해운대구", "rain")); baked(); shot("wx-sc-tab"); s.sheet = Sheet.Weather; baked(); shot("wx-sc-tab2") }
     private fun yangsan(f: Fake): Weather { val w = make(f); w.start("key1"); wait { w.on }; w.pick(w.places("물금읍").single()); wait { w.forecast.hours.isNotEmpty() && f.asked.any { "wrn_now" in it } && (w.farDays.isNotEmpty() || w.wanting.size > 1) }; return w }
+    private fun small(n: String) { val s = open(at("양산시")); baked(); shot(n); val scene = c.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("풍경") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.label == "날씨 자세히" && it.boundsInRoot.width > 300 }).fetchSemanticsNodes().maxOf { it.boundsInRoot.left }
+        assertTrue("풍경은 오른쪽 칸에 있다", scene > c.onNodeWithContentDescription("메모 적기").fetchSemanticsNode().boundsInRoot.right); fun top() = c.onNodeWithText("이어 하기").fetchSemanticsNode().boundsInRoot.top
+        val was = top(); s.select(today.plusDays(1)); baked(); assertEquals("다른 날을 골라도 제자리다", was, top(), 1f) }
+    @Test @Config(qualifiers = "ko-rKR-w640dp-h1024dp-port-400dpi") fun `작은 태블릿을 세우면 풍경이 글자를 덮지 않는다`() { clock = today.atTime(20, 10); small("wx-sc-y700") }
+    @Test @Config(qualifiers = "ko-rKR-w1024dp-h640dp-land-400dpi") fun `작은 태블릿을 눕혀도 풍경이 글자를 덮지 않는다`() { small("wx-sc-y700-land") }
+
     @Test fun `특보와 열흘 예보`() { val f = Fake(); f.warn = listOf("한파" to "경보", "건조" to "주의", "강풍" to "예비"); val w = yangsan(f); val s = open(w); shot("wx-warn"); c.onNodeWithText("한파경보, 건조주의보").performClick(); c.waitForIdle(); shot("wx-warn2"); c.onNodeWithText("강풍 예비특보").assertExists(); c.onNodeWithText("열흘").performScrollTo(); c.onNodeWithText("70%").performScrollTo(); shot("wx-ten")
         assertTrue(f.asked.any { "getMidTa" in it && "regId=11H20201" in it && "tmFc=202612220600" in it }); assertTrue(f.asked.any { "getMidLandFcst" in it && "regId=11H20000" in it }); assertTrue(w.wanting.isEmpty()) }
     @Test fun `덤을 신청하지 않아도 날씨는 나온다`() { val f = Fake(); f.no = 401; f.block = "Mid"; val w = make(f); w.start("key1"); wait { w.on }; w.pick(w.places("물금읍").single()); wait { w.wanting.isNotEmpty() }; assertEquals(listOf(Weather.FAR_HEAT), w.wanting); assertNull(w.trouble); assertTrue(w.forecast.hours.isNotEmpty())
