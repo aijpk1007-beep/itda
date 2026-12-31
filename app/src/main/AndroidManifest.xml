@@ -45,6 +45,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
+            <!-- 갤러리에서 공유한 사진을 받아 어디에 넣을지 묻는다 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
             <!-- 공책 백업 파일(.ocrnote) 열기 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

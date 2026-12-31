@@ -239,7 +239,7 @@ class MainActivity : ComponentActivity() {
 
     private val trail = Trail()
     private val kept by lazy { getSharedPreferences("screen", MODE_PRIVATE) }
-    private fun asked(i: Intent) = i.action == REVIEW_ACTION || i.action == Intent.ACTION_VIEW || i.hasExtra("day") || i.hasExtra("todo") || i.hasExtra("trip") || i.action == Intent.ACTION_SEND
+    private fun asked(i: Intent) = i.action == REVIEW_ACTION || i.action == Intent.ACTION_VIEW || i.hasExtra("day") || i.hasExtra("todo") || i.hasExtra("trip") || i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_SEND_MULTIPLE
     /** 세 시간 안에 돌아오면 보던 화면, 지났으면 Home의 오늘이다. 쓰던 일정이 있으면 그대로 둔다 */
     private fun resume(alive: Boolean = false) {
         val left = kept.getLong("at", 0); val s = model.state
@@ -257,7 +257,9 @@ class MainActivity : ComponentActivity() {
         if (intent.action == REVIEW_ACTION) { model.state.tab = 2; notes.reviewing = true }
         if (intent.action == Intent.ACTION_VIEW) { model.state.tab = 2; notes.arrived++ }
         // 다른 앱의 공유로 온 글이나 주소. 모은 것에 넣고 그 화면을 보인다
-        if (intent.action == Intent.ACTION_SEND) kr.itda.ui.ieum.shared(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE), model.ieum.newId())?.let { t -> model.viewModelScope.launch { while (!model.ieum.ready) delay(50); model.ieum.gather(listOf(t)) }; model.state.sheet = null; model.state.setting = null; model.ieum.close(); model.state.tab = 4 }
+        // 갤러리에서 공유한 사진. 어디에 넣을지 묻고, 끝나면 갤러리로 돌아간다. 쓰던 화면은 그대로 둔다
+        val pictures = kr.itda.ui.home.sharedPhotos(intent, packageName); if (pictures.isNotEmpty()) model.state.sheet = Sheet.Share(pictures)
+        else if (intent.action == Intent.ACTION_SEND) kr.itda.ui.ieum.shared(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE), model.ieum.newId())?.let { t -> model.viewModelScope.launch { while (!model.ieum.ready) delay(50); model.ieum.gather(listOf(t)) }; model.state.sheet = null; model.state.setting = null; model.ieum.close(); model.state.tab = 4 }
         intent.getStringExtra("todo")?.let { model.state.open(it) }
         intent.getStringExtra("trip")?.let { model.state.sheet = Sheet.TripEnd(it) }
         if (intent.hasExtra("day")) { model.state.tab = 1; model.state.mode = Mode.MONTH; model.state.openDay(LocalDate.ofEpochDay(intent.getLongExtra("day", 0)), true) }

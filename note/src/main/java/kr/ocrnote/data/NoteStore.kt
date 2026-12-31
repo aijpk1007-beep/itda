@@ -544,7 +544,7 @@ internal class Placed(val doc: Document, val index: Int, val element: Element, v
  * 교재 조각을 [index]쪽에 놓는다. [at]은 놓을 자리(쪽 안 비율)이고, 없으면 쓴 것 아래에 놓는다.
  * [share]는 쪽 너비에서 차지할 몫, [ratio]는 그림의 세로 나누기 가로다.
  */
-internal fun Document.place(index: Int, link: SourceLink, path: String, ratio: Float, share: Float, at: Point? = null): Placed {
+internal fun Document.place(index: Int, link: SourceLink?, path: String, ratio: Float, share: Float, at: Point? = null): Placed {
     val sheet = sheets[index]; val page = sheet.page
     var w = page.width * share; var h = w * ratio
     if (h > page.height * .62f) { h = page.height * .62f; w = h / ratio }

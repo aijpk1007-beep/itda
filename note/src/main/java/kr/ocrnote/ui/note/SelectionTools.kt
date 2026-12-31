@@ -260,6 +260,8 @@ internal fun ElementTools(model: NotesModel, sheet: Sheet, e: Element, modifier:
             Box {
                 GuardedMenu(more, { more = false }) {
                     DropdownMenuItem({ Text("그림 복사") }, { more = false; model.copyPicture(listOf(sheet.cut(Picked(elements = listOf(e)).bounds))) { ok -> outside?.say?.invoke(if (ok) PictureClip.DONE else PictureClip.FAIL, null, null) } })
+                    val c = androidx.compose.ui.platform.LocalContext.current; val seen by androidx.compose.runtime.produceState<Long?>(null, e.imagePath) { value = e.imagePath?.let { kr.ocrnote.ui.photo.galleryId(c, model.origins.of(it)) } }
+                    seen?.let { id -> DropdownMenuItem({ Text("갤러리에서 보기") }, { more = false; kr.ocrnote.ui.photo.openGallery(c, id) }) }
                     DropdownMenuItem({ Text("발췌") }, {
                         more = false
                         model.startExcerpt(sheet.page.id, Picked(elements = listOf(e)))

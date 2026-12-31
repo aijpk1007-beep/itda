@@ -437,7 +437,9 @@ private fun BoxScope.Foot(say: String, other: String?, undo: () -> Unit, main: S
 private fun RowScope.BigHead(d: PhotoDrawer, x: ShelfPhoto) {
     val p = LocalPalette.current
     IconTap(Glyph.BACK, "사진 목록으로", box = 44.dp) { d.big = null; d.cut = null }
+    val c = LocalContext.current
     T(x.name, 15.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
+    if (x.id != 0L) IconTap(Glyph.PICTURE, "갤러리에서 보기", size = 20.dp, box = 44.dp) { if (!openGallery(c, x.uri)) d.say("갤러리를 열지 못했어요") }
     Row(Modifier.clip(CircleShape).background(p.s2).padding(3.dp).selectableGroup()) {
         for ((k, t) in listOf(false to "모양대로", true to "네모")) { val on = d.box == k
             Box(Modifier.height(38.dp).clip(CircleShape).background(if (on) p.sf else Color.Transparent).tap(role = Role.Tab) { d.box = k; d.cut = null }.semantics { selected = on }.padding(horizontal = 12.dp), Alignment.Center) { T(t, 14.sp, color = if (on) p.note else p.mut, weight = if (on) FontWeight.Bold else FontWeight.Normal, lines = 1) } }

@@ -223,7 +223,22 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         if (open != null) open.put(placed) else withContext(Dispatchers.IO) { store.save(stamped) }
         val id = doc.note.id; val page = placed.doc.sheets[placed.index].page.id
         if (open == null) views.edit().putString("$id.page", page).apply()
-        done(id, doc.note.displayTitle, page) { drop(id, placed.element.id, page.takeIf { placed.added }, old == null) }
+        done(id, doc.note.displayTitle, page) { drop(id, setOf(placed.element.id), setOfNotNull(page.takeIf { placed.added }), old == null) }
+    }
+    /** 다른 앱이 공유한 사진을 노트에 넣는다. 보던 쪽의 빈 자리부터 차례로 놓고, 모자라면 새 쪽을 만든다. 노트가 없으면 [draft]로 만든다. 원본은 그대로 두고 베낀 것을 넣는다 */
+    fun receive(photos: List<kr.ocrnote.ui.photo.ShelfPhoto>, noteId: String?, draft: Note, done: (id: String, title: String, count: Int, undo: () -> Unit) -> Unit, failed: () -> Unit) = perform("사진을 넣을 수 없습니다.") {
+        fun live(id: String?) = listOfNotNull(this, partner.takeIf { paired }).find { id != null && it.document?.note?.id == id }
+        val made = withContext(Dispatchers.IO) { photos.mapNotNull { x -> runCatching { val path = checkNotNull(getApplication<Application>().contentResolver.openInputStream(x.uri)).use(store::copyImage); origins.put(path, x); val f = store.image(path); Triple(path, imageRatio(f), imagePixels(f)) }.getOrNull() } }
+        if (made.isEmpty()) { failed(); return@perform }
+        try {
+            live(noteId)?.takeIf { it !== this }?.let { while (it.busy) delay(16) }
+            val open = live(noteId); val old = open?.document ?: noteId?.let { withContext(Dispatchers.IO) { store.load(it) } }; var doc = old ?: Document(draft, listOf(firstPage(draft))); val id = doc.note.id; val gone = HashSet<String>(); val added = HashSet<String>()
+            var at = open?.current ?: doc.sheets.indexOfFirst { it.page.id == views.getString("$id.page", null) }.takeIf { it >= 0 } ?: 0
+            for ((path, ratio, pixels) in made) { val wide = if (ratio > 1) .62f else .8f; val w = doc.sheets[at].page.width; val placed = doc.place(at, null, path, 1 / ratio, minOf(wide, maxOf(.2f, pixels * .5f / w)))
+                if (open != null) open.put(placed); doc = open?.document ?: placed.doc; at = placed.index; gone += placed.element.id; if (placed.added) added += doc.sheets[at].page.id }
+            if (open == null) { withContext(Dispatchers.IO) { store.save(doc.copy(note = doc.note.copy(updatedAt = System.currentTimeMillis()))) }; views.edit().putString("$id.page", doc.sheets[at].page.id).apply() } else open.persist()
+            done(id, doc.note.displayTitle, made.size) { drop(id, gone, added, old == null) }
+        } catch (e: Exception) { failed(); throw e }
     }
     private fun put(placed: Placed) {
         val page = placed.doc.sheets[placed.index].page.id
@@ -232,9 +247,9 @@ class NotesModel private constructor(app: Application, private val state: SavedS
         if (current != placed.index) { current = placed.index; scrollTo = placed.index }
     }
     /** 붙인 조각을 뗀다. 붙이면서 만든 빈 쪽과 공책도 함께 뺀다 */
-    private fun drop(id: String, element: String, page: String?, book: Boolean) = perform("되돌릴 수 없습니다.") {
-        fun Document.without() = copy(sheets = sheets.map { s -> s.copy(elements = s.elements.filterNot { it.id == element }) }
-            .let { l -> l.filterNot { l.size > 1 && it.page.id == page && it.isBlank() } }.mapIndexed { i, s -> if (s.page.position == i) s else s.copy(page = s.page.copy(position = i)) })
+    private fun drop(id: String, gone: Set<String>, added: Set<String>, book: Boolean) = perform("되돌릴 수 없습니다.") {
+        fun Document.without() = copy(sheets = sheets.map { s -> s.copy(elements = s.elements.filterNot { it.id in gone }) }
+            .let { l -> l.filterNot { l.size > 1 && it.page.id in added && it.isBlank() } }.mapIndexed { i, s -> if (s.page.position == i) s else s.copy(page = s.page.copy(position = i)) })
         val open = listOfNotNull(this, partner.takeIf { paired }).find { it.document?.note?.id == id }
         if (open != null) { val next = open.document!!.without(); open.current = open.current.coerceAtMost(next.sheets.lastIndex); open.change(next) }
         else withContext(Dispatchers.IO) { store.load(id)?.without()?.let { if (book && it.sheets.all(Sheet::isBlank)) store.delete(id) else store.save(it) } }

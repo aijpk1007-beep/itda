@@ -167,8 +167,10 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = if (x == Sheet.PhoneCal) Phon
         Sheet.IeumTrash -> LocalIeum.current?.let { IeumTrashSheet(it) }
         is Sheet.TieLook -> LocalIeum.current?.let { TieWaySheet(it, x.at) }
         is Sheet.TieSee -> LocalIeum.current?.let { TieSeeSheet(it, x) }
+        is Sheet.Share -> ShareSheet(s, x.photos)
         is Sheet.Photo -> {
             Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)
+            CopyInGallery(x.tie.noteId) { go -> Next("갤러리에서 보기", Glyph.PICTURE, go) }
             Next("사진 빼기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) }
         }
         is Sheet.Kept -> { Title(tiedTitle(x.tie)); TieCard(x.tie, Modifier.fillMaxWidth().height(260.dp)); Help("원본은 없지만 이은 부분의 그림은 남아 있어요."); Next("이음 풀기", Glyph.TRASH) { s.sheet = null; s.untie(x.tie) } }

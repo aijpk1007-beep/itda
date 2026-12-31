@@ -136,6 +136,7 @@ sealed interface Sheet {
     data class TieSee(val at: kr.itda.ui.ieum.TieAt, val id: String, val page: String? = null) : Sheet
     /** 이은 사진을 크게 본다 */
     data class Photo(val tie: Tie) : Sheet
+    /** 갤러리에서 공유한 사진을 어디에 넣을지 */ data class Share(val photos: List<android.net.Uri>) : Sheet
 }
 
 /** 설정의 묶음. 전체 다음은 메인탭 차례다 */

@@ -172,7 +172,7 @@ private fun Thumbs(f: Finder, l: List<ShelfPhoto>, count: Int, name: String, ope
 @Composable
 private fun Puzzle(f: Finder, l: List<ShelfPhoto>) { val p = LocalPalette.current; var on by remember(l) { mutableStateOf<Long?>(null) }; val x = l.firstOrNull { it.id == on }
     if (x != null) { val b by produceState<ImageBitmap?>(null, x.id) { value = f.shelf.full(x, 1200)?.asImageBitmap() }; Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).tap("작게 보기") { on = null }, Alignment.Center) { b?.let { Image(it, "묻는 사진", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
-        f.at(x.id)?.let { T("${full(LocalDate.ofEpochDay(it.day))} ${clock(it.minute)}", 13.5.sp, Modifier.padding(top = 4.dp), p.slipMut, lines = 1) }; Spacer(Modifier.height(6.dp)) }
+        f.at(x.id)?.let { T("${full(LocalDate.ofEpochDay(it.day))} ${clock(it.minute)}", 13.5.sp, Modifier.padding(top = 4.dp), p.slipMut, lines = 1) }; InGallery(x) { m, go -> Row(m) { Act("갤러리에서 보기", onClick = go) } }; Spacer(Modifier.height(6.dp)) }
     Thumbs(f, l, l.size, "묻는") { on = l[it].id.takeIf { id -> id != on } } }
 
 /** 사진 크게 보기. 옆으로 넘긴다 */
@@ -186,6 +186,7 @@ internal fun ColumnScope.PhotoBig(s: CalState, v: Sights, f: Finder, x: Shown, t
             b?.let { Image(it, "${x.sight.name} 사진 ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
         if (at != null) T("${full(LocalDate.ofEpochDay(at.day))} ${clock(at.minute)}", 15.sp, Modifier.padding(top = 10.dp), p.mut, lines = 1)
         Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Big("이 명소가 아니에요", null, moving) { moving = !moving }; if (tour != null) { val on = f.covers[tour.id] == id; Big(if (on) "표지에서 내리기" else "여행 표지로 쓰기", null, on) { f.cover(tour.id, if (on) null else id) } } }
+        InGallery(f.photos[id]) { m, go -> Row(m.padding(top = 8.dp)) { Big("갤러리에서 보기", Glyph.PICTURE, false, onClick = go) } }
         if (moving) { others?.forEach { o -> Next("${o.name}에 옮기기") { moved(o) } }; Next("${x.sight.name}에서 빼기", Glyph.CLOSE) { moved(null) }
             if (placed) Next("이 근처는 명소가 아니에요", Glyph.CLOSE) { scope.launch { f.notHere(v, id)?.let { (n, undo) -> s.notice = Notice("이 근처 사진 ${n}장을 뺐어요. 앞으로도 찾지 않아요", undo = undo); back() } } } } } }
 
@@ -222,3 +223,10 @@ internal fun ColumnScope.TripOne(s: CalState, v: Sights, f: Finder?, t: Trip, ba
                     else Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 54.dp).tap { m as Tie; val memo = m.memoId; if (memo != null) s.visit(Sheet.MemoEdit(memo), here) else if (m.photo) s.visit(Sheet.Photo(m), here) else books?.open?.invoke(m) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { TieCard(m, Modifier.size(62.dp, 46.dp)); T(tiedTitle(m), 15.sp, Modifier.weight(1f), lines = 1) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Big("+ 메모", null, false) { s.memoOnDay(d, here) }; Big("+ 노트나 사진", null, false) { s.visit(Sheet.Attach(Target(day = d)), here) } } } }
     } }
+
+/** 갤러리에 원본이 있는 사진에만 `갤러리에서 보기`를 보인다 */
+@Composable
+internal fun InGallery(x: ShelfPhoto?, show: @Composable (Modifier, () -> Unit) -> Unit) { if (x == null || x.id == 0L) return; val c = androidx.compose.ui.platform.LocalContext.current; show(Modifier) { if (!kr.ocrnote.ui.photo.openGallery(c, x.uri)) android.widget.Toast.makeText(c, "갤러리를 열지 못했어요", android.widget.Toast.LENGTH_SHORT).show() } }
+/** 앱에 베껴 넣은 사진. 온 곳을 알고 원본이 아직 있을 때만 갤러리로 간다. 이 기기에서 넣은 사진만 그렇다 */
+@Composable
+fun CopyInGallery(note: String, show: @Composable (() -> Unit) -> Unit) { val c = androidx.compose.ui.platform.LocalContext.current; val id by produceState<Long?>(null, note) { value = kr.ocrnote.ui.photo.galleryId(c, kr.ocrnote.ui.photo.PhotoOrigins(c).of(note)) }; id?.let { x -> show { kr.ocrnote.ui.photo.openGallery(c, x) } } }

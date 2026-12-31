@@ -72,6 +72,8 @@ open class TieState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs)
         event(t.eventId)?.let(::open)
     }
     /** 고른 사진을 한꺼번에 잇는다 */
+    /** 다른 앱에서 공유한 사진과 함께 쓴 메모. 화면은 옮기지 않는다 */
+    fun takePhotos(l: List<Tie>, t: Target, m: Memo?) = apply(Change(memos = listOfNotNull(m), ties = l.map { it.copy(eventId = t.eventId, day = t.day) }))
     fun tiePhotos(l: List<Tie>, t: Target) {
         val e = event(t.eventId); if (l.isEmpty() || !known(t.eventId) && t.day == null) return
         sheet = null

@@ -3,6 +3,7 @@ package kr.ocrnote.ui.photo
 import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
@@ -58,6 +59,8 @@ interface PhotoShelf {
     /** 바로 세운 그림. 긴 쪽이 [limit]을 넘지 않는다 */
     suspend fun full(p: ShelfPhoto, limit: Int): Bitmap?
     fun stream(p: ShelfPhoto): InputStream?
+    /** 다른 앱이 공유한 사진. 사진첩에 있는 것이면 그 사진으로 알아본다 */
+    suspend fun find(uri: Uri): ShelfPhoto = ShelfPhoto(0, uri, "사진", 0, 0, RECENT, "").let { x -> if (uri.authority != MediaStore.AUTHORITY || access() == Access.NONE) x else { val id = uri.lastPathSegment?.toLongOrNull(); list().firstOrNull { it.id == id }?.copy(uri = uri) ?: x } }
     /** 사진에 적힌 자리를 읽어도 되는가 */
     fun placed(): Boolean = true
     /** 사진에 적힌 자리와 때. 적혀 있지 않으면 비어 있다 */
@@ -107,7 +110,7 @@ class DeviceShelf(private val context: Context) : PhotoShelf {
     private val seen = object : LruCache<Long, Bitmap>((Runtime.getRuntime().maxMemory() / 1024 / 10).toInt()) { override fun sizeOf(key: Long, value: Bitmap) = value.byteCount / 1024 }
     override suspend fun thumb(p: ShelfPhoto): Bitmap? = seen.get(p.id).takeIf { p.id != 0L } ?: withContext(Dispatchers.IO) {
         try {
-            val b = if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(p.uri, Size(320, 320), null) else uprightPhoto(context, p.uri, 320)
+            val b = (if (Build.VERSION.SDK_INT >= 29) try { context.contentResolver.loadThumbnail(p.uri, Size(320, 320), null) } catch (e: java.io.IOException) { if (p.id == 0L) null else throw e } else null) ?: uprightPhoto(context, p.uri, 320)
             if (p.id != 0L) seen.put(p.id, b); b
         } catch (e: CancellationException) { throw e } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
     }
@@ -180,3 +183,12 @@ class PhotoOrigins(context: Context) {
     fun same(copy: String, from: String) { of(from)?.let { prefs.edit().putString(copy, it).apply() } }
     fun of(copy: String): String? = prefs.getString(copy, null)
 }
+
+/** 넣은 그림의 표시([PhotoOrigins])가 가리키는 사진이 아직 이 기기에 있으면 그 번호 */
+suspend fun galleryId(c: Context, key: String?): Long? { val id = key?.substringBefore('-')?.toLongOrNull() ?: return null; val at = key.substringAfter('-').toLongOrNull()
+    return withContext(Dispatchers.IO) { try { c.contentResolver.query(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), arrayOf(MediaStore.Images.Media.DATE_ADDED), null, null, null)?.use { q -> id.takeIf { q.moveToFirst() && (at == null || q.getLong(0) == at) } } } catch (e: CancellationException) { throw e } catch (_: Exception) { null } } }
+/** 갤러리 앱에서 그 사진을 연다. 삼성 갤러리가 있으면 그것으로, 없으면 휴대폰이 고른 앱으로 연다. 읽을 권한은 여는 앱에만 잠깐 준다 */
+fun openGallery(c: Context, uri: Uri): Boolean { val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    for (p in listOf("com.sec.android.gallery3d", null)) try { c.startActivity(Intent(i).setPackage(p)); return true } catch (_: Exception) { }
+    return false }
+fun openGallery(c: Context, id: Long): Boolean = openGallery(c, ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id))

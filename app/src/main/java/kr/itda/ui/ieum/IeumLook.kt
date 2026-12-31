@@ -112,6 +112,7 @@ private fun Acts(i: IeumState, t: Thing) {
     if (i.lost(t)) return
     fun leave(x: Thing = t) { i.big = null; i.goTo(x) }
     if (i.pictured(t)) { val context = androidx.compose.ui.platform.LocalContext.current; val scope = androidx.compose.runtime.rememberCoroutineScope(); val model = kr.itda.ui.cal.LocalBooks.current?.model; Quiet("그림 복사", g = Glyph.COPY) { scope.launch { i.copyPicture(context, model, t) } } }
+    if (t.kind == ThingKind.PHOTO) t.ref?.let { r -> kr.itda.ui.home.CopyInGallery(r) { go -> Quiet("갤러리에서 보기", g = Glyph.PICTURE, onClick = go) } }
     when (t.kind) {
         ThingKind.TODO -> Quiet(if (i.done(t)) "다시 하기" else "끝냄", g = Glyph.OK) { i.check(t) }
         ThingKind.EVENT -> Quiet("일정 열기", g = Glyph.GO) { leave() }
