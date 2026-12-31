@@ -399,10 +399,10 @@ class Reader internal constructor(internal val root: NotesModel, internal val bo
 
     internal suspend fun read(page: Page): ReadText {
         texts[page.id]?.let { return it }
-        val rows = if (page.pdfId == null) emptyList() else withContext(book.renderer.textWorker) {
-            try { app.pageRows(page) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+        val text = if (page.pdfId == null) ReadText(emptyList()) else withContext(book.renderer.textWorker) {
+            ReadText(try { app.pageRows(page) } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }).byColumns(page.width, page.height)
         }
-        return ReadText(rows).byColumns(page.width, page.height).also { texts[page.id] = it }
+        return text.also { texts[page.id] = it }
     }
 
     private val split = HashMap<String, List<PaperBox>>()

@@ -1080,6 +1080,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
 
     internal suspend fun search(query: String, note: String? = null): List<SearchHit> =
         withContext(Dispatchers.IO) { store.find(query, note) }
+    /** 연 문서 안 찾기. 적어 둔 글자에서 찾아 이 말이 든 쪽만 펼쳐 보면 된다 */
+    internal suspend fun inBook(query: String, note: String): kr.ocrnote.data.InBook = withContext(Dispatchers.IO) { store.inBook(query, note) }
 
     // 공책 안 찾기 상태. 공책을 닫아도 검색어는 남겨 둔다.
     internal val finder = NoteFinder()

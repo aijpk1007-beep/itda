@@ -90,6 +90,16 @@ interface SearchDao {
         ORDER BY n.updatedAt DESC, s.noteId, p.position, s.y, s.id LIMIT 300""")
     fun byInitials(key: String, note: String?): List<SearchHit>
 
+    /** 한 문서에서 글자를 이미 적어 둔 쪽 */
+    @Query("SELECT DISTINCT pageId FROM SearchEntry WHERE noteId=:note AND kind='PDF' AND pageId IS NOT NULL") fun textPages(note: String): List<String>
+    /** 그 가운데 이 말이 든 쪽 */
+    @Query("SELECT DISTINCT pageId FROM SearchEntry WHERE noteId=:note AND kind='PDF' AND pageId IS NOT NULL AND norm LIKE '%' || :key || '%' ESCAPE '\\'") fun textPages(note: String, key: String): List<String>
+    @Query("""SELECT s.*, n.title AS title, p.position + 1 AS pageNumber FROM SearchEntry s
+        JOIN Note n ON n.id=s.noteId LEFT JOIN Page p ON p.id=s.pageId
+        WHERE s.noteId=:note AND s.kind='HAND' AND CASE WHEN :cho THEN s.cho ELSE s.norm END LIKE '%' || :key || '%' ESCAPE '\'
+        ORDER BY p.position, s.y, s.id""")
+    fun byHand(key: String, note: String, cho: Boolean): List<SearchHit>
+
     @Query("SELECT * FROM Tag ORDER BY position, name") fun tags(): Flow<List<Tag>>
     @Query("SELECT COUNT(*) FROM Tag WHERE id=:id") fun tagCount(id: String): Int
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun insertTag(tag: Tag)

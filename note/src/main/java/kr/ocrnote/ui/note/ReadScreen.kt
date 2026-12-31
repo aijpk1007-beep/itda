@@ -77,6 +77,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kr.itda.ui.BottomSheet
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
@@ -93,6 +94,7 @@ import kr.itda.ui.hold
 import kr.itda.ui.tap
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.ReadText
+import kr.ocrnote.core.note.nearFirst
 import kr.ocrnote.core.note.findMatch
 import kr.ocrnote.core.note.around
 import kr.ocrnote.data.Document
@@ -162,18 +164,22 @@ private fun search(r: Reader): Pair<List<Hit>, Boolean> {
         val sheets = book.document?.sheets.orEmpty()
         val top = sheets.flatMapIndexed { i, s -> (listOfNotNull(s.page.bookmark) + s.page.outline?.lines().orEmpty()).map { it.trim() }.distinct().filter { findMatch(it, q) != null }.map { Hit(i, emptyList(), it, HitKind.TITLE) } } +
             sheets.flatMapIndexed { i, s -> s.marks.filter { findMatch(it.memo, q) != null || findMatch(it.quote, q) != null }.map { Hit(i, it.boxes, if (findMatch(it.memo, q) != null) it.memo else it.quote, HitKind.MARK) } }
-        // 손글씨는 읽어 둔 것에서 찾는다
+        val found = java.util.TreeMap<Int, List<Hit>>(); var hand = emptyList<Hit>(); var shown = 0L
+        /** 찾은 것을 보인다. 보고 있던 결과는 자리가 밀려도 그대로 고른 채로 둔다 */
+        fun show() { val was = hits.getOrNull(r.hit); hits = top + found.values.flatten() + hand; if (was != null) r.hit = hits.indexOf(was); shown = android.os.SystemClock.uptimeMillis() }
+        suspend fun put(i: Int, t: ReadText) { val l = withContext(kotlinx.coroutines.Dispatchers.Default) { t.find(q).map { Hit(i, it.boxes, it.text, HitKind.TEXT) } }; if (l.isNotEmpty() || found.containsKey(i)) { found[i] = l; if (android.os.SystemClock.uptimeMillis() - shown > 150) show() } }
+        if (top.isNotEmpty()) show()
+        // 손글씨도, 적어 둔 글자도 목록에서 먼저 찾는다
+        val ready = id?.let { runCatching { book.inBook(q, it) }.onFailure { e -> if (e is kotlinx.coroutines.CancellationException) throw e }.getOrNull() }
         val pages = sheets.withIndex().associate { it.value.page.id to it.index }
-        val hand = id?.let { runCatching { book.search(q, it) }.getOrNull() }.orEmpty().filter { it.entry.kind == kr.ocrnote.data.SearchKind.HAND }.mapNotNull { h -> pages[h.entry.pageId]?.let { i -> Hit(i, listOf(PaperBox(h.entry.x, h.entry.y, h.entry.w, h.entry.h)), h.entry.text, HitKind.HAND) } }
-        val found = java.util.TreeMap<Int, List<Hit>>()
-        fun put(i: Int, t: ReadText) { val l = t.find(q).map { Hit(i, it.boxes, it.text, HitKind.TEXT) }; if (l.isNotEmpty() || found.containsKey(i)) { found[i] = l; hits = top + found.values.flatten() + hand } }
-        hits = top + hand
+        hand = ready?.hand.orEmpty().mapNotNull { h -> pages[h.entry.pageId]?.let { i -> Hit(i, listOf(PaperBox(h.entry.x, h.entry.y, h.entry.w, h.entry.h)), h.entry.text, HitKind.HAND) } }
+        if (hand.isNotEmpty()) show()
         // 찾는 동안 새로 읽은 쪽도 바로 더한다
-        launch { r.scan.fresh.collect { (page, rows) -> val i = sheets.indexOfFirst { it.page.id == page.id }; if (i >= 0) sheets[i].page.let { p -> put(i, ReadText(rows).byColumns(p.width, p.height)) } } }
-        for (i in 0..(book.document?.sheets?.lastIndex ?: -1)) {
-            val s = book.document?.sheets?.getOrNull(i) ?: break
-            put(i, r.read(s.page))
-        }
+        launch { r.scan.fresh.collect { (page, rows) -> val i = sheets.indexOfFirst { it.page.id == page.id }; if (i >= 0) sheets[i].page.let { p -> put(i, ReadText(rows).byColumns(p.width, p.height)); show() } } }
+        // 이 말이 든 쪽만 펼쳐 보고, 아직 적어 두지 않은 쪽은 그다음에 읽는다. 둘 다 보던 쪽 가까이부터다
+        val near = nearFirst(sheets.size, book.current.coerceIn(0, maxOf(0, sheets.lastIndex)))
+        for (i in near.filter { sheets[it].page.id in ready?.on.orEmpty() } + near.filter { sheets[it].page.id !in ready?.ready.orEmpty() }) put(i, r.read(sheets[i].page))
+        show()
         seeking = false
     }
     return hits to seeking

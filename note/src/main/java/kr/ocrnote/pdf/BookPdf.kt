@@ -69,6 +69,24 @@ internal fun PDDocument.bookPages(id: String, selected: Set<Int>?, progress: (In
     }.also { require(it.isNotEmpty()) }
 }
 
+/** 글자를 이어 읽는 동안 열어 두는 PDF 하나. 쪽마다 새로 열면 쪽수만큼 책을 폈다 덮는다. 잠깐 쓰지 않거나 [MOST]쪽을 읽었으면 닫아서 메모리를 돌려준다 */
+internal object TextBook {
+    private const val MOST = 48; private const val REST = 5000L
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var key: String? = null; private var pdf: PDDocument? = null; private var used = 0; private var closing: Job? = null
+    /** 지금까지 연 횟수. 시험에서 본다 */ @Volatile var opens = 0; private set
+
+    @Synchronized fun <T> read(c: Context, file: File, block: (PDDocument) -> T): T {
+        closing?.cancel(); val want = "${file.path} ${file.length()} ${file.lastModified()}"
+        if (key != want || used >= MOST) close()
+        val doc = pdf ?: c.openBookPdf(file).also { pdf = it; key = want; used = 0; opens++ }
+        used++
+        return try { block(doc) } catch (e: Throwable) { close(); throw e } finally { closing = scope.launch { delay(REST); rest(coroutineContext[Job]) } }
+    }
+    @Synchronized private fun rest(mine: Job?) { if (closing === mine) close() }
+    @Synchronized fun close() { runCatching { pdf?.close() }; pdf = null; key = null; used = 0 }
+}
+
 // Strip only the requested page. A separate dictionary keeps its parent tree intact.
 internal fun PDPage.characters(): List<PdfBox> {
     val result = mutableListOf<PdfBox>()
@@ -94,13 +112,13 @@ internal fun Context.cacheText(page: Page): Boolean {
     val index = checkNotNull(page.pdfPage)
     val target = File(filesDir, "pdfs/$id/$index.v2.boxes")
     if (target.exists()) return target.length() > 0
-    openBookPdf(pdfFile(filesDir, id)).use { pdf ->
+    return TextBook.read(this, pdfFile(filesDir, id)) { pdf ->
         val source = pdf.getPage(index)
         val crop = source.cropBox
         val chars = source.characters()
         val lines = pdfLines(chars)
         // A book can be deleted while PDFBox is reading the page.
-        if (!pdfFile(filesDir, id).exists()) return false
+        if (!pdfFile(filesDir, id).exists()) return@read false
         target.parentFile!!.mkdirs()
         val temp = File.createTempFile("boxes", null, target.parentFile)
         try {
@@ -127,7 +145,7 @@ internal fun Context.cacheText(page: Page): Boolean {
         } finally {
             temp.delete()
         }
-        return lines.isNotEmpty()
+        lines.isNotEmpty()
     }
 }
 

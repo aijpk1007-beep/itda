@@ -347,6 +347,7 @@ class NoteStore(private val db: NoteDatabase, private val filesDir: File,
         buildSet { while (c.moveToNext()) { val p = c.getString(0); (CoverShot.parse(p)?.path ?: p).let { add(it); if (it.startsWith("note-images/")) add("$it.original") } } } }
 
     fun find(query: String, note: String? = null): List<SearchHit> = search.find(query, note)
+    fun inBook(query: String, note: String): InBook = search.inBook(query, note)
 
     fun discardUnusedPdf(id: String) {
         if (!dao.referencesPdf(id)) {

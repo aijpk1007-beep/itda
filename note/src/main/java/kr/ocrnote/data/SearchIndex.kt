@@ -74,3 +74,11 @@ internal fun SearchDao.find(query: String, note: String? = null): List<SearchHit
     val like = likeEscape(key)
     return (if (isInitialQuery(query)) byInitials(like, note) else byText(like, note)).map { it.narrow(query) }
 }
+
+/** 한 문서 안 찾기. [ready]는 글자를 적어 둔 쪽, [on]은 그 가운데 이 말이 든 쪽, [hand]는 손글씨에서 찾은 곳이다 */
+class InBook(val ready: Set<String>, val on: Set<String>, val hand: List<SearchHit>)
+internal fun SearchDao.inBook(query: String, note: String): InBook {
+    val key = searchKey(query); if (key.isEmpty()) return InBook(emptySet(), emptySet(), emptyList())
+    val like = likeEscape(key)
+    return InBook(textPages(note).toHashSet(), textPages(note, like).toHashSet(), byHand(like, note, isInitialQuery(query)).map { it.narrow(query) })
+}
