@@ -153,7 +153,7 @@ fun ColumnScope.Album(s: CalState, x: Sheet.Album) { val v = LocalSights.current
     LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
     // 방금 채운 곳은 잠깐 흐리게 두었다가 하나씩 색이 돌아온다
     LaunchedEffect(pale) { if (pale.isNotEmpty()) { kotlinx.coroutines.delay(if (pale.size > 12) 60 else 220); pale = pale.drop(1) } }
-    fun back() { when { big != null -> big = null; finding -> { f?.stop(); finding = false }; form != null -> form = null; at != null && v.all.any { it.key == at } -> at = null; tour != null -> trip = null; trips && x.trip == null -> trips = false; x.back -> s.sheet = Sheet.Weather; else -> s.sheet = null } }
+    fun back() { when { big != null -> big = null; finding -> { if (f?.busy != null) f.stop(); finding = false }; form != null -> form = null; at != null && v.all.any { it.key == at } -> at = null; tour != null -> trip = null; trips && x.trip == null -> trips = false; x.back -> s.sheet = Sheet.Weather; else -> s.sheet = null } }
     BackHandler { back() }
     when {
         big != null && f != null -> PhotoBig(s, v, f, big!!, tour) { back() }
