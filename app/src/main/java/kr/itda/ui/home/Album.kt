@@ -82,6 +82,7 @@ import kr.itda.core.here
 import kr.itda.core.sunTimes
 import kr.itda.data.SightRow
 import kr.itda.data.Sights
+import kr.itda.data.Scenery
 import kr.itda.data.sightDir
 import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
@@ -107,9 +108,9 @@ val LocalSightPhotos = androidx.compose.runtime.compositionLocalOf<((Scene) -> U
 private val faces = object : LruCache<String, ImageBitmap>(24 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 }
 /** 명소의 낮 그림. 목록에는 작게 읽어 둔 것을 쓴다 */
 @Composable
-internal fun SightFace(x: Scene, modifier: Modifier, faint: Boolean = false) { val c = LocalContext.current; val key = x.file ?: x.key
+internal fun SightFace(x: Scene, modifier: Modifier, faint: Boolean = false) { val c = LocalContext.current; val key = x.file ?: "${x.key} ${Scenery.turn}"
     val b by produceState(faces[key], key) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-        (if (x.file != null) BitmapFactory.decodeFile(File(sightDir(c), x.file!!).path, o) else c.assets.open("scene/${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) })!!.asImageBitmap() }.getOrNull() }?.also { faces.put(key, it) } }
+        (if (x.file != null) BitmapFactory.decodeFile(File(sightDir(c), x.file!!).path, o) else Scenery.open(c, "${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) })!!.asImageBitmap() }.getOrNull() }?.also { faces.put(key, it) } }
     // 주인공은 오른쪽에 있다. 가본 곳이 되면 색이 천천히 돌아온다
     val full by androidx.compose.animation.core.animateFloatAsState(if (faint) 0f else 1f, androidx.compose.animation.core.tween(800), label = "color")
     b?.let { androidx.compose.foundation.Image(it, null, modifier.graphicsLayer { alpha = .5f + .5f * full }, BiasAlignment(1f, 0f), ContentScale.Crop, colorFilter = if (full < 1f) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(.15f + .85f * full) }) else null) } ?: Box(modifier.background(LocalPalette.current.s2)) }
@@ -121,6 +122,16 @@ internal fun AlbumRow(s: CalState) { val v = LocalSights.current ?: return; val 
         T("풍경첩", 17.sp, weight = FontWeight.Bold, lines = 1); T("${got.size}/$sum", 15.sp, Modifier.padding(start = 8.dp).weight(1f), p.mut, lines = 1)
         show.forEachIndexed { i, x -> Box(Modifier.offset(x = (14 * (show.lastIndex - i)).dp).size(46.dp, 34.dp).clip(RoundedCornerShape(10.dp)).background(p.bg).padding(2.dp)) { SightFace(x, Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))) } }
         Spacer(Modifier.size(10.dp)); Icon(Glyph.RIGHT, 18.dp, p.mut) } }
+
+/** 풍경 넣기: 저장해 둔 풍경 묶음을 골라 이 기기에 넣는다. [ask]면 아직 없는 그림이 있다고 알린다 */
+@Composable
+internal fun SceneryRow(ask: Boolean) { val p = LocalPalette.current; val c = LocalContext.current; val pick = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { Scenery.add(c, it) }
+    DisposableEffect(Unit) { onDispose { if (!Scenery.busy) Scenery.hush() } }; val say = Scenery.said
+    Column(Modifier.fillMaxWidth().padding(top = if (ask) 10.dp else 22.dp, bottom = if (ask) 12.dp else 0.dp).clip(RoundedCornerShape(18.dp)).background(p.calB).padding(16.dp, 12.dp)) {
+        T(if (Scenery.busy) "풍경을 넣고 있어요 ${(Scenery.done * 100).toInt()}%" else if (ask) "아직 그림이 없는 곳이 있어요" else "풍경 묶음", 16.sp, weight = FontWeight.Bold)
+        T(say.ifEmpty { if (ask) "풍경 묶음 파일을 고르면 그림이 이 기기에 들어와요. 한 번만 넣으면 앱을 새로 받아도 남아요." else "새 지역의 묶음 파일을 받으면 여기에서 넣어요." }, 14.sp, Modifier.padding(top = 3.dp), if (say.isEmpty()) p.mut else p.ink)
+        if (Scenery.busy) Box(Modifier.fillMaxWidth().padding(top = 10.dp).height(7.dp).clip(CircleShape).background(p.bg)) { Box(Modifier.fillMaxWidth(Scenery.done.coerceIn(0f, 1f)).fillMaxHeight().clip(CircleShape).background(p.cal)) }
+        else Row(Modifier.padding(top = 10.dp)) { Big("풍경 넣기", Glyph.PICTURE, ask) { pick.launch(arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream")) } } } }
 
 /** Home이 명소 가까이에서 열렸을 때 한 번만 묻는다. 알림은 보내지 않는다 */
 @Composable
@@ -176,7 +187,7 @@ private fun ColumnScope.Book(s: CalState, v: Sights, back: (() -> Unit)?, scroll
     val list = all.filter { when (sift) { Sift.ALL -> true; Sift.BEEN -> v.counts(it.key); Sift.WANT -> v[it.key].want } }
     Top("풍경첩", back) { Box(Modifier.heightIn(min = 44.dp).tap { onBroad(!broad) }.padding(horizontal = 8.dp), Alignment.Center) { T(if (broad) "작게" else "넓게", 14.sp, color = p.mut, lines = 1) }; Box(Modifier.heightIn(min = 44.dp).tap("내 명소 추가", onClick = add).padding(start = 8.dp), Alignment.Center) { T("+ 추가", 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) } }
     Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(bottom = 20.dp)) {
-        head(); Chips((regions + OWN).map { it to it }, now) { onTab(it) }
+        head(); val bare = v.all.any { !v.pictured(it) }; if (bare) SceneryRow(true); Chips((regions + OWN).map { it to it }, now) { onTab(it) }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp)) { T("가본 곳 $got", 14.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); T("모두 $sum", 14.sp, color = p.mut, lines = 1) }
         Box(Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 12.dp).height(7.dp).clip(CircleShape).background(p.calB)) { if (got > 0) Box(Modifier.fillMaxWidth(got / sum.toFloat()).fillMaxHeight().clip(CircleShape).background(p.cal)) }
         Chips(Sift.entries.map { it to it.label }, sift, onSift)
@@ -188,6 +199,7 @@ private fun ColumnScope.Book(s: CalState, v: Sights, back: (() -> Unit)?, scroll
                         if (v.counts(x.key)) Mark(Glyph.OK, p.cal, Color.White) else if (k.want) Mark(Glyph.STAR, Color.White, Color(0xFFC98A12)) }
                     T(x.name, 15.sp, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold, lines = 1); T(if (x.file != null) x.area.ifEmpty { "자리 없음" } else x.area.substringAfter(' '), 13.sp, color = p.mut, lines = 1) } } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
+        if (!bare) SceneryRow(false)
     } }
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Mark(g: Glyph, back: Color, c: Color) = Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(26.dp).clip(CircleShape).background(back).border(2.dp, Color.White, CircleShape), Alignment.Center) { Icon(g, 14.dp, c) }
@@ -199,15 +211,16 @@ internal fun <X> Chips(l: List<Pair<X, String>>, now: X, pick: (X) -> Unit) { va
 @Composable
 private fun Look(x: Scene, day: LocalDate, hour: Hour, modifier: Modifier) { val c = LocalContext.current; val clock = wxClock(true)
     BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(3f).clip(RoundedCornerShape(20.dp)).background(LocalPalette.current.s2).semantics { contentDescription = "${x.name} ${hour.label} 풍경" }) { val w = constraints.maxWidth; val h = constraints.maxHeight
-        val b by produceState<Baked?>(null, x, day, hour, w) { val lat = x.lat ?: 35.18; val lon = x.lon ?: 129.08; val at = when (hour) { Hour.DAY -> day.atTime(12, 30); Hour.DUSK -> day.atStartOfDay().plusMinutes(sunTimes(day, lat, lon).second - 6L); Hour.NIGHT -> LocalDateTime.of(day, java.time.LocalTime.of(20, 40)) }
+        val b by produceState<Baked?>(null, x, day, hour, w, Scenery.turn) { val lat = x.lat ?: 35.18; val lon = x.lon ?: 129.08; val at = when (hour) { Hour.DAY -> day.atTime(12, 30); Hour.DUSK -> day.atStartOfDay().plusMinutes(sunTimes(day, lat, lon).second - 6L); Hour.NIGHT -> LocalDateTime.of(day, java.time.LocalTime.of(20, 40)) }
             value = withContext(Dispatchers.Default) { bake(c, x, heavens(at, lat, lon), Veil.CLEAR, w, h, 1f, false, hour = at.hour) } }
-        b?.let { k -> Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) { drawImage(k.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(k, clock?.value ?: 0f, true) } } } }
+        b?.let { k -> Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) { drawImage(k.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(k, clock?.value ?: 0f, true) } } ?: if (!LocalSights.current!!.pictured(x)) T("이 기기에 아직 그림이 없어요", 14.sp, Modifier.align(Alignment.Center), LocalPalette.current.mut) else Unit } }
 
 @Composable
 private fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> Unit, big: (List<Long>, Int) -> Unit, tour: (String) -> Unit, edit: (String) -> Unit) { val f = LocalFinder.current; val put = LocalSightPhotos.current; val went = v.visits(x.key); val p = LocalPalette.current; val r = v[x.key]; val pinned = s.prefs.hung == x.key
     var hour by remember(x.key) { mutableStateOf(Hour.DAY) }; var dating by remember(x.key) { mutableStateOf<YearMonth?>(null) }
     Top(x.name, back); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
         T(x.area.ifEmpty { "자리는 적지 않았어요" } + if (r.been && went.any { it.count > 0 }) " · ${went.size}번 다녀옴 · 사진 ${went.sumOf { it.count }}장" else "", 15.sp, Modifier.padding(bottom = 10.dp), p.mut); Look(x, s.today, hour, Modifier); Segments(Hour.entries.map { it to it.label }, hour, Modifier.fillMaxWidth().padding(top = 10.dp), true) { hour = it }
+        if (!v.pictured(x)) SceneryRow(true)
         Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { Big("가본 곳", Glyph.OK, r.been) { dating = null; if (r.been) { val n = went.count { it.count > 0 }; val undo = v.leave(x.key); went.forEach { f?.refuse(x.key, it.day) }; if (n > 0) s.notice = Notice("다녀온 날 ${n}번을 함께 뺐어요", undo = undo) } else v.visit(x.key) }; Big("가고 싶은 곳", Glyph.STAR, r.want) { v.want(x.key) } }
         Row(Modifier.padding(top = 8.dp)) { Big(if (pinned) "Home에서 내리기" else "Home에 걸어 두기", Glyph.HOUSE, pinned) { s.set(s.prefs.copy(hung = if (pinned) "" else x.key)) } }
         if (pinned) Help("Home의 풍경만 이 그림이에요. 온도와 날씨는 보는 동네 그대로예요.")

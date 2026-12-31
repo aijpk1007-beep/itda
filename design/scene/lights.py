@@ -3,7 +3,8 @@
 import sys, pathlib, colorsys, multiprocessing, zlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-here = pathlib.Path(__file__).parent; out = here / '../../app/src/main/assets/scene'; W, H = 1500, 500
+here = pathlib.Path(__file__).parent; out = here / 'pic'; app = here / '../../app/src/main/assets/scene'; W, H = 1500, 500
+REV = 72  # 명소 목록의 판. 그림이나 자리를 고쳐 다시 만들 때 그 앱의 버전으로 올린다. 풍경 묶음의 판이 앱보다 크면 묶음의 것을 쓴다
 rows = [l.rstrip('\n').split('|') for l in open(here / 'scenes.txt') if l.strip()]
 spec, key = {}, None
 for l in open(here / 'lights.txt'):
@@ -127,4 +128,4 @@ def along(path, n):
     s = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]) * 3, np.diff(p[:, 1])))]; at = np.linspace(0, s[-1], n); return [(float(np.interp(v, s, p[:, 0])), float(np.interp(v, s, p[:, 1]))) for v in at]
 if __name__ == '__main__':
     with multiprocessing.Pool(4) as p: done = p.map(one, [r for r in rows if r[0][0] != '!'])
-    (out / 'index.txt').write_text('!이름|동네|땅|물|창문|자리|등@등대|이름|물인 자리(세로 50줄, 줄마다 가로 20~67칸)\n' + '\n'.join('|'.join(r) for r in done) + '\n')
+    (app / 'index.txt').write_text(f'!이름|동네|땅|물|창문|자리|등@등대|이름|물인 자리(세로 50줄, 줄마다 가로 20~67칸)|판 {REV}\n' + '\n'.join('|'.join(r) for r in done) + '\n')

@@ -357,3 +357,7 @@ u_ganjeol
 b .764,.132
 w_mukho
 b .69,.185
+n_hamel
+b .573,.275
+n_odongdo
+b .85,.15

@@ -54,7 +54,7 @@ import kr.itda.core.heavens
 /*
  * 동네 풍경. 맑은 낮 그림 한 장에 지금의 하늘빛, 해와 달, 구름, 불빛을 입힌다.
  * 1분에 한 번 바탕을 구워 두고(bake), 물결과 별처럼 움직이는 것만 매번 그린다.
- * 그림과 자리는 assets/scene, 만드는 법은 design/scene에 있다. 그림은 가로 3, 세로 1이고 자리는 0에서 1로 센다.
+ * 그림은 풍경 묶음([kr.itda.data.Scenery])에서 오고 자리는 assets/scene, 만드는 법은 design/scene에 있다. 그림은 가로 3, 세로 1이고 자리는 0에서 1로 센다.
  */
 
 /** 하늘의 모양: 갬, 구름, 비, 눈, 안개 */
@@ -65,11 +65,11 @@ internal val SKY_SAYS = setOf("쨍한 빛살", "빛 번짐", "초승달과 별",
 
 private class Shot(val key: String, val pic: Bitmap, /** 땅과 물이 있는 곳 */ val land: Bitmap, /** 밤에 비추는 빛. 검은 바탕이다 */ val glow: Bitmap?, /** 따로 받은 밤 그림. 낮과 구도가 같다 */ val dark: Bitmap? = null)
 @Volatile private var held: Shot? = null
-private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file ?: s.key) } ?: runCatching {
-    fun read(n: String) = c.assets.open("scene/$n").use { BitmapFactory.decodeStream(it)!! }
+private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file ?: "${s.key} ${kr.itda.data.Scenery.turn}") } ?: runCatching {
+    fun read(n: String) = kr.itda.data.Scenery.open(c, n).use { BitmapFactory.decodeStream(it)!! }
     fun alpha(m: Bitmap) = Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ALPHA_8).also { a -> val b = m.extractAlpha(); Canvas(a).drawBitmap(b, 0f, 0f, null) }
     val f = s.file?.let { java.io.File(kr.itda.data.sightDir(c), it) }
-    if (f == null) Shot(s.key, read("${s.key}.webp"), alpha(read("${s.key}_m.webp")), read("${s.key}_l.webp"), runCatching { read("${s.key}_n.webp") }.getOrNull())
+    if (f == null) Shot("${s.key} ${kr.itda.data.Scenery.turn}", read("${s.key}.webp"), alpha(read("${s.key}_m.webp")), read("${s.key}_l.webp"), runCatching { read("${s.key}_n.webp") }.getOrNull())
     // 내가 넣은 사진은 하늘과 땅을 나누지 못했으면 모두 땅으로 본다. 그때는 전체의 빛깔만 바뀐다
     else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(s.file!!, pic, kr.itda.data.landOf(pic).first, null) } }.getOrNull()?.also { held = it }
 

@@ -3,7 +3,7 @@
 import sys, pathlib, multiprocessing
 import numpy as np, cv2
 from PIL import Image
-here = pathlib.Path(__file__).parent; out = here / '../../app/src/main/assets/scene'; W, H = 1500, 500
+here = pathlib.Path(__file__).parent; out = here / 'pic'; W, H = 1500, 500
 def lines(im):
     """밝기와 상관없이 윤곽만 남긴다"""
     g = np.log(cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_RGB2GRAY), (0, 0), 1.5).astype(np.float32) + 12); e = np.hypot(cv2.Sobel(g, 5, 1, 0), cv2.Sobel(g, 5, 0, 1)); return np.minimum(e, np.percentile(e, 97)).astype(np.float32)

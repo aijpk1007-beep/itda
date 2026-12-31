@@ -59,6 +59,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], qualifiers = "ko-rKR-w390dp-h844dp-port-420dpi", application = Application::class)
 class TripScreenTest {
     @get:Rule val c = createAndroidComposeRule<ComponentActivity>()
+    @org.junit.Before fun `그림을 둔다`() = pictures(c.activity)
     private val today = LocalDate.of(2026, 12, 21)
     /** 만든 사진첩. 사진마다 자리와 때를 정한다 */
     private inner class Roll : PhotoShelf {

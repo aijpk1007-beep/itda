@@ -37,7 +37,7 @@ fun ColumnScope.ResetSheet(s: CalState, backup: () -> Unit) { var part by rememb
             Next("비우기", Glyph.TRASH) { f!!.reset(v!!) { undo -> s.sheet = null; s.notice = Notice("찾은 기록을 비웠어요", undo = undo) } } }
         Part.ALL -> { var sure by remember { mutableStateOf(false) }; val on = LocalSync.current?.on == true
             Title("앱을 처음부터 다시 쓸까요?"); Help("일정, 할 일, 메모, 근무, 노트, 문서, 이음, 풍경첩, 설정이 이 기기에서 모두 지워져요. 휴지통에도 남지 않고 되돌릴 수 없어요. 앱이 꺼지고, 다시 열면 처음 설치한 모습이에요.")
-            Help("갤러리의 사진, 휴대폰에 저장한 백업 파일은 그대로 남아요.")
+            Help("갤러리의 사진, 휴대폰에 저장한 백업 파일은 그대로 남아요. 풍경 그림은 지워지니 풍경 묶음을 다시 넣어 주세요.")
             if (on) Help("동기화를 켜 두셨어요. 드라이브와 다른 기기의 자료는 지워지지 않아서, 다시 동기화를 켜면 돌아와요. 드라이브까지 비우려면 먼저 동기화에서 드라이브의 자료를 지우세요.")
             Next("먼저 백업하기", Glyph.RIGHT, backup); if (on) Next("동기화 열기") { s.sheet = Sheet.Sync }; Next("그대로 두기", Glyph.LEFT) { part = Part.PICK }
             Flip("모두 지워지는 것을 알고 있어요", sure) { sure = it }; Spacer(Modifier.height(8.dp))

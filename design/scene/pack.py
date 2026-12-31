@@ -1,0 +1,18 @@
+"""풍경 묶음을 만든다: python3 pack.py <받을 폴더>  lights.py 다음에 돌린다.
+앱의 `풍경 넣기`가 읽는 zip이다: pack.txt(꼴, 이름, 판), index.txt와 where.txt(그 묶음의 명소), 명소마다 <이름>.webp와 _n, _m, _l.
+한 번 나눠 준 묶음의 이름(id)은 바꾸지 않는다. 새 지역은 PACKS에 한 줄을 더하면 되고, 그때 앱을 새로 만들지 않아도 된다."""
+import sys, pathlib, zipfile
+here = pathlib.Path(__file__).parent; app = here / '../../app/src/main/assets/scene'; to = pathlib.Path(sys.argv[1])
+# id, 파일 이름, 지역(동네의 첫 낱말)
+PACKS = [('first', '잇다 풍경 1 부산 서울 제주 경상 강원', {'부산', '서울', '제주', '경남', '경북', '대구', '울산', '강원'}), ('jeonnam', '잇다 풍경 2 전남', {'전남광주'})]
+head, *rows = (app / 'index.txt').read_text().splitlines(); note, *spots = (app / 'where.txt').read_text().splitlines(); rev = head.rsplit('판 ', 1)[1]; seen = set()
+for id_, name, areas in PACKS:
+    mine = [r for r in rows if r.split('|')[1].split()[0] in areas and r.split('|')[0] != 'busan']; keys = [r.split('|')[0] for r in mine]; seen |= set(keys); f = to / f'{name}.zip'
+    with zipfile.ZipFile(f, 'w', zipfile.ZIP_STORED) as z:
+        put = lambda n, b, how=zipfile.ZIP_DEFLATED: z.writestr(zipfile.ZipInfo(n, (2027, 1, 1, 0, 0, 0)), b, how)
+        put('pack.txt', f'itda-scenery 1\nid {id_}\nname {name}\nrev {rev}\n'); put('index.txt', '\n'.join([head, *mine]) + '\n'); put('where.txt', '\n'.join([note, *(s for s in spots if s.split('|')[0] in set(keys))]) + '\n')
+        for k in keys:
+            for t in ('', '_n', '_m', '_l'):
+                if (p := here / 'pic' / f'{k}{t}.webp').exists(): put(p.name, p.read_bytes(), zipfile.ZIP_STORED)
+    print(f.name, len(keys), '곳', round(f.stat().st_size / 1e6, 1), 'MB')
+left = [r.split('|')[0] for r in rows if r.split('|')[0] not in seen and not r.startswith('busan|')]; print('묶음에 없는 명소', left) if left else None
