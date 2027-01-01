@@ -53,7 +53,7 @@ class SceneTest {
         val jeju = towns.filter { it.area.startsWith("제주 ") }.map { it.area }.toSet(); assertEquals(setOf("제주 제주시", "제주 서귀포시"), jeju); for (a in jeju) assertEquals(a, 12, scenes.count { it.area == a }); assertEquals(setOf("j_manjang", "j_aqua", "b_seongryu", "w_hwanseon", "w_daegeum"), scenes.filter { it.inside }.map { it.key }.toSet())
         val gn = towns.filter { it.area.startsWith("경남 ") }.map { it.area }.toSet(); assertEquals(22, gn.size); for (a in gn) assertTrue(a, scenes.any { it.area == a }); assertEquals(50, scenes.count { it.region == "경남" }); assertTrue(scenes.filter { it.region == "경남" }.all { it.area in gn })
         val gb = towns.filter { it.area.startsWith("경북 ") }.map { it.area }.toSet(); assertEquals(23, gb.size); for (a in gb) assertTrue(a, scenes.any { it.area == a }); assertEquals(60, scenes.count { it.region == "경북" }); assertTrue(scenes.filter { it.region == "경북" }.all { it.area in gb })
-        for ((r, gus, n) in listOf(Triple("대구", 9, 22), Triple("울산", 5, 16), Triple("강원", 18, 56), Triple("전남광주", 22, 76))) { val t = towns.filter { it.area.startsWith("$r ") && !it.area.endsWith("구") || r != "전남광주" && it.area.startsWith("$r ") }.map { it.area }.toSet(); assertEquals(gus, t.size); for (a in t) assertTrue(a, scenes.any { it.area == a }); assertEquals(n, scenes.count { it.region == r }); assertTrue(scenes.filter { it.region == r }.all { it.area in t }) }
+        for ((r, gus, n) in listOf(Triple("대구", 9, 22), Triple("울산", 5, 16), Triple("강원", 18, 56), Triple("전남광주", 27, 90), Triple("전북", 15, 50))) { val t = towns.filter { it.area.startsWith("$r ") }.map { it.area }.toSet(); assertEquals(gus, t.size); for (a in t) assertTrue(a, scenes.any { it.area == a }); assertEquals(n, scenes.count { it.region == r }); assertTrue(scenes.filter { it.region == r }.all { it.area in t }) }
         // 모든 명소에 밤 그림이 있다. 없는 그림을 더하면 앱이 그리는 불이라도 있어야 한다
         val dark = PICS.list()!!.filter { it.endsWith("_n.webp") }.map { it.removeSuffix("_n.webp") }.toSet(); assertEquals(scenes.map { it.key }.toSet(), dark)
         assertEquals(emptySet<String>(), scenes.filter { it.key !in dark && it.lights.isEmpty() && it.lamps.isEmpty() && kr.itda.data.Scenery.open(c.activity, "${it.key}_l.webp").use { f -> android.graphics.BitmapFactory.decodeStream(f)!! }.let { b -> (0 until b.width step 10).all { x -> (0 until b.height step 5).all { y -> b.getPixel(x, y) and 0xFFFFFF == 0 } } } }.map { it.key }.toSet()) }
@@ -119,7 +119,7 @@ class SceneTest {
     @Test fun `대구와 울산의 밤 2`() = daegu(1, 3)
     @Test fun `대구와 울산의 밤 3`() = daegu(2, 3)
     @Test fun `대구와 울산의 밤 4`() = daegu(3, 3)
-    private fun jeonnam(n: Int, t: Int, v: Veil = Veil.CLEAR) = sheet("sc-jn$n", false, scenes.filter { it.region == "전남광주" }.chunked(10)[n].map { Triple(it, times[t], v) }, 2)
+    private fun jeonnam(n: Int, t: Int, v: Veil = Veil.CLEAR) = sheet("sc-jn$n", false, scenes.filter { it.key.startsWith("n_") }.chunked(10)[n].map { Triple(it, times[t], v) }, 2)
     @Test fun `전남의 밤 하나`() = jeonnam(0, 3)
     @Test fun `전남의 노을 둘`() = jeonnam(1, 2)
     @Test fun `전남의 밤 셋`() = jeonnam(2, 3)
@@ -128,6 +128,14 @@ class SceneTest {
     @Test fun `전남의 노을 여섯`() = jeonnam(5, 2)
     @Test fun `전남의 밤 일곱`() = jeonnam(6, 3)
     @Test fun `전남의 밤 여덟`() = jeonnam(7, 3)
+    private fun jeonbuk(n: Int, t: Int) = sheet("sc-jb$n", false, scenes.filter { it.key.startsWith("p_") || it.key.startsWith("q_") }.chunked(10)[n].map { Triple(it, times[t], Veil.CLEAR) }, 2)
+    @Test fun `전북과 광주의 밤 하나`() = jeonbuk(0, 3)
+    @Test fun `전북과 광주의 노을 둘`() = jeonbuk(1, 2)
+    @Test fun `전북과 광주의 밤 셋`() = jeonbuk(2, 3)
+    @Test fun `전북과 광주의 밤 넷`() = jeonbuk(3, 3)
+    @Test fun `전북과 광주의 노을 다섯`() = jeonbuk(4, 2)
+    @Test fun `전북과 광주의 밤 여섯`() = jeonbuk(5, 3)
+    @Test fun `전북과 광주의 낮 일곱`() = jeonbuk(6, 0)
     /** 하늘이 없는 곳은 비가 와도 맑은 날과 똑같다 */
     @Test fun `실내에는 날씨가 들지 않는다`() { for (s in scenes.filter { it.inside }) { fun at(v: Veil, h: Int) = bake(c.activity, s, sky(h), v, 300, 100, 1f, false)!!.base.asAndroidBitmap()
         assertTrue(s.key, at(Veil.RAIN, 12).sameAs(at(Veil.CLEAR, 12))); assertFalse(s.key, at(Veil.CLEAR, 21).sameAs(at(Veil.CLEAR, 12))) } }

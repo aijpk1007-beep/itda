@@ -3,11 +3,12 @@
 한 번 나눠 준 묶음의 이름(id)은 바꾸지 않는다. 새 지역은 PACKS에 한 줄을 더하면 되고, 그때 앱을 새로 만들지 않아도 된다."""
 import sys, pathlib, zipfile
 here = pathlib.Path(__file__).parent; app = here / '../../app/src/main/assets/scene'; to = pathlib.Path(sys.argv[1])
-# id, 파일 이름, 지역(동네의 첫 낱말)
-PACKS = [('first', '잇다 풍경 1 부산 서울 제주 경상 강원', {'부산', '서울', '제주', '경남', '경북', '대구', '울산', '강원'}), ('jeonnam', '잇다 풍경 2 전남', {'전남광주'})]
+# id, 파일 이름, 명소 이름의 앞머리(''는 앞머리가 없는 부산과 양산)
+PACKS = [('first', '잇다 풍경 1 부산 서울 제주 경상 강원', {'', 's_', 'j_', 'g_', 'b_', 'd_', 'u_', 'w_'}), ('jeonnam', '잇다 풍경 2 전남', {'n_'}), ('jeonbuk', '잇다 풍경 3 전북', {'p_'}), ('gwangju', '잇다 풍경 4 광주', {'q_'})]
+part = lambda r: r[:2] if r[1] == '_' else ''
 head, *rows = (app / 'index.txt').read_text().splitlines(); note, *spots = (app / 'where.txt').read_text().splitlines(); rev = head.rsplit('판 ', 1)[1]; seen = set()
-for id_, name, areas in PACKS:
-    mine = [r for r in rows if r.split('|')[1].split()[0] in areas and r.split('|')[0] != 'busan']; keys = [r.split('|')[0] for r in mine]; seen |= set(keys); f = to / f'{name}.zip'
+for id_, name, heads in PACKS:
+    mine = [r for r in rows if part(r) in heads and r.split('|')[0] != 'busan']; keys = [r.split('|')[0] for r in mine]; seen |= set(keys); f = to / f'{name}.zip'
     with zipfile.ZipFile(f, 'w', zipfile.ZIP_STORED) as z:
         put = lambda n, b, how=zipfile.ZIP_DEFLATED: z.writestr(zipfile.ZipInfo(n, (2027, 1, 1, 0, 0, 0)), b, how)
         put('pack.txt', f'itda-scenery 1\nid {id_}\nname {name}\nrev {rev}\n'); put('index.txt', '\n'.join([head, *mine]) + '\n'); put('where.txt', '\n'.join([note, *(s for s in spots if s.split('|')[0] in set(keys))]) + '\n')

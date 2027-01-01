@@ -361,3 +361,5 @@ n_hamel
 b .573,.275
 n_odongdo
 b .85,.15
+p_gyeokpo
+b .728,.27
