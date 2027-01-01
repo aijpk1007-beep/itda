@@ -116,7 +116,7 @@ import kr.ocrnote.ui.note.sentences
 @Composable
 fun SourceIcon(x: Source, size: androidx.compose.ui.unit.Dp, on: Boolean = false) {
     val p = LocalPalette.current; val shape = RoundedCornerShape(11.dp)
-    val (c, b, g) = when (x) { Source.CAL -> Triple(p.cal, p.calB, null); Source.NOTE -> Triple(p.note, p.noteB, null); Source.VIEW -> Triple(p.view, p.viewB, null); Source.PHOTO -> Triple(p.home, p.homeB, Glyph.PICTURE); Source.NET -> Triple(p.tabs[4], p.tabsB[4], Glyph.WEB); Source.WRITE -> Triple(p.slipMut, p.slip, Glyph.MEMO); Source.BOX -> Triple(p.sun, p.sunB, Glyph.TRAY) }
+    val (c, b, g) = when (x) { Source.CAL -> Triple(p.cal, p.calB, null); Source.NOTE -> Triple(p.note, p.noteB, null); Source.VIEW -> Triple(p.view, p.viewB, null); Source.PHOTO -> Triple(p.home, p.homeB, Glyph.PICTURE); Source.NET -> Triple(p.tabs[4], p.tabsB[4], Glyph.WEB); Source.WRITE -> Triple(p.slipMut, p.slip, Glyph.MEMO); Source.BOX -> Triple(p.sun, p.sunB, Glyph.TRAY); Source.SIGHT -> Triple(p.cal, p.calB, Glyph.PIN) }
     Box(Modifier.size(size).clip(shape).background(b).then(if (on) Modifier.border(2.dp, c, shape) else Modifier).padding(if (g == null) 5.dp else 0.dp), Alignment.Center) { if (g == null) TabIcon(when (x) { Source.CAL -> 1; Source.NOTE -> 2; else -> 3 }) else Icon(g, size * .56f, c) }
 }
 
@@ -200,10 +200,10 @@ fun IeumPanel(i: IeumState, wide: Boolean, modifier: Modifier, photos: () -> Uni
         // 휴대폰의 손잡이. 밀어 올리면 화면 가득, 내리면 절반, 더 내리면 닫힌다
         else if (!wide) Yield(i, 0) { Box(Modifier.fillMaxWidth().height(24.dp).then(grip).tap(if (large) "패널 줄이기" else "패널 키우기") { i.full = !large; i.tall = false }.semantics { contentDescription = if (large) "패널 줄이기" else "패널 키우기" }, Alignment.Center) { Box(Modifier.size(44.dp, 5.dp).clip(CircleShape).background(p.mut.copy(alpha = .45f))) } }
         else if (!folded) Yield(i, 0) { Column { rail(); Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) } }
-        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal", if (i.full && wide) 1100.dp else 720.dp) { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> androidx.compose.runtime.CompositionLocalProvider(LocalBig provides big) { IeumWeb(i, wide) }; Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.PHOTO -> {} } }
+        Box(Modifier.weight(1f).fillMaxWidth()) { when (src) { Source.CAL -> Scrolled("cal", if (i.full && wide) 1100.dp else 720.dp) { Days(i, wide) }; Source.NOTE -> Books(i, wide, false); Source.VIEW -> Books(i, wide, true); Source.NET -> androidx.compose.runtime.CompositionLocalProvider(LocalBig provides big) { IeumWeb(i, wide) }; Source.WRITE -> Scrolled("write") { Write(i, wide) }; Source.BOX -> Scrolled("box") { Box1(i, wide) }; Source.SIGHT -> Scrolled("sight") { SightSource(i, wide) }; Source.PHOTO -> {} } }
         if (i.pick.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp).background(p.bg).padding(horizontal = 12.dp, vertical = 7.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 17.dp, box = 42.dp) { i.pick = emptyList() }; Spacer(Modifier.weight(1f))
-            if (i.pick.size > 1) Quiet("그룹으로 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { i.place(i.pick) }
+            if (i.pick.size > 1) Quiet("그룹으로 놓기", soft = true) { i.place(i.pick, group = groupName(i)) }; Go(null, "놓기") { if (i.trip != null && i.tour == Tour.PLAN && i.pick.all { it.kind == ThingKind.SIGHT && it.page == 0 }) { val by = i.sights?.all.orEmpty().associateBy { it.key }; i.plan(i.pick.mapNotNull { by[it.ref] }, i.planned().let { l -> l.indices.minByOrNull { l[it].size } ?: 0 }); i.pick = emptyList() } else i.place(i.pick) }
         }
         if (!wide && !folded && !solo) Yield(i, 2) { Column { Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)); rail() } }
     }
@@ -220,7 +220,7 @@ internal fun Say(t: String) = T(t, 13.sp, Modifier.padding(vertical = 8.dp), Loc
 internal fun ThingRow(i: IeumState, t: Thing, wide: Boolean) {
     val p = LocalPalette.current; val on = i.pick.any { it.id == t.id }; val shape = RoundedCornerShape(13.dp); val title = i.title(t)
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).heightIn(min = 54.dp).clip(shape).background(if (t.kind == ThingKind.MEMO) p.slip else if (t.kind == ThingKind.EVENT) p.calB else p.sf).border(if (on) 2.5.dp else 1.dp, if (on) p.tabs[4] else p.ln, shape).carry(i, t.id, wide, { i.with(t) }, title) { i.flip(t) }.semantics { selected = on }.padding(horizontal = 13.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        if (t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP) FilePicture(t, Modifier.size(56.dp, 44.dp).clip(RoundedCornerShape(8.dp))) else if (t.kind == ThingKind.QUOTE) Box(Modifier.size(5.dp, 34.dp).clip(CircleShape).background(if (t.color != 0) Color(t.color) else p.view)) else if (t.kind != ThingKind.MEMO) glyph(t, i.done(t))?.let { Icon(it, 19.dp, tint(t)) }
+        if (t.kind == ThingKind.PHOTO || t.kind == ThingKind.CLIP) FilePicture(t, Modifier.size(56.dp, 44.dp).clip(RoundedCornerShape(8.dp))) else if (t.kind == ThingKind.SIGHT) i.sights?.all?.firstOrNull { it.key == t.ref }?.let { kr.itda.ui.home.SightFace(it, Modifier.size(66.dp, 42.dp).clip(RoundedCornerShape(8.dp)), !i.sights!![it.key].been) } ?: Unit else if (t.kind == ThingKind.QUOTE) Box(Modifier.size(5.dp, 34.dp).clip(CircleShape).background(if (t.color != 0) Color(t.color) else p.view)) else if (t.kind != ThingKind.MEMO) glyph(t, i.done(t))?.let { Icon(it, 19.dp, tint(t)) }
         Column(Modifier.weight(1f)) { if (t.kind == ThingKind.MEMO) HandText(title, 22.sp, lines = 2) else T(title.ifBlank { t.from.ifBlank { "사진" } }, 15.sp, weight = FontWeight.Medium, lines = 3, strike = i.done(t)); i.sub(t).takeIf { it.isNotEmpty() }?.let { T(it, 12.sp, color = p.mut, lines = 1) } }
         if (t.id in i.pan.spots) T("판에 있음", 12.sp, color = p.tabs[4], lines = 1)
     }

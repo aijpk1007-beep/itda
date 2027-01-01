@@ -68,8 +68,10 @@ import kr.ocrnote.ui.note.BoardPen
 enum class Hand(val label: String) { MOVE("손"), LASSO("올가미"), PEN("펜") }
 /** 판 위에 뜨는 창: 정렬, 도구 줄 고치기, 카드 찾기 */
 enum class Aid { SORT, TOOLS, FIND }
+/** 여행판의 세 쪽 */
+enum class Tour(val label: String) { PAST("지난 여행 지도"), PLAN("계획판"), MEMORY("추억판") }
 /** 가져올 곳 */
-enum class Source(val label: String) { CAL("달력"), WRITE("메모"), PHOTO("사진"), NOTE("노트"), VIEW("문서"), NET("인터넷"), BOX("모은 것") }
+enum class Source(val label: String) { CAL("달력"), WRITE("메모"), PHOTO("사진"), NOTE("노트"), VIEW("문서"), NET("인터넷"), SIGHT("명소"), BOX("모은 것") }
 
 /** 판을 보는 자리. 화면의 점 = 판의 점 x [unit] + ([x], [y]) */
 @Stable
@@ -228,6 +230,21 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     val canUndo: Boolean get() { steps; return past[id]?.isNotEmpty() == true }
     val canRedo: Boolean get() { steps; return ahead[id]?.isNotEmpty() == true }
 
+    // ---- 여행
+    /** 풍경첩과 사진. 앱이 준다 */
+    var sights: kr.itda.data.Sights? = null; var finder: kr.itda.data.Finder? = null
+    /** 여행 목록을 보고 있다 */
+    var going by mutableStateOf(false)
+    /** 목록에서 풍경첩을 보고 있다 */
+    var album by mutableStateOf(false)
+    /** 펴 둔 판의 여행. 여행판이 아니면 null */
+    val trip: kr.itda.core.Trip? get() = id?.takeIf { it.startsWith(TRIP) }?.let { k -> sights?.trips?.firstOrNull { TRIP + it.id == k } }
+    var tour by mutableStateOf(Tour.PLAN); private set
+    fun turnTour(x: Tour) { tour = x; calm(); panel = null; mapOn = false; if (x != Tour.PAST) page = if (x == Tour.MEMORY) 1 else 0 }
+    /** 여행을 열거나 지난 것으로 둔다. 되돌리기에는 넣지 않는다 */
+    fun keep(x: Ieum) = put(listOf(x))
+    fun drop(x: String) = put(emptyList(), listOf(x))
+
     fun open(i: String, flash: Set<String> = emptySet()) {
         val x = all.firstOrNull { it.id == i } ?: return
         if (id != i) { unbare(); id = i; page = 0; cams.keys.removeAll { it.startsWith("$i|") } }
@@ -236,6 +253,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         // 책상을 쓴 적이 없고 판에 놓인 것이 있으면 예전 이음판이다. 판부터 보인다
         deskOn = flash.isEmpty() && if (x.desk.empty) x.pans.all { it.empty } && x.map == null else !x.desk.board
         noteOnly = x.desk.doc == null && x.desk.note != null
+        trip?.let { t -> deskOn = false; mapOn = false; if (flash.isEmpty()) turnTour(if (t.lastDay < s.today.toEpochDay() || s.today.toEpochDay() in t && page == 1) Tour.MEMORY else Tour.PLAN) else tour = if (page == 1) Tour.MEMORY else Tour.PLAN }
     }
     private fun calm() { asking = false; aid = null; sel = null; cord = null; coloring = null; tying = null; trial = null; hand = Hand.MOVE; pick = emptyList(); quiet = false; pre = null; spreading = null; naming = null; lining = false; glide = null; big = null; files = false; tall = false; shown = null; onlyUnsure = false }
     fun close() { unbare(); id = null; panel = null; calm() }
@@ -263,6 +281,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
             hand != Hand.MOVE -> hand = Hand.MOVE
             shown != null -> { shown = null; onlyUnsure = false }
             id != null -> close()
+            going -> going = false
             else -> return false
         }
         return true
@@ -328,7 +347,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     fun project() { val x = make("새 프로젝트"); open(x.id); deskOn = true; noteOnly = false; s.sheet = Sheet.IeumName(x.id) }
     /** 일정과 거기에 이은 것으로 새 이음을 만든다 */
     fun fromEvent(id: String, name: String) { val x = make(name.ifBlank { null }); open(x.id); deskOn = false; mapOn = false; place(listOf(Thing.of(ThingKind.EVENT, id, name)), ties = true) }
-    fun rename(i: String, name: String) { val x = all.firstOrNull { it.id == i } ?: return; if (name.isNotBlank() && name != x.name) put(listOf(x.copy(name = name.trim()))) }
+    fun rename(i: String, name: String) { val x = all.firstOrNull { it.id == i } ?: return; if (name.isNotBlank() && name != x.name) { put(listOf(x.copy(name = name.trim()))); sights?.let { v -> v.trips.firstOrNull { TRIP + it.id == i }?.let { v.set(it.copy(name = name.trim())) } } } }
     fun pin(i: String) { all.firstOrNull { it.id == i }?.let { put(listOf(it.copy(pinned = !it.pinned))) } }
     fun copy(i: String) { val x = all.firstOrNull { it.id == i } ?: return; val t = stamp(); put(listOf(x.copy(id = UUID.randomUUID().toString(), name = "${x.name} 복사본", pinned = false, made = t, touched = t))); s.notice = Notice("복제했어요") }
     fun trash(i: String) { val x = all.firstOrNull { it.id == i } ?: return; put(listOf(x.copy(trashed = stamp()))); if (id == i) close(); s.notice = Notice("휴지통으로 옮겼어요. 일정과 자료는 그대로 있어요") { restore(i) } }
@@ -453,7 +472,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     private fun few(l: List<String>): Boolean { val d = IeumDesk(now?.things ?: return true, sizes); if (whose(d, pan, l).size > 1) return false; s.notice = Notice("카드를 둘 이상 골라 주세요"); return true }
     private val known get() = now.let { i -> Known({ x -> i?.get(x)?.let(::dayOf)?.toEpochDay() }, { x -> i?.get(x)?.let { t -> when (t.kind) { ThingKind.EVENT -> s.event(t.ref)?.color?.ordinal; ThingKind.GROUP -> t.color; else -> pan.groupOf(x)?.let { g -> i[g]?.color } } } }) }
     /** 카드의 날짜. 날짜가 없는 것은 날짜 카드에 묶은 날을 따른다 */
-    private fun dayOf(t: Thing): LocalDate? = when (t.kind) { ThingKind.EVENT -> s.event(t.ref)?.day; ThingKind.TODO -> s.todo(t.ref)?.day; ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.day; ThingKind.MEMO -> s.memo(t.ref)?.let { it.day ?: it.written }; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }; else -> null }
+    private fun dayOf(t: Thing): LocalDate? = when (t.kind) { ThingKind.SIGHT -> if (t.page != 0) LocalDate.ofEpochDay(t.page.toLong()) else null; ThingKind.EVENT -> s.event(t.ref)?.day; ThingKind.TODO -> s.todo(t.ref)?.day; ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.day; ThingKind.MEMO -> s.memo(t.ref)?.let { it.day ?: it.written }; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }; else -> null }
         ?: pan.lines.firstNotNullOfOrNull { (a, b) -> (if (a == t.id) b else if (b == t.id) a else null)?.let { now?.get(it) }?.takeIf { it.kind == ThingKind.DATE }?.let(::dayOf) }
     fun sorting(on: Boolean) { hush(); if (!on) { aid = null; return }; shape = null; cord = null; menu = ""; if (camera().size.width < 760 * camera().density) panel = null; aid = Aid.SORT }
     fun sort(by: Order) { order = by; shape?.let(::arrange) }
@@ -692,7 +711,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         ThingKind.MEMO -> s.memo(t.ref)?.let { m -> MemoText.lines(m.text).joinToString("\n") { it.text }.trim() }
         ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.let { r -> r.name.ifBlank { r.kind.label } }
         ThingKind.PAGE -> if (t.pageId == null) t.text.ifBlank { t.from } else "${t.from} ${t.page + 1}쪽"
-        ThingKind.INK -> "손글씨"; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { (if (it.year == s.today.year) "" else "${it.year}년 ") + "${it.monthValue}월 ${it.dayOfMonth}일" }
+        ThingKind.SIGHT -> sights?.all?.firstOrNull { it.key == t.ref }?.name; ThingKind.INK -> "손글씨"; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { (if (it.year == s.today.year) "" else "${it.year}년 ") + "${it.monthValue}월 ${it.dayOfMonth}일" }
         else -> null
     } ?: t.text
     fun sub(t: Thing): String = if (lost(t)) "지운 자료" else when (t.kind) {
@@ -700,7 +719,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         ThingKind.TODO -> s.todo(t.ref)!!.day?.let(::short).orEmpty()
         ThingKind.WORK -> s.records.first { it.id == t.ref }.let { r -> short(r.day) + if (r.lastDay != r.day) "부터 ${short(r.lastDay)}" else "" }
         ThingKind.QUOTE -> if (t.web) t.from else "${t.from} ${t.page + 1}쪽"
-        ThingKind.WEB, ThingKind.CLIP -> t.from; ThingKind.DATE -> runCatching { LocalDate.parse(t.ref).dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN) }.getOrDefault("")
+        ThingKind.SIGHT -> if (t.page != 0) went(t).let { v -> if (v == null) "이번에는 못 갔어요" else listOfNotNull(v.from?.let { "${clock(it)} 도착" }, if (v.count > 0) "사진 ${v.count}장" else null).joinToString(" · ").ifEmpty { "다녀옴" } } else listOfNotNull(t.from.ifEmpty { null }, sights?.all?.firstOrNull { it.key == t.ref }?.area).joinToString(" · ")
+        ThingKind.WEB, ThingKind.CLIP -> t.from; ThingKind.DATE -> runCatching { LocalDate.parse(t.ref).let { d -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN) + (if (trip != null) s.work(d)?.label?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty() else "") } }.getOrDefault("")
         else -> ""
     }
     private fun short(d: LocalDate) = if (d == s.today) "오늘" else if (d.year == s.today.year) "${d.monthValue}월 ${d.dayOfMonth}일" else "${d.year}년 ${d.monthValue}월 ${d.dayOfMonth}일"
@@ -737,6 +757,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         if (picking) { toggle(x); return }
         val again = sel == x
         if (t.kind == ThingKind.GROUP) { sel = if (again) null else x; return }
+        // 명소는 풍경첩이 크게 보여 준다
+        if (t.kind == ThingKind.SIGHT) { sel = x; if (again || s.prefs.ties.big) goTo(t); return }
         sel = x; if (!again && (tapped?.invoke(t) == true || !s.prefs.ties.big)) return
         val c = camera(); see(t, IeumDesk(i.things, sizes).room(pan, x)?.let { r -> androidx.compose.ui.geometry.Rect(c.on(Pt(r.x, r.y)), c.on(Pt(r.right, r.bottom))).translate(desk.topLeft) })
     }

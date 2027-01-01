@@ -117,8 +117,8 @@ data class SightRow(@PrimaryKey val id: String, val been: Boolean = false, /** �
 
 /** 여행 하나. 들른 곳과 사진은 적지 않고 그날의 것을 보인다 */
 @Entity(tableName = "trip")
-data class TripRow(@PrimaryKey val id: String, val name: String, val day: Long, val lastDay: Long, val cover: String?, val made: Long) { fun trip() = kr.itda.core.Trip(id, name, day, lastDay, cover, made) }
-fun kr.itda.core.Trip.row() = TripRow(id, name, day, lastDay, cover, made)
+data class TripRow(@PrimaryKey val id: String, val name: String, val day: Long, val lastDay: Long, val cover: String?, val made: Long, val region: String? = null) { fun trip() = kr.itda.core.Trip(id, name, day, lastDay, cover, made, region) }
+fun kr.itda.core.Trip.row() = TripRow(id, name, day, lastDay, cover, made, region)
 
 class Whole(val events: List<EventRow>, val memos: List<MemoRow>, val ties: List<TieRow>, val boards: List<BoardRow>, val todos: List<TodoRow>, val records: List<RecordRow>)
 

@@ -98,6 +98,7 @@ class Sizer(private val i: IeumState, private val measure: TextMeasurer) : (Thin
         else -> invoke(t).second } }
     override fun invoke(t: Thing): Pair<Float, Float> = when (t.kind) {
         ThingKind.DATE -> 150f to 64f
+        ThingKind.SIGHT -> if (t.page == 0) 236f to 132f else 262f to if ((i.went(t)?.count ?: 0) > 0) 222f else 122f
         ThingKind.EVENT, ThingKind.WORK -> 205f to 58f
         ThingKind.TODO -> 200f to 50f
         ThingKind.MEMO -> text(i.title(t).take(600), memoStyle, 210, 14).let { (w, h) -> (w + 30).coerceAtLeast(110f) to h + 20 }
@@ -119,10 +120,10 @@ class Sizer(private val i: IeumState, private val measure: TextMeasurer) : (Thin
 fun glyph(t: Thing, done: Boolean = false): Glyph? = when (t.kind) {
     ThingKind.EVENT -> Glyph.CALENDAR; ThingKind.WORK -> Glyph.PEOPLE; ThingKind.TODO -> if (done) Glyph.BOX_DONE else Glyph.BOX
     ThingKind.PAGE -> if (t.doc) Glyph.BOOK else Glyph.PEN; ThingKind.QUOTE -> if (t.web) Glyph.WEB else Glyph.MARKER
-    ThingKind.PHOTO -> Glyph.PICTURE; ThingKind.WEB, ThingKind.CLIP -> Glyph.WEB; ThingKind.MEMO -> Glyph.MEMO; ThingKind.DATE -> Glyph.CALENDAR; else -> null
+    ThingKind.PHOTO -> Glyph.PICTURE; ThingKind.WEB, ThingKind.CLIP -> Glyph.WEB; ThingKind.MEMO -> Glyph.MEMO; ThingKind.DATE -> Glyph.CALENDAR; ThingKind.SIGHT -> Glyph.PIN; else -> null
 }
 @Composable
-fun tint(t: Thing): Color { val p = LocalPalette.current; return when (t.kind) { ThingKind.EVENT, ThingKind.TODO, ThingKind.WORK, ThingKind.DATE -> p.cal; ThingKind.PAGE, ThingKind.QUOTE -> if (t.web) p.tabs[4] else if (t.doc) p.view else p.note; ThingKind.PHOTO -> p.home; ThingKind.WEB, ThingKind.CLIP -> p.tabs[4]; ThingKind.MEMO -> p.slipMut; else -> p.ink } }
+fun tint(t: Thing): Color { val p = LocalPalette.current; return when (t.kind) { ThingKind.EVENT, ThingKind.TODO, ThingKind.WORK, ThingKind.DATE -> p.cal; ThingKind.PAGE, ThingKind.QUOTE -> if (t.web) p.tabs[4] else if (t.doc) p.view else p.note; ThingKind.PHOTO -> p.home; ThingKind.WEB, ThingKind.CLIP -> p.tabs[4]; ThingKind.MEMO -> p.slipMut; ThingKind.SIGHT -> p.cal; else -> p.ink } }
 
 /** 판 위의 카드 */
 @Composable
@@ -131,7 +132,7 @@ fun ThingCard(i: IeumState, t: Thing, on: Boolean, top: Boolean, modifier: Modif
     // 글씨는 노트의 펜이 그린다
     if (t.kind == ThingKind.INK) { Box(modifier.then(if (on) Modifier.border(1.5.dp, p.tabs[4], RoundedCornerShape(4.dp)) else Modifier)); return }
     val fill = when (t.kind) { ThingKind.EVENT -> i.s.event(t.ref)?.let { p.soft(it) } ?: p.calB; ThingKind.WORK -> p.sunB; ThingKind.MEMO -> p.slip; ThingKind.TEXT -> p.tabsB[4]; ThingKind.DATE -> p.cal; else -> p.sf }
-    val edge = when { on -> p.tabs[4]; t.kind == ThingKind.EVENT -> i.s.event(t.ref)?.let { p.of(it) } ?: p.cal; t.kind == ThingKind.WORK -> p.sun; top -> p.tabs[4]; else -> Color.Transparent }
+    val edge = when { on -> p.tabs[4]; t.kind == ThingKind.EVENT -> i.s.event(t.ref)?.let { p.of(it) } ?: p.cal; t.kind == ThingKind.WORK -> p.sun; top -> p.tabs[4]; t.kind == ThingKind.SIGHT && i.extra(t) -> Color(0xFFD9622B); else -> Color.Transparent }
     // 비스듬한 그림은 그림만 보이고 네모 바탕이 없다
     val bare = !t.spin.square
     Box((if (bare) modifier else modifier.shadow(if (p.dark) 0.dp else 2.dp, shape).clip(shape).background(fill)).border(if (on) 2.5.dp else 1.6.dp, if (edge == Color.Transparent && p.dark && !bare) p.ln else edge, shape)) {
@@ -144,6 +145,7 @@ fun ThingCard(i: IeumState, t: Thing, on: Boolean, top: Boolean, modifier: Modif
             ThingKind.PAGE -> Column(Modifier.fillMaxSize()) { t.place?.let { Box(Modifier.fillMaxWidth().weight(1f)) { TieCard(it.tie(), Modifier.fillMaxSize().spun(t.spin, flat(t)!!.let { (w, h) -> w / h })) } }; Caption(i, t) }
             ThingKind.PHOTO, ThingKind.CLIP -> Column(Modifier.fillMaxSize()) { FilePicture(t, Modifier.fillMaxWidth().weight(1f), true); if (t.kind == ThingKind.CLIP || t.text.isNotBlank()) Caption(i, t) }
             ThingKind.DATE -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.Center) { T(title, 18.sp, color = p.onAccent, weight = FontWeight.Bold, lines = 1); T(i.sub(t), 12.5.sp, color = p.onAccent.copy(alpha = .85f), lines = 1) }
+            ThingKind.SIGHT -> SightCard(i, t)
             ThingKind.TEXT -> Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), Alignment.CenterStart) { androidx.compose.material3.Text(t.text, style = titleStyle.copy(color = p.ink)) }
             else -> Row(Modifier.fillMaxSize().padding(horizontal = 13.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 glyph(t, done)?.let { Icon(it, 18.dp, tint(t)) }

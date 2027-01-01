@@ -59,12 +59,14 @@ fun guesses(l: List<Seen>): List<Guess> = l.groupBy { it.sight }.map { (k, x) ->
     Guess(k, v, v.size >= OFTEN, v.size == 1 && v[0].count <= 2 && v[0].stay < 10) }
 
 /** 여행 하나. 날짜만 적고, 들른 곳과 사진, 일정과 메모는 그날의 것을 보인다 */
-data class Trip(val id: String, val name: String, val day: Long, val lastDay: Long, /** 표지로 쓰는 명소 */ val cover: String? = null, val made: Long = 0) { operator fun contains(d: Long) = d in day..lastDay }
+data class Trip(val id: String, val name: String, val day: Long, val lastDay: Long, /** 표지로 쓰는 명소 */ val cover: String? = null, val made: Long = 0, /** 시도. 계획할 때 고른다. 모르면 들른 곳으로 안다 */ val region: String? = null) { operator fun contains(d: Long) = d in day..lastDay }
 
 /** 사진을 자주 찍는 곳을 어림하는 칸. 폭이 30km쯤이라 어느 동네인지는 모른다 */
 fun cell(lat: Double, lon: Double): Pair<Int, Int> = Math.floor(lat / .3).toInt() to Math.floor(lon / .36).toInt()
 /** 늘 지내는 곳으로 볼 칸. 사진을 찍은 날이 넉넉하고 한곳에 몰려 있을 때만 있다 */
 fun usual(days: Map<Pair<Int, Int>, Set<Long>>): Pair<Int, Int>? { val all = days.values.flatten().toSet().size; val top = days.maxByOrNull { it.value.size } ?: return null; return top.key.takeIf { top.value.size >= 10 && top.value.size * 4 >= all } }
+/** 늘 지내는 곳에서 먼 명소인가. 어디서 지내는지 모르면 멀다고 본다 */
+fun far(s: Scene, home: Pair<Int, Int>?) = away(s, home)
 private fun away(s: Scene, home: Pair<Int, Int>?): Boolean { val a = s.lat; val b = s.lon; return home == null || a != null && b != null && apart((home.first + .5) * .3, (home.second + .5) * .36, a, b) > 45 }
 
 /** 이어진 날들. 하루는 비어도 이어진 것으로 본다 */
@@ -83,7 +85,7 @@ fun findTrips(went: List<Pair<Scene, List<Visit>>>, new: Set<Long>, home: Pair<I
         else old.first().let { t -> val x = t.copy(day = minOf(t.day, r.first), lastDay = maxOf(t.lastDay, r.last)); if (x != t && old.size == 1) out += x } }
     return out
 }
-private val WIDE = setOf("경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남")
+internal val WIDE = setOf("경기", "강원", "충북", "충남", "전북", "전남", "경북", "경남")
 /** 도 안의 한 시군만 다녀왔으면 그 이름, 아니면 가장 많이 들른 시도의 이름을 쓴다 */
 fun tripName(l: List<Scene>): String { val r = l.map { it.region }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: return "여행"
     val towns = l.filter { it.region == r }.map { it.area.substringAfter(' ', "").replace(Regex("(시|군).*$"), "") }.filter { it.isNotEmpty() }.distinct(); return "${if (r in WIDE && towns.size == 1) towns[0] else r} 여행" }

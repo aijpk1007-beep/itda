@@ -108,12 +108,12 @@ private fun made(x: Ieum, today: LocalDate) = ago(x.made, today).let { if (it.en
 /** 이음의 첫 화면. 이어 하기, 새로 시작하기, 프로젝트, 이음 지도, 최근에 이은 것. 넓으면 두 칸이다 */
 @Composable
 internal fun First(i: IeumState) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val wide = maxWidth >= 600.dp; val two = maxWidth >= 760.dp; val p = LocalPalette.current; val empties = i.live.filter { it.blank() }; val shown = i.live - empties.toSet()
+    val wide = maxWidth >= 600.dp; val two = maxWidth >= 760.dp; val p = LocalPalette.current; val empties = i.live.filter { it.blank() }; val shown = (i.live - empties.toSet()).filter { !it.id.startsWith(TRIP) }
     val last = shown.filter { x -> x.things.isNotEmpty() || x.map != null || !x.desk.empty }.maxByOrNull { it.touched }; val rest = shown.filter { it.id != last?.id }
     @Composable
     fun left() {
         if (last != null) { Head("이어 하기", first = true); Again(i, last, if (wide) 236.dp else 176.dp) }
-        Starts(i)
+        Starts(i); TripRow(i)
         if (rest.isNotEmpty() || last == null) Head("프로젝트", rest.size.takeIf { it > 0 }?.toString())
         if (shown.isEmpty() && i.ready) T("아직 프로젝트가 없어요. 문서, 노트, 일정, 메모를 한곳에 모아 보세요.", 15.sp, color = p.mut)
         Grid(rest, if (wide && !two) 3 else 2) { x, m -> Card(i, x, if (wide) 140.dp else 112.dp, m) }

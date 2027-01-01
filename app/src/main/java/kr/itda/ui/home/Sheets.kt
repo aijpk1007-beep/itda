@@ -167,6 +167,8 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = if (x == Sheet.PhoneCal) Phon
         Sheet.IeumTrash -> LocalIeum.current?.let { IeumTrashSheet(it) }
         is Sheet.TieLook -> LocalIeum.current?.let { TieWaySheet(it, x.at) }
         is Sheet.TieSee -> LocalIeum.current?.let { TieSeeSheet(it, x) }
+        is Sheet.TripEdit -> LocalIeum.current?.let { TripEditSheet(it, x) }
+        is Sheet.SightTime -> LocalIeum.current?.let { SightTimeSheet(it, x.thing) }
         is Sheet.Share -> ShareSheet(s, x.photos)
         is Sheet.Photo -> {
             Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)

@@ -306,6 +306,7 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
     }
     }
     WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
+    if (d == s.today) kr.itda.ui.ieum.SoonTrip(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     if (d == s.today) Arrived(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     // 다른 날은 그날로 옮겨 가고, 골라진 날을 한 번 더 누르면 하루 카드
     WeekStrip(s, d, { if (it == d) s.card(it) else s.select(it) }, turned = s::select)

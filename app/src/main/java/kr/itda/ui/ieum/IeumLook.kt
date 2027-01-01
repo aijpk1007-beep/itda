@@ -121,6 +121,7 @@ private fun Acts(i: IeumState, t: Thing) {
         ThingKind.WEB -> Go(Glyph.GO, "페이지 열기") { leave() }
         ThingKind.CLIP -> if (t.web) Go(Glyph.GO, "페이지 열기") { leave(t.copy(kind = ThingKind.WEB)) }
         ThingKind.DATE -> Go(Glyph.GO, "달력에서 보기") { leave() }
+        ThingKind.SIGHT -> Go(Glyph.GO, "풍경첩에서 보기") { leave() }
         else -> {}
     }
     if (i.canAmend(t)) Go(Glyph.PEN, when (t.kind) { ThingKind.PHOTO -> if (t.text.isBlank()) "설명 쓰기" else "설명 고치기"; ThingKind.INK -> "이어 쓰기"; else -> "고치기" }) { i.amend(t) }
@@ -129,7 +130,7 @@ private fun Acts(i: IeumState, t: Thing) {
 /** 맨 위에 적을 말. 본문에 이미 있는 이름은 되풀이하지 않는다. 쪽의 이름은 서재가 안다 */
 private fun IeumState.whence(t: Thing): String? = when (t.kind) {
     ThingKind.MEMO -> if (t.own) "이 이음의 메모" else "메모"; ThingKind.TEXT -> "글"; ThingKind.TODO -> "할 일"; ThingKind.EVENT -> "일정"; ThingKind.WORK -> "복무"; ThingKind.INK -> "손글씨"
-    ThingKind.DATE -> "날짜"; ThingKind.WEB, ThingKind.CLIP -> t.from.ifBlank { "인터넷" }; ThingKind.PHOTO -> t.text.ifBlank { "사진" }; ThingKind.QUOTE -> sub(t); else -> null
+    ThingKind.DATE -> "날짜"; ThingKind.SIGHT -> "명소"; ThingKind.WEB, ThingKind.CLIP -> t.from.ifBlank { "인터넷" }; ThingKind.PHOTO -> t.text.ifBlank { "사진" }; ThingKind.QUOTE -> sub(t); else -> null
 }
 
 /** 그림의 가로 나누기 세로 */

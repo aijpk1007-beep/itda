@@ -162,7 +162,7 @@ internal fun Visits(s: CalState, v: Sights, f: Finder, x: Scene, l: List<Visit>,
 private fun thumb(f: Finder, x: ShelfPhoto) = produceState<ImageBitmap?>(null, x.id) { value = f.shelf.thumb(x)?.asImageBitmap() }
 /** 하루의 사진. 처음에는 한 줄이고 마지막 것을 누르면 모두 편다 */
 @Composable
-private fun Thumbs(f: Finder, l: List<ShelfPhoto>, count: Int, name: String, open: (Int) -> Unit) { val p = LocalPalette.current; var all by remember { mutableStateOf(false) }
+internal fun Thumbs(f: Finder, l: List<ShelfPhoto>, count: Int, name: String, open: (Int) -> Unit) { val p = LocalPalette.current; var all by remember { mutableStateOf(false) }
     if (l.isEmpty()) { if (count > 0) T("사진 ${count}장은 찍은 기기에 있어요", 14.sp, Modifier.padding(vertical = 4.dp), p.mut); return }
     BoxWithConstraints(Modifier.fillMaxWidth()) { val n = (maxWidth / 116.dp).toInt().coerceIn(3, 8); val show = if (all) l else l.take(n); Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { show.chunked(n).forEachIndexed { r, row -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEachIndexed { c, x -> val i = r * n + c; val rest = if (!all && i == n - 1) l.size - n else 0; val b by thumb(f, x)
             Box(Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(11.dp)).background(p.s2).tap { if (rest > 0) all = true else open(i) }.semantics { contentDescription = if (rest > 0) "사진 ${rest}장 더 보기" else "$name 사진 ${i + 1}" }, Alignment.Center) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (rest > 0) Box(Modifier.fillMaxSize().background(Color(0x80000000)), Alignment.Center) { T("+$rest", 17.sp, color = Color.White, weight = FontWeight.Bold) } } }
@@ -190,39 +190,11 @@ internal fun ColumnScope.PhotoBig(s: CalState, v: Sights, f: Finder, x: Shown, t
         if (moving) { others?.forEach { o -> Next("${o.name}에 옮기기") { moved(o) } }; Next("${x.sight.name}에서 빼기", Glyph.CLOSE) { moved(null) }
             if (placed) Next("이 근처는 명소가 아니에요", Glyph.CLOSE) { scope.launch { f.notHere(v, id)?.let { (n, undo) -> s.notice = Notice("이 근처 사진 ${n}장을 뺐어요. 앞으로도 찾지 않아요", undo = undo); back() } } } } } }
 
-private fun span(t: Trip): String { val a = LocalDate.ofEpochDay(t.day); val b = LocalDate.ofEpochDay(t.lastDay); return "${a.year}년 ${dateText(a)}" + if (a == b) "" else if (a.year != b.year) " – ${b.year}년 ${dateText(b)}" else if (a.month == b.month) " – ${b.dayOfMonth}일" else " – ${dateText(b)}" }
+internal fun tripSpan(t: Trip): String { val a = LocalDate.ofEpochDay(t.day); val b = LocalDate.ofEpochDay(t.lastDay); return "${a.year}년 ${dateText(a)}" + if (a == b) "" else if (a.year != b.year) " – ${b.year}년 ${dateText(b)}" else if (a.month == b.month) " – ${b.dayOfMonth}일" else " – ${dateText(b)}" }
 /** 여행의 표지. 고른 사진이 이 기기에 없으면 명소의 그림이다 */
 @Composable
-private fun Cover(v: Sights, f: Finder?, t: Trip, modifier: Modifier) { val y = f?.covers?.get(t.id)?.let { f.photos[it] }; val b by produceState<ImageBitmap?>(null, y?.id) { value = y?.let { f.shelf.full(it, 1200) }?.asImageBitmap() }; val x = v.all.firstOrNull { it.key == t.cover } ?: v.went.firstOrNull { (_, l) -> l.any { it.day in t } }?.first
+internal fun Cover(v: Sights, f: Finder?, t: Trip, modifier: Modifier) { val y = f?.covers?.get(t.id)?.let { f.photos[it] }; val b by produceState<ImageBitmap?>(null, y?.id) { value = y?.let { f.shelf.full(it, 1200) }?.asImageBitmap() }; val x = v.all.firstOrNull { it.key == t.cover } ?: v.went.firstOrNull { (_, l) -> l.any { it.day in t } }?.first
     b?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) } ?: if (x != null) SightFace(x, modifier) else Box(modifier.background(LocalPalette.current.calB)) }
-
-/** 여행 목록 */
-@Composable
-internal fun ColumnScope.TripBook(s: CalState, v: Sights, f: Finder?, back: (() -> Unit)?, head: @Composable () -> Unit, open: (String) -> Unit) { val p = LocalPalette.current; Top("풍경첩", back)
-    Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) { head()
-        if (v.trips.isEmpty()) T("아직 없어요. 사진에서 찾기로 다녀온 곳을 채우면, 이어서 다녀온 날을 여행으로 묶어 드려요.", 15.sp, Modifier.padding(vertical = 20.dp), p.mut)
-        BoxWithConstraints(Modifier.fillMaxWidth()) { val n = (maxWidth / 330.dp).toInt().coerceIn(1, 3); Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { v.trips.chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { r.forEach { t -> val l = v.went.map { (x, d) -> x to d.filter { it.day in t } }.filter { it.second.isNotEmpty() }; val c = l.sumOf { (_, d) -> d.sumOf(Visit::count) }
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(20.dp)).tap("여행 열기") { open(t.id) }.semantics(mergeDescendants = true) {}) { Cover(v, f, t, Modifier.fillMaxWidth().aspectRatio(2.1f)); Column(Modifier.padding(14.dp, 11.dp)) { T(t.name, 18.sp, weight = FontWeight.Bold, lines = 1); T(span(t), 14.sp, color = p.mut, lines = 1); T("명소 ${l.size}곳" + if (c > 0) " · 사진 ${c}장" else "", 14.sp, color = p.mut, lines = 1) } } }
-            repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } } } }
-
-/** 여행 하나를 날짜별로. 일정과 메모, 노트는 달력의 그날 것이라 어느 쪽에서 고쳐도 같다 */
-@Composable
-internal fun ColumnScope.TripOne(s: CalState, v: Sights, f: Finder?, t: Trip, back: () -> Unit, sight: (String) -> Unit, big: (List<Long>, Int, Scene) -> Unit) { val p = LocalPalette.current; var more by remember(t.id) { mutableStateOf(false) }; var name by remember(t.id) { mutableStateOf<String?>(null) }; val here = Sheet.Album(trip = t.id); val books = kr.itda.ui.cal.LocalBooks.current
-    Top(t.name, back) { IconTap(Glyph.MORE, "여행 더 보기", size = 20.dp, box = 44.dp) { more = !more; name = null } }; Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-        if (more) { val n = name; if (n == null) { Next("이름 바꾸기", Glyph.PEN) { name = t.name }; Next("여행 지우기", Glyph.TRASH) { v.setTrips(emptyList(), listOf(t.id)); s.notice = Notice("${t.name}을 지웠어요. 가본 곳과 사진은 그대로예요", undo = { v.set(t) }); back() } }
-            else { Find(n, "여행 이름", slim = true) { name = it.take(30) }; Wide("이름 바꾸기", Glyph.OK, true, Modifier.padding(bottom = 10.dp), true) { if (n.isNotBlank()) { v.set(t.copy(name = n.trim())); more = false; name = null } } } }
-        T(span(t), 15.sp, Modifier.padding(bottom = 10.dp), p.mut, lines = 1); Cover(v, f, t, Modifier.fillMaxWidth().aspectRatio(2.2f).clip(RoundedCornerShape(20.dp))); Spacer(Modifier.height(16.dp))
-        for (day in t.day..t.lastDay) androidx.compose.runtime.key(day) { val d = LocalDate.ofEpochDay(day); val line = p.twig; val last = day == t.lastDay
-            Column(Modifier.fillMaxWidth().drawBehind { val x = 8.dp.toPx(); val y = 13.dp.toPx(); if (!last) drawLine(line, Offset(x, y), Offset(x, size.height + y), 2.dp.toPx()); drawCircle(p.cal, 6.dp.toPx(), Offset(x, y)) }.padding(start = 28.dp, bottom = 16.dp)) {
-                Row(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(7.dp), Alignment.Bottom) { T("${dateText(d)} ${nameOf(d)}", 17.sp, weight = FontWeight.Bold, lines = 1); T("${day - t.day + 1}일째", 14.sp, color = p.mut, lines = 1) }
-                s.on(d).filter { !it.holiday }.forEach { e -> Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(13.dp)).background(p.calB).tap { s.visit(Sheet.Card(e.id), here) }.semantics(mergeDescendants = true) {}.padding(13.dp, 9.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Box(Modifier.size(4.dp, 22.dp).clip(CircleShape).background(p.cal)); T(e.name, 15.sp, Modifier.weight(1f), lines = 2); if (!e.allDay) T(clock(e.start), 14.sp, color = p.mut, lines = 1) } }
-                stops(v.went, day).forEach { (x, y) -> Column(Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(18.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(18.dp)).padding(9.dp)) {
-                    Row(Modifier.fillMaxWidth().tap("명소 열기") { sight(x.key) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { SightFace(x, Modifier.size(82.dp, 54.dp).clip(RoundedCornerShape(11.dp))); Column(Modifier.weight(1f)) { T(x.name, 15.5.sp, weight = FontWeight.SemiBold, lines = 1); val say = listOfNotNull(y.from?.let(::clock), if (y.count > 0) "사진 ${y.count}장" else null).joinToString(" · "); if (say.isNotEmpty()) T(say, 13.5.sp, color = p.mut, lines = 1) } }
-                    if (f != null && y.count > 0) Box(Modifier.padding(top = 9.dp)) { Thumbs(f, f.of(x.key, day), y.count, x.name) { i -> big(f.of(x.key, day).map { it.id }, i, x) } } } }
-                s.ties(Target(day = d)).forEach { m -> if (m is Memo) Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 46.dp).clip(RoundedCornerShape(14.dp)).background(p.slip).tap { s.visit(Sheet.MemoEdit(m.id), here) }.padding(14.dp, 9.dp), Alignment.CenterStart) { HandText(MemoText.preview(m.text), 20.sp, lines = 6) }
-                    else Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 54.dp).tap { m as Tie; val memo = m.memoId; if (memo != null) s.visit(Sheet.MemoEdit(memo), here) else if (m.photo) s.visit(Sheet.Photo(m), here) else books?.open?.invoke(m) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { TieCard(m, Modifier.size(62.dp, 46.dp)); T(tiedTitle(m), 15.sp, Modifier.weight(1f), lines = 1) } }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Big("+ 메모", null, false) { s.memoOnDay(d, here) }; Big("+ 노트나 사진", null, false) { s.visit(Sheet.Attach(Target(day = d)), here) } } } }
-    } }
 
 /** 갤러리에 원본이 있는 사진에만 `갤러리에서 보기`를 보인다 */
 @Composable

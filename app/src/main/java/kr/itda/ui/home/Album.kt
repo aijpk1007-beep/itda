@@ -93,6 +93,7 @@ import kr.itda.ui.T
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Notice
 import kr.itda.ui.cal.Sheet
+import kr.itda.ui.ieum.openTrip
 import kr.itda.ui.cal.Wide
 import kr.itda.ui.ieum.Find
 import kr.itda.ui.settings.Flip
@@ -154,26 +155,26 @@ private const val OWN = "내 명소"
 /** 한 명소를 보는 때 */
 private enum class Hour(val label: String) { DAY("낮"), DUSK("노을"), NIGHT("밤") }
 
-/** 풍경첩: 명소와 여행의 목록, 명소 하나, 여행 하나, 사진에서 찾기, 내 명소 넣기가 한 창 안에서 오간다 */
+/** 풍경첩: 명소의 목록, 명소 하나, 사진에서 찾기, 내 명소 넣기가 한 창 안에서 오간다. 여행은 이음의 여행판에 있다. [inn]이면 창이 아니라 이음의 `여행` 안이다 */
 @Composable
-fun ColumnScope.Album(s: CalState, x: Sheet.Album) { val v = LocalSights.current ?: return; val f = LocalFinder.current
+fun ColumnScope.Album(s: CalState, x: Sheet.Album, inn: Boolean = false, head: @Composable () -> Unit = {}) { val i = kr.itda.ui.ieum.LocalIeum.current; val v = LocalSights.current ?: return; val f = LocalFinder.current
     var at by remember { mutableStateOf(x.open) }; var form by remember { mutableStateOf<String?>(null) }; val scroll = rememberScrollState()
     var tab by remember { mutableStateOf(x.open?.let { id -> v.all.firstOrNull { it.key == id }?.let { if (it.file != null) OWN else it.region } }) }; var sift by remember { mutableStateOf(Sift.ALL) }; var broad by remember { mutableStateOf(false) }
-    var trips by remember { mutableStateOf(x.trip != null) }; var trip by remember { mutableStateOf(x.trip) }; var finding by remember { mutableStateOf(false) }; var big by remember { mutableStateOf<Shown?>(null) }; var pale by remember { mutableStateOf<List<String>>(emptyList()) }
-    val one = at?.let { id -> v.all.firstOrNull { it.key == id } }; val tour = trip?.let { id -> v.trips.firstOrNull { it.id == id } }
+    var finding by remember { mutableStateOf(false) }; var big by remember { mutableStateOf<Shown?>(null) }; var pale by remember { mutableStateOf<List<String>>(emptyList()) }
+    val one = at?.let { id -> v.all.firstOrNull { it.key == id } }
+    fun tour(id: String) { val t = v.trips.firstOrNull { it.id == id } ?: return; s.sheet = null; s.tab = 4; i?.openTrip(t) }
     LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
     // 방금 채운 곳은 잠깐 흐리게 두었다가 하나씩 색이 돌아온다
     LaunchedEffect(pale) { if (pale.isNotEmpty()) { kotlinx.coroutines.delay(if (pale.size > 12) 60 else 220); pale = pale.drop(1) } }
-    fun back() { when { big != null -> big = null; finding -> { if (f?.busy != null) f.stop(); finding = false }; form != null -> form = null; at != null && v.all.any { it.key == at } -> at = null; tour != null -> trip = null; trips && x.trip == null -> trips = false; x.back -> s.sheet = Sheet.Weather; else -> s.sheet = null } }
-    BackHandler { back() }
+    fun back() { when { big != null -> big = null; finding -> { if (f?.busy != null) f.stop(); finding = false }; form != null -> form = null; at != null && v.all.any { it.key == at } -> at = null; x.back -> s.sheet = Sheet.Weather; else -> s.sheet = null } }
+    BackHandler(!inn || big != null || finding || form != null || one != null) { back() }
     when {
-        big != null && f != null -> PhotoBig(s, v, f, big!!, tour) { back() }
-        finding && f != null -> FindPhotos(s, v, f, { back() }) { g -> finding = false; at = null; trip = null; trips = false; sift = Sift.BEEN; val keys = g.sights.toSet(); val l = v.all.filter { it.key in keys }; tab = l.groupingBy { if (it.file != null) OWN else it.region }.eachCount().maxByOrNull { it.value }?.key ?: tab; pale = l.map { it.key } }
+        big != null && f != null -> PhotoBig(s, v, f, big!!, null) { back() }
+        finding && f != null -> FindPhotos(s, v, f, { back() }) { g -> finding = false; at = null; sift = Sift.BEEN; val keys = g.sights.toSet(); val l = v.all.filter { it.key in keys }; tab = l.groupingBy { if (it.file != null) OWN else it.region }.eachCount().maxByOrNull { it.value }?.key ?: tab; pale = l.map { it.key } }
         form != null -> SightForm(s, v, form!!, { back() }) { id -> form = null; at = id; tab = OWN; sift = Sift.ALL }
-        one != null -> SightOne(s, v, one, { back() }, { l, i -> big = Shown(l, i, one) }, { at = null; trips = true; trip = it }) { form = it }
-        tour != null -> TripOne(s, v, f, tour, { back() }, { at = it }) { l, i, k -> big = Shown(l, i, k) }
-        else -> { val up: (() -> Unit)? = if (x.back) ({ if (x.back) s.sheet = Sheet.Weather }) else null; val swap: @Composable () -> Unit = { Segments(listOf(false to "명소", true to "여행"), trips, Modifier.fillMaxWidth().padding(bottom = 12.dp), true) { trips = it }; if (f != null) FindRow(v, f) { finding = true } }
-            if (trips) TripBook(s, v, f, up, swap) { trip = it } else Book(s, v, up, scroll, tab, { tab = it }, sift, { sift = it }, broad, { broad = it }, { form = "" }, swap, pale.toSet()) { at = it } }
+        one != null -> SightOne(s, v, one, { back() }, { l, i -> big = Shown(l, i, one) }, { tour(it) }) { form = it }
+        else -> { val up: (() -> Unit)? = if (x.back) ({ if (x.back) s.sheet = Sheet.Weather }) else null; val swap: @Composable () -> Unit = { if (f != null) FindRow(v, f) { finding = true } }
+            if (inn) head(); Book(s, v, up, scroll, tab, { tab = it }, sift, { sift = it }, broad, { broad = it }, { form = "" }, swap, pale.toSet()) { at = it } }
     }
 }
 @Composable

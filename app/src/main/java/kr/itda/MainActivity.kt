@@ -274,6 +274,7 @@ private fun covered(s: CalState, ie: kr.itda.ui.ieum.IeumState) = s.setting != n
 fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { Trail() }, exit: () -> Unit = {}, shelfDrawer: PhotoDrawer? = null, ie: kr.itda.ui.ieum.IeumState = remember(s) { kr.itda.ui.ieum.IeumState(s).also { it.show(emptyList()) } }, time: () -> LocalDateTime = LocalDateTime::now) {
     val p = LocalPalette.current
     val tab = s.tab
+    ie.sights = kr.itda.ui.home.LocalSights.current; ie.finder = kr.itda.ui.home.LocalFinder.current
     var open by remember { mutableStateOf(false) }
     /** Home에 닿은 때와 나가겠다고 한 번 누른 때 */
     val arrived = remember { longArrayOf(0, 0) }
@@ -436,6 +437,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             kr.itda.core.ThingKind.EVENT -> if (s.event(t.ref) != null) s.sheet = Sheet.Card(t.ref!!)
             kr.itda.core.ThingKind.TODO -> s.todo(t.ref)?.let { s.sheet = Sheet.TodoEdit(it.id) }
             kr.itda.core.ThingKind.MEMO -> if (t.own) ie.naming = t.id else s.memo(t.ref)?.let { s.sheet = Sheet.MemoEdit(it.id) }
+            kr.itda.core.ThingKind.SIGHT -> s.sheet = Sheet.Album(open = t.ref)
             kr.itda.core.ThingKind.DATE -> runCatching { LocalDate.parse(t.ref) }.getOrNull()?.let { s.sheet = null; s.tab = 1; s.openDay(it, true) }
             kr.itda.core.ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.let { s.sheet = Sheet.Work(it.day) }
             kr.itda.core.ThingKind.PHOTO, kr.itda.core.ThingKind.CLIP -> ie.see(t)
@@ -467,7 +469,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     BackHandler { goBack() }
     // 창이 열릴 때마다 새로 붙어서 뒤에 있는 화면보다 먼저 듣는다
     if (open || covered(s, ie)) BackHandler { if (open) open = false else shut() }
-    val deep = editing || viewing || tab == 4 && ie.id != null || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && (notes.folder != null || notes.desk?.viewer == false) || tab == 3 && (notes.reader.folder != null || notes.desk?.viewer == true)
+    val deep = editing || viewing || tab == 4 && (ie.id != null || ie.going) || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && (notes.folder != null || notes.desk?.viewer == false) || tab == 3 && (notes.reader.folder != null || notes.desk?.viewer == true)
     val before1 = trail.past.lastOrNull()?.tab
     /** 다른 탭에서 왔으면 그 이름을 적는다. 쓰거나 읽는 화면에는 화살표만 둔다 */
     val backTo = before1?.takeIf { it != tab && !editing && !viewing && !deep }
@@ -510,7 +512,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(whole || bare || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, s.prefs.order, open, spacious, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (barBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
+        if (!(whole || bare || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, s.prefs.order, open, spacious, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = ie.trip?.let { Sheet.TripEdit(it.id) } ?: kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (barBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
             if (tab == 0 && !(open && !spacious)) { IconTap(Glyph.FIND, "찾기") { s.startFinding() }; IconTap(Glyph.ADD, "추가", size = 24.dp) { s.sheet = Sheet.Add(s.home) }; IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.ALL } }
             if (tab == 1 && !(open && !spacious)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }
@@ -520,10 +522,10 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             if (tab == 4 && (spacious || !project) && !(open && !spacious)) IconTap(Glyph.FIND, "찾기", box = 44.dp) { s.startFinding() }
             if (project && !(open && !spacious)) {
                 // 휴대폰의 판에서는 아래 줄에 책상으로 가는 단추가 있다
-                if (!ie.quiet && (wide || ie.deskOn || ie.mapOn)) kr.itda.ui.Pair2(listOf(true to "책상", false to "판"), ie.deskOn, p.tabs[4], Modifier.padding(end = 4.dp)) { ie.turnDesk(it) }
+                if (!ie.quiet && ie.trip == null && (wide || ie.deskOn || ie.mapOn)) kr.itda.ui.Pair2(listOf(true to "책상", false to "판"), ie.deskOn, p.tabs[4], Modifier.padding(end = 4.dp)) { ie.turnDesk(it) }
                 if (ie.deskOn) { IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { s.sheet = Sheet.IeumMenu(ie.id!!) }; return@MainBar }
-                if (spacious || ie.canUndo) IconTap(Glyph.UNDO, "되돌리기", size = 20.dp, box = 44.dp, color = if (ie.canUndo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canUndo) ie.undo() }
-                if (spacious || ie.canRedo) IconTap(Glyph.REDO, "다시 하기", size = 20.dp, box = 44.dp, color = if (ie.canRedo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canRedo) ie.redo() }
+                if (ie.trip == null || ie.tour != kr.itda.ui.ieum.Tour.PAST) { if (spacious || ie.canUndo) IconTap(Glyph.UNDO, "되돌리기", size = 20.dp, box = 44.dp, color = if (ie.canUndo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canUndo) ie.undo() }
+                if (spacious || ie.canRedo) IconTap(Glyph.REDO, "다시 하기", size = 20.dp, box = 44.dp, color = if (ie.canRedo) p.ink else p.mut.copy(alpha = .4f)) { if (ie.canRedo) ie.redo() } }
                 IconTap(Glyph.MORE, "이음 더 보기", size = 20.dp, box = 44.dp) { s.sheet = Sheet.IeumMenu(ie.id!!) }
             }
             if (tab == 2 && !editing || tab == 3 && !viewing || tab == 4 && ie.id == null) { if (!(open && !spacious)) IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.entries[tab + 1] } }

@@ -163,7 +163,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
     // 처음 열 때 읽을 수 있는 크기로 보인다. 다 들어오면 전체를, 넘치면 마지막에 만지던 카드를 가운데 둔다
     fun mark(id: String) = kept.edit().putString("boardAt " + i.id, id).apply()
     LaunchedEffect(i.sel) { i.sel?.let { mark(it) } }
-    LaunchedEffect(cam, cam.size) { if (cam.fresh && cam.size.width > 0) { cam.fresh = false; val all = desk.whole(pan); if (all != null && !(!wide && i.s.prefs.ties.fit) && !cam.reads(all, 30f, 90f)) { val l = i.flash.mapNotNull { desk.room(pan, pan.shown(it)) }.ifEmpty { listOfNotNull(kept.getString("boardAt " + i.id, null)?.let { desk.room(pan, it) } ?: pan.spots.keys.lastOrNull()?.let { desk.room(pan, it) }) }; val x = l.minOfOrNull { it.x }; if (x == null) cam.fit(all, 30f, 90f) else { val y = l.minOf { it.y }; cam.read(Room(x, y, l.maxOf { it.right } - x, l.maxOf { it.bottom } - y), all, 30f, 90f) } }
+    LaunchedEffect(cam, cam.size) { if (cam.fresh && cam.size.width > 0) { cam.fresh = false; val all = desk.whole(pan); if (all != null && !(!wide && i.s.prefs.ties.fit) && !cam.reads(all, 30f, 90f)) { val l = i.flash.mapNotNull { desk.room(pan, pan.shown(it)) }.ifEmpty { listOfNotNull(kept.getString("boardAt " + i.id, null)?.let { desk.room(pan, it) } ?: (if (i.trip != null) pan.spots.keys.firstOrNull { it == "date:${i.s.today}" } ?: pan.spots.entries.minByOrNull { it.value.x + it.value.y }?.key else pan.spots.keys.lastOrNull())?.let { desk.room(pan, it) }) }; val x = l.minOfOrNull { it.x }; if (x == null) cam.fit(all, 30f, 90f) else { val y = l.minOf { it.y }; cam.read(Room(x, y, l.maxOf { it.right } - x, l.maxOf { it.bottom } - y), all, 30f, 90f) } }
         else if (!wide || all != null && (i.flash.isNotEmpty() || (all.w + 60) * density > cam.size.width || (all.h + 170) * density > cam.size.height)) cam.fit(all, 30f, 90f, if (wide) 1f else 1.3f) else if (all != null) { cam.home(); cam.move(Offset((30 - all.x) * density, (40 - all.y) * density)) } } }
     LaunchedEffect(cam, cam.cover) { if (cam.whole && !cam.fresh) cam.fit(desk.whole(pan), 30f, if (cam.cover > 0) 14f else 90f) }
     // 노트의 펜과 판의 글씨를 맞춘다
@@ -386,7 +386,8 @@ private fun BoxScope.Bubble(i: IeumState, cam: Camera, desk: IeumDesk, pan: Pan,
             if (k == ThingKind.INK) Act(Glyph.FILL, "색") { i.coloring = t.id }
             if (i.turns(t)) Act(Glyph.TURN_RIGHT, "돌리기") { i.menu = "turn" }
             i.natural(t.id)?.let { Act(Glyph.RETURN, it) { i.restore1(t.id) } }
-            if (k != ThingKind.DATE && k != ThingKind.WORK && k != ThingKind.INK) Act(Glyph.CALENDAR, "날짜에 묶기") { i.tying = t.id; i.day = i.s.today; i.panel = Source.CAL }
+            if (k == ThingKind.SIGHT && t.page == 0) Act(Glyph.CLOCK, if (t.from.isEmpty()) "시각" else t.from) { i.s.sheet = kr.itda.ui.cal.Sheet.SightTime(t.id) }
+            if (k != ThingKind.DATE && k != ThingKind.WORK && k != ThingKind.INK && k != ThingKind.SIGHT) Act(Glyph.CALENDAR, "날짜에 묶기") { i.tying = t.id; i.day = i.s.today; i.panel = Source.CAL }
             if (t.own || i.loose(t)) Act(Glyph.MEMO, if (t.own) "Home에도" else "이음판에만") { i.memoHome(t.id) }
             if (k != ThingKind.INK && k != ThingKind.DATE && i.now?.map != null) Act(Glyph.TOWARD, "가운데로") { i.mid(t.id) }
             }
@@ -498,6 +499,6 @@ private fun Dock(i: IeumState, wide: Boolean, beside: Boolean) {
         one(Glyph.LASSO, Hand.LASSO.label, i.hand == Hand.LASSO) { hand(Hand.LASSO) }
         one(Glyph.PEN, Hand.PEN.label, i.hand == Hand.PEN) { hand(Hand.PEN) }
         one(Glyph.ADD, "넣기", i.panel != null) { i.tying = null; i.panel = if (i.panel == null) Source.CAL else null; i.hand = Hand.MOVE; i.sel = null; i.cord = null }
-        if (!wide && !beside) { Box(Modifier.padding(horizontal = 5.dp).align(Alignment.CenterVertically).size(1.dp, 28.dp).background(p.ln)); Box(Modifier.height(54.dp).clip(RoundedCornerShape(14.dp)).tap { i.turnDesk(true) }.padding(horizontal = 12.dp), Alignment.Center) { T("책상으로", 14.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1) } }
+        if (!wide && !beside && i.trip == null) { Box(Modifier.padding(horizontal = 5.dp).align(Alignment.CenterVertically).size(1.dp, 28.dp).background(p.ln)); Box(Modifier.height(54.dp).clip(RoundedCornerShape(14.dp)).tap { i.turnDesk(true) }.padding(horizontal = 12.dp), Alignment.Center) { T("책상으로", 14.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1) } }
     }
 }

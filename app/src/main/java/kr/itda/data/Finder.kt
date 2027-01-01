@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kr.itda.core.Click
 import kr.itda.core.Guess
+import kr.itda.core.Pic
 import kr.itda.core.Scene
 import kr.itda.core.Seen
 import kr.itda.core.Trip
@@ -52,15 +53,17 @@ class Finder(app: Context, private val scope: CoroutineScope, val shelf: PhotoSh
     /** 여행의 표지로 고른 사진 */ var covers by mutableStateOf<Map<String, Long>>(emptyMap()); private set
     /** 명소가 아니라고 한 자리들. 이 둘레 [NOT]km에서 찍은 사진은 어느 명소로도 보지 않는다 */ var spots by mutableStateOf<List<Pair<Double, Double>>>(emptyList()); private set
     /** 명소 자리를 고친 뒤 스스로 다시 보는 중이다 */ var again by mutableStateOf(false); private set
+    /** 휴대폰이 아닌 카메라로 찍은 사진 */ var big by mutableStateOf<Set<Long>>(emptySet()); private set
+    /** 여행과 카메라마다 카메라 시계가 빠른 분 */ var clocks by mutableStateOf<Map<String, Int>>(emptyMap()); private set
     private var looked = HashSet<Long>(); private var fixed = HashSet<Long>(); private var no by mutableStateOf<Set<String>>(emptySet()); private var home: Pair<Int, Int>? = null; private var mark = 0; private var loaded = false; /** 자리를 바로잡고 다시 보니 사진이 다른 데서 찍힌, 전에 적은 곳과 날 */ private var gone by mutableStateOf<Set<Pair<String, Long>>>(emptySet()); private var job: Job? = null
 
     // ---- 이 기기에 적어 두기
     private suspend fun load() { if (loaded) return; val l = withContext(Dispatchers.IO) { runCatching { file.readLines() }.getOrDefault(emptyList()) }; if (loaded) return; loaded = true
         fun longs(x: String) = x.split(',').mapNotNullTo(HashSet()) { it.toLongOrNull() }
         val s = ArrayList<Seen>(); val n = HashSet<String>(); val v = HashMap<String, Long>(); val off = HashSet<Pair<String, Long>>(); val not = ArrayList<Pair<Double, Double>>()
-        for (x in l) runCatching { val c = x.split(' '); when (c[0]) { "p" -> s += Seen(c[1].toLong(), c[2], c[3].toLong(), c[4].toInt(), c.getOrNull(5)); "l" -> looked = longs(c[1]); "f" -> fixed = longs(c[1]); "n" -> n += c[1]; "h" -> home = c[1].toInt() to c[2].toInt(); "m" -> { mark = c[1].toInt(); began = true }; "c" -> v[c[1]] = c[2].toLong(); "g" -> off += c[1] to c[2].toLong(); "s" -> not += c[1].toDouble() to c[2].toDouble() } }
+        for (x in l) runCatching { val c = x.split(' '); when (c[0]) { "p" -> s += Seen(c[1].toLong(), c[2], c[3].toLong(), c[4].toInt(), c.getOrNull(5)); "l" -> looked = longs(c[1]); "f" -> fixed = longs(c[1]); "n" -> n += c[1]; "h" -> home = c[1].toInt() to c[2].toInt(); "m" -> { mark = c[1].toInt(); began = true }; "c" -> v[c[1]] = c[2].toLong(); "g" -> off += c[1] to c[2].toLong(); "s" -> not += c[1].toDouble() to c[2].toDouble(); "b" -> big = longs(c[1]); "k" -> clocks = clocks + (c[1] to c[2].toInt()) } }
         seen = s; no = n; covers = v; gone = off; spots = not }
-    private fun save() { val t = buildString { if (began) append("m $mark\n"); home?.let { append("h ${it.first} ${it.second}\n") }; append("l ${looked.joinToString(",")}\nf ${fixed.joinToString(",")}\n"); no.forEach { append("n $it\n") }; covers.forEach { (k, v) -> append("c $k $v\n") }; gone.forEach { (k, d) -> append("g $k $d\n") }; spots.forEach { (a, b) -> append("s $a $b\n") }
+    private fun save() { val t = buildString { if (began) append("m $mark\n"); home?.let { append("h ${it.first} ${it.second}\n") }; append("l ${looked.joinToString(",")}\nf ${fixed.joinToString(",")}\n"); no.forEach { append("n $it\n") }; covers.forEach { (k, v) -> append("c $k $v\n") }; gone.forEach { (k, d) -> append("g $k $d\n") }; spots.forEach { (a, b) -> append("s $a $b\n") }; if (big.isNotEmpty()) append("b ${big.joinToString(",")}\n"); clocks.forEach { (k, m) -> append("k $k $m\n") }
             seen.forEach { append("p ${it.id} ${it.sight} ${it.day} ${it.minute}${it.rival?.let { r -> " $r" } ?: ""}\n") } }
         scope.launch(Dispatchers.IO + NonCancellable) { synchronized(file) { runCatching { val part = File(file.path + ".part"); part.writeText(t); part.renameTo(file) } } } }
 
@@ -112,6 +115,34 @@ class Finder(app: Context, private val scope: CoroutineScope, val shelf: PhotoSh
         v.set(yes.map { g -> v[g.sight].let { r -> val d = v.visits(g.sight).with(g.visits); r.copy(been = true, want = false, day = r.day ?: d.last().day, days = d.text()) } })
         val trips = findTrips(v.went, yes.flatMapTo(HashSet()) { g -> g.visits.map { it.day } }, home, v.trips, { java.util.UUID.randomUUID().toString() }, System.currentTimeMillis()); v.setTrips(trips, emptyList()); save()
         return Filled(yes.map { it.sight }, trips) { seen = wasSeen; no = wasNo; fixed = wasFixed; v.set(was); v.setTrips(hadTrips.filter { h -> trips.any { it.id == h.id } }, trips.map { it.id }.filter { id -> hadTrips.none { it.id == id } }); save() } }
+
+    // ---- 여행 사진 모으기
+    private fun plain(x: String) = x.replace(Regex("\\s+"), "_")
+    private fun clock(t: Trip, cam: String) = "${t.id}|${plain(cam)}"
+    fun ahead(t: Trip, cam: String): Int? = clocks[clock(t, cam)]
+    fun ahead(t: Trip, cam: String, by: Int?) { clocks = if (by == null) clocks - clock(t, cam) else clocks + (clock(t, cam) to by); save() }
+    /** 여행 날에 찍은 사진들. 부를 때만 읽고, 위치는 명소를 정하는 데만 쓰고 버린다. 카메라 사진은 옮길 때 날짜가 바뀌므로 사진첩이 찍은 때를 모르면 여행 뒤 두 달 안에 들어온 것까지 본다 */
+    suspend fun pics(v: Sights, t: Trip): List<Pic> { load(); list(); val all = v.all; val had = seen.associateBy { it.id }
+        val near = photos.values.filter { p -> p.album != "스크린샷" && (p.at?.let { Math.floorDiv(it, 1440L) in t.day - 1..t.lastDay + 1 } ?: (p.key.substringAfter('-').toLongOrNull()?.let { it / 86400 in t.day - 1..t.lastDay + 60 } == true)) }
+        return coroutineScope { near.chunked(32).flatMap { part -> part.map { p -> async(io) { p to shelf.taken(p) } }.awaitAll() } }.mapNotNull { (p, x) -> val at = x.at ?: return@mapNotNull null; val day = at.toLocalDate().toEpochDay(); if (day !in t || p.id in fixed && p.id !in had) return@mapNotNull null
+            val kept = p.id in fixed; val k = had[p.id]?.takeIf { kept || it.rival == null && x.lat != null }?.sight ?: x.lat?.let { a -> x.lon?.let { b -> if (spots.any { (c, d) -> apart(a, b, c, d) < NOT }) null else all.photoAt(a, b)?.first?.key } }
+            // 메신저로 받은 사진처럼 기계 이름도 위치도 없는 것은 카메라 폴더에 있을 때만 센다
+            if (x.cam == null && x.lat == null && p.id !in had && p.album != "카메라") null else Pic(p.id, day * 1440 + at.hour * 60 + at.minute, x.cam?.let(::plain), x.lat != null, k, kept) }.sortedBy { it.at } }
+    /** 정한 사진들을 풍경첩에 적는다. 되돌리는 일을 준다 */
+    fun take(v: Sights, l: List<Seen>, cams: Set<Long>, /** 명소가 아니라고 한 사진 */ not: List<Long> = emptyList()): () -> Unit { val ids = l.mapTo(HashSet()) { it.id }; val wasSeen = seen; val wasBig = big; val wasFixed = HashSet(fixed); val keys = l.map { it.sight }.distinct().filter { !v[it].quiet }; val off = seen.filter { s -> s.id in ids && l.any { it.id == s.id && it.sight != s.sight } && v.visits(s.sight).any { it.day == s.day } }; val was = (keys + off.map { it.sight }).distinct().map { v[it] }; val free = l.filter { it.sight in keys }
+        // 시계를 맞추어 다른 곳이 된 사진은 전에 세던 곳에서 뺀다
+        off.forEach { v.bump(it.sight, it.day, it.minute, -1) }
+        seen = seen.filter { it.id !in ids } + free; looked += ids; fixed += ids + not; big = big + cams
+        v.set(keys.map { k -> val r = v[k]; val had = v.visits(k); val new = free.filter { it.sight == k }.map { it.day }.distinct().map { d -> val s = seen.filter { it.sight == k && it.day == d }; val o = had.firstOrNull { it.day == d }; kr.itda.core.Visit(d, maxOf(s.size, o?.count ?: 0), minOf(s.minOf { it.minute }, o?.from ?: 1440), maxOf(s.maxOf { it.minute }, o?.to ?: 0)) }; val days = had.with(new); r.copy(been = true, want = false, day = r.day ?: days.last().day, days = days.text()) }); save()
+        return { seen = wasSeen; big = wasBig; fixed = wasFixed; v.set(was); save() } }
+    /** 사진을 가로 4, 세로 3으로 나눈 칸의 빛깔 */
+    suspend fun hues(id: Long): FloatArray? { val b = shelf.thumb(photos[id] ?: return null) ?: return null; return withContext(Dispatchers.Default) { val s = android.graphics.Bitmap.createScaledBitmap(if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b, 16, 12, true); val px = IntArray(192); s.getPixels(px, 0, 16, 0, 0, 16, 12)
+        FloatArray(36).also { o -> for (i in px.indices) { val c = (i / 16 / 4) * 4 + i % 16 / 4; for (k in 0..2) o[c * 3 + k] += ((px[i] shr (16 - k * 8)) and 255) / 255f / 16 } } } }
+    /** 늘 지내는 곳에서 먼 명소인가 */
+    fun far(x: Scene) = kr.itda.core.far(x, home)
+    /** 날마다 찍은 사진 수 */
+    fun shots(): Map<Long, Int> = photos.values.filter { it.at != null && it.album != "스크린샷" }.groupingBy { Math.floorDiv(it.at!!, 1440L) }.eachCount()
+    fun on(day: Long): List<ShelfPhoto> = photos.values.filter { it.at != null && it.album != "스크린샷" && Math.floorDiv(it.at!!, 1440L) == day }.sortedBy { it.at }
 
     // ---- 명소와 여행의 사진
     fun of(sight: String, day: Long): List<ShelfPhoto> = seen.filter { it.sight == sight && it.day == day }.sortedBy { it.minute }.mapNotNull { photos[it.id] }

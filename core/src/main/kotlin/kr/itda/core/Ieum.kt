@@ -1,7 +1,7 @@
 package kr.itda.core
 
 /** 이음판에 놓는 것의 종류. 일정부터 복무까지는 원본을 가리키기만 해서 원본을 고치면 카드도 바뀐다 */
-enum class ThingKind { EVENT, TODO, MEMO, WORK, PAGE, QUOTE, PHOTO, WEB, CLIP, TEXT, INK, GROUP, /** 날짜. [Thing.ref]가 2026-08-25 꼴이다. 이은 것은 달력의 그날에도 보인다 */ DATE }
+enum class ThingKind { EVENT, TODO, MEMO, WORK, PAGE, QUOTE, PHOTO, WEB, CLIP, TEXT, INK, GROUP, /** 날짜. [Thing.ref]가 2026-08-25 꼴이다. 이은 것은 달력의 그날에도 보인다 */ DATE, /** 명소. [Thing.ref]가 풍경첩의 명소다. 여행판에서 다녀온 것은 [Thing.page]가 그날이고, 계획은 [Thing.from]이 갈 시각이다 */ SIGHT }
 
 /** 펜으로 쓴 획 하나. [data]는 노트의 필기 엔진이 적은 것이라 여기서는 풀지 않는다. ([dx], [dy])는 카드의 왼쪽 위에서 획이 시작하는 자리다 */
 data class InkLine(val id: String, val dx: Float, val dy: Float, val data: String)
@@ -33,6 +33,10 @@ data class Thing(
         fun of(kind: ThingKind, ref: String, text: String = "") = Thing("${kind.name.lowercase()}:$ref", kind, text, ref)
         fun page(p: Place) = Thing("page:${p.noteId}:${p.pageId}:${p.area?.hashCode() ?: ""}", ThingKind.PAGE, p.title, p.noteId, p.pageId, p.page, p.textbook, p.area, p.name)
         fun day(iso: String) = Thing("date:$iso", ThingKind.DATE, "", iso)
+        /** 풍경첩의 명소 */
+        fun sight(key: String, name: String, at: String = "") = Thing("sight:$key", ThingKind.SIGHT, name, key, from = at)
+        /** 그날 명소에 다녀온 것. 사진은 기기의 것을 보이기만 한다 */
+        fun went(key: String, name: String, day: Long) = Thing("went:$key:$day", ThingKind.SIGHT, name, key, page = day.toInt())
         fun web(id: String, url: String, title: String, host: String) = Thing(id, ThingKind.WEB, title, url, from = host)
         fun quote(text: String, p: Place) = Thing("quote:${p.noteId}:${p.pageId}:${p.area.hashCode()}", ThingKind.QUOTE, text, p.noteId, p.pageId, p.page, p.textbook, p.area, p.name)
     }

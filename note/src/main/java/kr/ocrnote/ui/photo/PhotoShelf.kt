@@ -34,7 +34,7 @@ import kr.ocrnote.core.note.inkBounds
 import kr.ocrnote.ui.note.uprightPhoto
 
 /** 사진첩의 사진 한 장. [width]와 [height]는 바로 세운 크기이고, 모르면 0이다. [key]는 넣은 사진을 알아보는 표시다 */
-data class ShelfPhoto(val id: Long, val uri: Uri, val name: String, val width: Int, val height: Int, val album: String, val key: String) {
+data class ShelfPhoto(val id: Long, val uri: Uri, val name: String, val width: Int, val height: Int, val album: String, val key: String, /** 찍은 때(1970년부터 센 분, 기기의 시간대). 사진첩이 모르면 null */ val at: Long? = null) {
     val ratio get() = if (width > 0 && height > 0) width.toFloat() / height else 1f
 }
 
@@ -70,7 +70,7 @@ interface PhotoShelf {
 }
 
 /** 사진에 적힌 것. 이 기기 안에서만 읽는다 */
-data class Taken(val lat: Double? = null, val lon: Double? = null, val at: java.time.LocalDateTime? = null)
+data class Taken(val lat: Double? = null, val lon: Double? = null, val at: java.time.LocalDateTime? = null, /** 찍은 기계의 이름 */ val cam: String? = null)
 
 /** 권한 이름. 안드로이드 14부터 고른 사진만 허용할 수 있다 */
 val PHOTO_PERMISSIONS: Array<String> = when {
@@ -97,10 +97,10 @@ class DeviceShelf(private val context: Context) : PhotoShelf {
         val out = ArrayList<ShelfPhoto>()
         try {
             context.contentResolver.query(images, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DISPLAY_NAME, MediaStore.Images.Media.WIDTH, MediaStore.Images.Media.HEIGHT,
-                MediaStore.Images.Media.ORIENTATION, MediaStore.Images.Media.BUCKET_DISPLAY_NAME, m, place), null, null, "$m DESC, ${MediaStore.Images.Media._ID} DESC")?.use { c ->
+                MediaStore.Images.Media.ORIENTATION, MediaStore.Images.Media.BUCKET_DISPLAY_NAME, m, place, MediaStore.Images.Media.DATE_TAKEN), null, null, "$m DESC, ${MediaStore.Images.Media._ID} DESC")?.use { c ->
                 while (c.moveToNext()) {
                     val id = c.getLong(0); val turned = c.getInt(4) % 180 != 0; val w = c.getInt(2); val h = c.getInt(3)
-                    out += ShelfPhoto(id, ContentUris.withAppendedId(images, id), c.getString(1) ?: "사진", if (turned) h else w, if (turned) w else h, albumOf(c.getString(5), c.getString(7)), "$id-${c.getLong(6)}")
+                    out += ShelfPhoto(id, ContentUris.withAppendedId(images, id), c.getString(1) ?: "사진", if (turned) h else w, if (turned) w else h, albumOf(c.getString(5), c.getString(7)), "$id-${c.getLong(6)}", if (c.isNull(8) || c.getLong(8) <= 0) null else c.getLong(8).let { t -> Math.floorDiv(t + java.util.TimeZone.getDefault().getOffset(t), 60_000L) })
                 }
             }
         } catch (_: SecurityException) { }
@@ -133,7 +133,7 @@ private val STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy:MM:dd HH:
 /** 0, 0처럼 자리를 모를 때 적히는 값은 버린다 */
 fun takenOf(x: ExifInterface): Taken { val p = FloatArray(2); val ok = x.getLatLong(p) && (kotlin.math.abs(p[0]) > .01f || kotlin.math.abs(p[1]) > .01f)
     val at = listOf(ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME).firstNotNullOfOrNull { t -> x.getAttribute(t)?.let { runCatching { java.time.LocalDateTime.parse(it.trim().take(19), STAMP) }.getOrNull() } }
-    return Taken(if (ok) p[0].toDouble() else null, if (ok) p[1].toDouble() else null, at) }
+    return Taken(if (ok) p[0].toDouble() else null, if (ok) p[1].toDouble() else null, at, x.getAttribute(ExifInterface.TAG_MODEL)?.trim()?.take(40)?.ifEmpty { null }) }
 
 /** 사진이 든 모음의 이름. 카메라, 스크린샷, 문서가 아니면 폴더 이름 그대로다 */
 internal fun albumOf(bucket: String?, path: String?): String {

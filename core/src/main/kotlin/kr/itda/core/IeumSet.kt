@@ -56,7 +56,7 @@ fun IeumDesk.lined(p: Pan, l: List<Clump>, how: Tidy): Pan {
 enum class Shape(val label: String) { NEAT("가지런히"), GRID("바둑판"), ROW("옆으로 한 줄"), COLUMN("아래로 한 줄"), RING("둥글게"), LANES("나누어 세우기") }
 /** 세우는 순서 */
 enum class Order(val label: String) { NOW("지금 자리"), DATE("날짜순"), KIND("종류별"), COLOR("색별"), LINK("이어진 순서") }
-private val KINDS = listOf(ThingKind.DATE, ThingKind.EVENT, ThingKind.WORK, ThingKind.TODO, ThingKind.MEMO, ThingKind.TEXT, ThingKind.INK, ThingKind.PAGE, ThingKind.QUOTE, ThingKind.WEB, ThingKind.CLIP, ThingKind.PHOTO, ThingKind.GROUP)
+private val KINDS = listOf(ThingKind.DATE, ThingKind.SIGHT, ThingKind.EVENT, ThingKind.WORK, ThingKind.TODO, ThingKind.MEMO, ThingKind.TEXT, ThingKind.INK, ThingKind.PAGE, ThingKind.QUOTE, ThingKind.WEB, ThingKind.CLIP, ThingKind.PHOTO, ThingKind.GROUP)
 /** 날짜나 색처럼 화면이 아는 값. 모르면 null이고 뒤로 간다 */
 class Known(val day: (String) -> Long? = { null }, val color: (String) -> Int? = { null })
 private fun IeumDesk.key(p: Pan, u: Clump, how: Order, k: Known): Long = when (how) {
