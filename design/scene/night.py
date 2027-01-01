@@ -35,7 +35,7 @@ def one(a):
     done = cv2.remap(n, xx + mx, yy + my, cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_REPLICATE); after = drift(e, lines(done)); far = lambda d: '%.1f/%.1f' % tuple(np.percentile(np.hypot(d[:, 2], d[:, 3]), (50, 90))) if len(d) else '-'
     Image.fromarray(done).save(out / f'{key}_n.webp', quality=70, method=6); return f'{key}: {far(before)} -> {far(after)}, 가장 크게 {np.hypot(mx, my).max():.1f}{big}'
 if __name__ == '__main__':
-    keys = [l.split('|')[0] for l in open(here / 'scenes.txt') if l.strip() and l[0] != '!']; jobs = []
+    keys = [l.split('|')[0] for n in ('scenes.txt', 'more.txt') for l in open(here / n) if l.strip() and l[0] != '!']; jobs = []
     for f in sorted(pathlib.Path(sys.argv[1]).iterdir()):
         k = max((k for k in keys if f.stem.startswith(k + '_')), key=len, default=None)
         if k and (not sys.argv[2:] or k in sys.argv[2:]): jobs.append((k, f))

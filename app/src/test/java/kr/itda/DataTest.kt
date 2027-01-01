@@ -21,6 +21,9 @@ import kr.ocrnote.data.Journal
 import kr.ocrnote.data.changes
 import kr.itda.data.Reminders
 import kr.itda.data.Store
+import kr.itda.data.pictures
+import kr.itda.data.shelf
+import kr.itda.data.shelved
 import kr.itda.data.ViewPrefs
 import kr.itda.data.row
 import org.junit.After
@@ -158,6 +161,17 @@ class DataTest {
             schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
             db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made) VALUES('lct',1,20000,0,1,0,5)"); db.version = 9 }
         Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5)), runBlocking { events().sights().first() }); close() }
+    }
+
+    @Test fun `열한째 판의 명소가 남고 대표 그림과 여러 그림이 저장된다`() {
+        val name = "eleven.db"; app.deleteDatabase(name); val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/11.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n -> val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } } } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made, quiet) VALUES('lct',1,20000,0,1,0,5,1)"); db.version = 11 }
+        val x = kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5, quiet = true); val y = with(kr.itda.data.SightRow("own", name = "산책길", face = "b.jpg", round = .3)) { this.shelved(listOf(kr.itda.data.Shelf("a.jpg", .6, "an.jpg"), kr.itda.data.Shelf("b.jpg"))) }
+        Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(x), runBlocking { events().sights().first() }); runBlocking { events().changeSights(listOf(y), emptyList()) }; val got = runBlocking { events().sights().first() }.first { it.id == "own" }; assertEquals(y, got); assertEquals(listOf("a.jpg", "an.jpg", "b.jpg"), got.pictures()); assertEquals(2, got.shelf.size); close() }
     }
 
     @Test fun `열째 판의 명소가 남고 다녀온 날들과 여행이 저장된다`() {

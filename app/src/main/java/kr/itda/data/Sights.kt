@@ -20,8 +20,19 @@ import kr.itda.core.with
 /** 내가 넣은 명소의 그림을 두는 곳 */
 fun sightDir(c: Context) = File(c.filesDir, "sights")
 
+/** 내 명소에 넣은 그림 한 장. [dark]는 같은 구도의 밤 그림 */
+data class Shelf(val file: String, val line: Double? = null, val dark: String? = null)
+/** 한 줄에 그림 하나: 파일, 땅이 시작하는 높이, 밤 그림 */
+fun readShelf(t: String?): List<Shelf> = t.orEmpty().lines().filter { it.isNotBlank() }.map { l -> val c = l.split('|'); Shelf(c[0], c.getOrNull(1)?.toDoubleOrNull(), c.getOrNull(2)?.ifEmpty { null }) }
+fun List<Shelf>.text(): String? = ifEmpty { null }?.joinToString("\n") { "${it.file}|${it.line ?: ""}|${it.dark ?: ""}" }
+/** 내 명소의 그림 모두. 처음 넣은 것이 앞이다 */
+val SightRow.shelf: List<Shelf> get() = if (file == null) emptyList() else listOf(Shelf(file, line, dark)) + readShelf(pics)
+fun SightRow.shelved(l: List<Shelf>): SightRow = l.first().let { copy(file = it.file, line = it.line, dark = it.dark, pics = l.drop(1).text()) }
+/** 이 명소가 쓰는 그림 파일 */
+fun SightRow.pictures(): List<String> = shelf.flatMap { listOfNotNull(it.file, it.dark) }
+
 /** 아무 명소도 쓰지 않는 그림을 치운다. 방금 지운 것은 되돌릴 수 있게 하루를 둔다 */
-fun sweepSights(c: Context, l: List<SightRow>, now: Long = System.currentTimeMillis()) { val used = l.mapNotNullTo(HashSet()) { it.file }; sightDir(c).listFiles()?.forEach { f -> if (f.name !in used && now - f.lastModified() > 86_400_000) f.delete() } }
+fun sweepSights(c: Context, l: List<SightRow>, now: Long = System.currentTimeMillis()) { val used = l.flatMapTo(HashSet()) { it.pictures() }; sightDir(c).listFiles()?.forEach { f -> if (f.name !in used && now - f.lastModified() > 86_400_000) f.delete() } }
 
 /** 풍경첩. 앱에 든 명소와 내가 넣은 명소에, 가본 곳과 가고 싶은 곳을 적는다. 이름과 자리는 이 기기에 두고, 동기화를 켰을 때만 잠가서 다른 기기로 간다 */
 class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<String>) -> Unit = { _, _ -> }, private val save: (List<SightRow>, List<String>) -> Unit = { _, _ -> }) {
@@ -35,13 +46,22 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     /** 물어보지 않을 곳: 가봤거나 한 번 물었거나 묻지 않기로 했다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked || it.quiet }.mapTo(HashSet()) { it.id }
     fun show(l: List<SightRow>) { put(l.associateBy { it.id }); ready = true }
     private fun put(m: Map<String, SightRow>) { rows = m; val own = m.values.filter { it.file != null }.sortedBy { it.made }
-        fun SightRow.scene() = Scene(id, area.orEmpty(), (line ?: .64).toFloat(), false, emptyList(), lat, lon, name = name.orEmpty(), file = file)
+        fun SightRow.scene() = Scene(id, area.orEmpty(), (line ?: .64).toFloat(), false, emptyList(), lat, lon, reach = round ?: 2.5, name = name.orEmpty(), file = file, dark = dark, shape = if (round != null && lat != null && lon != null) kr.itda.core.Ground(round, "P$lat,$lon") else null)
         val a = own.map { it.scene() }; val b = own.filter { it.near && it.lat != null }.map { it.scene() }; if (a != mine) mine = a; if (b != nearby) nearby = b }
     operator fun get(id: String): SightRow = rows[id] ?: SightRow(id)
     /** 그림이 이 기기에 있는 명소. 아직 받지 않은 그림이면 null */
     fun scene(id: String): Scene? = if (id.isEmpty()) null else all.firstOrNull { it.key == id }?.takeIf(::pictured)
     /** 이 기기에 그림이 있는가. 앱의 명소는 풍경 묶음을 넣어야 그림이 온다 */
     fun pictured(x: Scene) = if (x.file == null) Scenery.has(app, x.key) else File(sightDir(app), x.file!!).exists()
+    /** 명소의 그림들. 대표 그림이 맨 앞이다. 아직 이 기기에 없는 그림은 뺀다 */
+    fun looks(x: Scene): List<Scene> { val r = this[x.key]; val l = if (x.file != null) r.shelf.map { s -> if (s.file == x.file) x else x.copy(key = s.file, file = s.file, line = (s.line ?: .64).toFloat(), dark = s.dark) }
+            else listOf(x) + Scenery.more(app)[x.key].orEmpty().map { it.copy(area = x.area, lat = x.lat, lon = x.lon, reach = x.reach, name = x.name, shape = x.shape) }
+        val have = if (l.size > 1) l.filter(::pictured) else l; return have.sortedBy { it.key != r.face }.ifEmpty { listOf(x) } }
+    /** 목록에 보일 그림 */ fun front(x: Scene): Scene = if (this[x.key].face == null && pictured(x)) x else looks(x).first()
+    /** Home에 보일 그림. 대표 그림을 정했으면 늘 그것이고, 아니면 바깥 그림들이 날마다 하나씩 돌아간다 */
+    fun home(x: Scene?, day: LocalDate): Scene? { if (x == null || x.name.isEmpty()) return x; val l = looks(x); if (l.size < 2 || l.any { it.key == this[x.key].face }) return l.first(); val out = l.filter { !it.inside }.ifEmpty { l }; return out[Math.floorMod(day.toEpochDay(), out.size.toLong()).toInt()] }
+    /** 이 그림을 대표로 한다. 처음 그림은 앱이 고른 것이어도 이름을 적어 날마다 바뀌지 않게 한다. null이면 정하지 않은 것으로 */
+    fun face(id: String, pic: String?) = set(this[id].copy(face = pic))
     fun set(r: SightRow) { put(rows + (r.id to r)); save(listOf(r), emptyList()) }
     fun visit(id: String, day: LocalDate? = null) = set(this[id].copy(been = true, day = day?.toEpochDay(), want = false))
     /** 가본 곳에서 뺀다. 되돌리는 일을 준다 */

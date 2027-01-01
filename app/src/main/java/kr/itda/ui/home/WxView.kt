@@ -79,7 +79,7 @@ internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val c
 internal fun homeWx(s: CalState): HomeWx? {
     val w = LocalWeather.current ?: return null; if (!w.on) return null
     LaunchedEffect(s.now, w.on, w.spot) { w.refresh() }
-    val n = weatherNow(s) ?: return null; val town = sceneOf(w); return HomeWx(n, LocalSights.current?.scene(s.prefs.hung) ?: town, wxClock(s.sheet == null))
+    val n = weatherNow(s) ?: return null; val town = sceneOf(w); val v = LocalSights.current; val sc = v?.scene(s.prefs.hung) ?: town; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null))
 }
 /** 날짜 옆의 작은 그림과 온도. 누르면 자세히 */
 @Composable
@@ -118,7 +118,7 @@ internal fun ColumnScope.WeatherDetail(s: CalState) {
     if (moving && w != null) { PlacePick(w) { moving = false }; return }
     Title("날씨"); if (w == null || n == null) { Help(if (w?.on == true && w.spot != null && w.trouble == null) "날씨를 받고 있어요." else w?.trouble ?: "아직 받은 날씨가 없어요."); return }
     val clock = wxClock(true)
-    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w), clock) { w.trouble = null; moving = true }
+    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w).let { LocalSights.current?.home(it, s.today) ?: it }, clock) { w.trouble = null; moving = true }
     AlbumRow(s); LocalSights.current?.let { v -> if (v.all.any { !v.pictured(it) }) SceneryRow(true) }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)).padding(16.dp, 13.dp)) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }

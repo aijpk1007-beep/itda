@@ -13,9 +13,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.semantics.getOrNull
+import kr.itda.core.Scene
 import kr.itda.core.WorkBook
+import kr.itda.core.close
+import kr.itda.core.near
 import kr.itda.data.KmaNo
 import kr.itda.data.Weather
+import kr.itda.data.pictures
+import kr.itda.data.shelved
 import kr.itda.sync.Locker
 import kr.itda.ui.ItdaTheme
 import kr.itda.ui.cal.CalState
@@ -58,9 +63,10 @@ class WeatherScreenTest {
     private fun make(f: Fake) = Weather(c.activity.applicationContext, CoroutineScope(Dispatchers.Main), Plain(), f) { clock }
     private fun wait(what: () -> Boolean) = c.waitUntil(8000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); what() }
     private fun ready(f: Fake): Weather { val w = make(f); w.start(" key1 "); wait { w.doing.isEmpty() }; assertNull(w.trouble); w.pick(w.places("부산 중구").first()); wait { w.measured != null && w.forecast.hours.isNotEmpty() }; return w }
+    private val asked = ArrayList<String>(); private val PLACE = """[{"lat":"35.0477","lon":"128.9652","name":"다대포 해변공원","display_name":"다대포 해변공원, 다대동, 사하구, 부산, 49526, 대한민국"}]"""
     private val rows = ArrayList<kr.itda.data.SightRow>(); private var v: kr.itda.data.Sights? = null
     private fun open(w: Weather, dark: Boolean = false, tab: Int = 0): CalState { val s = Sample.state(); s.tab = tab; s.tick(clock); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes)
-        c.setContent { ItdaTheme(dark) { CompositionLocalProvider(LocalWeather provides w, kr.itda.ui.home.LocalSights provides v) { App(s, notes) { s.now } } } }; repeat(6) { Thread.sleep(30); c.waitForIdle() }; return s }
+        c.setContent { ItdaTheme(dark) { CompositionLocalProvider(LocalWeather provides w, kr.itda.ui.home.LocalSights provides v, kr.itda.ui.home.LocalPlaceFind provides kr.itda.data.PlaceFind { asked += it; PLACE }) { App(s, notes) { s.now } } } }; repeat(6) { Thread.sleep(30); c.waitForIdle() }; return s }
     private fun shot(n: String) { c.waitForIdle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$n.png") }
 
     @Test fun `켜기 전에는 아무것도 묻지 않는다`() { val f = Fake(); val w = make(f); open(w); w.refresh(); Thread.sleep(200); c.waitForIdle(); assertTrue(f.asked.isEmpty()); c.onNodeWithContentDescription("날씨", substring = true).assertDoesNotExist() }
@@ -142,6 +148,11 @@ class WeatherScreenTest {
         // 사진 고르는 창은 시험에서 열 수 없다. 고른 다음은 저장부터 본다
         val (f, line) = x.store(photo(), .5f); assertTrue(line!! in .5..<.7); val file = java.io.File(kr.itda.data.sightDir(c.activity), f); assertTrue(file.exists()); c.runOnIdle { x.set(kr.itda.data.SightRow("own", true, name = "좋아하는 산책길", area = "부산 북구", lat = 35.2, lon = 129.0, near = true, file = f, line = line)); s.sheet = Sheet.Album(open = "own") }; baked(); shot("al-own"); c.onNodeWithText("밤").performClick(); baked(); shot("al-own-night")
         assertEquals("own", x.nearby.single().key); c.onNodeWithText("고치기").performScrollTo().performClick(); c.waitForIdle(); c.onNodeWithContentDescription("예: 좋아하는 산책길").performTextClearance(); c.onNodeWithContentDescription("예: 좋아하는 산책길").performTextInput("저녁 산책길"); shot("al-edit"); c.onNodeWithText("고친 대로 두기").performScrollTo().performClick(); wait { rows.single().name == "저녁 산책길" }; baked(); assertEquals(f, rows.single().file)
+        // 그림을 더 넣고 밤 그림을 붙인다. 이름으로 자리를 찾고 둘레를 좁힌다
+        val (g, _) = x.store(photo(), .2f); val (n, _) = x.store(photo(), .9f); c.runOnIdle { x.set(rows.single().shelved(listOf(kr.itda.data.Shelf(f, line, n), kr.itda.data.Shelf(g, line))).copy(face = g)) }; baked(); shot("al-own-more"); assertEquals(2, x.looks(x.mine.single()).size); assertEquals(g, x.front(x.mine.single()).file)
+        c.onNodeWithText("고치기").performScrollTo().performClick(); c.waitForIdle(); c.onNodeWithText("자리 찾기").performScrollTo().performClick(); c.waitForIdle(); assertTrue(asked.isEmpty()); c.onNodeWithText("이 이름으로 찾기").performScrollTo().performClick(); wait { c.onAllNodesWithText("다대포 해변공원").fetchSemanticsNodes().isNotEmpty() }; assertEquals(1, asked.size); c.onNodeWithText("다대포 해변공원").performScrollTo(); shot("al-seek")
+        c.onNodeWithText("다대포 해변공원").performClick(); wait { c.onAllNodesWithText("부산 사하구").fetchSemanticsNodes().isNotEmpty() }; c.onNodeWithText("300m").performScrollTo().performClick(); c.onNodeWithText("밤 그림").performScrollTo().performClick(); c.waitForIdle(); shot("al-edit-night"); c.onNodeWithText("밤 그림 빼기").performScrollTo().performClick(); c.onNodeWithText("고친 대로 두기").performScrollTo().performClick(); wait { rows.single().round == .3 }; baked()
+        assertEquals(listOf(f, g), rows.single().pictures()); assertEquals(g, rows.single().face); assertEquals("부산 사하구", rows.single().area); val own = x.mine.single(); assertEquals(.3, own.close, 1e-9); assertEquals("own", x.nearby.near("부산 사하구", 35.0477, 128.9652)?.key); assertNull(listOf<Scene>().near("부산 사하구", 35.06, 128.9652, mine = x.nearby))
         c.onNodeWithText("내 명소에서 지우기").performScrollTo().performClick(); c.waitForIdle(); assertTrue(rows.isEmpty()); c.runOnIdle { s.notice!!.undo!!() }; assertEquals("저녁 산책길", rows.single().name)
         kr.itda.data.sweepSights(c.activity, rows, System.currentTimeMillis() + 200_000_000); assertTrue(file.exists()); kr.itda.data.sweepSights(c.activity, emptyList(), System.currentTimeMillis() + 200_000_000); assertFalse(file.exists()); assertNull(x.scene("own")) }
     @Test fun `하늘이 없는 사진은 통째로 물들인다`() { val b = android.graphics.Bitmap.createBitmap(600, 200, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF6A4B32.toInt()) }; assertNull(kr.itda.data.landOf(b).second) }

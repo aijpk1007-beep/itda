@@ -112,7 +112,8 @@ fun kr.itda.core.Ieum.row() = IeumRow(id, name, pinned, trashed, made, touched, 
 /** 풍경첩의 한 곳. 앱에 든 명소는 [id]가 그림의 이름이고 가본 곳과 가고 싶은 곳만 적는다. 내가 넣은 명소는 [file]과 이름, 자리도 적는다 */
 @Entity(tableName = "sight")
 data class SightRow(@PrimaryKey val id: String, val been: Boolean = false, /** 가본 날. 적지 않았으면 비어 있다 */ val day: Long? = null, val want: Boolean = false, /** 왔다고 한 번 물었다 */ val asked: Boolean = false,
-    val name: String? = null, val area: String? = null, val lat: Double? = null, val lon: Double? = null, /** 근처에 가면 이 그림을 보인다 */ val near: Boolean = false, val file: String? = null, /** 땅이 시작하는 높이 */ val line: Double? = null, val made: Long = 0, /** 우리 집처럼 늘 있는 곳. 왔는지 묻지 않고 가본 곳으로 세지 않는다 */ @ColumnInfo(defaultValue = "0") val quiet: Boolean = false, /** 사진으로 찾은 다녀온 날들. [kr.itda.core.readVisits] */ val days: String? = null)
+    val name: String? = null, val area: String? = null, val lat: Double? = null, val lon: Double? = null, /** 근처에 가면 이 그림을 보인다 */ val near: Boolean = false, val file: String? = null, /** 땅이 시작하는 높이 */ val line: Double? = null, val made: Long = 0, /** 우리 집처럼 늘 있는 곳. 왔는지 묻지 않고 가본 곳으로 세지 않는다 */ @ColumnInfo(defaultValue = "0") val quiet: Boolean = false, /** 사진으로 찾은 다녀온 날들. [kr.itda.core.readVisits] */ val days: String? = null,
+    /** 대표 그림의 이름. 비면 정하지 않았다 */ val face: String? = null, /** 내 명소에 더 넣은 그림들. [kr.itda.data.Shelf] */ val pics: String? = null, /** 내 명소의 밤 그림 */ val dark: String? = null, /** 이 명소로 볼 둘레(km). 정하지 않았으면 비어 있다 */ val round: Double? = null)
 
 /** 여행 하나. 들른 곳과 사진은 적지 않고 그날의 것을 보인다 */
 @Entity(tableName = "trip")
@@ -257,8 +258,8 @@ interface EventDao {
     suspend fun sweepBoards()
 }
 
-/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리. 8: 이음 탭. 9: 풍경첩. 10: 여기는 묻지 않기. 11: 다녀온 날들과 여행 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class, SightRow::class, TripRow::class], version = 11, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8), AutoMigration(8, 9), AutoMigration(9, 10), AutoMigration(10, 11)])
+/** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리. 8: 이음 탭. 9: 풍경첩. 10: 여기는 묻지 않기. 11: 다녀온 날들과 여행. 12: 대표 그림, 내 명소의 여러 그림과 밤 그림과 둘레 */
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class, SightRow::class, TripRow::class], version = 12, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8), AutoMigration(8, 9), AutoMigration(9, 10), AutoMigration(10, 11), AutoMigration(11, 12)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 

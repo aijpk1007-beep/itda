@@ -11,7 +11,11 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.ByteArrayOutputStream
@@ -61,10 +65,24 @@ class SceneryTest {
         assertEquals("부산 풍경 1곳을 넣었어요. 넣지 못한 파일이 있어요. 풍경 묶음 파일이 아니에요", add(zip(listOf("station"), head = "itda-scenery 1\nid new") { it.replace("station", "z_new").replace("부산역", "새로 온 곳") }, uri(ByteArray(30)))); val s = Scenery.scenes(a); assertEquals(all + 1, s.size); assertEquals("새로 온 곳", s.last().name); assertNotNull(s.last().shape); assertTrue(Sights(a).all.any { it.name == "새로 온 곳" })
         add(zip(listOf("station"), head = "itda-scenery 1\nid fix", rev = 99) { it.replace("부산역", "고친 이름") }); assertEquals("고친 이름", Scenery.scenes(a).first { it.key == "station" }.name); assertEquals("busan", Scenery.scenes(a).first().key) }
 
-    @Test fun `나눠 줄 묶음이 그대로 들어온다`() { val l = File(System.getenv("ITDA_PACKS") ?: return).listFiles()!!.filter { it.name.startsWith("잇다 풍경") }.sorted(); assertEquals(5, l.size); val u = l.map { f -> Uri.parse("content://files/${n++}").also { x -> shadowOf(c.activity.contentResolver).registerInputStreamSupplier(x) { f.inputStream() } } }
+    @Test fun `나눠 줄 묶음이 그대로 들어온다`() { val l = File(System.getenv("ITDA_PACKS") ?: return).listFiles()!!.filter { it.name.startsWith("잇다 풍경") }.sorted(); assertEquals(6, l.size); val u = l.map { f -> Uri.parse("content://files/${n++}").also { x -> shadowOf(c.activity.contentResolver).registerInputStreamSupplier(x) { f.inputStream() } } }
         val t = System.nanoTime(); println(add(*u.toTypedArray()) + " " + (System.nanoTime() - t) / 1_000_000 + "ms"); assertTrue(Scenery.scenes(c.activity).all { Scenery.has(c.activity, it.key) }) }
 
     @Test fun `그림이 없으면 풍경첩에서 넣으라고 한다`() { val s = Sample.state(); s.tick(LocalDate.of(2026, 12, 21).atTime(9, 41)); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes); val v = Sights(c.activity).also { it.show(emptyList()) }
         c.setContent { ItdaTheme(false) { CompositionLocalProvider(LocalSights provides v) { App(s, notes) { s.now } } } }; s.sheet = Sheet.Album(); shot("sy-none"); c.onAllNodesWithText("풍경 넣기", useUnmergedTree = true).onLast().assertExists(); assertNull(v.scene("jagalchi")); s.sheet = Sheet.Album(open = "jagalchi"); shot("sy-one")
         add(zip(listOf("jagalchi"))); shot("sy-got"); assertNotNull(v.scene("jagalchi")); s.sheet = null; still(); pictures(c.activity); s.sheet = Sheet.Album(); still(); c.onAllNodes(SemanticsMatcher("넣기") { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text.replace("\u2060", "") == "풍경 묶음" } }, true).onLast().performScrollTo(); shot("sy-all") }
+
+    private val more by lazy { listOf("../design/scene", "design/scene").map { File(it, "more_index.txt") }.first { it.exists() }.readLines() }
+    private fun others(vararg keys: String) = ByteArrayOutputStream().also { out -> ZipOutputStream(out).use { z -> fun put(p: String, b: ByteArray) { z.putNextEntry(ZipEntry(p)); z.write(b); z.closeEntry() }; put("pack.txt", "itda-scenery 1\nid more1\nname 시험\nrev 72".toByteArray()); put("more.txt", (listOf(more[0]) + keys.map { row(more, it) }).joinToString("\n").toByteArray()); keys.forEach { k -> listOf("", "_n", "_m", "_l").forEach { put("$k$it.webp", File(PICS, "$k$it.webp").readBytes()) } } } }.toByteArray().let(::uri)
+    @Test fun `같은 명소의 다른 그림을 넘겨 보고 대표를 정한다`() { val s = Sample.state(); s.tick(LocalDate.of(2026, 12, 21).atTime(9, 41)); val notes = ViewModelProvider(c.activity)[NotesModel::class.java]; NoteSample.fill(notes); val saved = ArrayList<kr.itda.data.SightRow>(); val v = Sights(c.activity) { put, _ -> saved += put }.also { it.show(emptyList()) }; val all = v.all.size
+        assertEquals("넘겨 볼 그림 3장을 넣었어요", add(others("a_cinema_2", "a_cinema_4", "gwangan_3"))); assertEquals(all, v.all.size); val x = v.all.first { it.key == "a_cinema" }; assertEquals(listOf("a_cinema_2", "a_cinema_4"), v.looks(x).map { it.key })
+        assertEquals("부산 풍경 1곳을 넣었어요", add(zip(listOf("a_cinema")))); assertEquals(listOf("a_cinema", "a_cinema_2", "a_cinema_4"), v.looks(x).map { it.key }); assertTrue(v.looks(x).all { it.name == "영화의전당" && it.lat == x.lat })
+        // 대표를 정하기 전에는 바깥 그림만 날마다 돌아간다. 안에서 본 그림은 나오지 않는다
+        val d = LocalDate.of(2026, 12, 21); assertEquals(setOf("a_cinema", "a_cinema_4"), (0L..5L).map { v.home(x, d.plusDays(it))!!.key }.toSet()); assertNotEquals(v.home(x, d)!!.key, v.home(x, d.plusDays(1))!!.key); assertEquals("a_cinema", v.front(x).key)
+        fun page(n: Int) = c.onNode(SemanticsMatcher("쪽") { it.config.getOrNull(SemanticsProperties.StateDescription) == "그림 3장 가운데 ${n}번째" })
+        c.setContent { ItdaTheme(false) { CompositionLocalProvider(LocalSights provides v) { App(s, notes) { s.now } } } }; s.sheet = Sheet.Album(open = "a_cinema"); still(); shot("sy-looks"); page(1).assertExists()
+        page(1).performTouchInput { swipeLeft() }; still(); page(2).assertExists(); page(2).performTouchInput { swipeLeft() }; still(); c.onNodeWithText("대표로", useUnmergedTree = true).performClick(); still(); assertEquals("a_cinema_4", saved.last().face); assertEquals("a_cinema_4", v.front(x).key); page(3).assertExists(); shot("sy-face")
+        // 마지막 다음은 처음이다
+        page(3).performTouchInput { swipeLeft() }; still(); page(1).assertExists(); for (i in 0L..3L) assertEquals("a_cinema_4", v.home(x, d.plusDays(i))!!.key); v.face("a_cinema", "a_cinema_2"); assertEquals("a_cinema_2", v.home(x, d)!!.key); s.sheet = null; still(); s.sheet = Sheet.Album(open = "a_cinema"); still(); page(1).assertExists(); shot("sy-first")
+        c.onNodeWithText("대표", useUnmergedTree = true).performClick(); still(); assertNull(saved.last().face); assertEquals("busan", v.home(Scenery.scenes(c.activity).first(), d)!!.key) }
 }

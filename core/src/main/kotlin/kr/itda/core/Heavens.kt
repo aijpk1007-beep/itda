@@ -34,7 +34,7 @@ fun heavens(at: LocalDateTime, lat: Double, lon: Double): Heavens {
  */
 data class Scene(val key: String, val area: String, val line: Float, val water: Boolean, val lights: List<List<Float>>, /** 명소의 자리. 없으면 동네 어디서나 쓴다 */ val lat: Double? = null, val lon: Double? = null, /** 명소가 닿는 거리(km) */ val reach: Double = 2.5,
     /** 명소 이름 */ val name: String = "", /** 줄지어 선 등 */ val lamps: List<Lamps> = emptyList(), /** 도는 등대의 자리 */ val beam: Pair<Float, Float>? = null, /** 내가 넣은 그림의 파일 이름. 앱에 든 그림이면 null */ val file: String? = null,
-    /** 물인 자리. 세로 50줄이고 줄마다 가로 100칸 가운데 20~67칸이다 */ val sea: List<Long> = emptyList(), /** 하늘이 없는 실내나 동굴. 해, 달, 구름, 비를 그리지 않는다 */ val inside: Boolean = false, /** 명소의 진짜 자리와 모양. 내 명소에는 없다 */ val shape: Ground? = null) {
+    /** 물인 자리. 세로 50줄이고 줄마다 가로 100칸 가운데 20~67칸이다 */ val sea: List<Long> = emptyList(), /** 하늘이 없는 실내나 동굴. 해, 달, 구름, 비를 그리지 않는다 */ val inside: Boolean = false, /** 명소의 진짜 자리와 모양. 내 명소에는 없다 */ val shape: Ground? = null, /** 내가 넣은 밤 그림의 파일 이름 */ val dark: String? = null) {
     /** 물 위인가. 자리를 모르면 그렇다고 친다. 물결을 땅이나 다리에 그리지 않게 한다 */
     fun wet(x: Float, y: Float): Boolean { if (sea.isEmpty()) return true; val c = (x * 100).toInt() - 20; val r = (y * 50).toInt(); return c in 0..47 && r in sea.indices && sea[r] shr (47 - c) and 1L == 1L }
     /** 시도 */ val region: String get() = area.substringBefore(' ')

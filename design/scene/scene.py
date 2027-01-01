@@ -23,7 +23,8 @@ DEEP = {'b_hwangridan', 'b_dosan', 'b_jikji', 'b_wine', 'j_camellia', 'g_yeojwa'
 # 하늘이 목록에 적는 높이(.3에서 .85까지)보다 위에서 끝나거나 더 아래까지 내려오는 그림
 END = {'a_asiad': .13, 'a_cheonghak': .22, 'a_postbox': .19, 'a_dongmun': .3, 'a_haebeach': .385, 'a_taejongdae': .165, 'a_daebyeon': .36, 'p_jeondong': .87, 'p_wanggung': .89}
 # 하늘빛과 비슷해도 땅인 곳
-LAND = {'a_jeonpo': [[(700, 18), (818, 18), (822, 360), (700, 360)]],
+LAND = {'bukhang_5': [[(107, 340), (118, 306), (153, 244), (229, 168), (382, 89), (573, 42), (765, 26), (956, 38), (1147, 84), (1281, 149), (1362, 206), (1339, 382), (114, 382)]], 'station_2': [[(340, 205), (475, 125), (660, 105), (900, 88), (1350, 130), (1350, 360), (330, 360)]],
+        'a_jeonpo': [[(700, 18), (818, 18), (822, 360), (700, 360)]],
         'n_naro': [[(338, 370), (355, 310), (385, 268), (425, 238), (470, 222), (530, 220), (580, 235), (640, 262), (660, 370)]],
         'w_byeolmaro': [[(1000, 150), (1030, 80), (1080, 35), (1130, 28), (1190, 60), (1235, 110), (1250, 150)]],
         'w_hanbando': [[(485, 192), (520, 172), (550, 152), (590, 128), (630, 114), (660, 106), (690, 94), (730, 80), (765, 72), (795, 78), (830, 63), (865, 50), (900, 58), (955, 56), (985, 64), (985, 130), (700, 180), (600, 250)], [(850, 100), (950, 82), (1040, 90), (1100, 80), (1170, 70), (1200, 66), (1260, 86), (1330, 76), (1380, 66), (1410, 62), (1470, 74), (1500, 84), (1500, 140), (850, 140)]],
@@ -58,7 +59,9 @@ AIR = {'a_dongmun': [(150, 0), (800, 0), (600, 24), (500, 42), (470, 110), (420,
        'b_yongmun': [(1245, 0), (1500, 0), (1500, 90), (1300, 88), (1245, 30)], 'b_bangok': [(1200, 0), (1500, 0), (1500, 210), (1200, 210)], 'b_homigot': [(1150, 250), (1250, 250), (1250, 332), (1150, 332)]}
 # 노을처럼 푸르지 않은 하늘이 있는 곳. 이 안에서는 밝고 따뜻한 빛이면 하늘로 친다
 GLOW = {'n_sebang': [(600, 60), (1500, 60), (1500, 172), (600, 172)]}
-rows = [l.strip().split('|') for l in open(here / 'scenes.txt') if l.strip() and l[0] != '!']; only = sys.argv[2:]; rows = [r for r in rows if not only or r[0] in only]
+# 줄마다의 하늘빛 대신 푸른 정도로 하늘을 찾는 그림(more.txt)
+BLUE = {'a_museum_2', 'a_opera_3', 'airport_4', 'busantower_2', 'arboretum_2', 'bukhang_3', 'bukhang_4', 'bukhang_5', 'p_chaeseok_2', 'songdo_3', 'q_seoseok_2', 'p_bung_2', 'a_bexco_3', 'a_asiad_3', 'sajik_4', 'bukhang_2', 'a_f1963_2'}
+rows = [l.strip().split('|') for l in open(here / 'scenes.txt') if l.strip() and l[0] != '!']; rows += [l.strip().split('|') for l in open(here / 'more.txt') if l.strip() and l[0] != '!']; MORE = {r[0]: float(r[8]) for r in rows if len(r) > 8 and r[8]}; END.update(MORE); only = sys.argv[2:]; rows = [r for r in rows if not only or r[0] in only]
 def one(r):
     key, area, line, *more = r
     x0, x1 = map(int, more[3].split('-')) if len(more) > 3 and more[3] else (5, 260)
@@ -73,17 +76,20 @@ def one(r):
     # 재는 칸에서 하늘이 먼저 끝나면 마지막 하늘빛을 이어 쓴다
     for y in range(90, end):
         if np.abs(tone[y] - tone[y - 1]).max() > 14: tone[y:] = tone[y - 1]; break
-    sky = np.abs(a - tone).max(axis=2) < (np.where(np.arange(500)[:, None] < 80, 72, 46) if key == 'j_oedolgae' else 72 if key in WIDE else 56 if key == 's_magic' else 46); sky[end:] = False; wall = Image.new('L', im.size); [ImageDraw.Draw(wall).polygon(z, fill=255) for z in LAND.get(key, [])]; sky[np.asarray(wall) > 0] = False
-    i = Image.fromarray((sky * 255).astype('uint8')).copy(); ImageDraw.floodfill(i, ((x0 + x1) // 2, 10), 128)
+    sky = np.abs(a - tone).max(axis=2) < (np.where(np.arange(500)[:, None] < 80, 72, 46) if key == 'j_oedolgae' else 72 if key in WIDE else 56 if key == 's_magic' else 46)
+    if key in BLUE: sky = (a[..., 2] - a[..., 0] > 62) & (a[..., 2] > 212) & (a[..., 2] - a[..., 1] > 8)
+    sky[end:] = False; wall = Image.new('L', im.size); [ImageDraw.Draw(wall).polygon(z, fill=255) for z in LAND.get(key, [])]; sky[np.asarray(wall) > 0] = False
+    i = Image.fromarray((sky * 255).astype('uint8')).copy()
+    if sky[10, (x0 + x1) // 2]: ImageDraw.floodfill(i, ((x0 + x1) // 2, 10), 128)
     # 다리의 줄이나 가지 사이로 보이는 하늘. 하늘빛인 넓은 조각은 하늘로 친다
     top = int(ABOVE.get(key, 1) * 500)
-    while (key in GAPS or key.startswith(('g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
+    while (key in GAPS or key in MORE or key.startswith(('g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
         y, x = left[0]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     i = Image.fromarray(((np.asarray(i) != 128) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(3)); q = np.asarray(i).copy(); q[end:] = 255
     # 구름은 땅에 이어지지 않으니 하늘로 돌린다
     i = Image.fromarray(q).copy(); ImageDraw.floodfill(i, (10, 480) if key not in DEEP else (700, 480), 128)
     # 구름이 없는 그림이면 떨어진 것(멀리 있는 바람개비, 물보라)도 땅이다
-    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_')) or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
+    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_')) or key in MORE or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
     if key in HANG: at = np.argwhere(q == 255); y, x = at[np.argmin(np.hypot(at[:, 1] - HANG[key][0], at[:, 0] - HANG[key][1]))]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     q = (np.asarray(i) == 128) * 255.
     if key in AIR: box = Image.new('L', im.size); ImageDraw.Draw(box).polygon(AIR[key], fill=255); q[(np.asarray(box) > 0) & (a[..., 2] - a[..., 0] > 90) & (a[..., 2] > 205)] = 0

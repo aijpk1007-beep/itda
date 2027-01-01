@@ -149,6 +149,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     /** 있는 곳으로 정한다. 정확한 위치를 허용하지 않았으면 대략의 위치로 찾는다 */
     fun here() { trouble = null; doing = "있는 곳을 찾는 중"; scope.launch { val l = locate(3, 15_000) ?: last(30); doing = ""; if (l == null) trouble = "있는 곳을 찾지 못했어요. 아래에서 동네를 골라 주세요." else { keep(); move(l, true); again() } } }
     /** 지금 있는 자리를 한 번 잰다. 내 명소의 자리를 적을 때만 쓴다. 찾지 못하면 null */
+    /** 이 자리의 동네(시군구) */ fun areaOf(lat: Double, lon: Double): String = nearest(lat, lon)?.area.orEmpty()
     fun whereabouts(got: (Pair<Double, Double>, Town) -> Unit, none: () -> Unit) { scope.launch { val l = locate(3, 15_000) ?: last(30); if (l == null) none() else { val t = withContext(Dispatchers.IO) { nearest(l.latitude, l.longitude)!! }; got(l.latitude to l.longitude, t) } } }
     fun pick(x: Town) { keep(x); exact = null; set(Spot(cut(x.lat), cut(x.lon), x.short, false)); again() }
     /** 고를 수 있는 동네. 앱에 든 읍면동 목록에서 찾고, 없으면 관측소 이름(산과 섬)에서 찾는다 */

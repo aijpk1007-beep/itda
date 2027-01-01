@@ -16,4 +16,12 @@ for id_, name, heads in PACKS:
             for t in ('', '_n', '_m', '_l'):
                 if (p := here / 'pic' / f'{k}{t}.webp').exists(): put(p.name, p.read_bytes(), zipfile.ZIP_STORED)
     print(f.name, len(keys), '곳', round(f.stat().st_size / 1e6, 1), 'MB')
+# 같은 명소의 다른 그림(more.txt). 앱의 `넘겨 보기`에 쓰고, 명소의 수에는 들지 않는다
+extra = (here / 'more_index.txt').read_text().splitlines(); f = to / '잇다 풍경 6 넘겨 보기.zip'
+with zipfile.ZipFile(f, 'w', zipfile.ZIP_STORED) as z:
+    put = lambda n, b, how=zipfile.ZIP_DEFLATED: z.writestr(zipfile.ZipInfo(n, (2027, 1, 1, 0, 0, 0)), b, how)
+    put('pack.txt', f'itda-scenery 1\nid more1\nname 잇다 풍경 6 넘겨 보기\nrev {rev}\n'); put('more.txt', '\n'.join(extra) + '\n')
+    for k in (r.split('|')[0] for r in extra[1:]):
+        for t in ('', '_n', '_m', '_l'): put(f'{k}{t}.webp', (here / 'pic' / f'{k}{t}.webp').read_bytes(), zipfile.ZIP_STORED)
+print(f.name, len(extra) - 1, '장', round(f.stat().st_size / 1e6, 1), 'MB')
 left = [r.split('|')[0] for r in rows if r.split('|')[0] not in seen and not r.startswith('busan|')]; print('묶음에 없는 명소', left) if left else None

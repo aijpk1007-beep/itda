@@ -108,7 +108,7 @@ val LocalSightPhotos = androidx.compose.runtime.compositionLocalOf<((Scene) -> U
 private val faces = object : LruCache<String, ImageBitmap>(24 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 }
 /** 명소의 낮 그림. 목록에는 작게 읽어 둔 것을 쓴다 */
 @Composable
-internal fun SightFace(x: Scene, modifier: Modifier, faint: Boolean = false) { val c = LocalContext.current; val key = x.file ?: "${x.key} ${Scenery.turn}"
+internal fun SightFace(sight: Scene, modifier: Modifier, faint: Boolean = false, /** 대표 그림이 아니라 이 그림 */ just: Boolean = false) { val x = if (just) sight else LocalSights.current?.front(sight) ?: sight; val c = LocalContext.current; val key = x.file ?: "${x.key} ${Scenery.turn}"
     val b by produceState(faces[key], key) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inSampleSize = 2 }
         (if (x.file != null) BitmapFactory.decodeFile(File(sightDir(c), x.file!!).path, o) else Scenery.open(c, "${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) })!!.asImageBitmap() }.getOrNull() }?.also { faces.put(key, it) } }
     // 주인공은 오른쪽에 있다. 가본 곳이 되면 색이 천천히 돌아온다
@@ -209,17 +209,29 @@ internal fun <X> Chips(l: List<Pair<X, String>>, now: X, pick: (X) -> Unit) { va
 
 /** 명소 하나의 풍경. 그날의 낮, 노을, 밤을 앱의 풍경과 똑같이 그린다 */
 @Composable
-private fun Look(x: Scene, day: LocalDate, hour: Hour, modifier: Modifier) { val c = LocalContext.current; val clock = wxClock(true)
+private fun Look(x: Scene, day: LocalDate, hour: Hour, modifier: Modifier, live: Boolean = true) { val c = LocalContext.current; val clock = wxClock(live)
     BoxWithConstraints(modifier.fillMaxWidth().aspectRatio(3f).clip(RoundedCornerShape(20.dp)).background(LocalPalette.current.s2).semantics { contentDescription = "${x.name} ${hour.label} 풍경" }) { val w = constraints.maxWidth; val h = constraints.maxHeight
         val b by produceState<Baked?>(null, x, day, hour, w, Scenery.turn) { val lat = x.lat ?: 35.18; val lon = x.lon ?: 129.08; val at = when (hour) { Hour.DAY -> day.atTime(12, 30); Hour.DUSK -> day.atStartOfDay().plusMinutes(sunTimes(day, lat, lon).second - 6L); Hour.NIGHT -> LocalDateTime.of(day, java.time.LocalTime.of(20, 40)) }
             value = withContext(Dispatchers.Default) { bake(c, x, heavens(at, lat, lon), Veil.CLEAR, w, h, 1f, false, hour = at.hour) } }
         b?.let { k -> Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) { drawImage(k.base, dstSize = IntSize(size.width.toInt(), size.height.toInt())); alive(k, clock?.value ?: 0f, true) } } ?: if (!LocalSights.current!!.pictured(x)) T("이 기기에 아직 그림이 없어요", 14.sp, Modifier.align(Alignment.Center), LocalPalette.current.mut) else Unit } }
 
+/** 명소의 그림들. 손가락을 따라 옆으로 넘기고, 끝에서 처음으로 이어진다. 때(낮, 노을, 밤)는 넘겨도 그대로다 */
+@Composable
+private fun Looks(v: Sights, x: Scene, day: LocalDate, hour: Hour) { val p = LocalPalette.current; val now = v.looks(x); val first = v[x.key].face
+    // 대표를 바꿔도 보고 있는 동안에는 순서를 그대로 둔다
+    val l = remember(x.key, now.map { it.key }.toSet()) { now }.map { k -> now.first { it.key == k.key } }; if (l.size == 1) { Look(l[0], day, hour, Modifier); return }
+    val n = l.size; val pager = androidx.compose.foundation.pager.rememberPagerState(n * 1000) { n * 2000 }; val at = pager.currentPage % n; val one = l[at]; val mark = one.key == first
+    androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).semantics { stateDescription = "그림 ${n}장 가운데 ${at + 1}번째" }, beyondViewportPageCount = 1, pageSpacing = 10.dp) { i -> Look(l[i % n], day, hour, Modifier, i == pager.currentPage) }
+    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { l.indices.forEach { i -> Box(Modifier.size(if (i == at) 9.dp else 7.dp).clip(CircleShape).background(if (i == at) p.cal else p.mut.copy(alpha = .35f))) } }
+        if (mark) Row(Modifier.align(Alignment.CenterEnd).heightIn(min = 44.dp).tap("대표 그만두기") { v.face(x.key, null) }.semantics(mergeDescendants = true) { selected = true }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Icon(Glyph.OK, 15.dp, p.cal); T("대표", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) }
+        else Box(Modifier.align(Alignment.CenterEnd).heightIn(min = 44.dp), Alignment.Center) { T("대표로", 14.sp, Modifier.clip(RoundedCornerShape(12.dp)).background(p.calB).tap("이 그림을 대표로") { v.face(x.key, one.key) }.padding(13.dp, 8.dp), p.cal, FontWeight.Bold, 1) } } }
+
 @Composable
 private fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> Unit, big: (List<Long>, Int) -> Unit, tour: (String) -> Unit, edit: (String) -> Unit) { val f = LocalFinder.current; val put = LocalSightPhotos.current; val went = v.visits(x.key); val p = LocalPalette.current; val r = v[x.key]; val pinned = s.prefs.hung == x.key
     var hour by remember(x.key) { mutableStateOf(Hour.DAY) }; var dating by remember(x.key) { mutableStateOf<YearMonth?>(null) }
     Top(x.name, back); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-        T(x.area.ifEmpty { "자리는 적지 않았어요" } + if (r.been && went.any { it.count > 0 }) " · ${went.size}번 다녀옴 · 사진 ${went.sumOf { it.count }}장" else "", 15.sp, Modifier.padding(bottom = 10.dp), p.mut); Look(x, s.today, hour, Modifier); Segments(Hour.entries.map { it to it.label }, hour, Modifier.fillMaxWidth().padding(top = 10.dp), true) { hour = it }
+        T(x.area.ifEmpty { "자리는 적지 않았어요" } + if (r.been && went.any { it.count > 0 }) " · ${went.size}번 다녀옴 · 사진 ${went.sumOf { it.count }}장" else "", 15.sp, Modifier.padding(bottom = 10.dp), p.mut); Looks(v, x, s.today, hour); Segments(Hour.entries.map { it to it.label }, hour, Modifier.fillMaxWidth().padding(top = 10.dp), true) { hour = it }
         if (!v.pictured(x)) SceneryRow(true)
         Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { Big("가본 곳", Glyph.OK, r.been) { dating = null; if (r.been) { val n = went.count { it.count > 0 }; val undo = v.leave(x.key); went.forEach { f?.refuse(x.key, it.day) }; if (n > 0) s.notice = Notice("다녀온 날 ${n}번을 함께 뺐어요", undo = undo) } else v.visit(x.key) }; Big("가고 싶은 곳", Glyph.STAR, r.want) { v.want(x.key) } }
         Row(Modifier.padding(top = 8.dp)) { Big(if (pinned) "Home에서 내리기" else "Home에 걸어 두기", Glyph.HOUSE, pinned) { s.set(s.prefs.copy(hung = if (pinned) "" else x.key)) } }
@@ -231,35 +243,4 @@ private fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> U
         if (f != null && put != null && !r.quiet) Next("사진 넣기", Glyph.PICTURE) { put(x) }
         Flip("여기는 묻지 않기", r.quiet, "우리 집처럼 늘 있는 곳에 켜세요. 왔는지 묻지 않고, 가본 곳으로 세지 않아요.") { v.quiet(x.key) }
         if (x.file != null) { Next("고치기", Glyph.PEN) { edit(x.key) }; Next("내 명소에서 지우기", Glyph.TRASH) { back(); val undo = v.remove(x.key); if (pinned) s.set(s.prefs.copy(hung = "")); s.notice = Notice("${x.name} 명소를 지웠어요") { undo(); if (pinned) s.set(s.prefs.copy(hung = x.key)) } } }
-    } }
-
-/** GPT에 사진과 함께 주는 말. 앱의 그림체와 같게 그려 준다 */
-internal const val ASK_GPT = "이 사진의 장소를 가로 3 세로 1 비율의 풍경 그림으로 그려 줘. 맑은 낮, 밝고 선명한 애니메이션 배경 그림체. 하늘은 구름이 거의 없는 파란색. 주인공은 오른쪽에 크게, 왼쪽은 비워 둬. 글자와 사람은 넣지 마."
-/** 내 명소를 넣거나 고친다. [id]가 비면 새로 넣는다 */
-@Composable
-private fun ColumnScope.SightForm(s: CalState, v: Sights, id: String, back: () -> Unit, done: (String) -> Unit) { val p = LocalPalette.current; val c = LocalContext.current; val scope = rememberCoroutineScope(); val was = remember(id) { if (id.isEmpty()) SightRow("", near = true, been = true) else v[id] }
-    var pic by remember { mutableStateOf<Bitmap?>(null) }; var at by remember { mutableFloatStateOf(.5f) }; var row by remember { mutableStateOf(was) }; var name by remember { mutableStateOf(was.name.orEmpty()) }; var busy by remember { mutableStateOf("") }; var say by remember { mutableStateOf("") }; var word by remember { mutableStateOf<String?>(null) }; val w = LocalWeather.current
-    val pick = rememberPhotoPick({ say = it }) { l -> scope.launch { busy = "사진을 읽는 중"; val f = File(c.cacheDir, "sight-pick.jpg"); pic = if (savePhoto(c, l.first(), f)) withContext(Dispatchers.IO) { BitmapFactory.decodeFile(f.path).also { f.delete() } } else null; say = if (pic == null) "사진을 읽지 못했어요" else ""; at = .5f; busy = "" } }
-    fun locate() { val x = w ?: return; busy = "있는 곳을 찾는 중"; x.whereabouts({ (a, b), t -> busy = ""; say = ""; word = null; row = row.copy(lat = a, lon = b, area = t.area) }) { busy = ""; say = "있는 곳을 찾지 못했어요. 동네를 찾아 골라 주세요." } }
-    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { if (w?.allowed() == true) locate() else say = "위치를 허용하지 않았어요. 동네를 찾아 골라 주세요." }
-    Top(if (id.isEmpty()) "내 명소 추가" else "내 명소 고치기", back); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-        val b = pic; val shape = RoundedCornerShape(20.dp); val face = Modifier.fillMaxWidth().aspectRatio(3f).clip(shape).background(p.s2)
-        if (b != null) { val img = remember(b) { b.asImageBitmap() }; androidx.compose.foundation.Image(img, "넣을 그림", face, BiasAlignment(1f, at * 2 - 1), ContentScale.Crop)
-            if (b.height * 3 > b.width * 1.05f) { T("위아래 맞추기", 13.sp, Modifier.padding(top = 10.dp), p.mut); Slider(at, { at = it }, Modifier.semantics { contentDescription = "위아래 맞추기" }, colors = SliderDefaults.colors(p.cal, p.cal, inactiveTrackColor = p.calB)) } }
-        else if (id.isNotEmpty()) SightFace(v.all.first { it.key == id }, face) else Box(face.tap("사진 고르기") { pick.gallery() }, Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Glyph.PICTURE, 24.dp, p.mut); T("그림이나 사진을 골라 주세요", 14.sp, Modifier.padding(top = 5.dp), p.mut) } }
-        Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Big("사진 고르기", null, false) { pick.gallery() }; Big("GPT 부탁말 복사", null, false) { c.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("부탁말", ASK_GPT)); say = "복사했어요. GPT에 사진과 함께 붙여 넣으세요." } }
-        Help("부탁말을 사진과 함께 GPT에 주면 앱과 같은 그림체로 그려 줘요. 받은 그림을 저장해 여기서 고르면 돼요.")
-        Sub("이름"); Find(name, "예: 좋아하는 산책길", slim = true) { name = it.take(30) }
-        Sub("자리"); if (!row.area.isNullOrEmpty()) T(row.area!!, 16.sp, Modifier.padding(bottom = 8.dp), weight = FontWeight.SemiBold)
-        Row(Modifier, Arrangement.spacedBy(8.dp)) { Big("지금 있는 곳", null, false) { if (busy.isEmpty()) { if (w?.sharp() == true) locate() else ask.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) } }; Big("동네 찾기", null, false) { word = if (word == null) "" else null } }
-        word?.let { q -> Find(q, "동네 찾기 (물금읍, 해운대구)") { word = it }; remember(q) { w?.places(q).orEmpty().take(8) }.forEach { t -> Next(t.full) { row = row.copy(lat = t.lat, lon = t.lon, area = t.area); word = null } } }
-        Flip("근처에 가면 이 그림 보이기", row.near && row.lat != null, if (row.lat == null) "자리를 적으면 켤 수 있어요" else "Home의 풍경이 이 그림으로 바뀌어요") { if (row.lat != null) row = row.copy(near = it) }
-        if (id.isEmpty()) Flip("가본 곳에 넣기", row.been) { row = row.copy(been = it) }
-        if (say.isNotEmpty() || busy.isNotEmpty()) T(busy.ifEmpty { say }, 14.sp, Modifier.padding(vertical = 8.dp), p.cal, FontWeight.Bold)
-        Wide(if (id.isEmpty()) "풍경첩에 넣기" else "고친 대로 두기", Glyph.OK, true, solid = true) { if (busy.isNotEmpty()) return@Wide
-            if (pic == null && id.isEmpty()) { say = "그림이나 사진을 먼저 골라 주세요"; return@Wide }; if (name.isBlank()) { say = "이름을 적어 주세요"; return@Wide }
-            busy = "넣는 중"; scope.launch { val got = pic?.let { x -> withContext(Dispatchers.IO) { runCatching { v.store(x, at) }.getOrNull() } }; busy = ""
-                if (pic != null && got == null) { say = "그림을 저장하지 못했어요. 저장 공간이 넉넉한지 봐 주세요."; return@launch }
-                val new = id.ifEmpty { java.util.UUID.randomUUID().toString() }; v.set(row.copy(id = new, name = name.trim(), near = row.near && row.lat != null, file = got?.first ?: row.file, line = if (got != null) got.second else row.line, made = if (id.isEmpty()) System.currentTimeMillis() else row.made)); done(new) } }
-        Help("그림과 이름, 자리는 이 기기에만 두고 날씨를 받을 때 보내지 않아요. 동기화를 켰으면 잠가서 내 다른 기기로만 가요.")
     } }

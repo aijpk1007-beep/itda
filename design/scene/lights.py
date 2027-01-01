@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 here = pathlib.Path(__file__).parent; out = here / 'pic'; app = here / '../../app/src/main/assets/scene'; W, H = 1500, 500
 REV = 72  # 명소 목록의 판. 그림이나 자리를 고쳐 다시 만들 때 그 앱의 버전으로 올린다. 풍경 묶음의 판이 앱보다 크면 묶음의 것을 쓴다
-rows = [l.rstrip('\n').split('|') for l in open(here / 'scenes.txt') if l.strip()]
+rows = [l.rstrip('\n').split('|') for l in open(here / 'scenes.txt') if l.strip()]; more = [l.rstrip('\n').split('|') for l in open(here / 'more.txt') if l.strip()]
 spec, key = {}, None
 for l in open(here / 'lights.txt'):
     l = l.split('#')[0].split()
@@ -127,5 +127,9 @@ def along(path, n):
     if len(p) > 2: t = np.arange(len(p)); fine = np.linspace(0, len(p) - 1, 200); q = np.vstack([p[0] * 2 - p[1], p, p[-1] * 2 - p[-2]]); i = np.minimum(fine.astype(int), len(p) - 2); u = (fine - i)[:, None]; a, b, c, d = q[i], q[i + 1], q[i + 2], q[i + 3]; p = .5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u ** 2 + (3 * b - a - 3 * c + d) * u ** 3)
     s = np.r_[0, np.cumsum(np.hypot(np.diff(p[:, 0]) * 3, np.diff(p[:, 1])))]; at = np.linspace(0, s[-1], n); return [(float(np.interp(v, s, p[:, 0])), float(np.interp(v, s, p[:, 1]))) for v in at]
 if __name__ == '__main__':
-    with multiprocessing.Pool(4) as p: done = p.map(one, [r for r in rows if r[0][0] != '!'])
+    with multiprocessing.Pool(4) as p:
+        # 같은 명소의 다른 그림. 앱에는 들지 않고 풍경 묶음의 more.txt가 된다
+        extra = p.map(one, [r for r in more if r[0][0] != '!']); (here / 'more_index.txt').write_text(f'!이름|동네|땅|물|창문|자리|등@등대|이름|물인 자리|판 {REV}\n' + '\n'.join('|'.join(r) for r in extra) + '\n')
+        if 'more' in sys.argv: sys.exit()
+        done = p.map(one, [r for r in rows if r[0][0] != '!'])
     (app / 'index.txt').write_text(f'!이름|동네|땅|물|창문|자리|등@등대|이름|물인 자리(세로 50줄, 줄마다 가로 20~67칸)|판 {REV}\n' + '\n'.join('|'.join(r) for r in done) + '\n')
