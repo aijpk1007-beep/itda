@@ -24,6 +24,17 @@ fun wordBox(line: PaperBox, text: String, query: String): PaperBox {
     return line.copy(x = line.x + line.w * m.start / text.length, w = line.w * (m.end - m.start) / text.length)
 }
 
+/** 글자마다의 자리를 알 때 [line] 줄에서 찾은 말의 진짜 자리들. 띄어쓰기는 가리지 않고 초성으로도 찾는다. 그 줄이 없거나 말이 없으면 비어 있다 */
+fun wordBoxes(rows: List<List<PdfBox>>, line: PaperBox, query: String): List<PaperBox> {
+    val want = searchKey(query); val first = isInitialQuery(query); val mid = line.y + line.h / 2
+    val row = rows.filter { r -> r.isNotEmpty() && mid in r.minOf { it.top }..r.maxOf { it.bottom } }.minByOrNull { r -> kotlin.math.abs(r.minOf { it.left } - line.x) + kotlin.math.abs(r.minOf { it.top } - line.y) }?.sortedBy { it.left } ?: return emptyList()
+    val chars = StringBuilder(); val at = ArrayList<Int>()
+    row.forEachIndexed { i, c -> for (ch in if (first) searchInitials(c.text) else searchKey(c.text)) { chars.append(ch); at += i } }
+    val out = ArrayList<PaperBox>(); var i = if (want.isEmpty()) -1 else chars.indexOf(want)
+    while (i >= 0) { val l = row[at[i]].left; out += PaperBox(l, line.y, row[at[i + want.length - 1]].right - l, line.h); i = chars.indexOf(want, i + want.length) }
+    return out
+}
+
 /** 손글씨를 읽은 후보들. 한 줄에 하나씩이고 맨 앞이 가장 그럴듯하다. 찾을 때는 후보끼리 이어 붙지 않게 줄마다 따로 정리한다 */
 fun handKey(heard: String) = heard.lines().joinToString("\n", transform = ::searchKey)
 fun handInitials(heard: String) = heard.lines().joinToString("\n", transform = ::searchInitials)

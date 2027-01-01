@@ -19,4 +19,13 @@ class FinderTest {
         val b = wordBox(PaperBox(10f, 5f, 100f, 10f), "접지 저항 측정", "저항"); assertEquals(10f + 100f * 3 / 8, b.x, .01f); assertEquals(25f, b.w, .01f)
         assertEquals(PaperBox(10f, 5f, 100f, 10f), wordBox(PaperBox(10f, 5f, 100f, 10f), "접지", "없음"))
     }
+    @Test fun `글자마다의 자리를 알면 폭이 다른 글자에도 네모가 맞는다`() {
+        // 좁은 점과 넓은 한글이 섞이고 낱말 사이가 벌어진 줄
+        fun c(t: String, l: Float, w: Float, y: Float = 50f) = PdfBox(t, l, y, l + w, y + 10)
+        val row = listOf(c("1", 10f, 3f), c(".", 13f, 2f), c("접", 40f, 10f), c("지", 50f, 10f), c("저", 70f, 10f), c("항", 80f, 10f), c("접", 100f, 10f), c("지", 110f, 10f)); val line = PaperBox(10f, 50f, 110f, 10f)
+        val rows = listOf(listOf(c("접", 10f, 9f, 20f), c("지", 19f, 9f, 20f)), row)
+        assertEquals(listOf(PaperBox(70f, 50f, 20f, 10f)), wordBoxes(rows, line, "저항")); assertEquals(listOf(PaperBox(40f, 50f, 50f, 10f)), wordBoxes(rows, line, "접지저항"))
+        assertEquals(listOf(40f, 100f), wordBoxes(rows, line, "ㅈㅈ").map { it.x }.let { l -> listOf(l.first(), l.last()) }); assertEquals(2, wordBoxes(rows, line, "접지").size)
+        assertEquals(emptyList<PaperBox>(), wordBoxes(rows, line, "없음")); assertEquals(emptyList<PaperBox>(), wordBoxes(rows, PaperBox(10f, 300f, 5f, 5f), "접지")); assertEquals(emptyList<PaperBox>(), wordBoxes(rows, line, " "))
+    }
 }

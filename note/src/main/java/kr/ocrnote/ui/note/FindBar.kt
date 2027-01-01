@@ -46,6 +46,8 @@ import kr.itda.ui.tap
 import kr.ocrnote.core.note.PaperBox
 import kr.ocrnote.core.note.hitCrop
 import kr.ocrnote.core.note.wordBox
+import kr.ocrnote.core.note.wordBoxes
+import kr.ocrnote.pdf.savedRows
 import kr.ocrnote.data.Page
 import kr.ocrnote.data.pdfFile
 import kr.ocrnote.ui.softCard
@@ -137,9 +139,10 @@ fun HitCrop(model: NotesModel, hit: kr.ocrnote.data.SearchHit, word: String) { v
     if (at.kind == kr.ocrnote.data.SearchKind.PDF) HitPicture(model, at.pageId, at.text, word, PaperBox(at.x, at.y, at.w, at.h))
     else if (at.kind == kr.ocrnote.data.SearchKind.HAND) HandPicture(model, at.pageId, PaperBox(at.x, at.y, at.w, at.h)) }
 
-/** 줄의 자리만 아는 찾은 곳 */
+/** 찾기 목록에서 온 찾은 곳. 저장해 둔 글자 자리에서 그 말을 다시 찾아 네모를 맞추고, 없으면 글자 수로 어림한다 */
 @Composable
 internal fun HitPicture(model: NotesModel, pageId: String?, text: String, query: String, line: PaperBox, modifier: Modifier = Modifier) {
-    val page by produceState<Page?>(null, pageId) { value = pageId?.let { withContext(Dispatchers.IO) { model.store.page(it) } } }
-    page?.takeIf { it.pdfId != null }?.let { HitPicture(model, it, listOf(wordBox(line, text, query)), modifier) } ?: Spacer(modifier.height(68.dp))
+    val context = LocalContext.current.applicationContext
+    val found by produceState<Pair<Page, List<PaperBox>>?>(null, pageId, line, query) { value = pageId?.let { withContext(Dispatchers.IO) { model.store.page(it)?.takeIf { p -> p.pdfId != null }?.let { p -> p to runCatching { wordBoxes(context.savedRows(p), line, query) }.getOrDefault(emptyList()).ifEmpty { listOf(wordBox(line, text, query)) } } } } }
+    found?.let { (page, at) -> HitPicture(model, page, at, modifier) } ?: Spacer(modifier.height(68.dp))
 }

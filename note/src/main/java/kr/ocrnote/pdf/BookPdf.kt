@@ -157,6 +157,9 @@ internal fun scannedFile(files: File, page: Page) = File(files, "pdfs/${page.pdf
 internal fun Context.pageRows(page: Page): List<List<PdfBox>> =
     if (cacheText(page)) cachedRows(page) else scanned(page).let { if (it.length() > 0) readCachedRows(it) else emptyList() }
 
+/** 이미 적어 둔 글자 자리. 없으면 새로 읽지 않는다 */
+internal fun Context.savedRows(page: Page): List<List<PdfBox>> = (File(filesDir, "pdfs/${page.pdfId}/${page.pdfPage}.v2.boxes").takeIf { it.length() > 0 } ?: scanned(page).takeIf { it.length() > 0 })?.let(::readCachedRows) ?: emptyList()
+
 /** 읽는 사이에 문서가 지워졌으면 저장하지 않는다 */
 internal fun Context.writeScanned(page: Page, rows: List<List<PdfBox>>): Boolean {
     if (!pdfFile(filesDir, page.pdfId!!).exists()) return false
