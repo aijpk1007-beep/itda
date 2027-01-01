@@ -99,7 +99,6 @@ import kr.itda.core.MemoText
 import kr.itda.core.clock
 import kr.itda.core.ddays
 import kr.itda.core.nearDay
-import kr.itda.core.sayToday
 import kr.itda.core.upcoming
 import kr.itda.ui.Ease
 import kr.itda.ui.Glyph
@@ -146,7 +145,7 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
     val room = maxWidth; val land = room >= 840.dp && room > maxHeight
     fun top() { scope.launch { s.homeScroll.animateScrollTo(0, tween(300, easing = Ease)) } }
     val wx = homeWx(s); val tab = room >= 600.dp
-    @Composable fun day() = Today(s, doors.quick, wx, tab)
+    val due = kr.ocrnote.ui.note.dueCount(notes); @Composable fun day() = Today(s, doors.quick, wx, tab, due) { s.tab = 2; notes.reviewing = true }
     // 넓은 화면은 풍경을 스미게 하지 않고 오른쪽 칸 맨 위에 날씨 카드로 둔다. 날씨를 받는 동안에도 자리를 비워 아래가 밀리지 않는다
     val w = LocalWeather.current
     @Composable fun card(side: androidx.compose.ui.unit.Dp) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) Box { WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp); if (wx.scene != null) Box(m.stripSize(150.dp)) { SceneTag(s, wx, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 2.dp)) } } else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) }
@@ -166,19 +165,16 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
 }
 
 @Composable
-private fun Today(s: CalState, pen: () -> Unit, wx: HomeWx?, /** 날씨는 오른쪽 칸의 카드에 있다 */ card: Boolean) {
+private fun Today(s: CalState, pen: () -> Unit, wx: HomeWx?, /** 날씨는 오른쪽 칸의 카드에 있다 */ card: Boolean, /** 오늘 복습할 것 */ due: Int, study: () -> Unit) {
     val p = LocalPalette.current; val d = s.home; val off = s.prefs.homeOff
     Column(Modifier.fillMaxWidth()) {
         Head(s, d, wx.takeIf { !card }, card)
+        if (d == s.today) SoonCard(s, due, wx?.scene, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), study)
         AnimatedContent(d, Modifier.fillMaxWidth(), {
             val k = if (targetState > initialState) 1 else -1
             (slideInHorizontally(tween(280, easing = Ease)) { it / 2 * k } + fadeIn(tween(220))) togetherWith (slideOutHorizontally(tween(200)) { -it / 3 * k } + fadeOut(tween(140)))
         }, label = "home day") { day ->
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp)) {
-                if (day == s.today) {
-                    Text(buildAnnotatedString { sayToday(s.events, s.book, s.today, s.minute).forEach { x -> if (x.strong) withStyle(SpanStyle(p.ink, fontWeight = FontWeight.ExtraBold)) { append(kr.itda.ui.keepWords(x.text)) } else append(x.text) } },
-                        Modifier.padding(start = 2.dp, top = 10.dp), p.ink, 20.sp, fontWeight = FontWeight.Medium, lineHeight = 1.45.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
-                }
                 if (HomePart.MEMO !in off) Memos(s, day, pen)
                 if (HomePart.PLAN !in off || day != s.today) Plan(s, day)
             }
@@ -307,7 +303,6 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
     }
     }
     WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
-    if (d == s.today) kr.itda.ui.ieum.SoonTrip(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     if (d == s.today) Arrived(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
     // 다른 날은 그날로 옮겨 가고, 골라진 날을 한 번 더 누르면 하루 카드
     WeekStrip(s, d, { if (it == d) s.card(it) else s.select(it) }, turned = s::select)

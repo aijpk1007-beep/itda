@@ -1,5 +1,7 @@
 package kr.itda
 
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.performTouchInput
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -157,7 +159,10 @@ class TripScreenTest {
         hit("지난 여행 지도"); hit("이번 계획 겹쳐 보기"); shot("tr-over"); hit("2일"); hit("이 날을 계획에 넣기"); hit("3일째"); assertEquals(listOf("j_seongsan", "j_udo"), ie.planned()[2].map { it.key }); hit("계획판")
         // 날짜를 옮기면 기둥의 날짜도 따라간다
         c.runOnIdle { ie.openTrip(v.trips.first { it.id == t.id }.copy(day = t.day + 1, lastDay = t.lastDay + 2).also { v.set(it) }) }; still(); assertEquals(4, ie.now!!.pans[0].groups.size); assertEquals(listOf(3, 4, 2, 0), ie.planned().map { it.size }); assertTrue("date:${LocalDate.ofEpochDay(t.day + 1)}" in ie.now!!.pans[0].spots); assertFalse("date:${LocalDate.ofEpochDay(t.day)}" in ie.now!!.pans[0].spots)
-        c.runOnIdle { ie.close(); ie.going = false; s.tab = 0 }; still(); say("봄 제주 여행 13일 전").assertExists(); shot("tr-home"); label("여행판 열기"); assertEquals(4, s.tab); assertEquals("trip-next", ie.id) }
+        c.runOnIdle { ie.close(); ie.going = false; s.tab = 0 }; still(); 
+        fun trip() = c.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("곧의 여행") { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("봄 제주 여행 13일 뒤 1월") } })
+        var turn = 0; while (trip().fetchSemanticsNodes().isEmpty() && turn++ < 7) { c.onNode(androidx.compose.ui.test.SemanticsMatcher("곧 넘기기") { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.StateDescription).orEmpty().contains("개 가운데") }).performTouchInput { swipeLeft() }; still() }
+        shot("tr-home"); trip().onLast().performClick(); still(); assertEquals(4, s.tab); assertEquals("trip-next", ie.id) }
     @Test fun `카메라 시계를 맞추고 모르는 묶음을 물어 채운다`() { fresh(); life(); roll.put(d(10, 9, 14, 26), 4, "a7 II"); roll.put(d(10, 10, 15, 26), 9, "a7 II"); val s = open(); gone(); val t = v.trips.first { it.name == "제주 여행" }; c.runOnIdle { s.tab = 4; ie.openTrip(t) }; still(); wait { say0("판에 채우기") }; shot("tr-fill0"); say("카메라 사진에는 위치가 없어서").assertExists(); hit("판에 채우기"); wait { say0("같은 때예요") || say0("이 시각으로 맞추기") || say0("맞아요, 그대로 쓰기") }; shot("tr-fill1")
         if (say0("같은 때예요")) hit("같은 때예요") else hit("맞아요, 그대로 쓰기"); wait { say0("여기는 어디였나요?") }; shot("tr-fill2"); val before = v["j_jeongbang"].been; hit("다른 곳 찾기"); c.onNodeWithContentDescription("명소 이름").performTextInput("정방"); still(); hit("정방폭포"); wait { ie.now!!.pans[1].spots.keys.any { it.startsWith("went:j_jeongbang") } }; still(); assertFalse(before); assertTrue(v["j_jeongbang"].been); assertEquals(9, v.visits("j_jeongbang").single().count); assertTrue(f.ahead(t, "a7_II") != null); assertEquals(13, f.big.size); shot("tr-fill3")
         val pic = runBlocking { kr.itda.ui.ieum.tripPicture(c.activity, ie, t) }!!; File("build/outputs/roborazzi/tr-send.jpg").outputStream().use { pic.asAndroidBitmap().compress(Bitmap.CompressFormat.JPEG, 90, it) }; assertTrue(pic.height > 1500)

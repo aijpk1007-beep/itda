@@ -173,8 +173,3 @@ fun ColumnScope.TripEditSheet(i: IeumState, x: Sheet.TripEdit) { val s = i.s; va
 fun ColumnScope.SightTimeSheet(i: IeumState, id: String) { val t = i.now?.things?.get(id) ?: return; val at = t.from.split(':').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 2 }?.let { it[0] * 60 + it[1] }; var m by remember { mutableStateOf(at ?: 600) }
     Title("${i.title(t)}에 갈 시각"); Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(kr.itda.ui.cal.Board).padding(vertical = 8.dp)) { TimeWheel(m, 0..1439, "갈 시각") { m = it } }
     Wide("이 시각으로", Glyph.OK, true, solid = true) { i.timeOf(id, m); i.s.sheet = null }; if (at != null) Next("시각 지우기", Glyph.CLOSE) { i.timeOf(id, null); i.s.sheet = null } }
-
-/** Home의 여행 한 줄: 두 주 안에 떠나거나 여행 중일 때만 나온다 */
-@Composable
-fun SoonTrip(s: CalState, modifier: Modifier) { val v = LocalSights.current ?: return; val i = LocalIeum.current ?: return; val p = LocalPalette.current; val (t, say) = soon(v.trips, s.today.toEpochDay()) ?: return; val plan = i.all.firstOrNull { it.id == TRIP + t.id }; val n = plan?.pans?.firstOrNull()?.spots?.keys?.count { it.startsWith("sight:") } ?: 0
-    Row(modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(20.dp)).background(p.tabsB[4]).tap("여행판 열기") { s.tab = 4; i.openTrip(t) }.semantics(mergeDescendants = true) {}.padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Cover(v, LocalFinder.current, t, Modifier.size(78.dp, 48.dp).clip(RoundedCornerShape(12.dp))); Column(Modifier.weight(1f)) { T("${t.name} $say", 16.sp, color = p.tabs[4], weight = FontWeight.Bold, lines = 1); T(tripSpan(t).substringAfter("년 ") + if (n > 0) " · 갈 곳 ${n}곳" else "", 13.5.sp, color = p.mut, lines = 1) }; Icon(Glyph.RIGHT, 17.dp, p.tabs[4]) } }

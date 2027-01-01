@@ -199,11 +199,14 @@ internal fun ColumnScope.PhotoBig(s: CalState, v: Sights, f: Finder, ids: List<L
             if (placed) Next("이 근처는 명소가 아니에요", Glyph.CLOSE) { scope.launch { f.notHere(v, id)?.let { (n, undo) -> s.notice = Notice("이 근처 사진 ${n}장을 뺐어요. 앞으로도 찾지 않아요", undo = undo); back() } } } } } }
 
 internal fun tripSpan(t: Trip): String { val a = LocalDate.ofEpochDay(t.day); val b = LocalDate.ofEpochDay(t.lastDay); return "${a.year}년 ${dateText(a)}" + if (a == b) "" else if (a.year != b.year) " – ${b.year}년 ${dateText(b)}" else if (a.month == b.month) " – ${b.dayOfMonth}일" else " – ${dateText(b)}" }
-/** 여행의 표지. 고른 사진이 이 기기에 없으면 명소의 그림이다 */
+/** 여행의 표지로 쓸 명소 */
 @Composable
-internal fun Cover(v: Sights, f: Finder?, t: Trip, modifier: Modifier) { val y = f?.covers?.get(t.id)?.let { f.photos[it] }; val b by produceState<ImageBitmap?>(null, y?.id) { value = y?.let { f.shelf.full(it, 1200) }?.asImageBitmap() }; val x = v.all.firstOrNull { it.key == t.cover } ?: v.went.firstOrNull { (_, l) -> l.any { it.day in t } }?.first
+internal fun coverSight(v: Sights, t: Trip): Scene? = v.all.firstOrNull { it.key == t.cover } ?: v.went.firstOrNull { (_, l) -> l.any { it.day in t } }?.first
         // 아직 안 간 여행은 계획판의 첫 명소, 그것도 없으면 그 시·도의 첫 명소
         ?: kr.itda.ui.ieum.LocalIeum.current?.all?.firstOrNull { it.id == kr.itda.ui.ieum.TRIP + t.id }?.pans?.firstOrNull()?.spots?.entries?.filter { it.key.startsWith("sight:") }?.minWithOrNull(compareBy({ it.value.x }, { it.value.y }))?.let { m -> v.all.firstOrNull { "sight:" + it.key == m.key.substringBefore("#") } } ?: v.all.firstOrNull { it.within(t.region) }
+/** 여행의 표지. 고른 사진이 이 기기에 없으면 명소의 그림이다 */
+@Composable
+internal fun Cover(v: Sights, f: Finder?, t: Trip, modifier: Modifier) { val y = f?.covers?.get(t.id)?.let { f.photos[it] }; val b by produceState<ImageBitmap?>(null, y?.id) { value = y?.let { f.shelf.full(it, 1200) }?.asImageBitmap() }; val x = coverSight(v, t)
     b?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) } ?: if (x != null) SightFace(x, modifier) else Box(modifier.background(LocalPalette.current.calB)) }
 
 /** 갤러리에 원본이 있는 사진에만 `갤러리에서 보기`를 보인다 */

@@ -315,6 +315,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
 
     // ---- 근무 기록
     /** 지금 서고 있는 근무. 새벽에는 어제 시작한 밤 근무다 */
+    /** `곧`이 처음의 한 바퀴를 보였다 */ var greeted = false
     val duty get() = if (book.used) book.nowOn(today, minute) else null
     private fun firstField(k: RecordKind) = when (k) { RecordKind.LEAVE -> WorkField.KIND; RecordKind.COVER -> WorkField.SHIFT; RecordKind.SWAP -> WorkField.IN; RecordKind.TRAINING -> WorkField.DAY; RecordKind.TRIP -> WorkField.START; RecordKind.OVERTIME -> WorkField.END }
     /** 복무 창을 연다. [id]가 있으면 그 기록을 고친다. [kind]가 없으면 휴가로 열고, 쉬는 날이면 대직으로 연다. 종류는 창 위에서 바꾼다 */

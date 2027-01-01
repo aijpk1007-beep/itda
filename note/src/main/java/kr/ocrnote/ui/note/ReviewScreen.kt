@@ -57,6 +57,10 @@ internal fun dueReviews(model: NotesModel): List<ReviewCard> {
     return reviewCards(model).orEmpty().filter { it.due <= today }
 }
 
+/** 오늘 복습할 것의 수 */
+@Composable
+fun dueCount(model: NotesModel): Int = dueReviews(model).size
+
 @Composable
 internal fun ReviewChoice(model: NotesModel, id: String, dismiss: () -> Unit) {
     val cards = reviewCards(model)
