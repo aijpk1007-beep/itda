@@ -6,7 +6,7 @@ import java.time.temporal.ChronoUnit
 import kr.ocrnote.core.note.findMatch
 
 /** 찾은 것의 종류. 화면에 놓는 차례다 */
-enum class FindKind(val label: String) { EVENT("일정"), TODO("할 일"), WORK("복무"), NOTE("노트"), DOC("문서"), MEMO("메모") }
+enum class FindKind(val label: String) { EVENT("일정"), TODO("할 일"), WORK("복무"), NOTE("노트"), DOC("문서"), MEMO("메모"), SIGHT("명소") }
 
 /** 찾은 것 하나. [day]는 왼쪽에 크게 보일 날이고, [more]는 이것 하나로 묶은 나머지다 */
 data class Found(val kind: FindKind, val id: String, val day: LocalDate?, val title: String, val sub: String = "", val more: List<Found> = emptyList(), /** 노트와 문서의 쪽 */ val page: String? = null, /** 저장된 글자 줄의 번호 */ val hit: Long? = null)

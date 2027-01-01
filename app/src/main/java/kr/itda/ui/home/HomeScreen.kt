@@ -149,7 +149,7 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
     @Composable fun day() = Today(s, doors.quick, wx, tab)
     // 넓은 화면은 풍경을 스미게 하지 않고 오른쪽 칸 맨 위에 날씨 카드로 둔다. 날씨를 받는 동안에도 자리를 비워 아래가 밀리지 않는다
     val w = LocalWeather.current
-    @Composable fun card(side: androidx.compose.ui.unit.Dp) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp) else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) }
+    @Composable fun card(side: androidx.compose.ui.unit.Dp) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) Box { WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp); if (wx.scene != null) Box(m.stripSize(150.dp)) { SceneTag(s, wx, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 2.dp)) } } else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) }
     // 휴대폰의 풍경은 맨 아래에 깐다. 하늘이 메인탭 줄까지 번지고, 쪽을 올리면 따라 올라가며 사라진다
     if (!tab && wx?.scene != null && s.home == s.today) { val rise = 32.dp
         HomeScene(wx, SCENE, Modifier.offset(room - SCENE * 3, -rise).graphicsLayer { translationY = -s.homeScroll.value.toFloat(); alpha = (1 - s.homeScroll.value / SCENE.toPx()).coerceIn(0f, 1f) }, rise) }
@@ -293,6 +293,7 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
     }) { val room = maxWidth
     // 큰 날짜의 오른쪽은 어디를 눌러도 날씨. 근무처럼 따로 누르는 것은 이 위에 놓인다
     if (wx?.scene != null) Box(Modifier.align(Alignment.TopEnd).size(room - 97.dp, art).tap("날씨 자세히") { s.sheet = Sheet.Weather })
+    if (wx?.scene != null) SceneTag(s, wx, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp))
     Row(Modifier.fillMaxWidth().heightIn(min = if (tall) art else 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         T("${d.dayOfMonth}", 64.sp, Modifier.graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, height = 1.05.em, tight = true)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {

@@ -74,13 +74,17 @@ class Finding {
 
 /** 어느 탭에서 열었는지에 따라 그 탭 것이 먼저 나온다 */
 private fun order(tab: Int) = when (tab) {
-    1 -> listOf(FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.NOTE, FindKind.DOC)
-    2 -> listOf(FindKind.NOTE, FindKind.DOC, FindKind.MEMO, FindKind.EVENT, FindKind.TODO, FindKind.WORK)
-    3 -> listOf(FindKind.DOC, FindKind.NOTE, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO)
+    1 -> listOf(FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.NOTE, FindKind.DOC, FindKind.SIGHT)
+    2 -> listOf(FindKind.NOTE, FindKind.DOC, FindKind.MEMO, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.SIGHT)
+    3 -> listOf(FindKind.DOC, FindKind.NOTE, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.SIGHT)
     else -> FindKind.entries.toList()
 }
 
 private fun day(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** 명소. 이름과 메모에서 찾은 것이 먼저이고 동네에서 찾은 것이 뒤다 */
+private fun sights(word: String, v: kr.itda.data.Sights): List<Found> = v.all.mapNotNull { x -> val r = v[x.key]; val at = if (Find.hits(word, x.name)) 0 else if (r.memo != null && Find.hits(word, r.memo)) 1 else if (Find.hits(word, x.name, x.area)) 2 else return@mapNotNull null; at to x }.sortedBy { it.first }.take(30).map { (_, x) -> val r = v[x.key]; val n = v.visits(x.key).size
+    Found(FindKind.SIGHT, x.key, null, x.name, listOfNotNull(x.area.ifEmpty { null }, if (n > 0) "${n}번 다녀옴" else if (r.been) "가본 곳" else if (r.want) "가고 싶은 곳" else null).joinToString(", ") + (r.memo?.let { ". $it" } ?: "")) }
 
 /** 노트와 문서. 한 권을 한 줄로 묶고 나머지 자리는 그 안에 둔다 */
 private suspend fun books(word: String, today: LocalDate, books: Books): Pair<List<Found>, Map<Long, SearchHit>> {
@@ -112,14 +116,16 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
     var recent by remember { mutableStateOf(prefs.getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }) }
     val focus = remember { FocusRequester() }; val focusing = LocalFocusManager.current
     LaunchedEffect(Unit) { if (f.word.isEmpty()) focus.requestFocus() }
-    LaunchedEffect(word, s.events, s.memos, s.links, s.todos, s.records, books, books.model.hand.turn) {
+    val v = kr.itda.ui.home.LocalSights.current; val went = v?.went
+    LaunchedEffect(word, went, v?.all, s.events, s.memos, s.links, s.todos, s.records, books, books.model.hand.turn) {
         if (word.isEmpty()) { f.asked = ""; f.rows = emptyList(); return@LaunchedEffect }
         if (word != f.asked) delay(120)
         val (mine, theirs) = withContext(Dispatchers.Default) {
             Find.all(word, s.today, s.events, s.memos, s.links, s.todos, s.records, books::title) to runCatching { books(word, s.today, books) }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it; emptyList<Found>() to emptyMap() }
         }
         if (word != f.asked) { f.opened = emptySet(); f.list.requestScrollToItem(0) }
-        f.hits = theirs.second; f.rows = mine + theirs.first; f.asked = word
+        val places = withContext(Dispatchers.Default) { v?.let { sights(word, it) }.orEmpty() }
+        f.hits = theirs.second; f.rows = mine + theirs.first + places; f.asked = word
     }
     fun keep() { if (word.isNotEmpty()) { recent = (listOf(word) + recent.filter { it != word }).take(8); prefs.edit().putString("recent", recent.joinToString("\n")).apply() } }
     Box(Modifier.fillMaxSize().background(p.bg).hold(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -184,6 +190,7 @@ private fun Row1(s: CalState, books: Books, x: Found, word: String, opened: Bool
             val note = if (x.kind == FindKind.NOTE || x.kind == FindKind.DOC) books.all?.get(x.id) else null
             when {
                 note != null -> NoteFace(books.model, note, x.kind == FindKind.DOC, Modifier.padding(top = 2.dp).width(36.dp))
+                x.kind == FindKind.SIGHT -> kr.itda.ui.home.LocalSights.current?.let { v -> v.all.firstOrNull { it.key == x.id } }?.let { kr.itda.ui.home.SightFace(it, Modifier.padding(top = 2.dp).size(54.dp, 38.dp).clip(RoundedCornerShape(9.dp))) }
                 x.kind == FindKind.MEMO -> T("📝", 21.sp, Modifier.padding(top = 2.dp))
                 x.day == null -> Box(Modifier.padding(top = 5.dp)) { Icon(Glyph.OK, 20.dp, p.mut) }
                 else -> { T("${x.day!!.dayOfMonth}", 21.sp, weight = FontWeight.SemiBold, height = 1.15.em, tight = true); T(Find.under(x.day!!, s.today), 12.sp, color = p.mut, lines = 1) }
@@ -215,7 +222,7 @@ fun CalState.showEvent(id: String) {
     find = null; sheet = null; timeline = false; workOpen = false; board = null; settingsOpen = false; mode = Mode.MONTH; tab = 1; openDay(if (today in e) today else e.day, false); open(e)
 }
 fun CalState.showFound(x: Found) { when (x.kind) {
-    FindKind.EVENT -> showEvent(x.id); FindKind.TODO -> open(x.id); FindKind.MEMO -> sheet = Sheet.MemoEdit(x.id)
+    FindKind.EVENT -> showEvent(x.id); FindKind.TODO -> open(x.id); FindKind.MEMO -> sheet = Sheet.MemoEdit(x.id); FindKind.SIGHT -> sheet = Sheet.Album(open = x.id)
     FindKind.WORK -> records.firstOrNull { it.id == x.id }?.let { openWork(it.day, it.kind, it.id) }
     else -> {}
 } }

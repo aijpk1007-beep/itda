@@ -74,13 +74,17 @@ private fun WeatherNow.tint(): Color { val p = LocalPalette.current; return if (
 internal fun sceneOf(w: Weather): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine, kr.itda.data.Scenery.turn) { it = w.scene() }; return it }
 
 /** Home의 날짜에 쓰는 날씨. 날짜 줄의 그림과 온도, 그 오른쪽에 스미는 풍경이 같은 시계로 움직인다 */
-internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || scene.inside || it !in SKY_SAYS } }
+internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?, /** 풍경의 명소. 함께 쓰는 그림이면 null */ val sight: kr.itda.core.Scene? = null) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || scene.inside || it !in SKY_SAYS } }
 @Composable
 internal fun homeWx(s: CalState): HomeWx? {
     val w = LocalWeather.current ?: return null; if (!w.on) return null
     LaunchedEffect(s.now, w.on, w.spot) { w.refresh() }
-    val n = weatherNow(s) ?: return null; val town = sceneOf(w); val v = LocalSights.current; val sc = v?.scene(s.prefs.hung) ?: town; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null))
+    val n = weatherNow(s) ?: return null; val town = sceneOf(w); val v = LocalSights.current; val sc = v?.scene(s.prefs.hung) ?: town; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null), sc?.takeIf { x -> v != null && x.name.isNotEmpty() && v.all.any { it.key == x.key } })
 }
+/** 풍경에 단 명소의 이름표. 누르면 풍경첩이 그 명소에서 열린다 */
+@Composable
+internal fun SceneTag(s: CalState, x: HomeWx, modifier: Modifier = Modifier) { if (LocalSights.current == null) return; val p = LocalPalette.current
+    Box(modifier.heightIn(min = 46.dp).tap("풍경첩 열기") { s.sheet = Sheet.Album(open = x.sight?.key) }.semantics(mergeDescendants = true) {}, Alignment.Center) { Row(Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(15.dp)).background(p.bg.copy(alpha = .88f)).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { kr.itda.ui.T(x.sight?.name ?: "풍경첩", 13.5.sp, Modifier.widthIn(max = 130.dp), weight = FontWeight.SemiBold, lines = 1); kr.itda.ui.Icon(kr.itda.ui.Glyph.RIGHT, 12.dp, p.ink) } } }
 /** 날짜 옆의 작은 그림과 온도. 누르면 자세히 */
 @Composable
 internal fun WxSpot(s: CalState, x: HomeWx, modifier: Modifier = Modifier) = Row(modifier.tap("날씨 자세히") { s.sheet = Sheet.Weather }.semantics(mergeDescendants = true) { contentDescription = "날씨 ${x.now.sky.label} ${WeatherNow.deg(x.now.temp)}" }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
