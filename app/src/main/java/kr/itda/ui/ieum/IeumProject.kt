@@ -85,7 +85,7 @@ fun Ieum.memos(): List<Thing> { val on = pans.flatMapTo(LinkedHashSet()) { it.sp
 fun Ieum.papers(): List<DeskItem> = desk.items + things.values.filter { it.kind == ThingKind.PAGE && it.ref != null && desk[it.ref!!] == null }.distinctBy { it.ref }.map { DeskItem(it.ref!!, it.doc, it.from.ifBlank { it.text }) }
 fun IeumState.holds(x: Ieum): String {
     val l = x.papers(); val events = x.things.values.count { it.kind == ThingKind.EVENT }
-    return listOf("문서" to l.count { it.doc }, "노트" to l.count { !it.doc }, "메모" to x.memos().size, "일정" to events).filter { it.second > 0 }.joinToString(", ") { "${it.first} ${it.second}" }.ifEmpty { "아직 비어 있어요" }
+    return listOf("문서" to l.count { it.doc }, "노트" to l.count { !it.doc }, "메모" to x.memos().size, "일정" to events, "명소" to x.things.values.count { it.kind == ThingKind.SIGHT }).filter { it.second > 0 }.joinToString(", ") { "${it.first} ${it.second}" }.ifEmpty { "아직 비어 있어요" }
 }
 private fun IeumState.clock(at: Long): Pair<String, String> { val t = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()); val d = t.toLocalDate(); return (when (d) { s.today -> "오늘"; s.today.minusDays(1) -> "어제"; else -> "${d.monthValue}월 ${d.dayOfMonth}일" }) to "%d:%02d".format(t.hour, t.minute) }
 /** 마지막에 한 일 */
