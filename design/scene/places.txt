@@ -508,3 +508,45 @@ t_bukchon|.2|37.5828,126.9857
 t_ikseon|.05|=익선동한옥마을@retail
 t_seongsu|.3|37.5429,127.0532
 t_naksan|.06|=낙산공원@park
+i_centralpark|.06|=송도 센트럴파크@park
+i_bridge|.3|=인천대교@bridge
+i_airport|.35|=제1여객터미널 연결통로 A@bridge;=제1여객터미널 연결통로 B@bridge;=제1여객터미널 연결통로 C@bridge;=제1여객터미널 연결통로 D@bridge;=제1여객터미널 연결통로 E@bridge
+i_wolmi|.3|=월미 테마파크 (Wolmi Theme Park)@theme_park;37.4756,126.5975
+i_sorae|.06|=소래습지생태공원@park
+i_dumujin|.4|37.9781,124.6169
+i_yeongjong|.3|=영종대교@bridge
+i_jeondeung|.05|=삼랑성-정족산성@city_wall
+i_seopung|.5|37.8060,124.6850
+i_hanagae|.15|=하나개해변@beach;37.3834,126.4087>37.3802,126.4081>37.3779,126.4089
+i_tribowl|.07|=트라이볼@building
+i_shrimp|.28|=소래포구종합어시장@building
+i_choji|.12|37.6336,126.5325
+i_grandpark|.06|=인천대공원@park
+k_hwahongmun|.25|=화홍문@viewpoint
+k_gwanggyo|.06|=원천저수지@reservoir;=신대저수지@reservoir
+k_folk|.06|=한국민속촌@theme_park
+k_everland|.06|=에버랜드@theme_park
+k_namhan|.3|37.4799,127.1766
+k_hwadam|.06|=화담숲@park
+k_dumul|.25|37.5335,127.3163
+k_jebu|.06|=제부도@island
+k_oido|.2|37.3457,126.6879
+k_gaetgol|.06|=시흥갯골생태공원@park
+k_tando|.15|=누에섬@island;37.1904,126.6462
+k_farmland|.06|=안성팜랜드@farmland
+k_silleuk|.15|=신륵사삼층석탑@artwork
+k_pangyo|.05|=판교테크노밸리@industrial
+k_seoulland|.06|=서울랜드@theme_park
+k_yongmun|.1|=용문사@religious
+k_laveniche|.2|=라베니체@commercial;37.6422,126.6777
+k_ilsan|.06|=일산호수공원@park
+k_imjingak|.1|=임진각@park;37.8929,126.7430
+k_gamak|.15|=감악산 운계 출렁다리@bridge
+k_artvalley|.06|=포천아트밸리@theme_park
+k_sanjeong|.08|=산정호수@lake
+k_jaein|.25|=재인폭포@waterfall
+k_jwasang|.3|38.0386,127.1058
+k_petite|.12|37.7147,127.4904
+k_morning|.06|=아침고요수목원@garden
+k_jara|.08|=자라섬@islet
+k_wangsong|.08|=왕송호@reservoir

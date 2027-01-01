@@ -54,6 +54,7 @@ class SceneTest {
         val gn = towns.filter { it.area.startsWith("경남 ") }.map { it.area }.toSet(); assertEquals(22, gn.size); for (a in gn) assertTrue(a, scenes.any { it.area == a }); assertEquals(50, scenes.count { it.region == "경남" }); assertTrue(scenes.filter { it.region == "경남" }.all { it.area in gn })
         val gb = towns.filter { it.area.startsWith("경북 ") }.map { it.area }.toSet(); assertEquals(23, gb.size); for (a in gb) assertTrue(a, scenes.any { it.area == a }); assertEquals(60, scenes.count { it.region == "경북" }); assertTrue(scenes.filter { it.region == "경북" }.all { it.area in gb })
         for ((r, gus, n) in listOf(Triple("대구", 9, 22), Triple("울산", 5, 16), Triple("강원", 18, 56), Triple("전남광주", 27, 90), Triple("전북", 15, 50))) { val t = towns.filter { it.area.startsWith("$r ") }.map { it.area }.toSet(); assertEquals(gus, t.size); for (a in t) assertTrue(a, scenes.any { it.area == a }); assertEquals(n, scenes.count { it.region == r }); assertTrue(scenes.filter { it.region == r }.all { it.area in t }) }
+        assertEquals(14, scenes.count { it.region == "인천" }); assertEquals(28, scenes.count { it.region == "경기" }); assertTrue(scenes.filter { it.region == "인천" || it.region == "경기" }.all { s -> towns.any { it.area == s.area } })
         // 모든 명소에 밤 그림이 있다. 없는 그림을 더하면 앱이 그리는 불이라도 있어야 한다
         val dark = PICS.list()!!.filter { it.endsWith("_n.webp") }.map { it.removeSuffix("_n.webp") }.toSet(); assertEquals(scenes.map { it.key }.toSet() + PICS.resolveSibling("more_index.txt").readLines().drop(1).map { it.substringBefore("|") }, dark)
         assertEquals(emptySet<String>(), scenes.filter { it.key !in dark && it.lights.isEmpty() && it.lamps.isEmpty() && kr.itda.data.Scenery.open(c.activity, "${it.key}_l.webp").use { f -> android.graphics.BitmapFactory.decodeStream(f)!! }.let { b -> (0 until b.width step 10).all { x -> (0 until b.height step 5).all { y -> b.getPixel(x, y) and 0xFFFFFF == 0 } } } }.map { it.key }.toSet()) }
@@ -141,6 +142,12 @@ class SceneTest {
     @Test fun `더한 부산의 노을 둘`() = busan2(1, 2)
     @Test fun `더한 부산의 낮 셋`() = busan2(2, 0)
     @Test fun `더한 부산의 밤 넷`() = busan2(3, 3)
+    private fun capital(n: Int, t: Int) = sheet("sc-cap$n$t", false, scenes.filter { it.key.startsWith("i_") || it.key.startsWith("k_") }.chunked(10)[n].map { Triple(it, times[t], Veil.CLEAR) }, 2)
+    @Test fun `인천과 경기의 낮 하나`() = capital(0, 0)
+    @Test fun `인천과 경기의 낮 둘`() = capital(1, 0)
+    @Test fun `인천과 경기의 노을 셋`() = capital(2, 2)
+    @Test fun `인천과 경기의 밤 넷`() = capital(3, 3)
+    @Test fun `인천과 경기의 밤 다섯`() = capital(4, 3)
     private fun seoul2(n: Int, t: Int) = sheet("sc-se$n", false, scenes.filter { it.key.startsWith("t_") }.chunked(10)[n].map { Triple(it, times[t], Veil.CLEAR) }, 2)
     @Test fun `더한 서울의 밤 하나`() = seoul2(0, 3)
     @Test fun `더한 서울의 노을 둘`() = seoul2(1, 2)
