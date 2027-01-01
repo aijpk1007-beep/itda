@@ -44,6 +44,7 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     var mine by mutableStateOf<List<Scene>>(emptyList()); private set
     /** 근처에 가면 Home에 보일 내 명소 */ var nearby by mutableStateOf<List<Scene>>(emptyList()); private set
     /** Home에서 방금 넣은 곳. 되돌릴 수 있게 잠깐 보인다 */ var added by mutableStateOf<String?>(null)
+    /** 지금 있는 자리. 가까운 순서에만 쓰고 적지 않는다 */ var me by mutableStateOf<Pair<Double, Double>?>(null)
     /** 최근에 본 시도. 이 앱을 켠 동안만 안다 */ var lately by mutableStateOf<List<String>>(emptyList())
     val all: List<Scene> get() = built + mine
     /** 물어보지 않을 곳: 가봤거나 한 번 물었거나 묻지 않기로 했다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked || it.quiet }.mapTo(HashSet()) { it.id }

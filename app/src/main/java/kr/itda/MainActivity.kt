@@ -567,7 +567,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         // 여행에서 연 창을 닫으면 여행으로 돌아온다. 다른 화면으로 갔으면 돌아오지 않는다. 빈 메모를 치우며 창이 닫혀도 돌아오게 잠깐 더 둔다
         LaunchedEffect(s.sheet, s.writing) { val (at, r) = s.rest ?: return@LaunchedEffect; if (s.sheet == r) { delay(300); s.rest = null } else if (s.sheet == null) { if (s.writing || s.tab != at || s.timeline || s.board != null || s.dayOpen) s.rest = null else s.sheet = r } }
         s.sheet?.let { sheet = it }
-        BottomSheet(s.sheet != null, { s.sheet = null }) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
+        BottomSheet(s.sheet != null, { s.sheet = null }, if (sheet is Sheet.Album && kr.itda.ui.home.sided()) 920.dp else 520.dp) { sheet?.let { x -> key(x) { SheetBody(s, x) } } }
         NoticeBar(s, desking)
         OcrNoteTheme(p.dark) { kr.ocrnote.ui.note.FolderSaveHost(notes) }
         }

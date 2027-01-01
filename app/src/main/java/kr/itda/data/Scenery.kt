@@ -67,6 +67,11 @@ object Scenery {
             if (got.isNotEmpty()) fresh(); busy = false
             val spots = got.filter { it.count > 0 }; val more = got.sumOf { it.more }
             said = listOfNotNull(if (spots.isNotEmpty()) "${spots.flatMap { it.places }.distinct().joinToString(", ")} 풍경 ${spots.sumOf { it.count }}곳을 넣었어요" else null, if (more > 0) "넘겨 볼 그림 ${more}장을 ${if (spots.isEmpty()) "" else "함께 "}넣었어요" else null, bad.ifEmpty { null }?.let { if (l.size > 1) "넣지 못한 파일이 있어요. $it" else it }).joinToString(". "); android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_LONG).show() } }
+    /** 지금까지 나눠 준 묶음. 차례는 묶음의 번호다 */
+    private val PACKS = listOf("first" to "1 부산 서울 제주 경상 강원", "jeonnam" to "2 전남", "jeonbuk" to "3 전북", "gwangju" to "4 광주", "busan2" to "5 부산 추가", "more1" to "6 넘겨 보기", "seoul2" to "7 서울 추가", "capital" to "8 인천 경기", "chungnam" to "9 충남", "chungbuk" to "10 충북", "daejeon" to "11 대전 세종")
+    /** 묶음의 이름과 이 기기에 들었는지. 앱이 모르는 새 묶음은 든 지역으로 부른다 */
+    fun packs(c: Context): List<Pair<String, Boolean>> { val had = dir(c).list().orEmpty().filter { it.endsWith(".index.txt") || it.endsWith(".more.txt") }.mapTo(LinkedHashSet()) { it.substringBefore('.') }
+        return PACKS.map { (id, n) -> n to (id in had) } + had.filter { id -> PACKS.none { it.first == id } }.map { id -> (runCatching { readScenes(File(dir(c), "$id.index.txt").readText()).map { it.region }.distinct().joinToString(" ") }.getOrNull()?.ifEmpty { null } ?: "넘겨 보기") to true } }
     /** 그림이 바뀌었다고 알린다 */ internal fun fresh() { turn++ }
     fun hush() { said = "" }
 

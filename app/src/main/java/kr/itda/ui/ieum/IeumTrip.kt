@@ -14,6 +14,7 @@ import kr.itda.core.Trip
 import kr.itda.core.Visit
 import kr.itda.core.ranked
 import kr.itda.core.stops
+import kr.itda.core.within
 import kr.itda.ui.cal.Notice
 
 /** 여행판의 번호 앞에 붙는 말. 여행 하나에 판이 하나라서 어느 기기에서 만들어도 같은 판이 된다 */
@@ -27,7 +28,7 @@ private fun lane(n: Int) = "day-$n"
 /** 여행의 지역. 정하지 않았으면 가장 많이 들른 시도다 */
 fun IeumState.regionOf(t: Trip): String? { t.region?.let { return it }; val v = sights ?: return null; return v.went.filter { (_, l) -> l.any { it.day in t } }.map { it.first.region }.filter { it.isNotEmpty() }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key }
 /** 이 여행이 견줄 지난 여행. 이미 다녀온 여행이면 그 여행이다 */
-fun IeumState.pastOf(t: Trip): Trip? = if (t.lastDay < s.today.toEpochDay()) t else sights?.let { v -> kr.itda.core.lastTime(v.trips, t, s.today.toEpochDay(), ::regionOf) }
+fun IeumState.pastOf(t: Trip): Trip? = if (t.lastDay < s.today.toEpochDay()) t else sights?.let { v -> kr.itda.core.lastTime(v.trips, t, s.today.toEpochDay()) { kr.itda.core.wider(regionOf(it)) } }
 /** 추억판 카드의 그날. 가지 않았으면 null */
 fun IeumState.went(t: Thing): Visit? = if (t.kind != ThingKind.SIGHT || t.page == 0) null else sights?.visits(t.ref.orEmpty())?.firstOrNull { it.day == t.page.toLong() }
 private fun Ieum.key(id: String) = things[id]?.takeIf { it.kind == ThingKind.SIGHT }?.ref
@@ -58,8 +59,11 @@ fun IeumState.planned(x: Ieum? = now): List<List<Scene>> { val p = x?.pans?.getO
 fun IeumState.walked(t: Trip): List<List<Scene>> = sights?.went.orEmpty().let { w -> (t.day..t.lastDay).map { d -> stops(w, d).map { it.first } } }
 /** 명소를 몇째 날에 넣는다 */
 fun IeumState.plan(l: List<Scene>, k: Int) { if (trip == null) return; val n = k.coerceAtLeast(0); val new = l.map { Thing.sight(it.key, it.name) }.filter { now?.pans?.get(0)?.spots?.contains(it.id) == false }; if (new.isEmpty()) { s.notice = Notice("이미 계획에 있어요"); return }
-    edit { x -> var y = new.fold(x) { a, b -> a.with(b) }; val g = lane(n); y = y.pan(0) { p -> val had = p.groups[g].orEmpty().mapNotNull { p.spots[it] }; val at = had.minOfOrNull { it.x } ?: (n * LANE); val low = (had.maxOfOrNull { it.y } ?: 0f) + 1000f; p.copy(spots = p.spots + new.mapIndexed { i, t -> t.id to Pt(at, low + i * 400f) }, groups = p.groups + (g to p.groups[g].orEmpty() + new.map { it.id }), rows = p.rows + g) }; y }
-    flash = new.mapTo(HashSet()) { it.id }; s.notice = Notice(if (new.size == 1) "${new[0].text}, ${n + 1}일째에 넣었어요" else "${new.size}곳을 ${n + 1}일째에 넣었어요") { undo() } }
+    edit { it.sown(new, n) }; flash = new.mapTo(HashSet()) { it.id }; s.notice = Notice(if (new.size == 1) "${new[0].text}, ${n + 1}일째에 넣었어요" else "${new.size}곳을 ${n + 1}일째에 넣었어요") { undo() } }
+/** 판을 열지 않고 명소 하나를 여행의 몇째 날에 넣는다 */
+fun IeumState.into(t: Trip, x: Scene, k: Int) { val key = TRIP + t.id; val was = all.firstOrNull { it.id == key }; val base = lined(was ?: Ieum(key, t.name, pans = listOf(Pan("계획"), Pan("추억")), made = System.currentTimeMillis()), t); val new = Thing.sight(x.key, x.name)
+    if (new.id in base.pans[0].spots) { s.notice = Notice("이미 ${t.name}에 있어요"); return }; val y = base.sown(listOf(new), k); keep(y.copy(pans = y.pans.map { IeumDesk(y.things, sizes).ranked(it, null) })); s.notice = Notice("${t.name} ${k + 1}일째에 넣었어요") { if (was == null) drop(key) else keep(was) } }
+private fun Ieum.sown(new: List<Thing>, n: Int): Ieum { var y = new.fold(this) { a, b -> a.with(b) }; val g = lane(n); y = y.pan(0) { p -> val had = p.groups[g].orEmpty().mapNotNull { p.spots[it] }; val at = had.minOfOrNull { it.x } ?: (n * LANE); val low = (had.maxOfOrNull { it.y } ?: 0f) + 1000f; p.copy(spots = p.spots + new.mapIndexed { i, t -> t.id to Pt(at, low + i * 400f) }, groups = p.groups + (g to p.groups[g].orEmpty() + new.map { it.id }), rows = p.rows + g) }; return y }
 /** 갈 시각을 적는다 */
 fun IeumState.timeOf(id: String, m: Int?) = edit { x -> x.things[id]?.let { x.with(it.copy(from = m?.let { kr.itda.core.clock(it) }.orEmpty())) } ?: x }
 
@@ -77,6 +81,6 @@ fun IeumState.recall(): Int { val t = trip ?: return 0; val v = sights ?: return
 /** 계획했지만 못 간 곳 */
 fun IeumState.missed(): List<Scene> { val t = trip ?: return emptyList(); val all = walked(t).flatten().mapTo(HashSet()) { it.key }; return planned().flatten().filter { it.key !in all } }
 /** 이 지역에서 아직 안 간 곳. 가고 싶은 곳이 앞이고, 계획에 있는 것은 뺀다 */
-fun IeumState.left(t: Trip): List<Scene> { val v = sights ?: return emptyList(); val r = regionOf(t); val on = planned().flatten().mapTo(HashSet()) { it.key }; return v.all.filter { it.region == r && it.lat != null && it.key !in on && !v[it.key].been && !v[it.key].quiet }.sortedBy { !v[it.key].want } }
+fun IeumState.left(t: Trip): List<Scene> { val v = sights ?: return emptyList(); val r = regionOf(t); val on = planned().flatten().mapTo(HashSet()) { it.key }; return v.all.filter { it.within(r) && it.lat != null && it.key !in on && !v[it.key].been && !v[it.key].quiet }.sortedBy { !v[it.key].want } }
 /** 여행과 그 판을 지운다. 가본 곳과 사진은 그대로다 */
 fun IeumState.erase(t: Trip) { val v = sights ?: return; val x = all.firstOrNull { it.id == TRIP + t.id }; if (id == TRIP + t.id) close(); v.setTrips(emptyList(), listOf(t.id)); x?.let { drop(it.id) }; s.notice = Notice("${t.name}을 지웠어요. 가본 곳과 사진은 그대로예요") { v.set(t); x?.let(::keep) } }

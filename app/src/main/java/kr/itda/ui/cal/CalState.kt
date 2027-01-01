@@ -106,8 +106,9 @@ sealed interface Sheet {
     data object Colors : Sheet
     /** 다른 기기와 맞추기 */ data object Sync : Sheet
     /** 날씨 자세히 */ data object Weather : Sheet
-    /** 풍경첩. [open]이 있으면 그 명소부터 보인다 */ data class Album(val back: Boolean = false, val open: String? = null) : Sheet
-    /** 여행 계획 만들기와 고치기 */ data class TripEdit(val id: String? = null, val region: String? = null) : Sheet
+    /** 풍경첩. [open]이 있으면 그 명소부터 보인다 */ data class Album(val open: String? = null, /** 사진에서 찾기부터 */ val find: Boolean = false) : Sheet
+    /** 사진 크게 넘겨 보기. 풍경첩, 여행판, 눌러서 좁히기가 함께 쓴다 */ data class Photos(val ids: List<Long>, val at: Int = 0, val name: String = "") : Sheet
+    /** 여행 계획 만들기와 고치기 */ data class TripEdit(val id: String? = null, val region: String? = null, /** 만들면 첫날에 넣을 명소 */ val sight: String? = null) : Sheet
     /** 계획판의 명소에 갈 시각 */ data class SightTime(val thing: String) : Sheet
     /** 날씨 켜기와 자리 */ data object WeatherSet : Sheet
     /** 그날의 근무와 기록. [kind]가 있으면 바로 그 기록을 적는다 */

@@ -119,7 +119,6 @@ internal fun ColumnScope.WeatherDetail(s: CalState) {
     Title("날씨"); if (w == null || n == null) { Help(if (w?.on == true && w.spot != null && w.trouble == null) "날씨를 받고 있어요." else w?.trouble ?: "아직 받은 날씨가 없어요."); return }
     val clock = wxClock(true)
     WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w).let { LocalSights.current?.home(it, s.today) ?: it }, clock) { w.trouble = null; moving = true }
-    AlbumRow(s); LocalSights.current?.let { v -> if (v.all.any { !v.pictured(it) }) SceneryRow(true) }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)).padding(16.dp, 13.dp)) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }
         Text(buildAnnotatedString { n.line.forEach { x -> if (x.strong) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kr.itda.ui.keepWords(x.text)) } else append(kr.itda.ui.keepWords(x.text)) } }, color = p.ink, fontSize = 15.5.sp, lineHeight = 1.5.em, style = TextStyle(lineBreak = LineBreak.Paragraph))

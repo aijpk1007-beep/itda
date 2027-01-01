@@ -265,7 +265,7 @@ fun <X> Segments(items: List<Pair<X, String>>, value: X?, modifier: Modifier = M
 
 /** 아래에서 올라오는 창. 손잡이를 끌어 내리거나 바깥을 누르면 닫힌다 */
 @Composable
-fun BoxScope.BottomSheet(open: Boolean, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun BoxScope.BottomSheet(open: Boolean, onClose: () -> Unit, /** 가장 넓은 폭 */ most: androidx.compose.ui.unit.Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalPalette.current
     AnimatedVisibility(open, Modifier.matchParentSize(), fadeIn(tween(200)), fadeOut(tween(200))) {
         Box(Modifier.fillMaxSize().background(Color(0x55000000)).tap("닫기", onClick = onClose))
@@ -275,7 +275,7 @@ fun BoxScope.BottomSheet(open: Boolean, onClose: () -> Unit, content: @Composabl
         BoxWithConstraints(contentAlignment = Alignment.BottomCenter) {
             val far = with(androidx.compose.ui.platform.LocalDensity.current) { 70.dp.toPx() }
             Column(
-                Modifier.offset { IntOffset(0, drag.roundToInt()) }.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = maxHeight * if (LocalSpace.current.let { it.short || it.low }) .98f else .88f)
+                Modifier.offset { IntOffset(0, drag.roundToInt()) }.widthIn(max = most).fillMaxWidth().heightIn(max = maxHeight * if (LocalSpace.current.let { it.short || it.low }) .98f else .88f)
                     .shadow(16.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).hold().padding(horizontal = 18.dp),
             ) {
                 Box(

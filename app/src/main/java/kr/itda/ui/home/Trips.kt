@@ -65,7 +65,7 @@ import kr.itda.core.Trip
 import kr.itda.core.Visit
 import kr.itda.core.apart
 import kr.itda.core.clock
-import kr.itda.core.stops
+import kr.itda.core.within
 import kr.itda.data.Finder
 import kr.itda.data.Sights
 import kr.itda.ui.Glyph
@@ -88,9 +88,6 @@ import kr.itda.ui.tap
 import kr.ocrnote.ui.photo.Access
 import kr.ocrnote.ui.photo.PLACE_PERMISSIONS
 import kr.ocrnote.ui.photo.ShelfPhoto
-
-/** 크게 보는 사진들과 그 명소 */
-internal class Shown(val ids: List<Long>, val at: Int, val sight: Scene)
 
 /** 풍경첩 위의 한 줄. 새 사진에서 찾은 곳이 있으면 알린다 */
 @Composable
@@ -119,10 +116,11 @@ private fun ColumnScope.FindAgain(s: CalState, v: Sights, f: Finder, blocked: Bo
 
 /** 사진에서 찾기: 허락받고, 찾고, 맞는 곳만 고른다 */
 @Composable
-internal fun ColumnScope.FindPhotos(s: CalState, v: Sights, f: Finder, back: () -> Unit, filled: (Finder.Filled) -> Unit) { val p = LocalPalette.current; val activity = LocalActivity.current
-    var step by remember { mutableStateOf(0) }; var blocked by remember { mutableStateOf(false) }; var flips by remember { mutableStateOf<Set<String>>(emptySet()) }
+internal fun ColumnScope.FindPhotos(s: CalState, v: Sights, f: Finder, back: () -> Unit, tour: (String) -> Unit, filled: (Finder.Filled) -> Unit) { val p = LocalPalette.current; val activity = LocalActivity.current
+    var got by remember { mutableStateOf<Finder.Filled?>(null) }; var step by remember { mutableStateOf(0) }; var blocked by remember { mutableStateOf(false) }; var flips by remember { mutableStateOf<Set<String>>(emptySet()) }
     val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { if (f.allowed) step = 1 else blocked = activity != null && PLACE_PERMISSIONS.none { activity.shouldShowRequestPermissionRationale(it) } }
     LaunchedEffect(step) { if (step == 1) f.search(v.all) { step = 2 } }
+    got?.let { g -> Found(v, f, g, { filled(g) }, tour); return }
     when (step) {
         0 -> if (f.began) FindAgain(s, v, f, blocked, back, { flips = emptySet(); step = 1 }) { if (f.allowed) step = 1 else ask.launch(PLACE_PERMISSIONS) } else { Top("사진에서 찾기", back); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 20.dp)) {
             T("사진에 적힌 위치를 우리 앱의 명소와 견줘서 다녀온 곳을 찾아요.", 16.sp); listOf("위치는 휴대폰 안에서만 읽고 보내지 않아요", "사진을 옮기거나 베끼지 않아요", "맞다고 한 곳만 풍경첩에 적어요").forEach { Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(10.dp)) { Icon(Glyph.OK, 20.dp, p.cal); T(it, 15.sp) } }
@@ -143,8 +141,15 @@ internal fun ColumnScope.FindPhotos(s: CalState, v: Sights, f: Finder, back: () 
                     Row(Modifier.fillMaxWidth().heightIn(min = 68.dp).tap { flips = if (g.sight in flips) flips - g.sight else flips + g.sight }.semantics(mergeDescendants = true) { selected = yes }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         SightFace(x, Modifier.size(78.dp, 54.dp).clip(RoundedCornerShape(12.dp)), !yes); Column(Modifier.weight(1f)) { T(x.name, 15.5.sp, weight = FontWeight.SemiBold, lines = 1); T(said(g), 13.5.sp, color = p.mut, lines = 1); T(x.area, 13.sp, color = p.mut, lines = 1) }
                         Box(Modifier.size(26.dp).border(1.8.dp, if (yes) p.cal else p.mut, RoundedCornerShape(8.dp)).background(if (yes) p.cal else Color.Transparent, RoundedCornerShape(8.dp)), Alignment.Center) { if (yes) Icon(Glyph.OK, 16.dp, p.bg, 2.4f) } } } } } }
-            if (l.isNotEmpty()) Box(Modifier.padding(bottom = 14.dp)) { Wide(if (on.isEmpty()) "모두 아니에요" else "${on.size}곳 채우기", Glyph.OK, true, solid = true) { val g = f.fill(v, l, on); s.notice = if (g.sights.isEmpty()) null else Notice("${g.sights.size}곳을 채웠어요" + when (g.trips.size) { 0 -> ""; 1 -> ". ${g.trips[0].name}도 찾았어요"; else -> ". 여행 ${g.trips.size}개도 찾았어요" }, undo = g.undo); if (g.sights.isEmpty()) back() else filled(g) } } } }
+            if (l.isNotEmpty()) Box(Modifier.padding(bottom = 14.dp)) { Wide(if (on.isEmpty()) "모두 아니에요" else "${on.size}곳 채우기", Glyph.OK, true, solid = true) { val g = f.fill(v, l, on); s.notice = if (g.sights.isEmpty()) null else Notice("${g.sights.size}곳을 채웠어요" + when (g.trips.size) { 0 -> ""; 1 -> ". ${g.trips[0].name}도 찾았어요"; else -> ". 여행 ${g.trips.size}개도 찾았어요" }, undo = g.undo); if (g.sights.isEmpty()) back() else got = g } } } }
 }
+/** 찾은 다음: 채운 명소와 찾은 여행을 함께 본다 */
+@Composable
+private fun ColumnScope.Found(v: Sights, f: Finder, g: Finder.Filled, done: () -> Unit, tour: (String) -> Unit) { val p = LocalPalette.current; val by = v.all.associateBy { it.key }; val trips = g.trips.mapNotNull { t -> v.trips.firstOrNull { it.id == t.id } }; val l = g.sights.mapNotNull(by::get)
+    Top("${l.size}곳을 채웠어요", done); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+        if (trips.isNotEmpty()) { Sub("찾은 여행 ${trips.size}"); trips.forEach { t -> Row(Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).background(p.tabsB[4]).tap("여행판 열기") { tour(t.id) }.semantics(mergeDescendants = true) {}.padding(10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Cover(v, f, t, Modifier.size(92.dp, 54.dp).clip(RoundedCornerShape(12.dp))); Column(Modifier.weight(1f)) { T(t.name, 16.sp, weight = FontWeight.Bold, lines = 1); T(tripSpan(t), 13.5.sp, color = p.mut, lines = 1) }; Icon(Glyph.RIGHT, 17.dp, p.tabs[4]) } } }
+        Sub("채운 명소 ${l.size}"); l.forEach { x -> Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SightFace(x, Modifier.size(78.dp, 48.dp).clip(RoundedCornerShape(11.dp))); Column(Modifier.weight(1f)) { T(x.name, 15.5.sp, weight = FontWeight.SemiBold, lines = 1); T("${v.visits(x.key).size}번 다녀옴 · ${x.area}", 13.5.sp, color = p.mut, lines = 1) } } } }
+    Box(Modifier.padding(bottom = 14.dp)) { Wide("풍경첩에서 보기", Glyph.OK, true, solid = true, onClick = done) } }
 /** 찾은 기록을 비우면 사라지는 것과 남는 것 */
 internal const val CLEARS = "사진에서 찾아 적은 날과 여행이 사라져요. 손으로 적은 날, 가고 싶은 곳, 내 명소는 남아요. 갤러리의 사진은 그대로예요. 동기화를 켰으면 다른 기기의 풍경첩에서도 비워져요."
 private fun said(g: Guess) = when { g.often -> "자주 가는 곳 같아요 · ${g.visits.size}번"; g.brief -> "잠깐 지나친 것 같아요 · 사진 ${g.photos}장"; else -> "${g.visits.size}번 다녀옴 · 사진 ${g.photos}장" }
@@ -152,9 +157,9 @@ private fun said(g: Guess) = when { g.often -> "자주 가는 곳 같아요 · $
 private fun full(d: LocalDate) = "${d.year}년 ${dateText(d)} ${nameOf(d)}"
 /** 명소에 다녀온 날마다의 사진 */
 @Composable
-internal fun Visits(s: CalState, v: Sights, f: Finder, x: Scene, l: List<Visit>, big: (List<Long>, Int) -> Unit, tour: (String) -> Unit) { val p = LocalPalette.current; var more by remember(x.key) { mutableStateOf(false) }; val all = l.asReversed()
-    (if (more) all else all.take(6)).forEach { y -> androidx.compose.runtime.key(y.day) { Row(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { T(full(y.date), 16.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); IconTap(Glyph.CLOSE, "${dateText(y.date)} 빼기", size = 16.dp, box = 44.dp, color = p.mut) { val undo = v.drop(x.key, y.day); f.refuse(x.key, y.day); s.notice = Notice("${dateText(y.date)}을 뺐어요", undo = undo) } }
-        Thumbs(f, f.of(x.key, y.day), y.count, x.name) { i -> big(f.of(x.key, y.day).map { it.id }, i) }
+internal fun Visits(s: CalState, v: Sights, f: Finder?, x: Scene, l: List<Visit>, big: (List<Long>, Int) -> Unit, tour: (String) -> Unit) { val p = LocalPalette.current; var more by remember(x.key) { mutableStateOf(false) }; val all = l.asReversed()
+    (if (more) all else all.take(6)).forEach { y -> androidx.compose.runtime.key(y.day) { Row(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { T(full(y.date), 16.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); IconTap(Glyph.CLOSE, "${dateText(y.date)} 빼기", size = 16.dp, box = 44.dp, color = p.mut) { val undo = v.drop(x.key, y.day); if (y.count > 0) f?.refuse(x.key, y.day); s.notice = Notice("${dateText(y.date)}을 뺐어요", undo = undo) } }
+        if (f != null) Thumbs(f, f.of(x.key, y.day), y.count, x.name) { i -> big(f.of(x.key, y.day).map { it.id }, i) }
         v.trips.firstOrNull { y.day in it }?.let { t -> Next(t.name) { tour(t.id) } } } }
     if (!more && all.size > 6) Next("앞서 다녀온 ${all.size - 6}번 더 보기", Glyph.DOWN) { more = true } }
 
@@ -175,19 +180,22 @@ private fun Puzzle(f: Finder, l: List<ShelfPhoto>) { val p = LocalPalette.curren
         f.at(x.id)?.let { T("${full(LocalDate.ofEpochDay(it.day))} ${clock(it.minute)}", 13.5.sp, Modifier.padding(top = 4.dp), p.slipMut, lines = 1) }; InGallery(x) { m, go -> Row(m) { Act("갤러리에서 보기", onClick = go) } }; Spacer(Modifier.height(6.dp)) }
     Thumbs(f, l, l.size, "묻는") { on = l[it].id.takeIf { id -> id != on } } }
 
-/** 사진 크게 보기. 옆으로 넘긴다 */
+/** 사진 크게 보기. 풍경첩, 여행판, 눌러서 좁히기가 함께 쓴다 */
 @Composable
-internal fun ColumnScope.PhotoBig(s: CalState, v: Sights, f: Finder, x: Shown, trip: Trip?, back: () -> Unit) { val p = LocalPalette.current; val pager = rememberPagerState(x.at.coerceIn(0, (x.ids.size - 1).coerceAtLeast(0))) { x.ids.size }; val id = x.ids.getOrNull(pager.currentPage) ?: return; val at = f.at(id); var moving by remember(id) { mutableStateOf(false) }
-    val others by produceState<List<Scene>?>(null, id, moving) { value = if (moving) f.others(v.all, id) else null }; val tour = trip ?: at?.let { a -> v.trips.firstOrNull { a.day in it } }
+internal fun ColumnScope.PhotoBig(s: CalState, x: Sheet.Photos) { val v = LocalSights.current ?: return; val f = LocalFinder.current ?: return; PhotoBig(s, v, f, x.ids, x.at, x.name, null) { s.sheet = null } }
+/** 옆으로 넘기고, 명소에서 빼거나 옮기고, 여행의 표지로 쓰고, 갤러리로 간다. [sight]를 모르면 사진마다 정해진 명소를 쓴다 */
+@Composable
+internal fun ColumnScope.PhotoBig(s: CalState, v: Sights, f: Finder, ids: List<Long>, start: Int, name: String, sight: Scene?, back: () -> Unit) { val p = LocalPalette.current; val pager = rememberPagerState(start.coerceIn(0, (ids.size - 1).coerceAtLeast(0))) { ids.size }; val id = ids.getOrNull(pager.currentPage) ?: return; val at = f.at(id); val own = sight ?: at?.sight?.let { k -> v.all.firstOrNull { it.key == k } }; var moving by remember(id) { mutableStateOf(false) }
+    val others by produceState<List<Scene>?>(null, id, moving) { value = if (moving) f.others(v.all, id) else null }; val time = at?.let { it.day to it.minute } ?: f.photos[id]?.at?.let { Math.floorDiv(it, 1440L) to Math.floorMod(it, 1440L).toInt() }; val tour = time?.let { (d, _) -> v.trips.firstOrNull { d in it } }
     val scope = rememberCoroutineScope(); val placed by produceState(false, id, moving) { value = moving && f.placed(id) }
-    fun moved(to: Scene?) { val undo = f.move(v, id, to?.key); s.notice = Notice(if (to == null) "${x.sight.name}에서 뺐어요" else "${to.name}에 옮겼어요", undo = undo); back() }
-    Top(x.sight.name, back) { T("${pager.currentPage + 1}/${x.ids.size}", 14.sp, color = p.mut, lines = 1) }; Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
-        HorizontalPager(pager, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(18.dp)).background(p.s2), key = { x.ids[it] }) { i -> val y = f.photos[x.ids[i]]; val b by produceState<ImageBitmap?>(null, x.ids[i]) { value = y?.let { f.shelf.full(it, 1600) }?.asImageBitmap() }
-            b?.let { Image(it, "${x.sight.name} 사진 ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
-        if (at != null) T("${full(LocalDate.ofEpochDay(at.day))} ${clock(at.minute)}", 15.sp, Modifier.padding(top = 10.dp), p.mut, lines = 1)
-        Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { Big("이 명소가 아니에요", null, moving) { moving = !moving }; if (tour != null) { val on = f.covers[tour.id] == id; Big(if (on) "표지에서 내리기" else "여행 표지로 쓰기", null, on) { f.cover(tour.id, if (on) null else id) } } }
+    fun moved(to: Scene?) { val undo = f.move(v, id, to?.key); s.notice = Notice(if (to == null) "${own?.name}에서 뺐어요" else "${to.name}에 옮겼어요", undo = undo); back() }
+    Top(name.ifEmpty { own?.name ?: "사진" }, back) { T("${pager.currentPage + 1}/${ids.size}", 14.sp, color = p.mut, lines = 1) }; Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+        HorizontalPager(pager, Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(18.dp)).background(p.s2), key = { ids[it] }) { i -> val y = f.photos[ids[i]]; val b by produceState<ImageBitmap?>(null, ids[i]) { value = y?.let { f.shelf.full(it, 1600) }?.asImageBitmap() }
+            b?.let { Image(it, "${own?.name ?: name} 사진 ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
+        if (time != null) T(listOfNotNull("${full(LocalDate.ofEpochDay(time.first))} ${clock(time.second)}", own?.name?.takeIf { it != name && name.isNotEmpty() }).joinToString(" · "), 15.sp, Modifier.padding(top = 10.dp), p.mut, lines = 1)
+        if (at != null && own != null || tour != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { if (at != null && own != null) Big("이 명소가 아니에요", null, moving) { moving = !moving }; if (tour != null) { val on = f.covers[tour.id] == id; Big(if (on) "표지에서 내리기" else "여행 표지로 쓰기", null, on) { f.cover(tour.id, if (on) null else id) } } }
         InGallery(f.photos[id]) { m, go -> Row(m.padding(top = 8.dp)) { Big("갤러리에서 보기", Glyph.PICTURE, false, onClick = go) } }
-        if (moving) { others?.forEach { o -> Next("${o.name}에 옮기기") { moved(o) } }; Next("${x.sight.name}에서 빼기", Glyph.CLOSE) { moved(null) }
+        if (moving && own != null) { others?.forEach { o -> Next("${o.name}에 옮기기") { moved(o) } }; Next("${own.name}에서 빼기", Glyph.CLOSE) { moved(null) }
             if (placed) Next("이 근처는 명소가 아니에요", Glyph.CLOSE) { scope.launch { f.notHere(v, id)?.let { (n, undo) -> s.notice = Notice("이 근처 사진 ${n}장을 뺐어요. 앞으로도 찾지 않아요", undo = undo); back() } } } } } }
 
 internal fun tripSpan(t: Trip): String { val a = LocalDate.ofEpochDay(t.day); val b = LocalDate.ofEpochDay(t.lastDay); return "${a.year}년 ${dateText(a)}" + if (a == b) "" else if (a.year != b.year) " – ${b.year}년 ${dateText(b)}" else if (a.month == b.month) " – ${b.dayOfMonth}일" else " – ${dateText(b)}" }
@@ -195,7 +203,7 @@ internal fun tripSpan(t: Trip): String { val a = LocalDate.ofEpochDay(t.day); va
 @Composable
 internal fun Cover(v: Sights, f: Finder?, t: Trip, modifier: Modifier) { val y = f?.covers?.get(t.id)?.let { f.photos[it] }; val b by produceState<ImageBitmap?>(null, y?.id) { value = y?.let { f.shelf.full(it, 1200) }?.asImageBitmap() }; val x = v.all.firstOrNull { it.key == t.cover } ?: v.went.firstOrNull { (_, l) -> l.any { it.day in t } }?.first
         // 아직 안 간 여행은 계획판의 첫 명소, 그것도 없으면 그 시·도의 첫 명소
-        ?: kr.itda.ui.ieum.LocalIeum.current?.all?.firstOrNull { it.id == kr.itda.ui.ieum.TRIP + t.id }?.pans?.firstOrNull()?.spots?.entries?.filter { it.key.startsWith("sight:") }?.minWithOrNull(compareBy({ it.value.x }, { it.value.y }))?.let { m -> v.all.firstOrNull { "sight:" + it.key == m.key.substringBefore("#") } } ?: v.all.firstOrNull { it.region == t.region }
+        ?: kr.itda.ui.ieum.LocalIeum.current?.all?.firstOrNull { it.id == kr.itda.ui.ieum.TRIP + t.id }?.pans?.firstOrNull()?.spots?.entries?.filter { it.key.startsWith("sight:") }?.minWithOrNull(compareBy({ it.value.x }, { it.value.y }))?.let { m -> v.all.firstOrNull { "sight:" + it.key == m.key.substringBefore("#") } } ?: v.all.firstOrNull { it.within(t.region) }
     b?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) } ?: if (x != null) SightFace(x, modifier) else Box(modifier.background(LocalPalette.current.calB)) }
 
 /** 갤러리에 원본이 있는 사진에만 `갤러리에서 보기`를 보인다 */

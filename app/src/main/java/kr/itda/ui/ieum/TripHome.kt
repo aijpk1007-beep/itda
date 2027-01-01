@@ -52,6 +52,7 @@ import kr.itda.core.Outing
 import kr.itda.core.Season
 import kr.itda.core.Thing
 import kr.itda.core.Trip
+import kr.itda.core.within
 import kr.itda.core.Where
 import kr.itda.core.narrow
 import kr.itda.core.outings
@@ -110,6 +111,7 @@ internal fun TripsScreen(i: IeumState, wide: Boolean) { val s = i.s; val v = i.s
 @Composable
 private fun Trips(i: IeumState, dig: () -> Unit) { val v = i.sights ?: return; val p = LocalPalette.current; val today = i.s.today.toEpochDay(); val (next, past) = v.trips.partition { it.lastDay >= today }; val went = v.went
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Go(Glyph.ADD, "새 여행 계획", Modifier.weight(1f)) { i.s.sheet = Sheet.TripEdit() }; Quiet("눌러서 좁히기", Modifier.weight(1f), Glyph.FIND, true, dig) }
+    i.finder?.let { f -> Spacer(Modifier.height(10.dp)); kr.itda.ui.home.FindRow(v, f) { i.s.sheet = Sheet.Album(find = true) } }
     @Composable fun grid(l: List<Trip>) = BoxWithConstraints(Modifier.fillMaxWidth()) { val n = (maxWidth / 330.dp).toInt().coerceIn(1, 3); Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { l.chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { r.forEach { t -> val k = went.map { (x, d) -> x to d.filter { it.day in t } }.filter { it.second.isNotEmpty() }; val c = k.sumOf { (_, d) -> d.sumOf { it.count } }; val plan = i.all.firstOrNull { it.id == TRIP + t.id }?.pans?.firstOrNull()?.spots?.keys?.count { it.startsWith("sight:") } ?: 0
         Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(20.dp)).tap("여행 열기") { i.openTrip(t) }.semantics(mergeDescendants = true) {}) { Cover(v, i.finder, t, Modifier.fillMaxWidth().aspectRatio(2.1f)); Column(Modifier.padding(14.dp, 11.dp)) { T(t.name, 18.sp, weight = FontWeight.Bold, lines = 1); T(tripSpan(t), 14.sp, color = p.mut, lines = 1); T(listOfNotNull(kr.itda.core.left(t, today), if (k.isNotEmpty()) "명소 ${k.size}곳" else if (plan > 0) "갈 곳 ${plan}곳" else null, if (c > 0) "사진 ${c}장" else null).joinToString(" · ").ifEmpty { "비어 있어요" }, 14.sp, color = if (t.lastDay >= today) p.tabs[4] else p.mut, lines = 1) } } }
         repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
@@ -120,21 +122,20 @@ private fun Trips(i: IeumState, dig: () -> Unit) { val v = i.sights ?: return; v
 /** 눌러서 좁히기. 기억나는 것만 누르면 그런 날이 모인다. [put]이 있으면 그날 들른 곳을 판에 놓는다 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Dig(i: IeumState, put: ((Outing) -> Unit)?) { val p = LocalPalette.current; val s = i.s; val v = i.sights ?: return; val f = i.finder; var h by remember { mutableStateOf(Hint()) }; var at by remember { mutableStateOf<Long?>(null) }; var big by remember { mutableStateOf<Pair<List<Long>, Int>?>(null) }; var most by remember(h) { mutableStateOf(20) }
+internal fun Dig(i: IeumState, put: ((Outing) -> Unit)?) { val p = LocalPalette.current; val s = i.s; val v = i.sights ?: return; val f = i.finder; var h by remember { mutableStateOf(Hint()) }; var at by remember { mutableStateOf<Long?>(null) }; var most by remember(h) { mutableStateOf(20) }
     LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
     val all = remember(v.went, f?.photos) { outings(v.went, f?.shots().orEmpty()) }
     val kinds: (LocalDate) -> Set<Kind> = { d -> buildSet { val w = s.work(d); if (w != null) add(if (w.works) Kind.WORK else Kind.OFF); if (s.on(d).any { !it.holiday }) add(Kind.PLAN) } }
     val l = remember(all, h, s.events) { narrow(all, h, s.today, { f?.far(it) ?: true }, kinds) }; val one = l.indexOfFirst { it.day == at }
     fun photos(o: Outing) = f?.on(o.day).orEmpty()
-    BackHandler(big != null || one >= 0) { if (big != null) big = null else at = null }
-    val b = big; if (b != null && f != null) { Pages(f, b.first, b.second) { big = null }; return }
+    BackHandler(one >= 0) { at = null }
     if (one >= 0) { val o = l[one]; val pics = remember(o.day, f?.photos) { photos(o) }; val t = v.trips.firstOrNull { o.day in it }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Quiet("앞 날", g = Glyph.LEFT) { l.getOrNull(one + 1)?.let { at = it.day } }; Box(Modifier.weight(1f), Alignment.Center) { Quiet("목록으로") { at = null } }; Quiet("뒤 날", g = Glyph.RIGHT) { l.getOrNull(one - 1)?.let { at = it.day } } }
         T(whole(o.date), 22.sp, Modifier.padding(top = 6.dp), weight = FontWeight.Bold); T(listOfNotNull(o.where().ifEmpty { null }, "사진 ${o.count}장", s.work(o.date)?.label?.takeIf { it.isNotBlank() }).joinToString(" · "), 15.sp, Modifier.padding(bottom = 10.dp), p.mut)
         if (put != null && o.places.isNotEmpty()) Go(Glyph.ADD, "이날 들른 ${o.places.size}곳 놓기", Modifier.padding(bottom = 10.dp)) { put(o) }
         o.places.forEach { x -> Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).tap("명소 열기") { s.sheet = Sheet.Album(open = x.key) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SightFace(x, Modifier.size(78.dp, 50.dp).clip(RoundedCornerShape(11.dp))); Column(Modifier.weight(1f)) { T(x.name, 16.sp, weight = FontWeight.SemiBold, lines = 1); v.visits(x.key).firstOrNull { it.day == o.day }?.from?.let { T("${kr.itda.core.clock(it)} 도착", 13.5.sp, color = p.mut, lines = 1) } } } }
         s.on(o.date).filter { !it.holiday }.forEach { e -> T(e.name, 15.sp, Modifier.padding(vertical = 3.dp), p.cal, lines = 1) }
-        if (f != null) Box(Modifier.padding(top = 8.dp)) { Thumbs(f, pics, o.count, whole(o.date)) { n -> big = pics.map { it.id } to n } }
+        if (f != null) Box(Modifier.padding(top = 8.dp)) { Thumbs(f, pics, o.count, whole(o.date)) { n -> s.sheet = Sheet.Photos(pics.map { it.id }, n, whole(o.date)) } }
         if (t != null) Next(t.name, Glyph.PIN) { i.openTrip(t) }; return }
     @Composable fun <X> ask(q: String, opts: List<Pair<X, String>>, now: X?, set: (X?) -> Unit) { T(q, 16.sp, Modifier.padding(top = 12.dp, bottom = 7.dp), weight = FontWeight.Bold); FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { opts.forEach { (x, n) -> Pill(n, x == now) { set(if (x == now) null else x) } }; Pill("모름", now == null) { set(null) } } }
     ask("언제쯤?", Season.entries.map { it to it.label }, h.season) { h = h.copy(season = it) }; ask("몇 년 전?", Ago.entries.map { it to it.label }, h.ago) { h = h.copy(ago = it) }; ask("어디쯤?", Where.entries.map { it to it.label }, h.where) { h = h.copy(where = it) }; ask("어떤 날?", Kind.entries.map { it to it.label }, h.kind) { h = h.copy(kind = it) }
@@ -144,32 +145,27 @@ internal fun Dig(i: IeumState, put: ((Outing) -> Unit)?) { val p = LocalPalette.
             if (pics.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(5.dp)) { val n = minOf(4, pics.size); List(n) { pics[it * pics.size / n] }.forEach { Shot(f, it.id, Modifier.weight(1f).height(74.dp).clip(RoundedCornerShape(10.dp))) }; repeat(4 - n) { Spacer(Modifier.weight(1f)) } } } } }
     if (l.size > most) Next("${l.size - most}번 더 보기", Glyph.DOWN) { most += 30 } }
 
-/** 하루의 사진 크게 보기 */
-@Composable
-private fun Pages(f: kr.itda.data.Finder, l: List<Long>, at: Int, back: () -> Unit) { val p = LocalPalette.current; val pager = rememberPagerState(at.coerceIn(l.indices)) { l.size }
-    Top("${pager.currentPage + 1}/${l.size}", back); HorizontalPager(pager, Modifier.fillMaxWidth().height(430.dp).clip(RoundedCornerShape(18.dp)).background(p.s2), key = { l[it] }) { i -> val b by produceState<ImageBitmap?>(null, l[i]) { value = f.photos[l[i]]?.let { f.shelf.full(it, 1600) }?.asImageBitmap() }; b?.let { Image(it, "사진 ${i + 1}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
-    InGallery(f.photos[l[pager.currentPage]]) { m, go -> Quiet("갤러리에서 보기", m.padding(top = 8.dp), Glyph.PICTURE, true, go) } }
-
 /** 넣기의 명소: 찾아 놓거나, 다녀온 날을 눌러서 좁힌다 */
 @Composable
 internal fun ColumnScope.SightSource(i: IeumState, wide: Boolean) { val v = i.sights; val p = LocalPalette.current; if (v == null) { Say("명소를 불러오지 못했어요"); return }; var days by remember { mutableStateOf(false) }; var word by remember { mutableStateOf("") }; var most by remember { mutableStateOf(40) }
     Segments(listOf(false to "명소", true to "다녀온 날"), days, Modifier.fillMaxWidth().padding(vertical = 8.dp), true) { days = it }
     if (days) { Dig(i) { o -> if (i.trip != null && i.tour == Tour.PLAN) i.plan(o.places, i.planned().let { l -> l.indices.minByOrNull { l[it].size } ?: 0 }) else i.place(o.places.map { Thing.went(it.key, it.name, o.day) }) }; return }
-    val regions = remember(v.all) { v.all.map { it.region }.filter { it.isNotEmpty() }.distinct() }; var now by remember { mutableStateOf(i.trip?.let(i::regionOf) ?: "가고 싶은 곳") }
-    Find(word, "명소 찾기") { word = it }; if (word.isBlank()) Chips((listOf("가고 싶은 곳") + regions).map { it to it }, now) { now = it; most = 40 }
-    val l = v.all.filter { x -> if (word.isNotBlank()) kr.itda.core.Find.hits(word, x.name) else if (now == "가고 싶은 곳") v[x.key].want else x.region == now }
+    val one = i.s.prefs.joined; val want = "가고 싶은 곳"; val own = kr.itda.ui.home.OWN; var zoned by remember { mutableStateOf(i.trip?.let(i::regionOf) ?: want) }; val now = if (zoned == want || zoned == own) zoned else kr.itda.core.rezone(zoned, one); var open by remember { mutableStateOf(false) }
+    Find(word, "명소 찾기") { word = it }; if (word.isBlank()) { kr.itda.ui.home.PickTile(if (now == want || now == own) "시도 고르기" else now, open || now != want && now != own, Modifier.fillMaxWidth()) { open = !open }; Spacer(Modifier.height(8.dp)); Chips(listOf(want to want, own to own), now) { zoned = it; most = 40; open = false } }
+    if (open && word.isBlank()) { kr.itda.ui.home.ZoneGrid(i.s, v, now) { zoned = it; most = 40; open = false }; return }
+    val l = v.all.filter { x -> if (word.isNotBlank()) kr.itda.core.Find.hits(word, x.name) else if (now == want) v[x.key].want else if (now == own) v.own(x) else x.within(now) }
     if (l.isEmpty()) Say(if (word.isBlank()) "풍경첩에서 가고 싶은 곳을 고르면 여기에 나와요" else "그런 명소가 없어요"); l.take(most).forEach { x -> androidx.compose.runtime.key(x.key) { ThingRow(i, Thing.sight(x.key, x.name), wide) } }
     if (l.size > most) Next("${l.size - most}곳 더 보기", Glyph.DOWN) { most += 60 } }
 
 /** 여행 계획 만들기와 고치기 */
 @Composable
 fun ColumnScope.TripEditSheet(i: IeumState, x: Sheet.TripEdit) { val s = i.s; val v = i.sights ?: return; val had = x.id?.let { id -> v.trips.firstOrNull { it.id == id } }; val p = LocalPalette.current; var region by remember { mutableStateOf(had?.let(i::regionOf) ?: x.region) }; var name by remember { mutableStateOf(had?.name) }; var from by remember { mutableStateOf(had?.let { LocalDate.ofEpochDay(it.day) } ?: s.today.plusDays(7)) }; var to by remember { mutableStateOf(had?.let { LocalDate.ofEpochDay(it.lastDay) } ?: s.today.plusDays(9)) }; var open by remember { mutableStateOf(0) }; var sure by remember { mutableStateOf(false) }
-    val regions = remember(v.all) { v.all.map { it.region }.filter { it.isNotEmpty() }.distinct() }; val auto = region?.let { "$it 여행" } ?: "여행"
-    Title(if (had == null) "새 여행 계획" else "여행 고치기"); T("어디로 가나요?", 15.sp, Modifier.padding(bottom = 7.dp), weight = FontWeight.Bold); Chips(regions.map { it to it }, region.orEmpty()) { region = if (region == it) null else it }
-    Spacer(Modifier.height(8.dp)); PickRow("떠나는 날", whole(from), open == 1, { open = if (it) 1 else 0 }) { DayPick(s, from) { d -> val n = to.toEpochDay() - from.toEpochDay(); from = d; to = d.plusDays(n.coerceIn(0, 30)) } }
+    val auto = region?.let { "$it 여행" } ?: "여행"
+    Title(if (had == null) "새 여행 계획" else "여행 고치기"); PickRow("어디로", region ?: "아직 안 정함", open == 3, { open = if (it) 3 else 0 }) { Column(Modifier.padding(12.dp, 0.dp, 12.dp, 10.dp)) { kr.itda.ui.home.ZoneGrid(s, v, region) { region = if (region == it) null else it; open = 0 } } }
+    PickRow("떠나는 날", whole(from), open == 1, { open = if (it) 1 else 0 }) { DayPick(s, from) { d -> val n = to.toEpochDay() - from.toEpochDay(); from = d; to = d.plusDays(n.coerceIn(0, 30)) } }
     PickRow("돌아오는 날", whole(to), open == 2, { open = if (it) 2 else 0 }) { DayPick(s, to) { d -> to = d.coerceIn(from, from.plusDays(30)) } }
     T("이름", 15.sp, Modifier.padding(top = 8.dp), weight = FontWeight.Bold); Find(name ?: auto, "여행 이름", slim = true) { name = it.take(30) }
-    Wide(if (had == null) "${to.toEpochDay() - from.toEpochDay() + 1}일 여행 만들기" else "저장", Glyph.OK, true, solid = true) { val t = (had ?: Trip(UUID.randomUUID().toString(), auto, 0, 0)).copy(name = name?.trim()?.ifEmpty { null } ?: auto, day = from.toEpochDay(), lastDay = to.toEpochDay(), region = region); v.set(t); s.sheet = null; s.tab = 4; i.openTrip(t, if (had == null) Tour.PLAN else i.tour.takeIf { i.trip != null }) }
+    Wide(if (had == null) "${to.toEpochDay() - from.toEpochDay() + 1}일 여행 만들기" else "저장", Glyph.OK, true, solid = true) { val t = (had ?: Trip(UUID.randomUUID().toString(), auto, 0, 0)).copy(name = name?.trim()?.ifEmpty { null } ?: auto, day = from.toEpochDay(), lastDay = to.toEpochDay(), region = region); v.set(t); s.sheet = null; s.tab = 4; i.openTrip(t, if (had == null) Tour.PLAN else i.tour.takeIf { i.trip != null }); x.sight?.let { k -> v.all.firstOrNull { it.key == k } }?.let { i.plan(listOf(it), 0) } }
     if (had != null) { if (!sure) Next("여행 지우기", Glyph.TRASH) { sure = true } else { Help("여행판에 놓은 것이 함께 사라져요. 가본 곳과 사진, 달력의 일정은 그대로예요."); Wide("여행판까지 지우기", Glyph.TRASH, true) { s.sheet = null; i.erase(had) } } } }
 
 /** 계획한 곳에 갈 시각 */
