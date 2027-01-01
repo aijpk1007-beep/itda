@@ -151,4 +151,9 @@ class SceneTest {
     @Test fun `궂은 날의 풍경`() = sheet("sc-veil", true, listOf(Veil.CLOUD, Veil.RAIN, Veil.SNOW, Veil.FOG).flatMap { v -> listOf(Triple(scenes[1], times[0], v), Triple(scenes[2], times[0], v), Triple(scenes[2], times[3], v)) }, 3)
     @Test fun `밤은 낮보다 어둡고 왼쪽은 비어 있다`() { val s = scenes[1]; fun light(b: android.graphics.Bitmap) = (0 until 40).sumOf { val p = b.getPixel(170 + it * 3, 50); (p shr 16 and 255) + (p shr 8 and 255) + (p and 255) }
         val a = bake(c.activity, s, sky(12), Veil.CLEAR, 300, 100, 1f, true)!!; val b = bake(c.activity, s, sky(21), Veil.CLEAR, 300, 100, 1f, true)!!; assertTrue(light(b.base.asAndroidBitmap()) < light(a.base.asAndroidBitmap()) * .75); assertTrue(a.base.asAndroidBitmap().getPixel(20, 50) ushr 24 < 8); assertTrue(a.stars.isEmpty() && b.stars.size > 15) }
+    /** 나무나 건물에 가려지던 그림. 낮에는 해, 밤에는 달이 빈 하늘에 보여야 한다 */
+    private val hidden = listOf("g_mongdol","g_haeinsa","b_unmun","u_onggi","w_hanbando","n_mphistory","n_jeokbyeok","p_maisan","p_manghae","q_acc","a_concert","a_library")
+    private fun orbs(n: Int) = sheet("sc-orb$n", n % 2 == 0, hidden.drop(n * 8).take(8).flatMap { k -> val s = scenes.first { it.key == k }; listOf(times[0], times[3]).map { Triple(s, it, Veil.CLEAR) } }, 2)
+    @Test fun `가려지던 해와 달 하나`() = orbs(0)
+    @Test fun `가려지던 해와 달 둘`() = orbs(1)
 }

@@ -48,8 +48,10 @@ import kr.itda.core.Heavens
 import kr.itda.core.Orb
 import kr.itda.core.Scene
 import kr.itda.core.Sky
+import kr.itda.core.SkyWay
 import kr.itda.core.WeatherNow
 import kr.itda.core.heavens
+import kr.itda.core.skyWay
 
 /*
  * 동네 풍경. 맑은 낮 그림 한 장에 지금의 하늘빛, 해와 달, 구름, 불빛을 입힌다.
@@ -63,7 +65,13 @@ internal fun veil(w: WeatherNow): Veil = when (w.sky) { Sky.SUN, Sky.NIGHT -> Ve
 /** 풍경 속의 해와 달이 대신하는 그림. 풍경이 있으면 따로 보이지 않는다 */
 internal val SKY_SAYS = setOf("쨍한 빛살", "빛 번짐", "초승달과 별", "보름달")
 
-private class Shot(val key: String, val pic: Bitmap, /** 땅과 물이 있는 곳 */ val land: Bitmap, /** 밤에 비추는 빛. 검은 바탕이다 */ val glow: Bitmap?, /** 따로 받은 밤 그림. 낮과 구도가 같다 */ val dark: Bitmap? = null)
+private class Shot(val key: String, val pic: Bitmap, /** 땅과 물이 있는 곳 */ val land: Bitmap, /** 밤에 비추는 빛. 검은 바탕이다 */ val glow: Bitmap?, /** 따로 받은 밤 그림. 낮과 구도가 같다 */ val dark: Bitmap? = null) {
+    /** 해와 달이 이 그림의 빈 하늘로 다니는 길 */
+    fun way(line: Float): SkyWay = ways ?: run { val m = Bitmap.createBitmap(WAY_W, WAY_H, Bitmap.Config.ARGB_8888); Canvas(m).drawBitmap(land, null, RectF(0f, 0f, WAY_W.toFloat(), WAY_H.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        val px = IntArray(WAY_W * WAY_H); m.getPixels(px, 0, WAY_W, 0, 0, WAY_W, WAY_H); skyWay(FloatArray(px.size) { (px[it] ushr 24) / 255f }, WAY_W, WAY_H, line) }.also { ways = it }
+    private var ways: SkyWay? = null
+}
+private const val WAY_W = 180; private const val WAY_H = 60
 @Volatile private var held: Shot? = null
 private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file ?: "${s.key} ${kr.itda.data.Scenery.turn}") } ?: runCatching {
     fun read(n: String) = kr.itda.data.Scenery.open(c, n).use { BitmapFactory.decodeStream(it)!! }
@@ -74,7 +82,7 @@ private fun load(c: Context, s: Scene): Shot? = held?.takeIf { it.key == (s.file
     else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(s.file!!, pic, kr.itda.data.landOf(pic).first, null) } }.getOrNull()?.also { held = it }
 
 /** 구워 둔 바탕과 그 위에서 움직일 것들 */
-internal class Baked(val scene: Scene, val base: ImageBitmap, val sky: Heavens, val veil: Veil, /** 그림이 놓인 왼쪽과 폭(틀의 폭이 1) */ val left: Float, val wide: Float, /** 종이로 스미는 꼴 */ val soft: Boolean, val stars: List<Triple<Float, Float, Float>>, /** 그림 위로 번진 하늘(그림 높이가 1) */ val rise: Float, /** 땅과 물만. 그 뒤로 구름이 지나간다 */ val front: ImageBitmap? = null, /** 가끔 켜지고 꺼지는 창 */ val blink: List<List<Float>> = emptyList()) {
+internal class Baked(val scene: Scene, val base: ImageBitmap, val sky: Heavens, val veil: Veil, /** 그림이 놓인 왼쪽과 폭(틀의 폭이 1) */ val left: Float, val wide: Float, /** 종이로 스미는 꼴 */ val soft: Boolean, val stars: List<Triple<Float, Float, Float>>, /** 그림 위로 번진 하늘(그림 높이가 1) */ val rise: Float, /** 땅과 물만. 그 뒤로 구름이 지나간다 */ val front: ImageBitmap? = null, /** 가끔 켜지고 꺼지는 창 */ val blink: List<List<Float>> = emptyList(), /** 해와 달이 다니는 길 */ val way: SkyWay = SkyWay()) {
     /** 반짝이는 물결의 x, y, 길이(그림이 900x300). 물 위에만 둔다 */
     val waves: List<Triple<Float, Float, Float>> by lazy { val line = scene.line * 300; (0 until 26).mapNotNull { i -> (0..7).firstNotNullOfOrNull { n -> val o = i + n * 131f; val y = line + 14 + toss(o + 40f) * (300 - line) * .55f; val x = 240 + toss(o + 80f) * 300; val l = (6 + toss(i + 3f) * 16) * (.6f + (y - line) / 90)
         Triple(x, y, l).takeIf { listOf(-.5f, 0f, .5f).all { scene.wet((x + l * it) / 900, y / 300) && scene.wet((x + l * it) / 900, (y + 2.2f) / 300) } } } } }
@@ -83,9 +91,8 @@ internal class Baked(val scene: Scene, val base: ImageBitmap, val sky: Heavens, 
     /** 물에 비치는 것 */ val glint: Orb? get() = if (!scene.water || veil != Veil.CLEAR) null else if (sky.sun.alt in -1.0..22.0) sky.sun else if (sky.night > .4 && sky.moon.alt > 0) sky.moon else null
 }
 
-/** 해가 다니는 길: 그림의 가운데 빈 하늘 */
-private const val FROM = .47f; private const val TO = .69f
-internal fun spotOf(o: Orb, line: Float, top: Float): Offset = Offset(FROM + (TO - FROM) * o.x.toFloat(), line - (line - top) * max(0.0, sin(o.alt * PI / 180)).pow(.52).toFloat() + (if (o.alt < 0) -o.alt.toFloat() * .035f else 0f))
+/** 해와 달의 자리. 보통은 그림의 가운데 하늘이고, 거기가 가려진 그림에서는 [way]가 빈 하늘이다 */
+internal fun spotOf(o: Orb, line: Float, top: Float, way: SkyWay = SkyWay()): Offset = Offset(way.from + (way.to - way.from) * o.x.toFloat(), line - (line - top - way.low) * max(0.0, sin(o.alt * PI / 180)).pow(way.bend.toDouble()).toFloat() + (if (o.alt < 0) -o.alt.toFloat() * .035f else 0f))
 
 private fun hex(c: Long) = c.toInt()
 private fun fade(c: Int, a: Float) = (c and 0xFFFFFF) or (((c ushr 24) * a.coerceIn(0f, 1f)).toInt() shl 24)
@@ -137,15 +144,16 @@ internal fun bake(c: Context, s: Scene, h0: Heavens, v0: Veil, w: Int, h: Int, z
         p.shader = RadialGradient(0f, 0f, 1f, IntArray(13) { fade(-1, SOFT * melt(stops[it])) }, stops, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(RX * high, ry(rise / high) * high); postTranslate(frame.right, top + RY * high) }) }; g.drawRect(full, p)
         p.shader = LinearGradient(0f, top, 0f, top + high, intArrayOf(-1, -1, fade(-1, .6f), 0), floatArrayOf(0f, .72f, .87f, 1f), Shader.TileMode.CLAMP); g.drawRect(full, p); p.shader = null; p.xfermode = null }
     // 해와 달은 산과 건물 뒤에 있다
-    if (v == Veil.CLEAR || v == Veil.CLOUD) { val n = g.saveLayer(full, null); val veiled = if (v == Veil.CLOUD) .6f else 1f; fun at(o: Orb) = spotOf(o, s.line, if (soft) .13f else .17f).let { Offset(frame.left + it.x * wide, top + it.y * high) }
-        if (h0.sun.alt > -4) { val o = at(h0.sun); val r = high * .062f; val warm = dusk > .25f; val halo = hex(if (warm) 0xFFFFC46E else 0xFFFFF6BE)
+    val way = shot.way(s.line)
+    if (v == Veil.CLEAR || v == Veil.CLOUD) { val n = g.saveLayer(full, null); val veiled = if (v == Veil.CLOUD) .6f else 1f; fun at(o: Orb) = spotOf(o, s.line, if (soft) .13f else .17f, way).let { Offset(frame.left + it.x * wide, top + it.y * high) }
+        if (h0.sun.alt > -4) { val o = at(h0.sun); val r = high * .062f * way.size; val warm = dusk > .25f; val halo = hex(if (warm) 0xFFFFC46E else 0xFFFFF6BE)
             p.shader = RadialGradient(o.x, o.y, r * (if (warm) 5f else 3.6f), intArrayOf(fade(halo, .8f * veiled), fade(halo, .3f * veiled), fade(halo, 0f)), floatArrayOf(.18f, .42f, 1f), Shader.TileMode.CLAMP); g.drawCircle(o.x, o.y, r * 5, p)
             p.shader = RadialGradient(o.x - r * .25f, o.y - r * .3f, r * 1.25f, fade(hex(0xFFFFFEF0), veiled), fade(hex(if (warm) 0xFFFFCF7A else 0xFFFFEC9C), veiled), Shader.TileMode.CLAMP); g.drawCircle(o.x, o.y, r, p); p.shader = null }
-        if (h0.moon.alt > -3 && night > .25f) moon(g, p, at(h0.moon), high * .064f, h0.phase, night * veiled)
+        if (h0.moon.alt > -3 && night > .25f) moon(g, p, at(h0.moon), high * .064f * way.size, h0.phase, night * veiled)
         carve(); g.restoreToCount(n) }
     // 별은 하늘에만 둔다
     val stars = if (night > .45f && v == Veil.CLEAR) { val r = Random(11); List(if (soft) 46 else 60) { Triple(r.nextFloat(), r.nextFloat() * (s.line * .95f + rise / high) - rise / high, r.nextFloat()) }.filter { (x, y, _) -> x * wide + frame.left > 0 && (y < 0 || shot.land.getPixel((x * (shot.land.width - 1)).toInt(), (y * (shot.land.height - 1)).toInt()) ushr 24 < 20) } } else emptyList()
-    return Baked(s, out.asImageBitmap(), h0, v, left / w, wide / w, soft, stars, rise / high, near?.asImageBitmap(), blink)
+    return Baked(s, out.asImageBitmap(), h0, v, left / w, wide / w, soft, stars, rise / high, near?.asImageBitmap(), blink, way)
 }
 /** 창의 빛깔. 거의 노랗고 가끔 희다 */
 internal fun pane(i: Int): Int { val k = i * 37 % 100; return if (k < 8) hex(0xFFE1EBFF) else (0xFF shl 24) or (255 shl 16) or ((200 + k * 40 / 100) shl 8) or 130 }
@@ -191,7 +199,7 @@ internal fun DrawScope.alive(b: Baked, t: Float, wet: Boolean, storm: Boolean = 
     fun drift(n: Int, v: Float, y: Float, a: Float, sc: Float, c: Color) { for (i in 0 until n) { val q = (.8f + toss(i + 5f) * .7f) * sc; val w = 420 * q; image(wisps[i % 3], part(i * 1400f / n + t * v * (.7f + toss(i.toFloat()) * .6f), 1420f) - w * .9f, y + toss(i + 2f) * 90 - 40, w, 150 * q, a * (.65f + .35f * toss(i + 9f)), c) } }
     fun mix(day: Long, dark: Long): Color = androidx.compose.ui.graphics.lerp(androidx.compose.ui.graphics.lerp(Color(day), Color(0xFFFFC9A2), if (veil == Veil.CLEAR || veil == Veil.CLOUD) dusk * .7f else 0f), Color(dark), night)
     // 해는 은은하게 밝아졌다 어두워진다
-    if (veil == Veil.CLEAR && b.sky.sun.alt > 0) { val o = spotOf(b.sky.sun, b.scene.line, if (b.soft) .13f else .17f).let { at(it.x, it.y) }; val r = high * .42f; drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF0B8), Color(0x00FFF0B8)), o, r), r, o, .2f + .14f * sin(t * .8f), blendMode = TOP) }
+    if (veil == Veil.CLEAR && b.sky.sun.alt > 0) { val o = spotOf(b.sky.sun, b.scene.line, if (b.soft) .13f else .17f, b.way).let { at(it.x, it.y) }; val r = high * .42f; drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF0B8), Color(0x00FFF0B8)), o, r), r, o, .2f + .14f * sin(t * .8f), blendMode = TOP) }
     b.stars.forEach { (x, y, k) -> drawCircle(Color(0xFFFFF6D6), high * (.003f + k * k * .008f), at(x, y), ((night - .45f) * 1.8f * (.35f + .65f * k) * (if (k > .6f) .6f + .4f * sin(t * (.5f + k * .9f) + k * 40) else .7f) * dim(x, y)).coerceIn(0f, 1f)) }
     // 하늘: 구름과 번개, 별똥별. 땅은 그 앞에 다시 얹는다
     val white = mix(0xFFFFFFFF, 0xFF6F80B8); val grey = mix(0xFF5F6D7D, 0xFF39466B); var flash = 0f
@@ -217,7 +225,7 @@ internal fun DrawScope.alive(b: Baked, t: Float, wet: Boolean, storm: Boolean = 
         if (b.scene.key == "busan" && veil != Veil.FOG) lamps(t, lit, high, ::at, ::dim)
         b.scene.beam?.let { beam(t, lit, high, at(it.first, it.second)) } }
     // 물: 해와 달이 비친 길, 반짝이는 물결, 빗방울의 동그라미
-    b.glint?.let { o -> val sun = o === b.sky.sun; val x = spotOf(o, b.scene.line, .15f).x; val r = high * .064f; val f = if (sun) ((22 - o.alt) / 16).toFloat().coerceIn(0f, 1f) * .55f else (1 - cos(b.sky.phase * PI / 180)).toFloat() / 2 * .5f * night; val c = if (sun) Color(0xFFFFE2A0) else Color(0xFFFFF6CD)
+    b.glint?.let { o -> val sun = o === b.sky.sun; val x = spotOf(o, b.scene.line, .15f, b.way).x; val r = high * .064f * b.way.size; val f = if (sun) ((22 - o.alt) / 16).toFloat().coerceIn(0f, 1f) * .55f else (1 - cos(b.sky.phase * PI / 180)).toFloat() / 2 * .5f * night; val c = if (sun) Color(0xFFFFE2A0) else Color(0xFFFFF6CD)
         for (k in 0..8) { val y = b.scene.line + .02f + k * .028f; if (!b.scene.wet(x, y)) continue; val w = r * (1.1f + k * .18f + .4f * sin(t * 2 + k * 2)); val p = at(x, y); drawRect(c, Offset(p.x - w / 2 + sin(t * 1.3f + k) * high * .013f, p.y), Size(w, high * .011f), (f * (1 - k / 9f) * dim(x, y)).coerceIn(0f, 1f), blendMode = TOP) } }
     // 물결
     if (b.scene.water && veil == Veil.CLEAR) { val c = if (night > .5f) Color(0xFFFFEEC0) else Color(0xFFFFF4CF); b.waves.forEachIndexed { i, (x, y, l) -> val f = sin(t * (1 + toss(i.toFloat()) * 1.6f) + i * 2.4f); if (f >= .2f) drawRect(c, px(x - l / 2, y), Size(l * u, 2.2f * u), (if (night > .5f) .4f else .7f) * (f - .2f), blendMode = TOP) } }
