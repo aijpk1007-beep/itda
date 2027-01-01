@@ -1,0 +1,92 @@
+diff --git a/app/src/main/java/kr/itda/ui/home/HomeScreen.kt b/app/src/main/java/kr/itda/ui/home/HomeScreen.kt
+index 669ebcb..830fe16 100644
+--- a/app/src/main/java/kr/itda/ui/home/HomeScreen.kt
++++ b/app/src/main/java/kr/itda/ui/home/HomeScreen.kt
+@@ -134,6 +134,15 @@ import kr.itda.ui.tap
+ import kr.ocrnote.ui.note.NotesModel
+ 
+ /** Home에서 갈 수 있는 곳 */
++var NEWHOME = false
++@Composable private fun Ways(big: Boolean, side: androidx.compose.ui.unit.Dp) { val p = LocalPalette.current
++    Row(Modifier.fillMaxWidth().padding(start = side, end = side, top = 14.dp), Arrangement.spacedBy(8.dp)) {
++        listOf(Triple(Glyph.PICTURE, "여행·풍경첩", "13일 전"), Triple(Glyph.CASE, "프로젝트", "2개"), Triple(Glyph.PAD, "낙서장", "어제 적음"), Triple(Glyph.LOOP, "복습", "오늘 5개")).forEachIndexed { k, (g, n, w) ->
++            val c = p.tabs[listOf(4, 4, 4, 2)[k]]; val b = p.tabsB[listOf(4, 4, 4, 2)[k]]
++            if (big) Row(Modifier.weight(1f).heightIn(min = 62.dp).clip(RoundedCornerShape(18.dp)).background(b).padding(horizontal = 14.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { Icon(g, 23.dp, c); Column(Modifier.weight(1f)) { T(n, 15.sp, weight = FontWeight.SemiBold, lines = 1); T(w, 13.sp, color = c, weight = FontWeight.Medium, lines = 1) } }
++            else Column(Modifier.weight(if (k == 0) 1.22f else 1f).clip(RoundedCornerShape(18.dp)).background(b).padding(horizontal = 4.dp, vertical = 10.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) { Icon(g, 22.dp, c); T(n, 13.sp, Modifier.padding(top = 3.dp), weight = FontWeight.SemiBold, lines = 1, tight = true); T(w, 13.sp, color = c, weight = FontWeight.Medium, lines = 1, tight = true) }
++        } } }
++@Composable private fun Name(modifier: Modifier) { val p = LocalPalette.current; Row(modifier.clip(RoundedCornerShape(15.dp)).background(p.bg.copy(alpha = .88f)).heightIn(min = 30.dp).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T("마린시티", 13.5.sp, weight = FontWeight.SemiBold, lines = 1); Icon(Glyph.RIGHT, 13.dp, p.ink) } }
+ class NoteDoors(val open: (String) -> Unit, val openFor: (String, String) -> Unit, val quick: () -> Unit, val create: () -> Unit, val folder: (viewer: Boolean, id: String) -> Unit)
+ val LocalDoors = androidx.compose.runtime.compositionLocalOf<NoteDoors?> { null }
+ 
+@@ -149,19 +158,19 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
+     @Composable fun day() = Today(s, doors.quick, wx, tab)
+     // 넓은 화면은 풍경을 스미게 하지 않고 오른쪽 칸 맨 위에 날씨 카드로 둔다. 날씨를 받는 동안에도 자리를 비워 아래가 밀리지 않는다
+     val w = LocalWeather.current
+-    @Composable fun card(side: androidx.compose.ui.unit.Dp) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp) else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) }
++    @Composable fun card(side: androidx.compose.ui.unit.Dp) = Box(Modifier.fillMaxWidth()) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp) else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) ; if (NEWHOME && wx != null) Name(Modifier.align(Alignment.BottomEnd).padding(end = side + 12.dp, bottom = 12.dp)) }
+     // 휴대폰의 풍경은 맨 아래에 깐다. 하늘이 메인탭 줄까지 번지고, 쪽을 올리면 따라 올라가며 사라진다
+     if (!tab && wx?.scene != null && s.home == s.today) { val rise = 32.dp
+         HomeScene(wx, SCENE, Modifier.offset(room - SCENE * 3, -rise).graphicsLayer { translationY = -s.homeScroll.value.toFloat(); alpha = (1 - s.homeScroll.value / SCENE.toPx()).coerceIn(0f, 1f) }, rise) }
+-    @Composable fun left() = Column(Modifier.padding(horizontal = 16.dp)) { if (HomePart.TODO !in off) { Spacer(Modifier.height(14.dp)); TodoBlock(s) }; if (HomePart.LEFT !in off) Left(s) { top() } }
+-    @Composable fun right(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STUDY !in off) GoOn(s, big, side); if (HomePart.TIES !in off) TiedToday(s, s.home, big, side, doors) }
++    @Composable fun left() = Column(Modifier.padding(horizontal = 16.dp)) { if (HomePart.TODO !in off) { Spacer(Modifier.height(14.dp)); TodoBlock(s) }; if (NEWHOME) { val n = Flow.leftovers(s.events, s.today).size; if (n > 0) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) { T("못 끝낸 것 ${n}개", 14.sp, Modifier.weight(1f), p.mut); T("펼치기", 14.sp, color = p.home, weight = FontWeight.Bold) } } else if (HomePart.LEFT !in off) Left(s) { top() } }
++    @Composable fun right(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (NEWHOME) Ways(room >= 840.dp, side); if (HomePart.STUDY !in off) GoOn(s, big, side); if (HomePart.TIES !in off) TiedToday(s, s.home, big, side, doors) }
+     @Composable fun stars(big: Boolean, side: androidx.compose.ui.unit.Dp) { if (HomePart.STAR !in off) HomeStars(notes, texts, big, side, { Box(Modifier.padding(top = 14.dp)) { Heading("즐겨찾기") } }, doors.open, doors.folder) }
+     if (tab) Row(Modifier.fillMaxSize()) {
+         Column(Modifier.weight(if (land) .337f else .46f).fillMaxHeight().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) { day(); left() }
+         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
+         Column(Modifier.weight(if (land) .663f else .54f).fillMaxHeight().verticalScroll(s.homeSide).padding(bottom = 40.dp)) { val side = if (land) 24.dp else 18.dp; card(side); right(land, side); stars(land, side); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = side)) }
+     } else Column(Modifier.fillMaxSize().verticalScroll(s.homeScroll).padding(bottom = 40.dp)) {
+-        day(); right(false, 16.dp); left(); stars(false, 16.dp); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = 16.dp))
++        day(); if (NEWHOME) { left(); right(false, 16.dp) } else { right(false, 16.dp); left() }; stars(false, 16.dp); if (HomePart.NEXT !in off) Coming(s, Modifier.padding(horizontal = 16.dp))
+     }
+ }
+ 
+@@ -194,7 +203,8 @@ private fun Plan(s: CalState, d: LocalDate) {
+     val next = if (d == s.today) kr.itda.core.nextToday(s.events, d, s.minute) else null
+     Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+         Heading(if (d == s.today) "오늘 일정" else "${d.dayOfMonth}일 일정", list.size, "하루 시간표") { s.openTimeline(d) }
+-        list.forEach { e -> androidx.compose.runtime.key(e.id) { PlanRow(s, d, e, next?.id == e.id) } }
++        (if (NEWHOME && list.size > 4) list.take(3) else list).forEach { e -> androidx.compose.runtime.key(e.id) { PlanRow(s, d, e, next?.id == e.id) } }
++        if (NEWHOME && list.size > 4) Box(Modifier.fillMaxWidth().height(40.dp), Alignment.Center) { T("${list.size - 3}개 더", 14.sp, color = p.home, weight = FontWeight.Medium) }
+     }
+ }
+ 
+@@ -291,6 +301,7 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
+             c.consume(); sum += x; val to = (sum / 2).coerceIn(-most, most); scope.launch { pull.snapTo(to) }
+         }
+     }) { val room = maxWidth
++    if (NEWHOME && wx?.scene != null) Name(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp).offset(y = 4.dp))
+     // 큰 날짜의 오른쪽은 어디를 눌러도 날씨. 근무처럼 따로 누르는 것은 이 위에 놓인다
+     if (wx?.scene != null) Box(Modifier.align(Alignment.TopEnd).size(room - 97.dp, art).tap("날씨 자세히") { s.sheet = Sheet.Weather })
+     Row(Modifier.fillMaxWidth().heightIn(min = if (tall) art else 72.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+@@ -306,7 +317,7 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
+     }
+     }
+     WxAlert(s, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 10.dp))
+-    if (d == s.today) kr.itda.ui.ieum.SoonTrip(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
++    if (d == s.today && !NEWHOME) kr.itda.ui.ieum.SoonTrip(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+     if (d == s.today) Arrived(s, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp))
+     // 다른 날은 그날로 옮겨 가고, 골라진 날을 한 번 더 누르면 하루 카드
+     WeekStrip(s, d, { if (it == d) s.card(it) else s.select(it) }, turned = s::select)
+diff --git a/app/src/test/java/kr/itda/WeatherScreenTest.kt b/app/src/test/java/kr/itda/WeatherScreenTest.kt
+index 0d45704..c25ca12 100644
+--- a/app/src/test/java/kr/itda/WeatherScreenTest.kt
++++ b/app/src/test/java/kr/itda/WeatherScreenTest.kt
+@@ -189,4 +189,16 @@ class WeatherScreenTest {
+     @Test fun `초단기예보만 막히면 나머지는 보인다`() { val f = Fake(); f.no = 403; f.block = "UltraSrt"; val w = make(f); w.start("key1"); wait { w.on }; assertTrue(w.trouble!!.startsWith("'초단기예보 조회' 활용신청이 아직이에요."))
+         w.pick(w.places("물금읍").single()); wait { w.forecast.hours.isNotEmpty() }; c.waitForIdle(); assertTrue(w.trouble!!.endsWith("나머지 예보는 보여요.")); val n = f.asked.count { "UltraSrt" in it }; clock = clock.plusMinutes(5); w.refresh(); Thread.sleep(200); wait { true }; assertEquals(n, f.asked.count { "UltraSrt" in it }); assertNotNull(w.trouble)
+         f.no = null; w.again(); wait { w.trouble == null && f.asked.count { "UltraSrt" in it } > n } }
++
++    private fun both(n: String) { val w = make(Fake()); w.start(" key1 "); wait { w.doing.isEmpty() }; w.pick(w.places("부산 해운대구").first()); wait { w.measured != null && w.forecast.hours.isNotEmpty() }
++        val trips = ArrayList<kr.itda.core.Trip>(); v = kr.itda.data.Sights(c.activity.applicationContext, { p, _ -> trips += p }) { p, _ -> rows += p }; v!!.show(emptyList()); v!!.set(kr.itda.core.Trip("next", "봄 제주 여행", today.plusDays(13).toEpochDay(), today.plusDays(15).toEpochDay(), region = "제주"))
++        kr.itda.ui.home.NEWHOME = n.endsWith("2")
++        val s = open(w); c.runOnIdle { s.set(s.prefs.copy(thumb = kr.itda.data.Thumb.OFF)); s.events = s.events + s.on(today).first { it.start == 840 }.copy(id = "zz", name = "퇴근길 장보기", start = 1050, end = 1110, steps = emptyList()); s.todos = listOf(kr.itda.core.Todo("t1", "소화기 압력 확인", today), kr.itda.core.Todo("t2", "점검표 가져오기", today, 840), kr.itda.core.Todo("t3", "필터 주문하기", today.plusDays(1))) }
++        repeat(20) { Thread.sleep(50); c.waitForIdle() }; shot("nh-${n.removeSuffix("2")}-" + if (kr.itda.ui.home.NEWHOME) "new" else "now") }
++    @Test @Config(qualifiers = "ko-rKR-w390dp-h1700dp-port-320dpi") fun `시안 휴대폰`() = both("phone")
++    @Test @Config(qualifiers = "ko-rKR-w390dp-h1700dp-port-320dpi") fun `시안 휴대폰 새`() = both("phone2")
++    @Test @Config(qualifiers = "ko-rKR-w640dp-h1300dp-port-320dpi") fun `시안 무극`() = both("mu")
++    @Test @Config(qualifiers = "ko-rKR-w640dp-h1300dp-port-320dpi") fun `시안 무극 새`() = both("mu2")
++    @Test @Config(qualifiers = "ko-rKR-w1280dp-h1060dp-land-240dpi") fun `시안 태블릿`() = both("tab")
++    @Test @Config(qualifiers = "ko-rKR-w1280dp-h1060dp-land-240dpi") fun `시안 태블릿 새`() = both("tab2")
+ }
