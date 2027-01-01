@@ -67,7 +67,7 @@ class OrganizeTest {
         assertEquals("w1", notes.folder); shot("fo-deep"); assertTrue(hasText("소방 점검표")); tap("지나온 길 모두 보기"); shot("fo-way"); text("점검"); assertEquals("k", notes.folder)
         c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals("f2", notes.folder); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertNull(notes.folder)
         // 고정하면 깊이 있어도 맨 앞에 나온다
-        c.runOnIdle { notes.enter("m1") }; settle(); long("폴더 1주차, 3권"); shot("fo-menu"); text("맨 앞에 고정"); settle(); c.runOnIdle { notes.enter(null) }; until { has("폴더 1주차, 3권") }; shot("fo-pin")
+        c.runOnIdle { notes.enter("m1") }; settle(); until { has("폴더 1주차, 3권") }; long("폴더 1주차, 3권"); until { hasText("맨 앞에 고정") }; shot("fo-menu"); text("맨 앞에 고정"); until { notes.allFolders().single { it.id == "w1" }.pinned }; c.runOnIdle { notes.enter(null) }; until { has("폴더 1주차, 3권") }; shot("fo-pin")
     }
 
     @Test fun `들고 다니다가 넣고 바로 넣고 되돌린다`() {
@@ -138,7 +138,7 @@ class OrganizeTest {
         hold("장보기"); text("12월 점검"); shot("st-pick"); assertTrue(hasText("2개 고름")); text("즐겨찾기"); until { stars() == first + setOf("o3", "o4") }; assertEquals(was["o3"], notes.allNotes().single { it.id == "o3" }.updatedAt)
         hold("장보기"); text("12월 점검"); text("즐겨찾기 빼기"); until { stars() == first }
         // 폴더에도 별을 단다. 별만 보기에 폴더와 노트가 함께 나온다
-        long("폴더 공부, 1권"); text("즐겨찾기"); until { notes.allFolders().single { it.name == "공부" }.favorite }; c.onNodeWithContentDescription("장보기 즐겨찾기").performClick(); until { "o4" in stars() }; tap("즐겨찾기만 보기"); shot("st-only"); assertTrue(has("폴더 공부, 1권") && hasText("장보기")); assertFalse(hasText("12월 점검"))
+        long("폴더 공부, 1권"); text("즐겨찾기"); until { notes.allFolders().single { it.name == "공부" }.favorite }; c.onNodeWithContentDescription("장보기 즐겨찾기").performClick(); until { "o4" in stars() }; tap("즐겨찾기만 보기"); until { has("폴더 공부, 1권") && hasText("장보기") && !hasText("12월 점검") }; shot("st-only"); assertTrue(has("폴더 공부, 1권") && hasText("장보기")); assertFalse(hasText("12월 점검"))
     }
     /** 동그라미를 누른 채 아래로 훑는다. 되돌아오면 풀린다 */
     @Test fun `동그라미를 훑어 여러 개를 고른다`() {

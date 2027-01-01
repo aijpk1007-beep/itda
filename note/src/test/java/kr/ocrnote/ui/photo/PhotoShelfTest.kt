@@ -24,7 +24,7 @@ class PhotoShelfTest {
         override fun onCreate() = true
         override fun query(uri: Uri, columns: Array<String>?, a: String?, b: Array<String>?, order: String?): Cursor = MatrixCursor(columns).apply {
             assertTrue(order!!.startsWith("date_added DESC"))
-            fun row(id: Long, name: String, w: Int, h: Int, turn: Int, bucket: String?, path: String) = addRow(columns!!.map { when (it) { "_id" -> id; "_display_name" -> name; "width" -> w; "height" -> h; "orientation" -> turn; "bucket_display_name" -> bucket; "date_added" -> 100 + id; else -> path } })
+            fun row(id: Long, name: String, w: Int, h: Int, turn: Int, bucket: String?, path: String) = addRow(columns!!.map { when (it) { "_id" -> id; "_display_name" -> name; "width" -> w; "height" -> h; "orientation" -> turn; "bucket_display_name" -> bucket; "date_added" -> 100 + id; "datetaken" -> if (id == 5L) 1_700_000_000_000L else null; else -> path } })
             row(5, "a.jpg", 4000, 3000, 90, "Camera", "DCIM/Camera/"); row(4, "b.png", 1080, 2340, 0, "Screenshots", "DCIM/Screenshots/"); row(3, "c.jpg", 800, 600, 0, "여행", "Pictures/여행/"); row(2, "d.jpg", 0, 0, 0, null, "Documents/스캔/"); row(1, "e.jpg", 10, 10, 0, "Download", "Download/")
         }
         override fun getType(uri: Uri) = null
