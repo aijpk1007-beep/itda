@@ -24,6 +24,7 @@ import kr.itda.data.Store
 import kr.itda.data.pictures
 import kr.itda.data.shelf
 import kr.itda.data.shelved
+import kr.itda.data.text
 import kr.itda.data.ViewPrefs
 import kr.itda.data.row
 import org.junit.After
@@ -161,6 +162,26 @@ class DataTest {
             schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
             db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made) VALUES('lct',1,20000,0,1,0,5)"); db.version = 9 }
         Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5)), runBlocking { events().sights().first() }); close() }
+    }
+
+    /** 0.1.73까지 적은 것: 가본 곳, 다녀온 날들, 가고 싶은 곳, 묻지 않는 곳, 내 명소와 그림, 여행 */
+    @Test fun `열두째 판의 풍경첩과 여행이 그대로 남는다`() {
+        val name = "twelve.db"; app.deleteDatabase(name); val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/12.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n -> val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } } } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made, quiet, days, face) VALUES('haeundae',1,20000,0,1,0,0,0,'20000:3:500:620,20100:12:600:700','haeundae_2')")
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made, quiet) VALUES('gwangan',1,20005,0,0,0,0,0)"); db.execSQL("INSERT INTO sight (id, been, want, asked, near, made, quiet) VALUES('jagalchi',0,1,0,0,0,0)"); db.execSQL("INSERT INTO sight (id, been, want, asked, near, made, quiet) VALUES('lct',0,0,0,0,0,1)")
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, name, area, lat, lon, near, file, line, made, quiet, pics, dark, round, face) VALUES('own',1,20007,0,0,'산책길','부산 북구',35.2,129.0,1,'a.jpg',0.6,9,0,'b.jpg|0.5|bn.jpg','an.jpg',0.3,'b.jpg')")
+            db.execSQL("INSERT INTO trip (id, name, day, lastDay, cover, made, region) VALUES('t','제주 여행',20000,20002,'j_seongsan',7,'제주')"); db.version = 12 }
+        fun row(x: String) = kr.itda.data.SightRow(x)
+        val want = listOf(row("haeundae").copy(been = true, day = 20000, asked = true, days = "20000:3:500:620,20100:12:600:700", face = "haeundae_2"), row("gwangan").copy(been = true, day = 20005), row("jagalchi").copy(want = true), row("lct").copy(quiet = true),
+            row("own").copy(been = true, day = 20007, name = "산책길", area = "부산 북구", lat = 35.2, lon = 129.0, near = true, file = "a.jpg", line = .6, made = 9, pics = "b.jpg|0.5|bn.jpg", dark = "an.jpg", round = .3, face = "b.jpg"))
+        val more = want[0].copy(kept = true, memo = "아침이 좋다", hid = "haeundae_3", pics = listOf(kr.itda.data.Shelf("c.jpg", .5, from = "haeundae")).text())
+        repeat(2) { n -> Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run {
+            val got = runBlocking { events().sights().first() }; assertEquals((if (n == 0) want else listOf(more) + want.drop(1)).toSet(), got.toSet()); assertEquals(listOf(kr.itda.core.Trip("t", "제주 여행", 20000, 20002, "j_seongsan", 7, "제주")), runBlocking { events().trips().first() }.map { it.trip() })
+            assertEquals(listOf("a.jpg", "an.jpg", "b.jpg", "bn.jpg"), got.first { it.id == "own" }.pictures()); if (n == 0) runBlocking { events().changeSights(listOf(more), emptyList()) } else assertEquals(kr.itda.data.Shelf("c.jpg", .5, from = "haeundae"), got.first { it.id == "haeundae" }.shelf.single()); close() } }
     }
 
     @Test fun `열한째 판의 명소가 남고 대표 그림과 여러 그림이 저장된다`() {

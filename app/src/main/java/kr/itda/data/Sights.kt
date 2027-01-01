@@ -21,12 +21,14 @@ import kr.itda.core.with
 fun sightDir(c: Context) = File(c.filesDir, "sights")
 
 /** 내 명소에 넣은 그림 한 장. [dark]는 같은 구도의 밤 그림 */
-data class Shelf(val file: String, val line: Double? = null, val dark: String? = null)
-/** 한 줄에 그림 하나: 파일, 땅이 시작하는 높이, 밤 그림 */
-fun readShelf(t: String?): List<Shelf> = t.orEmpty().lines().filter { it.isNotBlank() }.map { l -> val c = l.split('|'); Shelf(c[0], c.getOrNull(1)?.toDoubleOrNull(), c.getOrNull(2)?.ifEmpty { null }) }
-fun List<Shelf>.text(): String? = ifEmpty { null }?.joinToString("\n") { "${it.file}|${it.line ?: ""}|${it.dark ?: ""}" }
-/** 내 명소의 그림 모두. 처음 넣은 것이 앞이다 */
-val SightRow.shelf: List<Shelf> get() = if (file == null) emptyList() else listOf(Shelf(file, line, dark)) + readShelf(pics)
+data class Shelf(val file: String, val line: Double? = null, val dark: String? = null, /** 앱의 이 그림을 바꾼 것이면 그 그림의 이름 */ val from: String? = null)
+/** 한 줄에 그림 하나: 파일, 땅이 시작하는 높이, 밤 그림, 바꾼 그림 */
+fun readShelf(t: String?): List<Shelf> = t.orEmpty().lines().filter { it.isNotBlank() }.map { l -> val c = l.split('|'); Shelf(c[0], c.getOrNull(1)?.toDoubleOrNull(), c.getOrNull(2)?.ifEmpty { null }, c.getOrNull(3)?.ifEmpty { null }) }
+fun List<Shelf>.text(): String? = ifEmpty { null }?.joinToString("\n") { "${it.file}|${it.line ?: ""}|${it.dark ?: ""}" + (it.from?.let { k -> "|$k" } ?: "") }
+/** 내가 넣은 그림 모두. 처음 넣은 것이 앞이다 */
+val SightRow.shelf: List<Shelf> get() = (if (file == null) emptyList() else listOf(Shelf(file, line, dark))) + readShelf(pics)
+/** 뺀 그림의 이름들 */
+val SightRow.hidden: Set<String> get() = hid.orEmpty().lines().filterTo(LinkedHashSet()) { it.isNotBlank() }
 fun SightRow.shelved(l: List<Shelf>): SightRow = l.first().let { copy(file = it.file, line = it.line, dark = it.dark, pics = l.drop(1).text()) }
 /** 이 명소가 쓰는 그림 파일 */
 fun SightRow.pictures(): List<String> = shelf.flatMap { listOfNotNull(it.file, it.dark) }
@@ -42,6 +44,7 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     var mine by mutableStateOf<List<Scene>>(emptyList()); private set
     /** 근처에 가면 Home에 보일 내 명소 */ var nearby by mutableStateOf<List<Scene>>(emptyList()); private set
     /** Home에서 방금 넣은 곳. 되돌릴 수 있게 잠깐 보인다 */ var added by mutableStateOf<String?>(null)
+    /** 최근에 본 시도. 이 앱을 켠 동안만 안다 */ var lately by mutableStateOf<List<String>>(emptyList())
     val all: List<Scene> get() = built + mine
     /** 물어보지 않을 곳: 가봤거나 한 번 물었거나 묻지 않기로 했다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked || it.quiet }.mapTo(HashSet()) { it.id }
     fun show(l: List<SightRow>) { put(l.associateBy { it.id }); ready = true }
@@ -52,12 +55,33 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     /** 그림이 이 기기에 있는 명소. 아직 받지 않은 그림이면 null */
     fun scene(id: String): Scene? = if (id.isEmpty()) null else all.firstOrNull { it.key == id }?.takeIf(::pictured)
     /** 이 기기에 그림이 있는가. 앱의 명소는 풍경 묶음을 넣어야 그림이 온다 */
-    fun pictured(x: Scene) = if (x.file == null) Scenery.has(app, x.key) else File(sightDir(app), x.file!!).exists()
+    fun pictured(x: Scene): Boolean = there(x) || x.file == null && readShelf(rows[x.key]?.pics).any { File(sightDir(app), it.file).exists() }
+    private fun there(x: Scene) = if (x.file == null) Scenery.has(app, x.key) else File(sightDir(app), x.file!!).exists()
+    /** 내 명소인가: 직접 넣었거나 앱의 명소를 담았다 */ fun own(x: Scene) = x.file != null || this[x.key].kept
+    /** 앱의 명소를 내 명소에 담거나 뺀다. 같은 명소이고 베끼지 않는다 */ fun keep(id: String) = set(this[id].let { it.copy(kept = !it.kept) })
+    fun memo(id: String, t: String) { val m = t.replace('\n', ' ').trim().take(80).ifEmpty { null }; if (m != this[id].memo) set(this[id].copy(memo = m)) }
+    /** 내가 넣은 그림을 명소의 그림으로. 앱 그림의 불빛과 물은 쓰지 않는다 */
+    private fun Shelf.of(x: Scene) = x.copy(key = file, file = file, line = (line ?: .64).toFloat(), dark = dark, water = false, lights = emptyList(), lamps = emptyList(), beam = null, sea = emptyList(), inside = false)
+    /** 뺀 것까지 모든 그림. 바꾼 그림은 처음 그림의 자리에 있다 */
+    private fun every(x: Scene): List<Scene> { val r = this[x.key]; if (x.file != null) return r.shelf.map { s -> if (s.file == x.file) x else s.of(x) }; val l = readShelf(r.pics)
+        return (listOf(x) + Scenery.more(app)[x.key].orEmpty().map { it.copy(area = x.area, lat = x.lat, lon = x.lon, reach = x.reach, name = x.name, shape = x.shape) }).map { b -> l.firstOrNull { it.from == b.key }?.of(x) ?: b } + l.filter { it.from == null }.map { it.of(x) } }
+    /** 뺀 그림들 */ fun gone(x: Scene): List<Scene> { val h = this[x.key].hidden; return if (h.isEmpty()) emptyList() else every(x).filter { it.key in h && there(it) } }
+    /** 바꾸기 전 그림의 이름. 바꾼 그림이 아니면 null */ fun before(x: Scene, pic: String): String? = if (x.file != null) null else readShelf(this[x.key].pics).firstOrNull { it.file == pic }?.from
+    private fun put(r: SightRow): () -> Unit { val was = this[r.id]; set(r); return { set(was) } }
+    /** 그림을 뺀다. 지우지 않고 감춘다. 한 장은 늘 남는다 */
+    fun hide(x: Scene, pics: Collection<String>): (() -> Unit)? { val r = this[x.key]; if (looks(x).none { it.key !in pics }) return null; return put(r.copy(hid = (r.hidden + pics).joinToString("\n"), face = r.face.takeIf { it !in pics })) }
+    /** 뺀 그림을 다시 보인다 */ fun unhide(x: Scene, pic: String) = put(this[x.key].let { r -> r.copy(hid = (r.hidden - pic).joinToString("\n").ifEmpty { null }) })
+    /** 내 그림을 더한다 */ fun addPic(x: Scene, file: String, line: Double?) = put(this[x.key].let { r -> r.copy(pics = (readShelf(r.pics) + Shelf(file, line)).text()) })
+    /** 그림 하나를 내 그림으로 바꾼다. 앱의 그림은 남아 있어서 언제든 돌아온다 */
+    fun swap(x: Scene, pic: String, file: String, line: Double?): () -> Unit { val r = this[x.key]; val face = if (r.face == pic && (x.file == null || pic != x.key)) file else r.face; val l = readShelf(r.pics); val new = Shelf(file, line, from = if (x.file == null) l.firstOrNull { it.file == pic }.let { if (it == null) pic else it.from } else null)
+        return put(if (x.file != null && pic == x.key) r.copy(file = file, line = line, dark = null) else if (l.any { it.file == pic }) r.copy(face = face, pics = l.map { if (it.file == pic) new else it }.text()) else r.copy(face = face, pics = (l + new).text())) }
+    /** 바꾼 그림 하나를 원래 그림으로 */ fun unswap(x: Scene, pic: String) = put(this[x.key].let { r -> val b = before(x, pic); r.copy(pics = readShelf(r.pics).filter { it.file != pic }.text(), face = if (r.face == pic) b else r.face) })
+    /** 처음 그림으로: 뺀 것, 바꾼 것, 더한 것, 대표를 모두 되돌린다 */ fun fresh(x: Scene) = put(this[x.key].let { it.copy(hid = null, face = null, pics = if (x.file == null) null else it.pics) })
+    /** 그림을 손댔는가 */ fun touched(x: Scene) = this[x.key].let { it.hid != null || x.file == null && it.pics != null }
     /** 명소의 그림들. 대표 그림이 맨 앞이다. 아직 이 기기에 없는 그림은 뺀다 */
-    fun looks(x: Scene): List<Scene> { val r = this[x.key]; val l = if (x.file != null) r.shelf.map { s -> if (s.file == x.file) x else x.copy(key = s.file, file = s.file, line = (s.line ?: .64).toFloat(), dark = s.dark) }
-            else listOf(x) + Scenery.more(app)[x.key].orEmpty().map { it.copy(area = x.area, lat = x.lat, lon = x.lon, reach = x.reach, name = x.name, shape = x.shape) }
-        val have = if (l.size > 1) l.filter(::pictured) else l; return have.sortedBy { it.key != r.face }.ifEmpty { listOf(x) } }
-    /** 목록에 보일 그림 */ fun front(x: Scene): Scene = if (this[x.key].face == null && pictured(x)) x else looks(x).first()
+    fun looks(x: Scene): List<Scene> { val r = this[x.key]; val h = r.hidden; val a = every(x); val l = if (h.isEmpty()) a else a.filter { it.key !in h }.ifEmpty { a }
+        val have = if (l.size > 1) l.filter(::there) else l; return have.sortedBy { it.key != r.face }.ifEmpty { listOf(x) } }
+    /** 목록에 보일 그림 */ fun front(x: Scene): Scene = if (this[x.key].let { it.face == null && it.hid == null && it.pics == null } && pictured(x)) x else looks(x).first()
     /** Home에 보일 그림. 대표 그림을 정했으면 늘 그것이고, 아니면 바깥 그림들이 날마다 하나씩 돌아간다 */
     fun home(x: Scene?, day: LocalDate): Scene? { if (x == null || x.name.isEmpty()) return x; val l = looks(x); if (l.size < 2 || l.any { it.key == this[x.key].face }) return l.first(); val out = l.filter { !it.inside }.ifEmpty { l }; return out[Math.floorMod(day.toEpochDay(), out.size.toLong()).toInt()] }
     /** 이 그림을 대표로 한다. 처음 그림은 앱이 고른 것이어도 이름을 적어 날마다 바뀌지 않게 한다. null이면 정하지 않은 것으로 */
@@ -74,6 +98,8 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     fun bump(id: String, day: Long, minute: Int, by: Int) { val r = this[id]; val was = visits(id); val v = was.firstOrNull { it.day == day }; if (v == null && by < 0) return
         if (by > 0) return set(r.copy(been = true, want = false, day = r.day ?: day, days = was.with(listOf(Visit(day, (v?.count ?: 0) + 1, minOf(v?.from ?: minute, minute), maxOf(v?.to ?: minute, minute)))).text()))
         if (v!!.count > 1) set(r.copy(days = was.with(listOf(v.copy(count = v.count - 1))).text())) else drop(id, day) }
+    /** 다녀온 날을 손으로 더한다. 이미 있는 날이면 그대로 둔다 */
+    fun went(id: String, day: LocalDate) { val d = day.toEpochDay(); val was = visits(id); if (was.any { it.day == d }) return; val r = this[id]; set(r.copy(been = true, want = false, day = r.day ?: d, days = was.with(listOf(Visit(d))).text())) }
     /** 다녀온 날 하나를 뺀다 */
     fun drop(id: String, day: Long): () -> Unit { val was = this[id]; val left = visits(id).filter { it.day != day }; set(was.copy(been = left.isNotEmpty(), day = if (was.day == day) left.lastOrNull()?.day else was.day, days = left.text())); return { set(was) } }
 

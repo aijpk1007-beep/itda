@@ -105,12 +105,12 @@ class Rows(private val c: Context, private val db: Store = Store.get(c), private
         return n }
 
     // ---- 파일
-    /** 이은 사진, 이은 부분의 그림, 이음에 넣은 그림, 내 명소의 그림. filesDir 아래의 길이다 */
+    /** 이은 사진, 이은 부분의 그림, 이음에 넣은 그림, 명소에 내가 넣은 그림. filesDir 아래의 길이다 */
     fun files(): Set<String> { val out = HashSet<String>(); fun add(f: File) { if (f.path.startsWith(c.filesDir.path + "/")) out += f.path.removePrefix(c.filesDir.path + "/") }
         sql.query("SELECT * FROM tie").use { l -> while (l.moveToNext()) l.row().let { r -> fun s(k: String) = r.optString(k).takeIf { !r.isNull(k) }
             add(kr.itda.core.Tie(r.getString("id"), r.getString("noteId"), s("pageId"), r.getInt("page"), "", false, 0, area = s("area")).takeIf { it.photo || it.area != null }?.picture(c) ?: return@let) } }
         sql.query("SELECT * FROM ieum").use { l -> while (l.moveToNext()) read(l.row()).things.values.forEach { if (it.kind == ThingKind.PHOTO || it.kind == ThingKind.CLIP) add(it.file(c)) } }
-        sql.query("SELECT file, pics, dark FROM sight WHERE file IS NOT NULL").use { l -> while (l.moveToNext()) kr.itda.data.SightRow("", file = l.getString(0), pics = l.getString(1), dark = l.getString(2)).pictures().forEach { out += "sights/$it" } }
+        sql.query("SELECT file, pics, dark FROM sight WHERE file IS NOT NULL OR pics IS NOT NULL").use { l -> while (l.moveToNext()) kr.itda.data.SightRow("", file = l.getString(0), pics = l.getString(1), dark = l.getString(2)).pictures().forEach { out += "sights/$it" } }
         return out }
 
     fun title(table: String, id: String, row: JSONObject): String = when (table) { "memo" -> row.optString("text").lineSequence().firstOrNull().orEmpty(); else -> row.optString("name") }
@@ -120,7 +120,7 @@ class Rows(private val c: Context, private val db: Store = Store.get(c), private
         val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb", "ieBrowser", "bright", "large", "ieRoom", "ieTools", "thumb")
         val tables = listOf(Kept("event", loud = setOf("name", "note", "steps"), units = listOf(setOf("day", "lastDay", "start", "end", "allDay"))), Kept("memo", loud = setOf("text"), units = listOf(setOf("eventId", "day"))), Kept("tie"),
             Kept("todo", loud = setOf("name"), units = listOf(setOf("day", "time", "before", "again"), setOf("done", "repeat"))), Kept("work_record", loud = setOf("name", "note"), units = listOf(setOf("day", "lastDay", "start", "end", "minutes", "other", "shift"))),
-            Kept("ieum"), Kept("sight", units = listOf(setOf("been", "day", "days"), setOf("file", "line", "pics", "dark", "face"), setOf("lat", "lon", "area", "round"))), Kept("trip", units = listOf(setOf("day", "lastDay"))), Kept("board", listOf("eventId")), Kept("sync_pref"))
+            Kept("ieum"), Kept("sight", units = listOf(setOf("been", "day", "days"), setOf("file", "line", "pics", "dark", "face", "hid"), setOf("lat", "lon", "area", "round"))), Kept("trip", units = listOf(setOf("day", "lastDay"))), Kept("board", listOf("eventId")), Kept("sync_pref"))
         private fun read(r: JSONObject) = Ieum.read(r.getString("id"), r.getString("name"), r.getString("body"), r.getInt("pinned") != 0, if (r.isNull("trashed")) null else r.getLong("trashed"), r.getLong("made"), r.getLong("touched"))
         private fun join(base: JSONObject?, early: JSONObject, late: JSONObject): JSONObject = joinIeum(base?.let(::read), read(early), read(late)).let { i ->
             JSONObject().put("id", i.id).put("name", i.name).put("pinned", if (i.pinned) 1 else 0).put("trashed", i.trashed ?: JSONObject.NULL).put("made", i.made).put("touched", i.touched).put("body", i.body()) }

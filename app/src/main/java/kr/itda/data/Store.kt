@@ -113,7 +113,8 @@ fun kr.itda.core.Ieum.row() = IeumRow(id, name, pinned, trashed, made, touched, 
 @Entity(tableName = "sight")
 data class SightRow(@PrimaryKey val id: String, val been: Boolean = false, /** 가본 날. 적지 않았으면 비어 있다 */ val day: Long? = null, val want: Boolean = false, /** 왔다고 한 번 물었다 */ val asked: Boolean = false,
     val name: String? = null, val area: String? = null, val lat: Double? = null, val lon: Double? = null, /** 근처에 가면 이 그림을 보인다 */ val near: Boolean = false, val file: String? = null, /** 땅이 시작하는 높이 */ val line: Double? = null, val made: Long = 0, /** 우리 집처럼 늘 있는 곳. 왔는지 묻지 않고 가본 곳으로 세지 않는다 */ @ColumnInfo(defaultValue = "0") val quiet: Boolean = false, /** 사진으로 찾은 다녀온 날들. [kr.itda.core.readVisits] */ val days: String? = null,
-    /** 대표 그림의 이름. 비면 정하지 않았다 */ val face: String? = null, /** 내 명소에 더 넣은 그림들. [kr.itda.data.Shelf] */ val pics: String? = null, /** 내 명소의 밤 그림 */ val dark: String? = null, /** 이 명소로 볼 둘레(km). 정하지 않았으면 비어 있다 */ val round: Double? = null)
+    /** 대표 그림의 이름. 비면 정하지 않았다 */ val face: String? = null, /** 더 넣은 그림들. 앱의 명소는 내가 넣은 그림이 여기에만 든다. [kr.itda.data.Shelf] */ val pics: String? = null, /** 내 명소의 밤 그림 */ val dark: String? = null, /** 이 명소로 볼 둘레(km). 정하지 않았으면 비어 있다 */ val round: Double? = null,
+    /** 앱에 든 명소를 내 명소에 담았다 */ @ColumnInfo(defaultValue = "0") val kept: Boolean = false, /** 한 줄 메모 */ val memo: String? = null, /** 뺀 그림의 이름. 한 줄에 하나다 */ val hid: String? = null)
 
 /** 여행 하나. 들른 곳과 사진은 적지 않고 그날의 것을 보인다 */
 @Entity(tableName = "trip")
@@ -259,7 +260,7 @@ interface EventDao {
 }
 
 /** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리. 8: 이음 탭. 9: 풍경첩. 10: 여기는 묻지 않기. 11: 다녀온 날들과 여행. 12: 대표 그림, 내 명소의 여러 그림과 밤 그림과 둘레 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class, SightRow::class, TripRow::class], version = 12, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8), AutoMigration(8, 9), AutoMigration(9, 10), AutoMigration(10, 11), AutoMigration(11, 12)])
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class, SightRow::class, TripRow::class], version = 13, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8), AutoMigration(8, 9), AutoMigration(9, 10), AutoMigration(10, 11), AutoMigration(11, 12), AutoMigration(12, 13)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 
@@ -351,6 +352,7 @@ data class ViewPrefs(
     val almanac: Set<kr.itda.core.Almanac> = kr.itda.core.Almanac.first,
     val thumb: Thumb = Thumb.RIGHT,
     /** Home에 걸어 둔 명소. 비면 보는 동네의 풍경이다 */ val hung: String = "",
+    /** 시도 고르기에서 광주와 전남을 하나로 묶는다 */ val joined: Boolean = false,
 ) {
 
     companion object {
@@ -384,7 +386,7 @@ data class ViewPrefs(
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
-                order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)), Thumb.entries.firstOrNull { it.name == getString("thumb", null) } ?: Thumb.RIGHT, getString("hung", "")!!,
+                order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)), Thumb.entries.firstOrNull { it.name == getString("thumb", null) } ?: Thumb.RIGHT, getString("hung", "")!!, getBoolean("joined", false),
             )
         }
     }
@@ -397,6 +399,6 @@ data class ViewPrefs(
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
             remove("iePanel"); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools); putString("ieKit", BoardTool.write(t.kit)) }
-        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung)
+        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined)
     }.apply()
 }
