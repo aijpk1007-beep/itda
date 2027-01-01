@@ -33,3 +33,9 @@ for z in zones:
 json.dump({'land':rings,'peaks':peaks},open('land.json','w'),ensure_ascii=False,separators=(',',':'))
 json.dump({'zones':zones,'sights':L},open('sights.json','w'),ensure_ascii=False,separators=(',',':'))
 print(len(L),zones,size//1024,'KB',os.path.getsize('land.json')//1024,len(peaks),sum(len(r) for r in rings)//2)
+
+# 안 가본 곳에 쓰는 흐린 그림
+from PIL import Image as _I, ImageOps as _O
+for _z in range(17):
+    _p = _I.open(f'pic/{_z}.webp').convert('RGB')
+    _I.blend(_O.grayscale(_p).convert('RGB'), _I.new('RGB', _p.size, '#f1f6f9'), .6).save(f'pic/g{_z}.webp', quality=62, method=6)
