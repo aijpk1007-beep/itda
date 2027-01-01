@@ -363,3 +363,5 @@ n_odongdo
 b .85,.15
 p_gyeokpo
 b .728,.27
+a_taejongdae
+b .624,.11
