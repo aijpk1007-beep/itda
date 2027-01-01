@@ -550,3 +550,25 @@ k_petite|.12|37.7147,127.4904
 k_morning|.06|=아침고요수목원@garden
 k_jara|.08|=자라섬@islet
 k_wangsong|.08|=왕송호@reservoir
+c_kkotji|.15|=꽃지해수욕장@beach;36.5013,126.3320
+c_sinduri|.6|36.8430,126.1944>36.8447,126.1972
+c_ganwol|.12|=간월암@islet
+c_waemok|.15|=왜목마을해수욕장@beach
+c_gongsan|.05|=공산성@wall
+c_gungnam|.06|=부여 궁남지@park
+c_tapjeong|.2|=탑정호출렁다리@bridge
+c_indep|.25|36.7840,127.2221>36.7808,127.2274
+c_haemi|.05|=해미읍성@grass
+c_yedang|.2|=예당호 출렁다리@bridge
+c_nakhwa|.25|36.2922,126.9123
+c_magok|.2|36.5591,127.0123
+c_hyeonchung|.3|36.8071,127.0330
+c_oeam|.25|36.7303,127.0134>36.7281,127.0129
+c_daecheon|.1|=대천해수욕장@beach;36.3206,126.5065
+c_janghang|.12|=송림 산림욕장@park;36.0185,126.6651
+c_cheonjang|.1|=천장호출렁다리@bridge;=천장호@lake
+c_sudeok|.2|36.6631,126.6223
+c_crab|.15|36.5893,126.3148>36.5856,126.3160
+c_namdang|.25|36.5392,126.4693>36.5343,126.4667
+c_wolyeong|.3|36.1151,127.5957
+c_sagye|.12|36.2656,127.2717
