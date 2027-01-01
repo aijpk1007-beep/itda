@@ -4,7 +4,7 @@
 import sys, pathlib, zipfile
 here = pathlib.Path(__file__).parent; app = here / '../../app/src/main/assets/scene'; to = pathlib.Path(sys.argv[1])
 # id, 파일 이름, 명소 이름의 앞머리(''는 앞머리가 없는 부산과 양산, 'a_'는 나중에 더한 부산, 't_'는 나중에 더한 서울)
-PACKS = [('first', '잇다 풍경 1 부산 서울 제주 경상 강원', {'', 's_', 'j_', 'g_', 'b_', 'd_', 'u_', 'w_'}), ('jeonnam', '잇다 풍경 2 전남', {'n_'}), ('jeonbuk', '잇다 풍경 3 전북', {'p_'}), ('gwangju', '잇다 풍경 4 광주', {'q_'}), ('busan2', '잇다 풍경 5 부산 추가', {'a_'}), ('seoul2', '잇다 풍경 7 서울 추가', {'t_'}), ('capital', '잇다 풍경 8 인천 경기', {'i_', 'k_'}), ('chungnam', '잇다 풍경 9 충남', {'c_'})]
+PACKS = [('first', '잇다 풍경 1 부산 서울 제주 경상 강원', {'', 's_', 'j_', 'g_', 'b_', 'd_', 'u_', 'w_'}), ('jeonnam', '잇다 풍경 2 전남', {'n_'}), ('jeonbuk', '잇다 풍경 3 전북', {'p_'}), ('gwangju', '잇다 풍경 4 광주', {'q_'}), ('busan2', '잇다 풍경 5 부산 추가', {'a_'}), ('seoul2', '잇다 풍경 7 서울 추가', {'t_'}), ('capital', '잇다 풍경 8 인천 경기', {'i_', 'k_'}), ('chungnam', '잇다 풍경 9 충남', {'c_'}), ('chungbuk', '잇다 풍경 10 충북', {'h_'}), ('daejeon', '잇다 풍경 11 대전 세종', {'f_', 'e_'})]
 # 같은 명소의 다른 그림(more.txt). 앱의 `넘겨 보기`에 쓰고, 명소의 수에는 들지 않는다. 서울의 것은 묶음 7에 명소와 함께 들었다
 xhead, *extra = (here / 'more_index.txt').read_text().splitlines(); with_ = {'seoul2': [r for r in extra if r[:2] in ('s_', 't_')]}; extra = [xhead, *(r for r in extra if r[:2] not in ('s_', 't_'))]
 part = lambda r: r[:2] if r[1] == '_' else ''

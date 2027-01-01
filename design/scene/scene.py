@@ -24,6 +24,7 @@ DEEP = {'b_hwangridan', 'b_dosan', 'b_jikji', 'b_wine', 'j_camellia', 'g_yeojwa'
 END = {'a_asiad': .13, 'a_cheonghak': .22, 'a_postbox': .19, 'a_dongmun': .3, 'a_haebeach': .385, 'a_taejongdae': .165, 'a_daebyeon': .36, 'p_jeondong': .87, 'p_wanggung': .89}
 # 하늘빛과 비슷해도 땅인 곳
 LAND = {
+        'h_airport': [[(835, 265), (1290, 265), (1330, 175), (1440, 175), (1440, 400), (835, 400)]], 'h_bankimoon': [[(664, 150), (1414, 150), (1414, 330), (664, 330)]], 'h_mancheonha': [[(820, 140), (1060, 140), (1060, 178), (820, 178)]], 'e_jochiwon': [[(670, 205), (925, 205), (925, 370), (670, 370)], [(1060, 210), (1385, 210), (1385, 400), (1060, 400)]], 'e_arboretum': [[(1060, 300), (1130, 230), (1250, 200), (1400, 215), (1470, 290), (1470, 360), (1060, 360)]], 'f_hanbit': [[(1190, 415), (1225, 240), (1285, 240), (1325, 415)]], 'f_djarts': [[(790, 180), (1290, 170), (1290, 396), (790, 396)]], 'f_station': [[(890, 300), (1300, 280), (1300, 322), (890, 338)]], 'e_archives': [[(830, 190), (1400, 190), (1400, 420), (830, 420)]],
         'c_indep': [[(1028, 225), (1070, 225), (1098, 280), (1030, 280)]],
         'i_centralpark': [[(902, 296), (955, 296), (955, 365), (902, 365)], [(1216, 240), (1288, 240), (1288, 356), (1216, 356)], [(1432, 263), (1473, 263), (1473, 310), (1432, 310)]],
         'i_tribowl': [[(560, 290), (670, 290), (670, 350), (560, 350)], [(920, 290), (1020, 290), (1020, 350), (920, 350)], [(1200, 300), (1270, 300), (1270, 350), (1200, 350)]],
@@ -104,7 +105,7 @@ def one(r):
     # 하늘이 없는 곳은 모두 땅으로 친다
     if more[0] == '2': Image.merge('LA', (Image.new('L', (750, 250), 0), Image.new('L', (750, 250), 255))).save(out / f'{key}_m.webp', lossless=True, method=6); return im.resize((900, 300))
     a = np.asarray(im).astype(int); end = 500 if key in DEEP else int(END.get(key, float(line)) * 500); tone = np.median(a[:, x0:x1], axis=1)[:, None]
-    wall = Image.new('L', im.size); [ImageDraw.Draw(wall).polygon(z, fill=255) for z in LAND.get(key, [])]; auto = re.match(r'[tikc]_|s_\w+_\d$', key) and not (len(more) > 3 and more[3])
+    wall = Image.new('L', im.size); [ImageDraw.Draw(wall).polygon(z, fill=255) for z in LAND.get(key, [])]; auto = re.match(r'[tikchfe]_|s_\w+_\d$', key) and not (len(more) > 3 and more[3])
     if auto:
         # 왼쪽 위에 나뭇가지가 있는 그림이 많다. 재는 칸을 두지 않고 줄마다 푸른 곳 모두에서 하늘빛을 잰다
         air = (a[..., 2] - a[..., 0] > 55) & (a[..., 2] > 205) & (a[..., 2] - a[..., 1] > 8) & (np.asarray(wall) == 0); last = None
@@ -121,13 +122,13 @@ def one(r):
     if sky[10, (x0 + x1) // 2]: ImageDraw.floodfill(i, ((x0 + x1) // 2, 10), 128)
     # 다리의 줄이나 가지 사이로 보이는 하늘. 하늘빛인 넓은 조각은 하늘로 친다
     top = int(ABOVE.get(key, 1) * 500)
-    while (key in GAPS or key in MORE or key.startswith(('g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_', 't_', 'i_', 'k_', 'c_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
+    while (key in GAPS or key in MORE or key.startswith(('g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_', 't_', 'i_', 'k_', 'c_', 'h_', 'f_', 'e_'))) and (left := np.argwhere(np.asarray(Image.fromarray(((np.asarray(i) == 255) * 255).astype('uint8')).filter(ImageFilter.MinFilter(7)))[:top] == 255)).size:
         y, x = left[0]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     i = Image.fromarray(((np.asarray(i) != 128) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(3)); q = np.asarray(i).copy(); q[end:] = 255
     # 구름은 땅에 이어지지 않으니 하늘로 돌린다
     i = Image.fromarray(q).copy(); ImageDraw.floodfill(i, (10, 480) if key not in DEEP else (700, 480), 128)
     # 구름이 없는 그림이면 떨어진 것(멀리 있는 바람개비, 물보라)도 땅이다
-    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_', 't_', 'i_', 'k_', 'c_')) or key in MORE or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
+    if key.startswith(('j_', 'g_', 'b_', 'd_', 'u_', 'w_', 'n_', 'p_', 'q_', 'a_', 't_', 'i_', 'k_', 'c_', 'h_', 'f_', 'e_')) or key in MORE or key == 'yangsan': i = Image.fromarray(np.where(q == 255, 128, 0).astype('uint8'))
     if key in HANG: at = np.argwhere(q == 255); y, x = at[np.argmin(np.hypot(at[:, 1] - HANG[key][0], at[:, 0] - HANG[key][1]))]; ImageDraw.floodfill(i, (int(x), int(y)), 128)
     q = (np.asarray(i) == 128) * 255.
     if key in AIR: box = Image.new('L', im.size); ImageDraw.Draw(box).polygon(AIR[key], fill=255); q[(np.asarray(box) > 0) & (a[..., 2] - a[..., 0] > 90) & (a[..., 2] > 205)] = 0

@@ -572,3 +572,50 @@ c_crab|.15|36.5893,126.3148>36.5856,126.3160
 c_namdang|.25|36.5392,126.4693>36.5343,126.4667
 c_wolyeong|.3|36.1151,127.5957
 c_sagye|.12|36.2656,127.2717
+h_sangdang|.05|=상당산성@city_wall;36.6611,127.5406
+h_artcenter|.15|=청주 예술의 전당@building
+h_osong|.25|36.6200,127.3279
+h_airport|.2|=청주국제공항@building
+h_jungang|.06|=중앙탑사적공원@park
+h_uirim|.3|37.1732,128.2105
+h_beopju|.12|=법주사팔상전 (Beopjusa Palsangjeon)@building;36.5428,127.8335
+h_buso|.25|36.3524,127.5637>36.3510,127.5652
+h_wolryu|.4|36.2282,127.8876;36.2344,127.8915
+h_jwagu|.4|36.7090,127.6503
+h_nong|.15|=진천농다리@bridge
+h_amseo|.4|36.6733,127.8031>36.6690,127.8120
+h_bankimoon|.25|=반기문평화랜드@park
+h_dodam|.35|37.0001,128.3439
+h_mancheonha|.25|=만천하 스카이워크@viewpoint
+h_guin|.08|=구인사@religious
+h_suju|.35|36.8985,127.9248
+h_mireuk|.2|36.8216,128.0951
+h_cheongpung|.15|=청풍호반 케이블카@cable_car
+h_cheongnam|.35|36.4624,127.4876;36.4599,127.4885;36.4573,127.4929
+h_sanmagi|.25|36.7599,127.8386>36.7488,127.8379
+h_suam|.15|36.6460,127.4955
+f_expobridge|.15|=엑스포다리@bridge
+f_hanbit|.2|=한빛탑@building
+f_namgan|.06|=우암사적공원@park
+f_sikjang|.25|36.3022,127.4797
+f_sungsim|.1|36.3277,127.4273
+f_arboretum|.06|=한밭수목원동@garden;=한밭수목원서@garden
+f_daecheong|.8|36.4405,127.4894;36.4495,127.4926
+f_oldhall|.12|=대전근현대사전시관@building
+f_daedong|.15|36.3324,127.4512
+f_science|.06|=국립중앙과학관@commercial
+f_yurim|.06|=유림공원@park
+f_djarts|.1|=대전예술의전당@building
+f_dongchun|.06|=동춘당공원@park
+f_ppuri|.08|=뿌리공원@park
+f_station|.2|36.3314,127.4334>36.3331,127.4350
+e_ieung|.2|=이응다리@bridge
+e_library|.1|=국립세종도서관@building
+e_lakepark|.08|=세종호수공원@park
+e_arboretum|.06|=국립세종수목원@park
+e_gov|.1|=정부세종청사@building
+e_archives|.12|=대통령기록관@building
+e_handuri|.25|36.4791,127.2631>36.4712,127.2696
+e_beartree|.06|=베어트리파크@park
+e_jochiwon|.08|=조치원문화정원@park
+e_biam|.15|=비암사@religious
