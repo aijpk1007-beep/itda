@@ -475,3 +475,36 @@ a_nurimaru|.08|=누리마루APEC하우스@building
 a_science|.08|=국립부산과학관@building
 a_maritime|.08|=국립해양박물관@building
 a_library|.05|35.1728,128.9853
+t_baseball|.12|=잠실야구장@building
+t_seokchon|.04|=석촌호수@lake
+t_seonyudo|.06|=선유도@islet
+t_haneul|.06|=하늘공원@park
+t_oil|.04|=문화비축기지@park
+t_children|.04|=서울어린이대공원@park
+t_sungnyemun|.15|=숭례문@building
+t_jamsilgym|.1|37.5164,127.0760
+t_pungmul|.08|=서울풍물시장@building
+t_kspo|.1|=올림픽체조경기장@building
+t_mullae|.25|37.5152,126.8948
+t_sac|.12|=예술의전당 음악당@building;=오페라하우스@building
+t_lottehall|.07|37.5139,127.1045
+t_sejong|.05|=세종문화회관 대극장@building;=세종문화회관 미술관@building;=세종문화회관 체임버홀@building
+t_mmca|.07|=국립현대미술관@building
+t_ntok|.12|=해오름극장@building
+t_starfield|.05|=별마당도서관@building
+t_ecc|.1|=이화캠퍼스복합단지@building
+t_leeum|.1|37.5384,126.9990
+t_ifc|.06|=One IFC@building;=Two IFC@building;=Three IFC@building
+t_parc1|.06|=파크원 타워1@building;=더현대 서울@building
+t_sebit|.15|37.5118,126.9952
+t_nodeul|.06|=노들섬@islet
+t_seongsubr|.15|=성수대교@bridge
+t_donghobr|.15|=동호대교@bridge
+t_cheongdambr|.15|=청담대교@bridge
+t_eungbong|.15|=응봉산@peak
+t_gyeongbok|.15|37.5785,126.9770;37.5798,126.9760;37.5824,126.9771
+t_changdeok|.12|=인정전@building;=낙선재@building;=주합루@building;=부용정@building;=돈화문@building
+t_bukchon|.2|37.5828,126.9857
+t_ikseon|.05|=익선동한옥마을@retail
+t_seongsu|.3|37.5429,127.0532
+t_naksan|.06|=낙산공원@park
