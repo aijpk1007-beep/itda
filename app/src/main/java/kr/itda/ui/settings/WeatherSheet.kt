@@ -69,7 +69,7 @@ fun ColumnScope.PlacePick(w: Weather, done: (() -> Unit)?) { val p = LocalPalett
     Find(word, "동네 찾기 (물금읍, 해운대구)") { word = it }
     val found = remember(word) { w.places(word) }; found.forEach { x -> Next(x.full) { pick(x) } }
     if (word.isNotBlank() && found.isEmpty()) Help("그 이름의 동네가 없어요. 읍, 면, 동이나 시, 군, 구 이름으로 찾아 보세요.")
-    Help("동네 이름은 앱에 들어 있어요. 통계청 SGIS 행정동 경계를 vuski/admdongkor가 가공한 자료(CC BY 4.0)에서 가운데 자리를 뽑았어요.")
+    Help("동네 이름은 앱에 들어 있어요. 통계청 SGIS 행정동 경계를 vuski/admdongkor가 가공한 자료(CC BY 4.0)에서 가운데 자리를 뽑았어요. 도시, 강, 산 같은 땅 모양은 ESA WorldCover 2020(CC BY 4.0)과 © OpenStreetMap 기여자의 자료예요.")
     if (done != null) Next("그대로 두기", Glyph.LEFT) { w.trouble = null; done() }
 }
 @Composable
