@@ -7,6 +7,10 @@ import org.junit.jupiter.api.Test
 
 class HeavensTest {
     private val lat = 35.18; private val lon = 129.07
+    @Test fun `이름표는 와 있을 때와 가까이와 지나갈 때가 다르다`() { val x = Scene("g", "부산 수영구", .6f, true, emptyList(), 35.15, 129.12, name = "광안리해수욕장")
+        fun at(km: Double) = x.label(35.15 + km / 111.2 to 129.12).toString()
+        assertEquals("광안리해수욕장", at(0.0)); assertEquals("광안리해수욕장", at(.28)); assertEquals("광안리해수욕장 600m", at(.6)); assertEquals("광안리해수욕장 1.0km", at(.97)); assertEquals("광안리해수욕장 1.2km", at(1.2)); assertEquals("수영구 명소 · 광안리해수욕장", at(3.0))
+        assertEquals("수영구 명소 · 광안리해수욕장", x.label(null).toString()); assertEquals("세종 명소 · 광안리해수욕장", x.copy(area = "세종").label(null).toString()) }
     @Test fun `해는 뜨고 지는 시각에 지평선에 있다`() { for (m in 1..12) { val d = LocalDate.of(2026, m, 15); val (r, s) = sunTimes(d, lat, lon)
         for (t in listOf(r, s)) { val h = heavens(d.atStartOfDay().plusMinutes(t.toLong()), lat, lon); assertTrue(abs(h.sun.alt + .83) < .6, "$d $t ${h.sun}") }
         assertTrue(heavens(d.atStartOfDay().plusMinutes(r.toLong()), lat, lon).sun.x in -.04..0.06); assertTrue(heavens(d.atStartOfDay().plusMinutes(s.toLong()), lat, lon).sun.x in .94..1.04) } }

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.getOrNull
 import kr.itda.core.Scene
 import kr.itda.core.WorkBook
 import kr.itda.core.close
+import kr.itda.core.label
 import kr.itda.core.near
 import kr.itda.data.KmaNo
 import kr.itda.data.Weather
@@ -135,6 +136,11 @@ class WeatherScreenTest {
         // 넓게 잰 자리보다 좁게 잰 자리를 쓴다
         val w = at("물금읍"); put("network", 35.2466, 129.0335, 1800f); put("gps", 35.21234, 129.03456, 20f); w.here(); wait { w.spot?.here == true && w.doing.isEmpty() }; assertEquals("mandeok", runBlocking { w.scene() }!!.key); assertEquals(35.21234 to 129.03456, w.exact); assertEquals(35.21, w.spot!!.lat, 1e-9)
         val kept = c.activity.getSharedPreferences("weather", 0).all.values.joinToString(); assertFalse(kept, "35.212" in kept); w.pick(w.places("덕천2동").first()); assertNull(w.exact) }
+    @Test fun `풍경의 이름표가 와 있는 곳과 지나가는 곳을 나눈다`() { sights(); val m = org.robolectric.Shadows.shadowOf(c.activity.getSystemService(android.location.LocationManager::class.java)); org.robolectric.Shadows.shadowOf(c.activity.application).grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION); m.setProviderEnabled("gps", true)
+        fun put(lat: Double, lon: Double) = m.setLastKnownLocation("gps", android.location.Location("gps").apply { latitude = lat; longitude = lon; time = System.currentTimeMillis(); accuracy = 20f; elapsedRealtimeNanos = 1 })
+        val w = at("부산 수영구"); val s = open(w); baked(); c.onNode(androidx.compose.ui.test.hasText("수영구 명소", substring = true)).assertExists(); shot("tag-area")
+        val x = w.scenes.first { it.key == "haeundae" }; put(x.lat!!, x.lon!!); c.runOnIdle { w.here() }; wait { w.exact != null && w.doing.isEmpty() }; baked(); assertEquals("마린시티", x.label(w.exact).toString()); c.onNode(androidx.compose.ui.test.hasText("구 명소", substring = true)).assertDoesNotExist(); shot("tag-at")
+        put(x.lat!! + .008, x.lon!!); c.runOnIdle { w.here() }; wait { w.exact?.first == x.lat!! + .008 && w.doing.isEmpty() }; baked(); shot("tag-near"); c.runOnIdle { s.set(s.prefs.copy(hung = "haeundae")) }; baked(); c.onNode(androidx.compose.ui.test.hasText("m", substring = true) and androidx.compose.ui.test.hasText("마린시티")).assertDoesNotExist(); shot("tag-hung") }
     @Test fun `부산의 풍경`() { clock = today.atTime(19, 30); val w = at("만덕"); val s = open(w); baked(); shot("wx-sc-mandeok"); for ((g, k) in listOf("부산 영도구" to "harborbridge", "부산 북구" to "geumbit")) { w.pick(w.places(g).first()); wait { w.forecast.hours.isNotEmpty() && runBlocking { w.scene() }?.key == k }; baked(); shot("wx-sc-$k") }; w.pick(w.places("부산 중구").first()); wait { w.forecast.hours.isNotEmpty() }; clock = today.atTime(11, 0); c.runOnIdle { s.tick(clock) }; baked(); shot("wx-sc-jagalchi"); w.pick(w.places("부산 남구").first()); baked(); shot("wx-sc-igidae") }
     private fun sights() = kr.itda.data.Sights(c.activity.applicationContext) { put, gone -> rows.removeAll { r -> r.id in gone || put.any { it.id == r.id } }; rows += put }.also { it.show(emptyList()); v = it }
     private fun photo(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(900, 1200, android.graphics.Bitmap.Config.ARGB_8888).also { b -> val g = android.graphics.Canvas(b); g.drawColor(0xFF6FB2EE.toInt()); g.drawRect(0f, 640f, 900f, 1200f, android.graphics.Paint().apply { color = 0xFF3E7A3A.toInt() }); g.drawRect(560f, 420f, 760f, 700f, android.graphics.Paint().apply { color = 0xFFB0562E.toInt() }) }

@@ -149,7 +149,7 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
     /** 늘 맨 위에 있는 것 */ @Composable fun day() = Column(Modifier.fillMaxWidth()) { Head(s, s.home, wx.takeIf { !tab }, tab); if (s.home == s.today) SoonCard(s, due, wx?.scene, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp), ::study) }
     // 넓은 화면은 풍경을 스미게 하지 않고 오른쪽 칸 맨 위에 날씨 카드로 둔다. 날씨를 받는 동안에도 자리를 비워 아래가 밀리지 않는다
     val w = LocalWeather.current
-    @Composable fun card(side: androidx.compose.ui.unit.Dp) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) Box { WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp); if (wx.scene != null) Box(m.stripSize(150.dp)) { SceneTag(s, wx, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 2.dp)) } } else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) }
+    @Composable fun card(side: androidx.compose.ui.unit.Dp) { val m = Modifier.padding(start = side, end = side, top = 10.dp); if (wx != null) Box { WxStrip(wx.now, w?.spot?.name.orEmpty(), wx.scene, wx.clock, m.tap("날씨 자세히") { s.sheet = Sheet.Weather }, 150.dp); if (wx.scene != null) Box(m.stripSize(150.dp)) { SceneTag(s, wx, Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 2.dp), line = true) } } else if (w?.on == true && w.spot != null && w.trouble == null) Spacer(m.stripSize(150.dp)) }
     /** 칸 하나. [roomy]는 태블릿 가로의 넓은 오른쪽 줄이다 */
     @Composable fun part(x: HomePart, big: Boolean, roomy: Boolean, side: androidx.compose.ui.unit.Dp) { val pad = Modifier.padding(horizontal = side); when (x) {
         HomePart.MEMO -> DayTurn(s.home, pad) { Memos(s, it, big, doors.quick) }
