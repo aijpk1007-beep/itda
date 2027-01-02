@@ -111,6 +111,7 @@ class Scratch(private val i: IeumState, private val save: (Ieum) -> Unit) {
     val text: String get() = row[TEXT]?.text.orEmpty()
     /** 종이의 왼쪽 위가 (0, 0)이다 */
     val lines: List<BoardPen.Line> get() = row[INK]?.let(::linesOf).orEmpty()
+    /** 마지막에 적은 때 */ val last: Long get() = row.touched
     val empty: Boolean get() = text.isBlank() && row[INK] == null
     fun show(x: Ieum?) { val n = x ?: blank; if (late || n.things == row.things) return; val was = text; row = n; if (text != was) turn++ }
     private fun keep(x: Ieum) { late = false; row = x.copy(touched = System.currentTimeMillis()); save(row) }

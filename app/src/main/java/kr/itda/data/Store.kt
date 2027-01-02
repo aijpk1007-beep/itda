@@ -278,8 +278,6 @@ enum class TieWay { MARK, BODY, SIDE, OFF }
 enum class Bright(val label: String) { AUTO("기기 따라"), LIGHT("밝게"), DARK("어둡게") }
 /** 엄지 버튼의 자리. 기기마다 따로 둔다 */
 enum class Thumb(val label: String) { RIGHT("오른쪽"), LEFT("왼쪽"), OFF("끄기") }
-/** Home의 오늘에서 끌 수 있는 칸 */
-enum class HomePart(val label: String) { MEMO("메모"), PLAN("오늘 일정"), STUDY("이어 하기"), TIES("오늘에 이은 것"), TODO("할 일"), LEFT("못 끝낸 것"), STAR("즐겨찾기"), NEXT("다가오는 일정") }
 
 /** 인터넷에서 말을 찾는 곳 */
 enum class Seek(val label: String, val home: String, val url: String) {
@@ -344,8 +342,8 @@ data class ViewPrefs(
     val ties: TiePrefs = TiePrefs(),
     val bright: Bright = Bright.AUTO,
     val large: Boolean = false,
-    /** Home의 오늘에서 끈 칸 */
-    val homeOff: Set<HomePart> = emptySet(),
+    /** Home에 놓은 칸. 휴대폰처럼 좁을 때와 넓을 때가 따로다. 기기끼리 맞추지 않는다 */
+    val homePhone: HomeLay = HomeKind.MIX.lay(false), val homeWide: HomeLay = HomeKind.MIX.lay(true),
     /** 메인탭을 놓는 차례. 숫자는 Home 0, Calendar 1, Note 2, Viewer 3, 이음 4로 바뀌지 않는다 */
     val order: List<Int> = TABS,
     /** 달력에 작게 적는 날. 공휴일은 여기에 없고 늘 보인다 */
@@ -361,6 +359,8 @@ data class ViewPrefs(
         /** 저장된 차례. 빠지거나 겹친 것이 있으면 처음 차례로 돌아간다 */
         fun order(x: String?) = x?.split(',')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.sorted() == TABS } ?: TABS
         private fun file(c: Context) = c.getSharedPreferences("view", Context.MODE_PRIVATE)
+        /** 아직 꾸미지 않았으면 복합파. 0.1.77까지 설정에서 끈 칸은 빼 둔다 */
+        private fun android.content.SharedPreferences.home(wide: Boolean): HomeLay = HomeLay.read(getString(if (wide) "homeWide" else "homePhone", null), wide) ?: getString("homeOff", "")!!.split(',').mapNotNull { n -> HomePart.entries.firstOrNull { it.name == n } }.fold(HomeKind.MIX.lay(wide)) { l, x -> l.drop(x) }
         /** 백업에 넣을 설정. 이 기기에서 보던 쪽과 안내 횟수는 뺀다 */
         fun dump(c: Context) = org.json.JSONObject().apply { file(c).all.filterKeys { it !in HERE }.forEach { (k, v) -> put(k, v) } }
         fun fill(c: Context, x: org.json.JSONObject) {
@@ -386,7 +386,7 @@ data class ViewPrefs(
                         getString("ieSite", d.site)!!, Seek.entries.firstOrNull { it.name == getString("ieSeek", null) } ?: d.seek, if (contains("ieTools")) getBoolean("ieTools", true) else null, BoardTool.read(getString("ieKit", null)))
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
-                getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
+                home(false), home(true),
                 order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)), Thumb.entries.firstOrNull { it.name == getString("thumb", null) } ?: Thumb.RIGHT, getString("hung", "")!!, getBoolean("joined", false), getBoolean("charted", false), getBoolean("bare", false),
             )
         }
@@ -400,6 +400,6 @@ data class ViewPrefs(
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
             remove("iePanel"); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools); putString("ieKit", BoardTool.write(t.kit)) }
-        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined); putBoolean("charted", charted); putBoolean("bare", bare)
+        putString("bright", bright.name); putBoolean("large", large); putString("homePhone", homePhone.text()); putString("homeWide", homeWide.text()); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined); putBoolean("charted", charted); putBoolean("bare", bare)
     }.apply()
 }

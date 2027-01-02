@@ -193,6 +193,7 @@ class CalState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> U
             timeline -> timeline = false
             workOpen -> workOpen = false
             dayCard && tab < 2 -> dayCard = false
+            homeEdit && tab == 0 -> homeEdit = false
             tab != 1 -> return false
             dayOpen -> dayOpen = false
             mode == Mode.YEAR -> mode = Mode.MONTH

@@ -102,7 +102,7 @@ import java.util.UUID
 fun Ieum.blank() = !pinned && desk.folders.isEmpty() && desk.items.isEmpty() && things.isEmpty() && map == null && pans.all { it.empty } && Regex("새 (이음|프로젝트)( \\d+)?").matches(name)
 private fun day(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
 
-private fun ago(at: Long, today: LocalDate) = day(at).let { if (it == today.minusDays(1)) "어제" else nearDay(it, today) }
+internal fun ago(at: Long, today: LocalDate) = day(at).let { if (it == today.minusDays(1)) "어제" else nearDay(it, today) }
 private fun made(x: Ieum, today: LocalDate) = ago(x.made, today).let { if (it.endsWith("일") && it != "내일") "${it}에 만듦" else "$it 만듦" }
 
 /** 이음의 첫 화면. 이어 하기, 새로 시작하기, 프로젝트, 이음 지도, 최근에 이은 것. 넓으면 두 칸이다 */

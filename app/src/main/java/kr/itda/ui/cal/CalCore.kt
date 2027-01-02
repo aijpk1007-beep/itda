@@ -57,6 +57,7 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
     var tab by mutableStateOf(0)
     /** Home의 스크롤. 다른 화면에 다녀와도 보던 자리다 */
     val homeScroll = androidx.compose.foundation.ScrollState(0)
+    /** Home 꾸미기 */ var homeEdit by mutableStateOf(false)
     val homeSide = androidx.compose.foundation.ScrollState(0)
     /** Home에서 보는 날 */
     var home: LocalDate by mutableStateOf(now.toLocalDate())

@@ -63,7 +63,7 @@ class HomeScreenTest {
     private fun toText(t: String) { c.onAllNodesWithText(t).onLast().performScrollTo(); c.waitForIdle() }
     private fun event(s: CalState, id: String) = s.events.first { it.id == id }
 
-    @Test fun `오늘`() { open(); shot("h-top"); toText("못 끝낸 것"); shot("h-mid"); toText("부산 여행"); shot("h-end") }
+    @Test fun `오늘`() { open(); shot("h-top"); c.onNodeWithText("펼치기").performScrollTo().performClick(); shot("h-mid"); toText("부산 여행"); shot("h-end") }
     @Test fun `어두운 오늘`() { open(dark = true); shot("h-dark"); toText("부산 여행"); shot("h-dark-end") }
     @Test @Config(qualifiers = TABLET) fun `태블릿 가로`() { val s = open(); shot("ht-home"); s.sheet = Sheet.FlowEdit("h"); shot("ht-flow"); s.sheet = null; s.select(LocalDate.of(2026, 12, 23)); s.timeline = true; shot("ht-timeline") }
     @Test @Config(qualifiers = UPRIGHT) fun `태블릿 세로`() { open(); shot("hu-home") }
@@ -152,7 +152,7 @@ class HomeScreenTest {
     }
 
     @Test fun `못 끝낸 것을 오늘로`() {
-        val s = open(); toText("저항 문제 5개 풀기"); c.onAllNodesWithText("오늘로").onFirst().performClick(); c.waitForIdle()
+        val s = open(); c.onNodeWithText("펼치기").performScrollTo().performClick(); toText("저항 문제 5개 풀기"); c.onAllNodesWithText("오늘로").onFirst().performClick(); c.waitForIdle()
         assertEquals("저항 문제 5개 풀기", event(s, "g").steps.single().text); assertEquals(2, event(s, "c").steps.size); shot("h-left")
         tapText("되돌리기"); assertTrue(event(s, "g").steps.isEmpty()); assertEquals(3, event(s, "c").steps.size)
     }

@@ -76,11 +76,11 @@ class HomeSwipeTest {
         c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertEquals(0, s.tab)
     }
 
-    private fun star() = c.runOnIdle { val m = ViewModelProvider(c.activity)[NotesModel::class.java]
+    private fun star(s: CalState) = c.runOnIdle { val k = kr.itda.data.HomePart.STAR; s.set(s.prefs.copy(homePhone = s.prefs.homePhone.add(k), homeWide = s.prefs.homeWide.move(k, 1, 0))); val m = ViewModelProvider(c.activity)[NotesModel::class.java]
         m.shelve(kr.ocrnote.data.ShelfPlan(put = m.allFolders().filter { it.name == "공부" }.map { it.copy(favorite = true) })); m.allNotes().filter { it.title == "여행 계획" }.forEach { m.update(it.copy(favorite = true)) } }
 
     @Test fun `즐겨찾기 폴더를 누르면 안이 펼쳐지고 폴더로 갈 수 있다`() {
-        val s = open(); star(); until { c.onAllNodesWithText("즐겨찾기").fetchSemanticsNodes().isNotEmpty() }
+        val s = open(); star(s); until { c.onAllNodesWithText("즐겨찾기").fetchSemanticsNodes().isNotEmpty() }
         c.onNodeWithText("즐겨찾기").performScrollTo(); c.onRoot().performTouchInput { swipe(center, Offset(centerX, height * .2f), 300) }; settle(); name("폴더 공부").performClick(); settle(); c.onNodeWithText("폴더 열기").performScrollTo().assertIsDisplayed(); shot("hm-star")
         c.onNodeWithText("폴더 열기").performClick(); settle(); assertEquals(2, s.tab); assertEquals("f1", ViewModelProvider(c.activity)[NotesModel::class.java].folder)
     }
@@ -90,7 +90,7 @@ class HomeSwipeTest {
         c.onAllNodesWithText("메모").onLast().performClick(); settle(); assertTrue(s.sheet is kr.itda.ui.cal.Sheet.MemoEdit); shot("hm-memo")
     }
 
-    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `가로 태블릿은 두 칸이다`() { open(); star(); until { c.onAllNodesWithText("즐겨찾기").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("hm-tablet"); name("폴더 공부").performClick(); settle(); shot("hm-tablet-star") }
+    @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `가로 태블릿은 두 칸이다`() { star(open()); until { c.onAllNodesWithText("즐겨찾기").fetchSemanticsNodes().isNotEmpty() }; settle(); shot("hm-tablet"); name("폴더 공부").performClick(); settle(); shot("hm-tablet-star") }
     @Test @Config(qualifiers = "ko-rKR-w800dp-h1280dp-port-320dpi") fun `세로 태블릿`() { open(); shot("hm-upright") }
     @Test fun `어두운 홈`() { open(true); shot("hm-dark") }
 

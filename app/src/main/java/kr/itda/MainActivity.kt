@@ -267,7 +267,7 @@ class MainActivity : ComponentActivity() {
 }
 
 /** 화면 위에 열려 있는 창. 뒤로는 이것부터 닫는다 */
-private fun covered(s: CalState, ie: kr.itda.ui.ieum.IeumState) = s.setting != null || s.tab == 4 && s.find == null && ie.layered || s.sheet != null || s.finder != null || s.writing || s.tab < 2 && s.find == null && ((s.tab == 1 && s.dayOpen || s.dayCard) && !s.timeline && !s.workOpen && s.board == null)
+private fun covered(s: CalState, ie: kr.itda.ui.ieum.IeumState) = s.setting != null || s.tab == 4 && s.find == null && ie.layered || s.sheet != null || s.finder != null || s.writing || s.tab < 2 && s.find == null && ((s.tab == 1 && s.dayOpen || s.dayCard || s.tab == 0 && s.homeEdit) && !s.timeline && !s.workOpen && s.board == null)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -494,7 +494,8 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val fold = short && s.sheet == null && !s.writing && (editing && notes.typing || viewing && notes.reader.folds || project && ie.naming == null && (if (ie.deskOn) (if (ie.noteOnly) notes.typing else notes.reader.folds || ie.panel != null) else ie.panel != null))
         val space = kr.itda.ui.Space(low, short, fold)
         // 눕힌 휴대폰의 책상에서는 맨 윗줄을 책상의 줄과 합친다
-        val bare = fold || low && wide && desking || low && short && project || project && !ie.deskOn && !ie.mapOn && ie.full
+        val shaping = s.homeEdit && tab == 0
+        val bare = shaping || fold || low && wide && desking || low && short && project || project && !ie.deskOn && !ie.mapOn && ie.full
         CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.home.LocalSightPhotos provides sightPhotos, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie, kr.itda.ui.home.LocalDoors provides doors) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !spacious) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)
@@ -531,7 +532,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             if (tab == 2 && !editing || tab == 3 && !viewing || tab == 4 && ie.id == null) { if (!(open && !spacious)) IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.entries[tab + 1] } }
         }
         val go: (Int) -> Unit = { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }
-        if (s.prefs.thumb != kr.itda.data.Thumb.OFF) kr.itda.ui.ThumbFan(tab, s.prefs.order, s.prefs.thumb == kr.itda.data.Thumb.LEFT, !hide.hidden && keyboard == 0 && !editing && !viewing && !project && !desking && !open && s.board == null && s.find == null && s.finder == null && !s.writing && s.setting == null && s.sheet == null && !s.dayCard && drawer.place == null, s.today, go)
+        if (s.prefs.thumb != kr.itda.data.Thumb.OFF) kr.itda.ui.ThumbFan(tab, s.prefs.order, s.prefs.thumb == kr.itda.data.Thumb.LEFT, !hide.hidden && keyboard == 0 && !editing && !viewing && !project && !desking && !open && s.board == null && s.find == null && s.finder == null && !shaping && !s.writing && s.setting == null && s.sheet == null && !s.dayCard && drawer.place == null, s.today, go)
         if (keyboard == 0 && (editing || viewing && !notes.reader.full)) kr.itda.ui.ieum.PageTies(ie, (if (viewing) notes.reader.bookId else notes.openId).orEmpty(), if (viewing) notes.reader.here else notes.here, if (viewing) kr.itda.ui.ieum.TieAt.VIEW else kr.itda.ui.ieum.TieAt.NOTE, wide, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 14.dp, bottom = if (wide) 14.dp else 84.dp))
         if (tab < 2) s.board?.let { id -> key(id) { kr.itda.ui.cal.BoardView(s, id, wide) } }
         AnimatedVisibility(s.find != null, enter = androidx.compose.animation.fadeIn(tween(160)), exit = androidx.compose.animation.fadeOut(tween(140))) {

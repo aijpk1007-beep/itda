@@ -143,7 +143,7 @@ class IeumScreenTest {
         for (x in SetTab.entries.drop(1)) { c.runOnIdle { s.setting = x }; shot("se-p-${x.name.lowercase()}") }
         c.onNodeWithContentDescription("설정 찾기").performTextInput("돋보기"); shot("se-p-find"); c.onNode(hasText("돋보기") and hasClickAction() and !hasSetTextAction()).performClick(); settle(); assertFalse(notes.reader.let { readGlass(it) })
         label("설정 닫기"); assertNull(s.setting)
-        c.runOnIdle { s.set(s.prefs.copy(homeOff = setOf(kr.itda.data.HomePart.MEMO))) }; settle(); c.onNodeWithText("메모 적기").assertDoesNotExist()
+        c.runOnIdle { s.set(s.prefs.copy(homePhone = s.prefs.homePhone.drop(kr.itda.data.HomePart.MEMO), homeWide = s.prefs.homeWide.drop(kr.itda.data.HomePart.MEMO))) }; settle(); c.onNodeWithText("메모 적기").assertDoesNotExist()
         for (t in 2..4) { c.runOnIdle { s.tab = t }; settle(); label("설정"); assertEquals(SetTab.entries[t + 1], s.setting); c.runOnIdle { c.activity.onBackPressedDispatcher.onBackPressed() }; settle(); assertNull(s.setting); assertEquals(t, s.tab) }
     }
     private fun left(d: String) = c.onNodeWithContentDescription(d).fetchSemanticsNode().boundsInRoot.left

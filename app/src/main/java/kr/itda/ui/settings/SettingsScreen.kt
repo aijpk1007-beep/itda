@@ -63,7 +63,9 @@ import androidx.compose.ui.unit.sp
 import kr.itda.core.Past
 import kr.itda.core.Show
 import kr.itda.data.Bright
+import kr.itda.data.HomeKind
 import kr.itda.data.HomePart
+import androidx.compose.ui.platform.LocalConfiguration
 import kr.itda.data.TiePrefs
 import kr.itda.ui.BackTile
 import kr.itda.ui.Glyph
@@ -117,7 +119,7 @@ private fun items(tab: SetTab, s: CalState, i: IeumState, notes: NotesModel): Li
             SettingItem("권한", "알림 사진 마이크 허용") { val c = LocalContext.current; Go("권한", "휴대폰 설정") { runCatching { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } } },
             SettingItem("앱 버전", "정보") { val c = LocalContext.current; val v = remember(c) { runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionName }.getOrNull() }; Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) { T("앱 버전", 15.sp, Modifier.weight(1f), weight = FontWeight.Medium); T(v ?: "알 수 없음", 14.sp, color = LocalPalette.current.mut, lines = 1) } },
         )
-        SetTab.HOME -> listOf(SettingItem("날씨", "기상청 온도 비 눈 예보 인증키 동네") { val w = LocalWeather.current; Go("날씨", if (w?.on != true) "꺼짐" else w.spot?.name ?: "동네 정하기") { s.sheet = Sheet.WeatherSet } }) + HomePart.entries.map { x -> SettingItem(x.label, "오늘 보여 줄 칸") { Flip(x.label, x !in o.homeOff) { on -> s.set(o.copy(homeOff = if (on) o.homeOff - x else o.homeOff + x)) } } }
+        SetTab.HOME -> listOf(SettingItem("날씨", "기상청 온도 비 눈 예보 인증키 동네") { val w = LocalWeather.current; Go("날씨", if (w?.on != true) "꺼짐" else w.spot?.name ?: "동네 정하기") { s.sheet = Sheet.WeatherSet } }, SettingItem("Home 꾸미기", "칸 옮기기 빼기 넣기 틀 " + HomePart.entries.joinToString(" ") { it.label } + HomeKind.entries.joinToString("") { " " + it.label }) { val wide = LocalConfiguration.current.screenWidthDp >= 600; Go("Home 꾸미기", (if (wide) o.homeWide else o.homePhone).kind?.label ?: "내 모양") { shut { s.tab = 0; s.homeEdit = true } } })
         SetTab.CAL -> listOf(
             SettingItem("근무", "당번 비번 근무표 교대") { Go("근무", s.book.planOn(s.today)?.name ?: "안 씀") { shut { s.tab = 1; s.workOpen = true } } },
             SettingItem("휴대폰 달력 가져오기", "삼성 구글 캘린더 일정 불러오기") { Go("휴대폰 달력 가져오기") { s.sheet = Sheet.PhoneCal } },
