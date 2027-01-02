@@ -18,7 +18,7 @@ def r(a,b,n=1):
 r("function enter(k,from){if(edit)go(0);","function enter(k,from){if(edit)go(0);const jb=jobOf(k);")
 r("const src=document.querySelector(`.g [data-k=${k}]`).getBoundingClientRect(),nm=k==='wrong'&&D.nu?'공책':NM[k][0];","const src=spotEl(k).getBoundingClientRect(),nm=nameOf(k);")
 i=j.index("const main=k==='ox'");e=j.index(";cs.innerHTML=",i)
-j=j[:i]+"const main=jb?`<h5><i class=\"st ${jb.st}\"></i>${jb.st==='wait'?'기다리는 중':'하는 중'}${jb.due==null?'':' · '+when(jb.due)}</h5><b>${esc(jb.n)}</b><small>${jb.st==='wait'?esc(jb.who||'무엇을 기다리나요?'):jb.nx?'다음: '+esc(jb.nx):'눌러서 다음에 할 것 적기'}</small>`:`<h5>${nm}</h5><b>이 블록에 이은 것</b>`"+j[e:]
+j=j[:i]+"const main=jb?`<h5>${KN[jb.k][0]} · ${facts(jb)}</h5><b>${esc(jb.n)}</b><small>${js(jb)}</small>`:`<h5>${nm}</h5><b>이 블록에 이은 것</b>`"+j[e:]
 i=j.index("if(!i){if(k==='ox'");e=j.index("const c=B.c[i-1];if(c.t==='todo')",i);j=j[:i]+"if(!i)return jb?jobEdit(jb):say('이 블록판의 주인 블록이에요');"+j[e:]
 r("const b=document.querySelector(`.g [data-k=${k}]`);o.animate","const b=spotEl(k);o.animate")
 r("IN={k,B,cv,dock,fit,cards,name:nm}","IN={k,B,cv,dock,fit,cards,shut,name:nm}")
@@ -37,18 +37,18 @@ r("{t:'memo',n:'접지는 땅으로 보내기'},chip('memo'),'접지는 땅으�
 r("PS.src=IN?'VIEW':D.grow&&!lay[0].length?'VIEW':'BLK'","PS.src=IN?'VIEW':D.grow&&!lay[0].length?'CAL':'BLK'")
 # 놓기: 진행 중인 일의 한 줄에도 놓인다
 r("const t=!IN&&!c.blk&&n?.closest('.g .b');","const t=!IN&&!c.blk&&(n?.closest('.g [data-j]')||n?.closest('.g .b'));")
-r("hot?`‘${hot.querySelector('h5')?.firstChild.textContent||NM[hot.dataset.k][0]}’에 잇기`","hot?hot.dataset.k==='today'&&['todo','memo'].includes(c.t)?'오늘 할 일로 넣기':`‘${nameOf(hk(hot))}’에 잇기`")
-r("else if(hot){tieTo(hot.dataset.k,c);placed(c)}","else if(hot){if(hot.dataset.k==='today'&&['todo','memo'].includes(c.t)){D.todo.push([c.n,0]);grid();say('오늘 할 일에 넣었어요')}else tieTo(hk(hot),c);placed(c)}")
+r("hot?`‘${hot.querySelector('h5')?.firstChild.textContent||NM[hot.dataset.k][0]}’에 잇기`","hot?hot.dataset.k==='today'&&['todo','memo'].includes(c.t)?'오늘 챙길 것에 넣기':`‘${nameOf(hk(hot))}’에 잇기`")
+r("else if(hot){tieTo(hot.dataset.k,c);placed(c)}","else if(hot){if(hot.dataset.k==='today'&&['todo','memo'].includes(c.t)){D.todo.push([c.n,0]);grid();say('오늘 챙길 것에 넣었어요')}else tieTo(hk(hot),c);placed(c)}")
 r("const tray=toggle;","const tray=toggle,hk=h=>h.dataset.j?'job'+h.dataset.j:h.dataset.k;")
 i=j.index("const n=document.querySelector(`.g [data-k=${k}]`);n.animate([{boxShadow:'0 0 0 0 #1f6f83'}");e=j.index("say(`‘",i);e2=j.index("에 이었어요`)",e)
 j=j[:i]+"const n=spotEl(k);n.animate([{boxShadow:'0 0 0 0 #1f6f83'},{boxShadow:'0 0 0 7px #1f6f8344'},{boxShadow:'0 0 0 0 #1f6f8300'}],{duration:700});say(`‘${nameOf(k)}’"+j[e2:]
-i=j.index("if(k==='book'&&D.bk==null)return pick();");e=j.index("relay(()=>{put(k);grid()});born(k);panel()",i);j=j[:i]+"if(k==='meet'&&!D.meet||k==='check'&&!D.ck.length||k==='job'&&!D.jobs.length||k==='today'&&!D.todo.length)return ask(k);"+j[e:]
+i=j.index("if(k==='book'&&D.bk==null)return pick();");e=j.index("relay(()=>{put(k);grid()});born(k);panel()",i);j=j[:i]+"if(k==='meet'&&!D.meet||k==='check'&&!D.ck.length||k==='job'&&!D.jobs.length)return ask(k);"+j[e:]
 r("const k='z'+ ++ZN,q={...c};","if(c.as&&!has(c.as)){if(c.as==='meet')D.meet??={...MT.w,left:[],last:null};else if(!D.ck.length)D.ck.push(mk('fire',4,{last:null}));relay(()=>{put(c.as);grid()});born(c.as);return say(c.as==='meet'?'회의 일정이라 회의 블록으로 놓았어요':'점검 일정이라 점검 블록으로 놓았어요')}const k='z'+ ++ZN,q={...c};")
 r("mn=k==='link'?1:k==='dday'||k==='prog'?1:2","mn=D.xs[k]?1:2")
 r("Math.min(k==='dday'||k==='link'||k==='memo'?2:6,","Math.min(k==='memo'?2:6,")
 r("['today','week','review','wrong','gi','ox','score','prog'].includes(k)?2:1","NM[k]&&!D.xs[k]&&k!=='memo'?2:1")
 r("x.w=Math.max(nw","x.s=1;x.w=Math.max(nw")
 r('data-k="${x.k}" style=','data-k="${x.k}" style=')
-body='''<body><main><h1>업무판</h1><p>진행 중인 일, 회의, 점검이 캘린더와 노트, 문서에 이어져요.</p><div class="two" id="two"><div class="ph" id="ph"><div class="sh" id="sh"></div></div><div><h2>화면</h2><div class="row" id="st"><button data-v="0">판 고르기</button><button data-v="2">빈 업무판</button><button data-v="1">한참 쓴 뒤</button></div><h2>기기</h2><div class="row" id="dv"><button data-v="0">휴대폰</button><button data-v="1">태블릿 가로</button></div><h2>이렇게 움직여요</h2><ul><li><b>진행 중인 일</b>: 일을 누르면 그 일만의 블록판이 열려요. 가운데 카드를 누르면 <b>하는 중, 기다리는 중, 끝냄</b>을 바꿔요. 오래 기다린 일은 노란색이에요.</li><li><b>회의</b>: 지난번에 남은 일을 보면서 펜으로 적어요. 정해진 일은 <b>할 일</b>이나 <b>진행 중인 일</b>로 넣어요.</li><li><b>점검</b>: 이상이 있으면 그 자리에서 적고 사진을 붙여요. 끝내면 다음 날짜가 캘린더에 들어가요. 점검 줄은 모양을 보이려는 예시예요.</li><li><b>지난 이력</b>: 끝낸 일, 회의, 점검이 저절로 쌓여요.</li><li><b>이번 주 한 일</b>: 적힌 말을 그대로 모아 글로 꺼내요.</li><li><b>넣기</b>: 옆 패널에서 끌어다 일 한 줄 위에 놓으면 그 일에 이어져요.</li><li>꾹 누르면 옮기고, 크기를 바꾸고, 뺄 수 있어요.</li></ul></div></div></main>'''
+body='''<body><main><h1>업무판</h1><p>공문, 고장, 회의, 점검을 한곳에서 챙겨요.</p><div class="two" id="two"><div class="ph" id="ph"><div class="sh" id="sh"></div></div><div><h2>화면</h2><div class="row" id="st"><button data-v="0">판 고르기</button><button data-v="2">빈 업무판</button><button data-v="1">한참 쓴 뒤</button></div><h2>기기</h2><div class="row" id="dv"><button data-v="0">휴대폰</button><button data-v="1">태블릿 가로</button></div><h2>이렇게 움직여요</h2><ul><li><b>오늘 챙길 것</b>: 공문, 고장, 회의, 점검, 할 일을 급한 순서로 모아요. 아침에는 이것만 보면 돼요.</li><li><b>적기</b>: 적는 곳은 여기 하나예요. 종류를 고르고 제목만 적어도 돼요.</li><li><b>진행 중인 일</b>: 공문과 고장이 함께 있고, 위에서 골라 볼 수 있어요. 일을 누르면 그 일만의 블록판이 열리고, 가운데 카드를 누르면 고치거나 끝내요.</li><li><b>고장</b>: 같은 곳이 전에도 고장 났으면 그때 어떻게 고쳤는지 보여요.</li><li><b>회의</b>: 정해진 일은 할 일이나 진행 중인 일로 들어가요.</li><li><b>점검</b>: 이상이 있으면 고장으로 넘겨요. 점검 줄은 모양을 보이려는 예시예요.</li><li><b>지난 이력</b>: 돋보기를 눌러 장소나 이름으로 찾아요.</li><li><b>넣기</b>: 옆 패널에서 끌어다 일 한 줄 위에 놓으면 그 일에 이어져요.</li><li>꾹 누르면 옮기고, 크기를 바꾸고, 뺄 수 있어요.</li></ul></div></div></main>'''
 out='<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>업무판 시안</title>\n<meta name="claude:search" content="진행 중인 일, 회의, 점검, 지난 이력, 이번 주 한 일이 캘린더와 노트, 문서에 이어진 이음판의 업무 틀 시안. 휴대폰과 태블릿.">\n'+L[2]+'\n'+css+'\n'+(H/'work.css').read_text()+'</style></head>'+body+'\n'+j
 (H/'index.html').write_text(out);print(len(out),[w for w in ('전압','기출','교재','시험','CIR','TXT[','plines') if w in out])
