@@ -1,4 +1,4 @@
-"""새 명소 지도와 사진 폴더 시안: python3 build.py (먼저 draw.py로 바탕을 그린다. 예시 사진은 풍경 그림이다)"""
+"""새 명소 지도와 사진 폴더 시안: python3 build.py (먼저 draw.py와 shape.py로 모양을 만든다. 예시 사진은 풍경 그림이다)"""
 import base64, io, json, pathlib
 from PIL import Image
 here = pathlib.Path(__file__).parent; A = here / '../../app/src/main/assets/scene'; t = (here / 'page.html').read_text(); b64 = lambda b: 'data:image/webp;base64,' + base64.b64encode(b).decode()
@@ -10,5 +10,5 @@ for f in L:
     a, o = map(float, f[5].split(',')[:2]); S.append(dict(k=f[0], n=f[7].strip(), z=f[1][3:], a=a, o=o, b=int(f[0] in ('haeundae', 'yonggungsa'))))
 S.sort(key=lambda s: first.index(s['k']) if s['k'] in first else 9); S = S[:26]
 D = [l.split('|') for l in (A / 'plain.txt').read_text().split('\n') if '|부산' in l]; D = [[float(x[5]), float(x[4])] for x in D]
-for k, v in dict(PICS={n: uri(n) for n in sorted({s['k'] for s in S} | {'haeundae', 'z_lake1', 'z_field1', 'z_metro1', 'z_river1'})}, MAPS={p.stem: b64(p.read_bytes()) for p in sorted(here.glob('?_?.webp'))}, ZONES=json.loads((here / 'zones.json').read_text()), SPOTS=S, DOTS=D).items(): t = t.replace(f'/*{k}*/', json.dumps(v, ensure_ascii=False, separators=(',', ':')))
+for k, v in dict(PICS={n: uri(n) for n in sorted({s['k'] for s in S} | {'haeundae', 'z_lake1', 'z_field1', 'z_metro1', 'z_river1'})}, ZONES=json.loads((here / 'soft.json').read_text()) | {'c': json.loads((here / 'zones.json').read_text())['c']}, SPOTS=S, DOTS=D).items(): t = t.replace(f'/*{k}*/', json.dumps(v, ensure_ascii=False, separators=(',', ':')))
 (here / 'index.html').write_text(t); print(len(t) // 1000, 'KB', len(S), len(D))
