@@ -10,9 +10,13 @@ import java.time.LocalDate
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
+import kr.itda.core.PLAIN
 import kr.itda.core.Scene
 import kr.itda.core.Trip
 import kr.itda.core.Visit
+import kr.itda.core.plain
+import kr.itda.core.plainScene
+import kr.itda.core.readPlain
 import kr.itda.core.readVisits
 import kr.itda.core.text
 import kr.itda.core.with
@@ -47,13 +51,22 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     /** 지금 있는 자리. 가까운 순서에만 쓰고 적지 않는다 */ var me by mutableStateOf<Pair<Double, Double>?>(null)
     /** 최근에 본 시도. 이 앱을 켠 동안만 안다 */ var lately by mutableStateOf<List<String>>(emptyList())
     /** 지도에서 마지막에 본 자리. 이 앱을 켠 동안만 안다 */ var looked: kr.itda.core.MapAt? = null
-    val all: List<Scene> get() = built + mine
+    /** 그림 없는 명소 가운데 무언가 적은 곳. 적는 순간부터 다른 명소와 똑같이 다룬다 */ private var met by mutableStateOf<List<Scene>>(emptyList())
+    /** 그림 없는 명소의 목록. 풍경첩이나 찾기를 열 때 읽는다 */ var plain by mutableStateOf<Map<String, kr.itda.core.Plain>>(emptyMap()); private set
+    suspend fun loadPlain() { if (plain.isEmpty()) plain = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { readPlain(app.assets.open("scene/plain.txt").use { it.readBytes().decodeToString() }).associateBy { it.scene.key } }.getOrDefault(emptyMap()) } }
+    val all: List<Scene> get() = built + mine + met
+    /** 아직 아무것도 적지 않은 그림 없는 명소 */ val rest: List<kr.itda.core.Plain> by androidx.compose.runtime.derivedStateOf { val had = met.mapTo(HashSet()) { it.key }; plain.values.filter { it.scene.key !in had } }
+    /** 이름으로 명소를 찾는다. 그림 없는 곳도 안다 */ fun find(id: String?): Scene? = if (id == null) null else all.firstOrNull { it.key == id } ?: plain[id]?.scene ?: rows[id]?.bare()
+    private fun SightRow.bare() = if (id.startsWith(PLAIN) && file == null && name != null && lat != null && lon != null) plainScene(id, name, area.orEmpty(), lat, lon) else null
+    /** 여행에 넣은 그림 없는 곳의 이름과 자리를 남겨 둔다 */ fun hold(l: List<Scene>) = set(l.filter { it.plain && it.key !in rows }.map { this[it.key] })
+    /** 갈래: 절, 해변 */ fun kind(x: Scene) = plain[x.key]?.kind
+    /** 풍경 묶음을 넣으면 그림이 올 곳 */ fun lacks(x: Scene) = !x.plain && !pictured(x)
     /** 물어보지 않을 곳: 가봤거나 한 번 물었거나 묻지 않기로 했다 */ val known: Set<String> get() = rows.values.filter { it.been || it.asked || it.quiet }.mapTo(HashSet()) { it.id }
     fun show(l: List<SightRow>) { put(l.associateBy { it.id }); ready = true }
     private fun put(m: Map<String, SightRow>) { rows = m; val own = m.values.filter { it.file != null }.sortedBy { it.made }
         fun SightRow.scene() = Scene(id, area.orEmpty(), (line ?: .64).toFloat(), false, emptyList(), lat, lon, reach = round ?: 2.5, name = name.orEmpty(), file = file, dark = dark, shape = if (round != null && lat != null && lon != null) kr.itda.core.Ground(round, "P$lat,$lon") else null)
-        val a = own.map { it.scene() }; val b = own.filter { it.near && it.lat != null }.map { it.scene() }; if (a != mine) mine = a; if (b != nearby) nearby = b }
-    operator fun get(id: String): SightRow = rows[id] ?: SightRow(id)
+        val a = own.map { it.scene() }; val b = own.filter { it.near && it.lat != null }.map { it.scene() }; if (a != mine) mine = a; val t = m.values.filter { it.id.startsWith(PLAIN) && (it.been || it.want || it.kept || it.quiet || it.memo != null || it.pics != null) }.mapNotNull { it.bare() }; if (t != met) met = t; if (b != nearby) nearby = b }
+    operator fun get(id: String): SightRow = rows[id] ?: plain[id]?.scene?.let { SightRow(id, name = it.name, area = it.area, lat = it.lat, lon = it.lon) } ?: SightRow(id)
     /** 그림이 이 기기에 있는 명소. 아직 받지 않은 그림이면 null */
     fun scene(id: String): Scene? = if (id.isEmpty()) null else all.firstOrNull { it.key == id }?.takeIf(::pictured)
     /** 이 기기에 그림이 있는가. 앱의 명소는 풍경 묶음을 넣어야 그림이 온다 */

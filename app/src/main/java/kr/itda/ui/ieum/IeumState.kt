@@ -711,7 +711,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         ThingKind.MEMO -> s.memo(t.ref)?.let { m -> MemoText.lines(m.text).joinToString("\n") { it.text }.trim() }
         ThingKind.WORK -> s.records.firstOrNull { it.id == t.ref }?.let { r -> r.name.ifBlank { r.kind.label } }
         ThingKind.PAGE -> if (t.pageId == null) t.text.ifBlank { t.from } else "${t.from} ${t.page + 1}쪽"
-        ThingKind.SIGHT -> sights?.all?.firstOrNull { it.key == t.ref }?.name; ThingKind.INK -> "손글씨"; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { (if (it.year == s.today.year) "" else "${it.year}년 ") + "${it.monthValue}월 ${it.dayOfMonth}일" }
+        ThingKind.SIGHT -> sights?.find(t.ref)?.name; ThingKind.INK -> "손글씨"; ThingKind.DATE -> t.ref?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { (if (it.year == s.today.year) "" else "${it.year}년 ") + "${it.monthValue}월 ${it.dayOfMonth}일" }
         else -> null
     } ?: t.text
     fun sub(t: Thing): String = if (lost(t)) "지운 자료" else when (t.kind) {
@@ -719,7 +719,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
         ThingKind.TODO -> s.todo(t.ref)!!.day?.let(::short).orEmpty()
         ThingKind.WORK -> s.records.first { it.id == t.ref }.let { r -> short(r.day) + if (r.lastDay != r.day) "부터 ${short(r.lastDay)}" else "" }
         ThingKind.QUOTE -> if (t.web) t.from else "${t.from} ${t.page + 1}쪽"
-        ThingKind.SIGHT -> if (t.page != 0) went(t).let { v -> if (v == null) "이번에는 못 갔어요" else listOfNotNull(v.from?.let { "${clock(it)} 도착" }, if (v.count > 0) "사진 ${v.count}장" else null).joinToString(" · ").ifEmpty { "다녀옴" } } else listOfNotNull(t.from.ifEmpty { null }, sights?.all?.firstOrNull { it.key == t.ref }?.area).joinToString(" · ")
+        ThingKind.SIGHT -> if (t.page != 0) went(t).let { v -> if (v == null) "이번에는 못 갔어요" else listOfNotNull(v.from?.let { "${clock(it)} 도착" }, if (v.count > 0) "사진 ${v.count}장" else null).joinToString(" · ").ifEmpty { "다녀옴" } } else listOfNotNull(t.from.ifEmpty { null }, sights?.find(t.ref)?.area).joinToString(" · ")
         ThingKind.WEB, ThingKind.CLIP -> t.from; ThingKind.DATE -> runCatching { LocalDate.parse(t.ref).let { d -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.KOREAN) + (if (trip != null) s.work(d)?.label?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty() else "") } }.getOrDefault("")
         else -> ""
     }

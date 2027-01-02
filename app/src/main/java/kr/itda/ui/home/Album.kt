@@ -84,6 +84,9 @@ import kr.itda.core.here
 import kr.itda.core.rezone
 import kr.itda.core.town
 import kr.itda.core.townWord
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import kr.itda.core.plain
 import kr.itda.core.within
 import kr.itda.core.zone
 import kr.itda.core.sunTimes
@@ -125,7 +128,7 @@ internal fun SightFace(sight: Scene, modifier: Modifier, faint: Boolean = false,
 
 /** 풍경 넣기: 저장해 둔 풍경 묶음을 골라 이 기기에 넣는다 */
 @Composable
-internal fun SceneryRow() { val p = LocalPalette.current; val c = LocalContext.current; val v = LocalSights.current; val ask = v?.all?.any { !v.pictured(it) } != false; val pick = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { Scenery.add(c, it) }
+internal fun SceneryRow() { val p = LocalPalette.current; val c = LocalContext.current; val v = LocalSights.current; val ask = v?.all?.any(v::lacks) != false; val pick = rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { Scenery.add(c, it) }
     DisposableEffect(Unit) { onDispose { if (!Scenery.busy) Scenery.hush() } }; val say = Scenery.said
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(18.dp)).background(p.calB).padding(16.dp, 12.dp)) {
         T(if (Scenery.busy) "풍경을 넣고 있어요 ${(Scenery.done * 100).toInt()}%" else if (ask) "아직 그림이 없는 곳이 있어요" else "풍경 묶음", 16.sp, weight = FontWeight.Bold)
@@ -164,17 +167,17 @@ internal fun hereZone(v: Sights, w: kr.itda.data.Weather?, at: Pair<Double, Doub
 @Composable
 fun ColumnScope.Album(s: CalState, x: Sheet.Album, inn: Boolean = false, head: @Composable () -> Unit = {}) { val i = kr.itda.ui.ieum.LocalIeum.current; val v = LocalSights.current ?: return; val f = LocalFinder.current; val one = s.prefs.joined; val side = sided()
     var at by remember { mutableStateOf(x.open) }; var form by remember { mutableStateOf<String?>(null) }; val scroll = rememberScrollState(); var step by remember { mutableStateOf(if (x.find && f != null) Step.FIND else Step.BOOK) }
-    var tab by remember { mutableStateOf(x.open?.let { id -> v.all.firstOrNull { it.key == id }?.let { if (it.file != null) OWN else it.zone(one) } }) }; var town by remember { mutableStateOf("") }; var sift by remember { mutableStateOf(Sift.ALL) }; var broad by remember { mutableStateOf(false) }; var near by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(x.open?.let { id -> v.find(id)?.let { if (it.file != null) OWN else it.zone(one) } }) }; var town by remember { mutableStateOf("") }; var sift by remember { mutableStateOf(Sift.ALL) }; var broad by remember { mutableStateOf(false) }; var near by remember { mutableStateOf(false) }
     var pale by remember { mutableStateOf<List<String>>(emptyList()) }; var say by remember { mutableStateOf("") }; val measure = rememberHere { say = it }; val now = hereNow()
-    val sight = at?.let { id -> v.all.firstOrNull { it.key == id } }; val zone = tab?.let { if (it == OWN || it == NEAR || it == SEEN) it else rezone(it, one) } ?: hereZone(v, LocalWeather.current, now, one) ?: v.all.firstOrNull { it.file == null }?.zone(one) ?: OWN
+    val sight = at?.let(v::find); val zone = tab?.let { if (it == OWN || it == NEAR || it == SEEN) it else rezone(it, one) } ?: hereZone(v, LocalWeather.current, now, one) ?: v.all.firstOrNull { it.file == null }?.zone(one) ?: OWN
     fun tour(id: String) { val t = v.trips.firstOrNull { it.id == id } ?: return; s.sheet = null; s.tab = 4; i?.openTrip(t) }
-    val map = s.prefs.charted; val chart = remember { Charted().also { h -> x.open?.let { id -> v.all.firstOrNull { it.key == id } }?.takeIf { it.lat != null }?.let { o -> h.wish = { _, _ -> kr.itda.core.MapAt.of(o.lat!!, o.lon!!, 1100.0) } } } }
+    val map = s.prefs.charted; val chart = remember { Charted().also { h -> x.open?.let(v::find)?.takeIf { it.lat != null }?.let { o -> h.wish = { _, _ -> kr.itda.core.MapAt.of(o.lat!!, o.lon!!, 1100.0) } } } }
     /** 지도를 이 지역으로 옮긴다 */ fun aim(z: String) { chart.sel = null; chart.calm(); if (z != NEAR) chart.show(v.all.filter { if (z == OWN) v.own(it) else it.file == null && it.within(z) }) else now?.let { (a, b) -> chart.wish = { _, _ -> kr.itda.core.MapAt.of(a, b, 1200.0) } } }
     /** 목록과 지도를 오간다. 지도에서 오면 보이던 곳을, 목록에서 가면 보던 지역을 보인다 */ fun turn(to: Boolean) { if (to == map) return; if (to) { if (zone != SEEN) aim(zone) } else if (chart.seen.size in 1..100) { tab = SEEN; town = "" } else if (tab == SEEN) tab = null; s.set(s.prefs.copy(charted = to)) }
     val turner: @Composable () -> Unit = { Segments(listOf(false to "목록", true to "지도"), map, Modifier.width(132.dp), true) { turn(it) } }
     fun go(z: String) { if (z != zone) v.lately = (listOf(zone) + v.lately).filter { it != z }.distinct().take(5); tab = z; town = ""; sift = Sift.ALL; at = null; step = Step.BOOK; if (map) aim(z) }
     fun nearby() = measure { near = false; go(NEAR) }
-    LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
+    LaunchedEffect(Unit) { v.loadPlain() }; LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
     LaunchedEffect(zone, town, sift) { scroll.scrollTo(0) }
     // 방금 채운 곳은 잠깐 흐리게 두었다가 하나씩 색이 돌아온다
     LaunchedEffect(pale) { if (pale.isNotEmpty()) { kotlinx.coroutines.delay(if (pale.size > 12) 60 else 220); pale = pale.drop(1) } }
@@ -207,23 +210,28 @@ private fun ColumnScope.Book(s: CalState, v: Sights, scroll: androidx.compose.fo
     val p = LocalPalette.current; val zoned = now != OWN && now != NEAR && now != SEEN
     val all = remember(v.all, v.went, now, town, at, seen) { when (now) { SEEN -> seen.toSet().let { k -> v.all.filter { it.key in k } }; OWN -> v.all.filter(v::own); NEAR -> v.all.filter { x -> x.away(at).let { it != null && it <= AROUND } }; else -> v.all.filter { it.file == null && it.within(now) && (town.isEmpty() || it.town == town) } } }; val got = all.count { v.counts(it.key) }; val sum = all.count { !v[it.key].quiet }; val close = (near || now == NEAR) && at != null
     val list = all.filter { when (sift) { Sift.ALL -> true; Sift.BEEN -> v.counts(it.key); Sift.WANT -> v[it.key].want } }.let { l -> if (close) l.sortedBy { it.away(at) ?: 1e9 } else l }
+    val more = remember(v.rest, s.prefs.bare, sift, now, town, at, seen, close) { if (!s.prefs.bare || sift != Sift.ALL || now == OWN) return@remember emptyList(); val k = if (now == SEEN) seen.toSet() else emptySet(); v.rest.map { it.scene }.filter { x -> when (now) { SEEN -> x.key in k; NEAR -> x.away(at).let { it != null && it <= AROUND }; else -> x.within(now) && (town.isEmpty() || x.town == town) } }.let { l -> if (close) l.sortedBy { it.away(at) ?: 1e9 } else l.sortedBy { it.name } } }; var low by remember { mutableStateOf(0) }; val go = androidx.compose.runtime.rememberCoroutineScope()
     Top("풍경첩", null) { TopTap(if (broad) "작게" else "넓게", "그림 크기 바꾸기", p.mut, false) { onBroad(!broad) }; Spacer(Modifier.width(8.dp)); turn(); TopTap("+ 추가", "추가", p.cal, true, add) }
     Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(bottom = 20.dp)) {
         head()
         Row(Modifier.padding(bottom = 10.dp), Arrangement.spacedBy(8.dp)) { if (!side) PickTile(now, false, Modifier.weight(1f)) { onZone() } else if (!zoned) T(now, 18.sp, Modifier.weight(1f).padding(vertical = 10.dp), weight = FontWeight.Bold); if (zoned && all.any { it.town.isNotEmpty() }) PickTile(town.ifEmpty { allOf(now) }, false, Modifier.weight(1f)) { onTown() } }
-        if (all.any { !v.pictured(it) }) SceneryRow()
+        if (all.any(v::lacks)) SceneryRow()
         Row(Modifier.fillMaxWidth()) { T("가본 곳 $got", 14.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); T("모두 $sum", 14.sp, color = p.mut, lines = 1) }
         Bar(if (sum == 0) 0f else got / sum.toFloat(), p.calB, p.cal, 7.dp, Modifier.padding(top = 7.dp, bottom = 12.dp))
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Sift.entries.forEach { Chip(it.label, it == sift) { onSift(it) } }; if (now != NEAR) Chip("가까운 순서", close, Glyph.PIN, onNear) }
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Sift.entries.forEach { Chip(it.label, it == sift) { onSift(it) } }; if (now != NEAR) Chip("가까운 순서", close, Glyph.PIN, onNear); if (now != OWN) Chip("그림 없는 곳도", s.prefs.bare) { s.set(s.prefs.copy(bare = !s.prefs.bare)) } }
         if (say.isNotEmpty()) T(say, 14.sp, Modifier.padding(top = 8.dp), p.cal, FontWeight.Bold)
+        if (more.isNotEmpty() && list.isNotEmpty()) Row(Modifier.padding(top = 6.dp).heightIn(min = 44.dp).tap("아래로 내려가기") { go.launch { scroll.animateScrollTo(low) } }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { T("아래에 그림 없는 곳 ${more.size}", 14.sp, color = p.cal, weight = FontWeight.Bold, lines = 1); Icon(Glyph.DOWN, 13.dp, p.cal) }
         if (list.isEmpty()) T(if (now == OWN && sift == Sift.ALL) "아직 없어요. + 추가를 눌러 새로 만들거나, 명소를 열어 내 명소에 담아 보세요." else if (now == NEAR && sift == Sift.ALL) "${AROUND.toInt()}km 안에 명소가 없어요" else "아직 없어요", 15.sp, Modifier.padding(vertical = 26.dp), p.mut)
         BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp)) { val n = ((maxWidth / 170.dp).toInt().coerceAtLeast(2)).let { if (broad) (it / 2).coerceAtLeast(1) else it }; val wide = (maxWidth - 10.dp * (n - 1)) / n
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { list.chunked(n).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { r.forEach { x -> androidx.compose.runtime.key(x.key) { val k = v[x.key]
                 Column(Modifier.weight(1f).tap("자세히") { open(x.key) }.semantics(mergeDescendants = true) { stateDescription = if (k.quiet) "묻지 않는 곳" else if (k.been) "가본 곳" else if (k.want) "가고 싶은 곳" else "아직 안 가본 곳" }) {
-                    Box(Modifier.fillMaxWidth().height(if (broad) wide / 3 else (wide * .6f)).clip(RoundedCornerShape(16.dp)).background(p.s2)) { if (v.pictured(x)) SightFace(x, Modifier.fillMaxSize(), !k.been && !k.quiet || x.key in pale) else T("묶음을 넣으면 보여요", 13.sp, Modifier.align(Alignment.Center), p.mut, lines = 1)
+                    Box(Modifier.fillMaxWidth().height(if (broad) wide / 3 else (wide * .6f)).clip(RoundedCornerShape(16.dp)).background(p.s2)) { if (v.pictured(x) || x.plain) Framed(v, x, Modifier.fillMaxSize(), !k.been && !k.quiet || x.key in pale) else T("묶음을 넣으면 보여요", 13.sp, Modifier.align(Alignment.Center), p.mut, lines = 1)
                         if (v.counts(x.key)) Mark(Glyph.OK, p.cal, Color.White) else if (k.want) Mark(Glyph.STAR, Color.White, Color(0xFFC98A12)) }
                     T(x.name, 15.sp, Modifier.padding(top = 6.dp), weight = FontWeight.SemiBold, lines = 1); T(listOfNotNull(x.away(at)?.takeIf { close }?.let(::away), if (x.file != null || !zoned) x.area.ifEmpty { "자리 없음" } else x.town.ifEmpty { x.region }).joinToString(" · "), 13.sp, color = p.mut, lines = 1) } } }
                 repeat(n - r.size) { Spacer(Modifier.weight(1f)) } } } } }
+        // 그림 없는 곳: 아직 아무것도 적지 않은 것만 아래에 줄로 잇는다
+        if (more.isNotEmpty()) { var most by remember(now, town, close) { mutableStateOf(40) }; T("그림 없는 곳 ${more.size}", 17.sp, Modifier.onPlaced { low = it.positionInParent().y.toInt() }.padding(top = 24.dp, bottom = 4.dp), weight = FontWeight.Bold); more.take(most).forEach { x -> androidx.compose.runtime.key(x.key) { SightLine(v, x, { x.away(at)?.takeIf { close }?.let { T(away(it), 13.sp, color = p.mut, lines = 1) } }) { open(x.key) } } }
+                if (more.size > most) Wide("${minOf(40, more.size - most)}곳 더 보기", Glyph.DOWN, false) { most += 40 }; T("이름과 자리: 한국관광공사", 12.5.sp, Modifier.padding(top = 10.dp), p.mut) }
     } }
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.Mark(g: Glyph, back: Color, c: Color) = Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(26.dp).clip(CircleShape).background(back).border(2.dp, Color.White, CircleShape), Alignment.Center) { Icon(g, 14.dp, c) }
@@ -246,7 +254,7 @@ private fun ColumnScope.AddPage(back: () -> Unit, new: () -> Unit, keep: () -> U
 @Composable
 private fun ColumnScope.KeepPage(s: CalState, v: Sights, from: String, back: () -> Unit) { val p = LocalPalette.current; var q by remember { mutableStateOf("") }; var zone by remember { mutableStateOf(from.takeIf { it != OWN && it != NEAR && it != SEEN } ?: hereZone(v, null, null, s.prefs.joined) ?: v.all.firstOrNull { it.file == null }?.zone(s.prefs.joined).orEmpty()) }; var open by remember { mutableStateOf(false) }; val now = rezone(zone, s.prefs.joined)
     Top("있는 명소 담기", back); Column(Modifier.weight(1f, false)) { Find(q, "명소나 지역 찾기") { q = it.take(30) }; if (q.isBlank()) PickTile(now, open, Modifier.fillMaxWidth()) { open = !open }
-        val l = remember(q, v.all, now) { v.all.filter { it.file == null && if (q.isBlank()) it.within(now) else kr.itda.core.Find.hits(q, it.name, it.area) } }
+        val l = remember(q, v.all, v.rest, now) { v.all.filter { it.file == null && if (q.isBlank()) it.within(now) else kr.itda.core.Find.hits(q, it.name, it.area) } + if (q.isBlank()) emptyList() else v.rest.filter { kr.itda.core.Find.hits(q, it.scene.name) }.map { it.scene } }
         if (open && q.isBlank()) Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) { ZoneGrid(s, v, now) { zone = it; open = false } }
         else { if (l.isEmpty()) T("찾지 못했어요. 이름을 짧게 적어 보세요.", 15.sp, Modifier.padding(vertical = 20.dp), p.mut)
             androidx.compose.foundation.lazy.LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 6.dp, bottom = 20.dp)) { items(l.size, { l[it].key }) { n -> val x = l[n]; val on = v[x.key].kept

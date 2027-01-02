@@ -115,10 +115,12 @@ import kr.itda.core.Scene
 import kr.itda.core.Trip
 import kr.itda.core.flocks
 import kr.itda.core.pinned
+import kr.itda.core.plain
 import kr.itda.core.readBounds
 import kr.itda.core.rests
 import kr.itda.core.spread
 import kr.itda.core.strayed
+import kr.itda.core.thin
 import kr.itda.core.town
 import kr.itda.core.zone
 import kr.itda.data.Scenery
@@ -141,11 +143,11 @@ import kr.itda.ui.tap
 private const val GREEN = 0xFF2E6D53.toInt(); private const val CORAL = 0xFFD8604F.toInt(); private const val PAPER = 0xFFFFFEF9.toInt(); private const val INK = 0xFF292E36.toInt(); private const val SEA = 0xFFCFE6EE.toInt(); private const val FAINT = 0xFF8B98A3.toInt()
 
 /** 지도에 보일 명소 하나와 그 표시 */
-internal class Spotted(val x: Scene, val been: Boolean, val want: Boolean, val counts: Boolean, val pic: Scene?, val order: Int) { val at = x.lat!! to x.lon!!; val px = MapAt.wide(x.lon!!); val py = -x.lat!!; val key get() = x.key }
+internal class Spotted(val x: Scene, val been: Boolean, val want: Boolean, val counts: Boolean, val pic: Scene?, val order: Int, /** 그림 없는 곳이고 아직 아무것도 적지 않았다 */ val bare: Boolean = false) { val at = x.lat!! to x.lon!!; val px = MapAt.wide(x.lon!!); val py = -x.lat!!; val key get() = x.key }
 /** 멀리서 볼 때의 시도 하나 */
 private class ZoneDot(val zone: String, val got: Int, val n: Int, val all: Int, val px: Double, val py: Double)
 /** 지금의 지도에서 그림으로 놓을 것과 점으로 놓을 것 */
-private class Laid(val at: MapAt, val zones: List<ZoneDot>, val pins: List<Spotted>, val dots: List<Spotted>, val named: Boolean, val fresh: Set<String>, /** 핀에 가리지 않는 구역 이름 */ val places: List<Area> = emptyList())
+private class Laid(val at: MapAt, val zones: List<ZoneDot>, val pins: List<Spotted>, val dots: List<Spotted>, val named: Boolean, val fresh: Set<String>, /** 핀에 가리지 않는 구역 이름 */ val places: List<Area> = emptyList(), /** 그림 없는 곳의 점 */ val more: List<Spotted> = emptyList(), /** 그 가운데 이름을 적을 자리가 있는 곳 */ val told: Set<String> = emptySet())
 /** 미리 그려 둔 땅. 화면보다 넉넉하다 */
 private class Base(val img: ImageBitmap, val at: MapAt, val w: Float, val h: Float) { fun covers(a: MapAt, w: Float, h: Float): Boolean { val k = a.s / at.s; return k in .6..1.9 && (a.x - at.x).let { kotlin.math.abs(it) } * a.s + w / 2 <= this.w / 2 * k && (a.y - at.y).let { kotlin.math.abs(it) } * a.s + h / 2 <= this.h / 2 * k } }
 
@@ -174,7 +176,7 @@ private val medium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 private fun words(size: Float, c: Int, bold: Boolean) = fill(c).apply { textSize = size; typeface = if (bold) Typeface.DEFAULT_BOLD else medium; textAlign = Paint.Align.CENTER }
 /** 바탕이 비치지 않게 둘레를 두른 이름 */
 private fun label(t: String, size: Float, c: Int, bold: Boolean, d: Float, halo: Int = PAPER): Bitmap { val key = "t $t $size $c $d"; bits[key]?.let { return it }; val q = words(size, c, bold); val w = q.measureText(t) + 8; return bit(key, w, size * 1.7f, d) { val o = Paint(q).apply { style = Paint.Style.STROKE; strokeWidth = 3.4f; strokeJoin = Paint.Join.ROUND; color = halo }; drawText(t, w / 2, size * 1.2f, o); drawText(t, w / 2, size * 1.2f, q) } }
-private fun dot(s: Spotted, d: Float) = bit("d ${s.been} ${s.want} $d", 14f, 14f, d) { drawCircle(7f, 7f, 5.4f, fill(PAPER)); drawCircle(7f, 7f, 4f, fill(if (s.want) CORAL else if (s.been) GREEN else FAINT)) }
+private fun dot(s: Spotted, d: Float) = bit("d ${s.been} ${s.want} ${s.bare} $d", 14f, 14f, d) { if (s.bare) { drawCircle(7f, 7f, 4.6f, fill(PAPER)); drawCircle(7f, 7f, 3.6f, line(0xFF6FA58A.toInt(), 1.7f)); return@bit }; drawCircle(7f, 7f, 5.4f, fill(PAPER)); drawCircle(7f, 7f, 4f, fill(if (s.want) CORAL else if (s.been) GREEN else FAINT)) }
 private fun pinKey(s: Spotted, w: Float, on: Boolean, d: Float) = "p ${s.pic?.file ?: s.pic?.key} ${s.been} ${s.counts} ${s.want} $on $w $d ${Scenery.turn}"
 /** 명소 그림 핀. 파일을 읽으므로 화면 밖에서 부른다. 안 가본 곳은 흐리고, 가고 싶은 곳은 산호색 테두리다 */
 private fun pin(c: Context, s: Spotted, w: Float, on: Boolean, d: Float): Bitmap? { val x = s.pic ?: return null; val o = BitmapFactory.Options().apply { inSampleSize = 4 }; val pic = runCatching { if (x.file != null) BitmapFactory.decodeFile(File(sightDir(c), x.file!!).path, o) else Scenery.open(c, "${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) } }.getOrNull() ?: return null
@@ -213,6 +215,7 @@ private fun Rest.span() = if (from == to) "${dateText(from)} ${nameOf(from)}" el
 @Composable
 internal fun ColumnScope.MapBook(s: CalState, v: Sights, ch: Charted, sift: Sift, onSift: (Sift) -> Unit, zone: String, onZone: () -> Unit, add: () -> Unit, turn: @Composable () -> Unit, side: Boolean, open: (String) -> Unit) { val p = LocalPalette.current; val w = LocalWeather.current; val i = LocalIeum.current; val f = LocalFinder.current
     val marks by remember(v) { derivedStateOf { Scenery.turn; v.all.filter { it.lat != null && it.lon != null }.mapIndexed { n, x -> val r = v[x.key]; Spotted(x, r.been || r.quiet, r.want, v.counts(x.key), if (v.pictured(x)) v.front(x) else null, n) } } }
+    val bares = remember(v.rest, s.prefs.bare) { if (s.prefs.bare) v.rest.map { Spotted(it.scene, false, false, false, null, 9999, true) } else emptyList() }
     val here = hereNow(); val from = here ?: w?.spot?.let { it.lat to it.lon }; var say by remember { mutableStateOf("") }; val measure = rememberHere { say = it }
     val offs = remember(s.today, s.book, s.events) { rests(s.today) { s.free(it) } }; val off = offs.firstOrNull { it.from == ch.off } ?: offs.firstOrNull()
     val want = marks.filter { it.want }; val groups = remember(want.map { it.key }, from, off) { off?.let { flocks(want.map { m -> m.x }, from, it) }.orEmpty() }; val flock = groups.firstOrNull { it.sights[0].key == ch.flock }
@@ -220,24 +223,24 @@ internal fun ColumnScope.MapBook(s: CalState, v: Sights, ch: Charted, sift: Sift
     LaunchedEffect(Unit) { if (ch.at == null && ch.wish == null) { if (v.looked != null) ch.at = v.looked else { snapshotFlow { v.all.isNotEmpty() }.collectLatest { if (it && ch.at == null) ch.show(v.all.filter { x -> x.file == null && x.zone(s.prefs.joined) == zone }.ifEmpty { v.all }) } } } }
     val low = if (side) 0f else 300f
     fun reach() { val l = groups.flatMap { it.sights }; if (l.isEmpty()) return; val p0 = (l.map { it.lat!! to it.lon!! } + listOfNotNull(from)); ch.wish = { a, b -> MapAt.fit(p0, a, b, low) } }
-    fun pick(id: String?) { ch.sel = id; if (id != null) { ch.calm(); val m = marks.firstOrNull { it.key == id } ?: return; ch.at?.let { a -> ch.wish = { x, y -> val dx = (m.px - a.x) * a.s; val dy = (m.py - a.y) * a.s; if (a.s > 420 && kotlin.math.abs(dx) < x / 2 - 50 && dy > -y / 2 + 80 && dy < y / 2 - (if (side) 130 else 190)) null else max(a.s, 900.0).let { z -> MapAt(m.px, m.py + 40 / z, z) } } } } }
+    fun pick(id: String?) { ch.sel = id; if (id != null) { ch.calm(); val m = (marks.firstOrNull { it.key == id } ?: bares.firstOrNull { it.key == id }) ?: return; ch.at?.let { a -> ch.wish = { x, y -> val dx = (m.px - a.x) * a.s; val dy = (m.py - a.y) * a.s; if (a.s > 420 && kotlin.math.abs(dx) < x / 2 - 50 && dy > -y / 2 + 80 && dy < y / 2 - (if (side) 130 else 190)) null else max(a.s, if (m.bare) a.s else 900.0).let { z -> MapAt(m.px, m.py + 40 / z, z) } } } } }
     LaunchedEffect(ch.rest, off) { if (ch.rest) { ch.flock = null; reach() } }
     Top("풍경첩", null) { turn(); Box(Modifier.heightIn(min = 44.dp).tap("추가", onClick = add).padding(start = 12.dp), Alignment.Center) { T("+ 추가", 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) } }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(7.dp)) {
         Row(Modifier.heightIn(min = 42.dp).clip(RoundedCornerShape(14.dp)).background(p.calB).tap(onClick = onZone).semantics(mergeDescendants = true) {}.padding(horizontal = 13.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { T("지역 고르기", 14.5.sp, color = p.cal, weight = FontWeight.Bold, lines = 1); Icon(Glyph.DOWN, 13.dp, p.cal) }
-        Sift.entries.forEach { Chip(it.label, !ch.rest && it == sift) { ch.calm(); ch.sel = null; onSift(it) } } }
+        Sift.entries.forEach { Chip(it.label, !ch.rest && it == sift) { ch.calm(); ch.sel = null; onSift(it) } }; Chip("그림 없는 곳도", s.prefs.bare) { ch.calm(); s.set(s.prefs.copy(bare = !s.prefs.bare)) } }
     val panel: @Composable () -> Unit = { RestPanel(s, offs, off, groups, flock, from != null, { ch.calm() }, { ch.off = it.from }, { g -> ch.flock = g.sights[0].key; ch.show(g.sights, low + if (side) 0f else 50f) }) { g ->
         val r = off ?: return@RestPanel; val zones = g.sights.map { it.zone(s.prefs.joined) }.distinct(); val t = Trip(UUID.randomUUID().toString(), "${g.name} 여행", r.from.toEpochDay(), r.to.toEpochDay(), g.sights[0].key, System.currentTimeMillis(), zones.singleOrNull()); ch.calm(); s.sheet = null; s.tab = 4; i?.newTrip(t, g.sights.spread(r.days, from)) } }
     Row(Modifier.weight(1f).fillMaxWidth().padding(bottom = 14.dp), Arrangement.spacedBy(16.dp)) {
-        if (side) Column(Modifier.width(290.dp).fillMaxHeight()) { if (ch.rest) Column(Modifier.verticalScroll(rememberScrollState())) { panel() } else Seen(v, ch, marks) { pick(it) } }
-        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(Color(SEA)).hold()) { MapFace(v, ch, shown, marks, sift, s.prefs.joined, here, from, off?.takeIf { ch.rest }?.reach, { z -> ch.show(v.all.filter { it.file == null && it.zone(s.prefs.joined) == z }) }) { pick(it) }
+        if (side) Column(Modifier.width(290.dp).fillMaxHeight()) { if (ch.rest) Column(Modifier.verticalScroll(rememberScrollState())) { panel() } else Seen(v, ch, marks, bares) { pick(it) } }
+        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(Color(SEA)).hold()) { MapFace(v, ch, shown, if (sift == Sift.ALL && !ch.rest) bares else emptyList(), marks, sift, s.prefs.joined, here, from, off?.takeIf { ch.rest }?.reach, { z -> ch.show(v.all.filter { it.file == null && it.zone(s.prefs.joined) == z }) }) { pick(it) }
             Column(Modifier.align(Alignment.TopEnd).padding(10.dp), Arrangement.spacedBy(8.dp)) { @Composable fun tile(f: @Composable () -> Unit) = Box(Modifier.shadow(3.dp, RoundedCornerShape(15.dp)).background(p.bg, RoundedCornerShape(15.dp))) { f() }
                 tile { IconTap(Glyph.PIN, "지금 있는 곳", size = 21.dp, box = 46.dp) { measure { val a = w?.exact ?: v.me; if (a != null) { ch.sel = null; ch.wish = { _, _ -> MapAt.of(a.first, a.second, max(ch.at?.s ?: 0.0, 1600.0)) } } } } }
                 fun zoom(k: Double) { ch.at?.let { a -> ch.wish = { _, _ -> a.zoomed(k, 0.0, 0.0) } } }
                 tile { Column { IconTap(Glyph.ADD, "크게", size = 21.dp, box = 46.dp) { zoom(1.9) }; IconTap(Glyph.LESS, "작게", size = 21.dp, box = 46.dp) { zoom(1 / 1.9) } } } }
-            T("지도 © OpenStreetMap 기여자, Overture Maps", 9.5.sp, Modifier.align(Alignment.BottomEnd).padding(8.dp, 3.dp), Color(0xFF4F707C), lines = 1)
+            T("지도 © OpenStreetMap 기여자, Overture Maps" + if (s.prefs.bare) " · 관광 정보 한국관광공사" else "", 9.5.sp, Modifier.align(Alignment.BottomEnd).padding(8.dp, 3.dp), Color(0xFF4F707C), lines = 1)
             Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 18.dp), Arrangement.spacedBy(8.dp)) { if (say.isNotEmpty()) T(say, 14.sp, Modifier.clip(RoundedCornerShape(12.dp)).background(p.bg).padding(12.dp, 7.dp), p.cal, FontWeight.Bold)
-                val m = ch.sel?.let { id -> marks.firstOrNull { it.key == id } }
+                val m = ch.sel?.let { id -> marks.firstOrNull { it.key == id } ?: bares.firstOrNull { it.key == id } }
                 if (ch.rest && !side) Box(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(22.dp)).background(p.bg, RoundedCornerShape(22.dp)).hold()) { Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) { panel() } }
                 else if (m != null) SightCard(s, v, f, m, from, { ch.sel = null }) { open(m.key) }
                 else if (!ch.rest) Row(Modifier.shadow(3.dp, RoundedCornerShape(15.dp)).background(p.bg, RoundedCornerShape(15.dp)).heightIn(min = 46.dp).tap { ch.sel = null; ch.rest = true }.semantics(mergeDescendants = true) {}.padding(start = 13.dp, end = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.CALENDAR, 19.dp, p.cal); T("쉬는 날에 갈 곳", 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) } } } } }
@@ -246,7 +249,7 @@ internal fun ColumnScope.MapBook(s: CalState, v: Sights, ch: Charted, sift: Sift
 @Composable
 private fun SightCard(s: CalState, v: Sights, f: kr.itda.data.Finder?, m: Spotted, from: Pair<Double, Double>?, shut: () -> Unit, open: () -> Unit) { val p = LocalPalette.current; val x = m.x; val r = v[x.key]
     Column(Modifier.widthIn(max = 430.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(22.dp)).background(p.bg, RoundedCornerShape(22.dp)).hold().padding(11.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { if (m.pic != null) SightFace(x, Modifier.size(96.dp, 62.dp).clip(RoundedCornerShape(13.dp)), !m.been) else Box(Modifier.size(96.dp, 62.dp).clip(RoundedCornerShape(13.dp)).background(p.s2), Alignment.Center) { T("그림 없음", 12.5.sp, color = p.mut, lines = 1) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { if (m.pic != null) SightFace(x, Modifier.size(96.dp, 62.dp).clip(RoundedCornerShape(13.dp)), !m.been) else Box(Modifier.size(96.dp, 62.dp).clip(RoundedCornerShape(13.dp)).background(p.s2), Alignment.Center) { T(v.kind(x) ?: "그림 없음", 13.sp, color = p.mut, lines = 1) }
             Column(Modifier.weight(1f)) { T(x.name, 17.sp, weight = FontWeight.Bold, lines = 1); T(listOfNotNull(x.area.ifEmpty { null }, x.away(from)?.let(::away)).joinToString(" · "), 13.5.sp, color = p.mut, lines = 1) }; IconTap(Glyph.CLOSE, "닫기", size = 17.dp, box = 44.dp, color = p.mut, onClick = shut) }
         Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(7.dp)) { Big("가본 곳", null, r.been) { beenTo(s, v, f, x) }; Big("가고 싶은 곳", null, r.want) { v.want(x.key) }; Big("자세히", null, false, onClick = open) } } }
 
@@ -265,14 +268,14 @@ private fun RestPanel(s: CalState, offs: List<Rest>, off: Rest?, l: List<Flock>,
 
 /** 태블릿의 왼쪽: 지도에 보이는 명소 */
 @Composable
-private fun Seen(v: Sights, ch: Charted, marks: List<Spotted>, pick: (String) -> Unit) { val p = LocalPalette.current; val by = remember(marks) { marks.associateBy { it.key } }; val l = ch.seen.mapNotNull(by::get)
+private fun Seen(v: Sights, ch: Charted, marks: List<Spotted>, bares: List<Spotted>, pick: (String) -> Unit) { val p = LocalPalette.current; val by = remember(marks, bares) { (marks + bares).associateBy { it.key } }; val l = ch.seen.mapNotNull(by::get)
     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { T("지도에 보이는 곳 ${l.size}", 14.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); T("가본 곳 ${l.count { it.counts }}", 14.sp, color = p.mut, lines = 1) }
     LazyVerticalGrid(GridCells.Fixed(2), Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(l.size, { l[it].key }) { n -> val m = l[n]
-        Column(Modifier.tap("지도에서 보기") { pick(m.key) }.semantics(mergeDescendants = true) { selected = m.key == ch.sel }) { Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(15.dp)).background(p.s2)) { if (m.pic != null) SightFace(m.x, Modifier.fillMaxSize(), !m.been) }; T(m.x.name, 14.5.sp, Modifier.padding(top = 5.dp), weight = FontWeight.SemiBold, lines = 1); T(m.x.area, 13.sp, color = p.mut, lines = 1) } } } }
+        Column(Modifier.tap("지도에서 보기") { pick(m.key) }.semantics(mergeDescendants = true) { selected = m.key == ch.sel }) { Box(Modifier.fillMaxWidth().height(90.dp).clip(RoundedCornerShape(15.dp)).background(p.s2)) { if (m.pic != null || m.x.plain) Framed(v, m.x, Modifier.fillMaxSize(), !m.been) }; T(m.x.name, 14.5.sp, Modifier.padding(top = 5.dp), weight = FontWeight.SemiBold, lines = 1); T(m.x.area, 13.sp, color = p.mut, lines = 1) } } } }
 
 /** 지도 그림과 손짓. 바탕 땅과 핀은 미리 그려 두고, 움직일 때는 옮겨 놓기만 한다 */
 @Composable
-private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, here: Pair<Double, Double>?, from: Pair<Double, Double>?, reach: Double?, zone: (String) -> Unit, pick: (String?) -> Unit) { val c = LocalContext.current; val dens = LocalDensity.current; val d = dens.density; val scope = rememberCoroutineScope(); var fly by remember { mutableStateOf<Job?>(null) }
+private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, bares: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, here: Pair<Double, Double>?, from: Pair<Double, Double>?, reach: Double?, zone: (String) -> Unit, pick: (String?) -> Unit) { val c = LocalContext.current; val dens = LocalDensity.current; val d = dens.density; val scope = rememberCoroutineScope(); var fly by remember { mutableStateOf<Job?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) { val w = maxWidth.value; val h = maxHeight.value; val tw = if (w > 500) 66f else 57f; val rest = ch.rest; val edge = if (w > 500) 190.0 else 150.0
         var land by remember { mutableStateOf<Land?>(null) }; var zones by remember { mutableStateOf<Bounds?>(null) }; LaunchedEffect(Unit) { zones = boundsOf(c); land = landOf(c) }
         val wish = ch.wish; LaunchedEffect(wish, w, h) { val go = wish ?: return@LaunchedEffect; if (w <= 0 || h <= 0) return@LaunchedEffect; val to = go(w, h)?.held(); val a = ch.at; fly?.cancel(); ch.wish = null; if (to == null) return@LaunchedEffect; if (a == null) ch.at = to else fly = scope.launch { animate(0f, 1f, animationSpec = tween(620, easing = FastOutSlowInEasing)) { k, _ -> ch.at = a.toward(to, k.toDouble()) } } }
@@ -282,16 +285,16 @@ private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, marks: List<Sp
             launch { snapshotFlow { ch.at }.conflate().collect { a -> if (a != null) ch.one { if ((ch.base as Base?)?.covers(a, w, h) != true) make(a) } } }
             launch { snapshotFlow { ch.at }.collectLatest { a -> if (a != null) { delay(90); ch.one { val b = ch.base as Base?; if (b == null || !b.covers(a, w, h) || kotlin.math.abs(a.s / b.at.s - 1) > .004) make(a) } } } } }
         // 핀과 점: 조금 움직인 동안은 그대로 두고, 이미 보이던 그림을 먼저 남긴다
-        LaunchedEffect(shown, w, h, ch.sel, ch.flock, rest, one, zones) { var first = true; suspend fun lay(a: MapAt, still: Boolean) { val was = ch.laid as Laid?; if (!first && was != null && !a.strayed(was.at, still)) return; first = false; val sel = ch.sel; val flock = ch.flock
-                val new = withContext(Dispatchers.Default) { lay(a, w, h, tw, shown, marks, sift, one, sel, flock != null, rest, edge, was, zones?.places.orEmpty()) }; ch.laid = new; if (new.fresh.isNotEmpty()) scope.launch { ch.fade = 0f; animate(0f, 1f, animationSpec = tween(170)) { k, _ -> ch.fade = k } }
+        LaunchedEffect(shown, bares, w, h, ch.sel, ch.flock, rest, one, zones) { var first = true; suspend fun lay(a: MapAt, still: Boolean) { val was = ch.laid as Laid?; if (!first && was != null && !a.strayed(was.at, still)) return; first = false; val sel = ch.sel; val flock = ch.flock
+                val new = withContext(Dispatchers.Default) { lay(a, w, h, tw, shown, marks, sift, one, sel, flock != null, rest, edge, was, zones?.places.orEmpty(), bares) }; ch.laid = new; if (new.fresh.isNotEmpty()) scope.launch { ch.fade = 0f; animate(0f, 1f, animationSpec = tween(170)) { k, _ -> ch.fade = k } }
             }
-            fun look(a: MapAt) { v.looked = a; val l = shown.filter { m -> val x = (m.px - a.x) * a.s + w / 2; val y = (m.py - a.y) * a.s + h / 2; x > 0 && x < w && y > 20 && y < h }; ch.seen = l.sortedWith(compareBy({ !it.counts }, { !it.want }, { it.order })).map { it.key } }
+            fun look(a: MapAt) { v.looked = a; val l = (if (bares.isNotEmpty() && a.s > edge) shown + bares else shown).filter { m -> val x = (m.px - a.x) * a.s + w / 2; val y = (m.py - a.y) * a.s + h / 2; x > 0 && x < w && y > 20 && y < h }; ch.seen = l.sortedWith(compareBy({ !it.counts }, { !it.want }, { it.order })).map { it.key } }
             launch { snapshotFlow { ch.at }.conflate().collect { a -> if (a != null) lay(a, false) } }
             launch { snapshotFlow { ch.at }.collectLatest { a -> if (a != null) { delay(120); lay(a, true); look(a) } } } }
         val laid = ch.laid as Laid?; LaunchedEffect(laid, d) { laid?.pins?.asReversed()?.forEach { m -> val on = m.key == ch.sel; val pw = if (on) tw * 1.22f else tw; if (bits[pinKey(m, pw, on, d)] == null) { withContext(Dispatchers.IO) { pin(c, m, pw, on, d) }; ch.beat++ } } }
         fun at(m: Double, n: Double, a: MapAt) = Offset(((m - a.x) * a.s + w / 2).toFloat(), ((n - a.y) * a.s + h / 2).toFloat())
         fun tapped(o: Offset) { val a = ch.at ?: return; val l = ch.laid as Laid? ?: return; if (l.zones.isNotEmpty()) { l.zones.minByOrNull { (at(it.px, it.py, a) - o).getDistance() }?.takeIf { (at(it.px, it.py, a) - o).getDistance() < 30 }?.let { zone(it.zone) }; return }
-            val hit = l.pins.asReversed().firstOrNull { m -> val q = at(m.px, m.py, a); val x = if (m.key == ch.sel) 1.22f else 1f; val pw = tw * x; o.x in q.x - pw / 2..q.x + pw / 2 && o.y in q.y - pw * 2 / 3 - 11..q.y + 14 } ?: (l.dots).minByOrNull { (at(it.px, it.py, a) - o).getDistance() }?.takeIf { (at(it.px, it.py, a) - o).getDistance() < 20 }; pick(hit?.key) }
+            val hit = l.pins.asReversed().firstOrNull { m -> val q = at(m.px, m.py, a); val x = if (m.key == ch.sel) 1.22f else 1f; val pw = tw * x; o.x in q.x - pw / 2..q.x + pw / 2 && o.y in q.y - pw * 2 / 3 - 11..q.y + 14 } ?: (l.dots + l.more).minByOrNull { (at(it.px, it.py, a) - o).getDistance() }?.takeIf { (at(it.px, it.py, a) - o).getDistance() < 20 }; pick(hit?.key) }
         val onTap by rememberUpdatedState(::tapped)
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = "명소 지도" }.pointerInput(w, h) { var last = 0L; var spot = Offset.Zero
             awaitEachGesture { val down = awaitFirstDown(requireUnconsumed = false); fly?.cancel(); val speed = VelocityTracker(); speed.addPosition(down.uptimeMillis, down.position); var gone = false; var two = false; var run = 0f; var end = down
@@ -311,12 +314,13 @@ private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, marks: List<Sp
                 if (rest && reach != null && from != null) { val o = at(MapAt.wide(from.second), -from.first, a) * d; val r = (reach / 111.2 * a.s * d).toFloat(); drawCircle(Color(0x142E6D53), r, o); drawCircle(Color(GREEN), r, o, style = Stroke(1.8f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7 * d, 7 * d)))) }
                 if (l == null) return@clipRect
                 if (l.zones.isNotEmpty()) { val r = if (w > 500) 27f else 21f; l.zones.forEach { z -> val o = at(z.px, z.py, a); put(bubble(z, sift, r, d), o.x - r - 8, o.y - r - 8) }; return@clipRect }
+                l.more.forEach { m -> val o = at(m.px, m.py, a); if (o.x < -10 || o.y < -10 || o.x > w + 10 || o.y > h + 10) return@forEach; put(dot(m, d), o.x - 7, o.y - 7); if (m.key in l.told || m.key == ch.sel) tag(m.x.name, o, 4f, if (m.key == ch.sel) 13f else 11f, if (m.key == ch.sel) INK else 0xFF3F6B55.toInt(), m.key == ch.sel) }
                 l.dots.forEach { m -> val o = at(m.px, m.py, a); if (o.x > -10 && o.y > -10 && o.x < w + 10 && o.y < h + 10) put(dot(m, d), o.x - 7, o.y - 7) }
                 l.pins.forEach { m -> val o = at(m.px, m.py, a); val on = m.key == ch.sel; val pw = if (on) tw * 1.22f else tw; if (o.x < -pw || o.x > w + pw || o.y < -10 || o.y > h + pw) return@forEach; val b = bits[pinKey(m, pw, on, d)]; val alpha = if (m.key in l.fresh) .15f + .85f * ch.fade else 1f
                     if (b == null) put(dot(m, d), o.x - 7, o.y - 7) else put(b, o.x - pw / 2 - 14, o.y - pw * 2 / 3 - 23, alpha); if (l.named || on) tag(m.x.name, o, 0f, if (on) 13f else 11.5f, INK, on, alpha) }
                 here?.let { (la, lo) -> val o = at(MapAt.wide(lo), -la, a) * d; drawCircle(Color(0x383F5AA0), 15 * d, o); drawCircle(Color(0xFF3F5AA0), 6.5f * d, o); drawCircle(Color.White, 6.5f * d, o, style = Stroke(2.5f * d)) } } } } }
 
-private fun lay(a: MapAt, w: Float, h: Float, tw: Float, shown: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, sel: String?, picked: Boolean, rest: Boolean, edge: Double, was: Laid?, areas: List<Area>): Laid {
+private fun lay(a: MapAt, w: Float, h: Float, tw: Float, shown: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, sel: String?, picked: Boolean, rest: Boolean, edge: Double, was: Laid?, areas: List<Area>, bares: List<Spotted>): Laid {
     if (a.s < edge && !rest) return Laid(a, marks.filter { it.x.file == null }.groupBy { it.x.zone(one) }.mapNotNull { (z, l) -> val got = l.count { it.counts }; val n = when (sift) { Sift.ALL -> l.size; Sift.BEEN -> got; Sift.WANT -> l.count { it.want } }; if (n == 0) return@mapNotNull null; val near = l.filter { it.x.lon!! < 130.5 }.ifEmpty { l }; val (dx, dy) = NUDGE[z] ?: (.0 to .0); ZoneDot(z, got, n, l.size, near.sumOf { it.px } / near.size + MapAt.wide(dx), near.sumOf { it.py } / near.size - dy) }, emptyList(), emptyList(), false, emptySet())
     val old = was?.pins.orEmpty().mapTo(HashSet()) { it.key }; val by = shown.associateBy { it.key }
     val asks = shown.mapNotNull { m -> val x = ((m.px - a.x) * a.s + w / 2).toFloat(); val y = ((m.py - a.y) * a.s + h / 2).toFloat(); if (x < -120 || x > w + 120 || y < -90 || y > h + 130) null else PinAsk(m.key, x, y, (if (m.want) -2f else 0f) + (if (m.counts) -2.5f else 0f) + m.order / 1000f - (if (m.key in old) .9f else 0f), m.pic != null, m.key == sel) }
@@ -325,4 +329,9 @@ private fun lay(a: MapAt, w: Float, h: Float, tw: Float, shown: List<Spotted>, m
     val places = areas.filter { q -> if (q.zone != a.s < 330 || q.room * a.s < (if (q.zone) 24 else 20) || one && q.zone && q.name == "광주") return@filter false
         val x = ((MapAt.wide(q.lon) - a.x) * a.s + w / 2).toFloat(); val y = ((-q.lat - a.y) * a.s + h / 2).toFloat(); val half = q.name.length * (if (q.zone) 7f else 6f); if (x < -100 || x > w + 100 || y < -60 || y > h + 60) return@filter false
         if (taken.any { x + half > it[0] && x - half < it[2] && y + 8 > it[1] && y - 8 < it[3] }) false else { taken += floatArrayOf(x - half, y - 8, x + half, y + 8); true } }
-    return Laid(a, emptyList(), pins.mapNotNull(by::get).reversed(), dots.mapNotNull(by::get), named, if (was == null) emptySet() else pins.filterTo(HashSet()) { it !in old }, places) }
+    fun sx(m: Spotted) = ((m.px - a.x) * a.s + w / 2).toFloat()
+    fun sy(m: Spotted) = ((m.py - a.y) * a.s + h / 2).toFloat()
+    // 멀리서는 점을 성기게 두고, 가까이서는 자리가 있으면 이름을 적는다
+    val near = bares.filter { sx(it) in -60f..w + 60 && sy(it) in -60f..h + 60 }; val more = thin(near, if (a.s < 420) 17f else if (a.s < 1600) 12f else 0f, { m -> (m.px * a.s).toFloat() }, { m -> (m.py * a.s).toFloat() }).let { l -> if (sel != null && l.none { it.key == sel }) l + near.filter { it.key == sel } else l }; val told = HashSet<String>()
+    if (a.s > 1600) for (m in more) { if (told.size >= 60) break; val x = sx(m); val y = sy(m); val half = m.x.name.length * 5.6f + 2; if (taken.any { x + half > it[0] && x - half < it[2] && y + 21 > it[1] && y - 6 < it[3] }) continue; taken += floatArrayOf(x - half, y - 6, x + half, y + 21); told += m.key }
+    return Laid(a, emptyList(), pins.mapNotNull(by::get).reversed(), dots.mapNotNull(by::get), named, if (was == null) emptySet() else pins.filterTo(HashSet()) { it !in old }, places, more, told) }

@@ -56,6 +56,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kr.itda.core.Scene
 import kr.itda.core.Trip
+import kr.itda.core.plain
 import kr.itda.core.zone
 import kr.itda.data.Sights
 import kr.itda.ui.Glyph
@@ -127,26 +128,28 @@ private fun IntoTrip(s: CalState, v: Sights, x: Scene) { val p = LocalPalette.cu
 internal fun beenTo(s: CalState, v: Sights, f: kr.itda.data.Finder?, x: Scene) { if (!v[x.key].been) return v.visit(x.key); val went = v.visits(x.key); val undo = v.leave(x.key); went.filter { it.count > 0 }.forEach { f?.refuse(x.key, it.day) }; if (went.isNotEmpty()) s.notice = Notice("다녀온 날 ${went.size}번을 함께 뺐어요", undo = undo) }
 
 @Composable
-internal fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> Unit, tidy: () -> Unit, tour: (String) -> Unit, edit: (String) -> Unit) { val c = LocalContext.current; val f = LocalFinder.current; val put = LocalSightPhotos.current; val went = v.visits(x.key); val p = LocalPalette.current; val r = v[x.key]; val pinned = s.prefs.hung == x.key; val own = v.own(x)
+internal fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> Unit, tidy: () -> Unit, tour: (String) -> Unit, edit: (String) -> Unit) { val c = LocalContext.current; val f = LocalFinder.current; val put = LocalSightPhotos.current; val went = v.visits(x.key); val p = LocalPalette.current; val r = v[x.key]; val pinned = s.prefs.hung == x.key; val own = v.own(x); /** 이름과 자리만 있는 곳 */ val bare = x.plain && !v.pictured(x)
     var big by remember(x.key) { mutableStateOf<Pair<List<Long>, Int>?>(null) }; val b = big; val scroll = rememberScrollState()
     if (b != null && f != null) { BackHandler { big = null }; PhotoBig(s, v, f, b.first, b.second, x.name, x) { big = null }; return }
     var hour by remember(x.key) { mutableStateOf(Hour.DAY) }; var dating by remember(x.key) { mutableStateOf<YearMonth?>(null) }; var trips by remember(x.key) { mutableStateOf(false) }; var more by remember(x.key) { mutableStateOf(false) }
     Top(x.name, back) { if (v.pictured(x)) Box(Modifier.heightIn(min = 44.dp).tap(onClick = tidy).padding(start = 10.dp), Alignment.Center) { T("그림 정리", 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) } }; Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(bottom = 20.dp)) {
-        T(x.area.ifEmpty { "자리는 적지 않았어요" } + if (r.been && went.any { it.count > 0 }) " · ${went.size}번 다녀옴 · 사진 ${went.sumOf { it.count }}장" else "", 15.sp, Modifier.padding(bottom = 10.dp), p.mut); Looks(s, v, x, hour); Segments(Hour.entries.map { it to it.label }, hour, Modifier.fillMaxWidth().padding(top = 10.dp), true) { hour = it }
-        if (!v.pictured(x)) { Spacer(Modifier.height(12.dp)); SceneryRow() }
+        T(x.area.ifEmpty { "자리는 적지 않았어요" } + (v.kind(x)?.let { " · $it" } ?: "") + if (r.been && went.any { it.count > 0 }) " · ${went.size}번 다녀옴 · 사진 ${went.sumOf { it.count }}장" else "", 15.sp, Modifier.padding(bottom = 10.dp), p.mut); if (!bare) { Looks(s, v, x, hour); Segments(Hour.entries.map { it to it.label }, hour, Modifier.fillMaxWidth().padding(top = 10.dp), true) { hour = it } }
+        if (v.lacks(x)) { Spacer(Modifier.height(12.dp)); SceneryRow() }
         Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { Big("가본 곳", null, r.been) { dating = null; beenTo(s, v, f, x) }; Big("가고 싶은 곳", null, r.want) { v.want(x.key) }
             Big("내 명소", null, own) { if (x.file != null) s.notice = Notice("직접 만든 명소예요. 더 보기에서 지울 수 있어요") else v.keep(x.key) } }
         // 한 줄 메모. 적기를 멈추면 저장한다
-        var memo by remember(x.key) { mutableStateOf(r.memo.orEmpty()) }; val last by rememberUpdatedState(memo); val keep = { if (v.all.any { it.key == x.key }) v.memo(x.key, last) }; LaunchedEffect(memo) { kotlinx.coroutines.delay(700); keep() }; DisposableEffect(x.key) { onDispose { keep() } }
+        var memo by remember(x.key) { mutableStateOf(r.memo.orEmpty()) }; val last by rememberUpdatedState(memo); val keep = { if (v.find(x.key) != null) v.memo(x.key, last) }; LaunchedEffect(memo) { kotlinx.coroutines.delay(700); keep() }; DisposableEffect(x.key) { onDispose { keep() } }
         Spacer(Modifier.height(12.dp)); Find(memo, "한 줄 메모 (주차는 뒤쪽이 편함)", slim = true) { memo = it.replace('\n', ' ').take(80) }
         T(if (went.isNotEmpty()) "다녀온 날" else if (r.been) "날짜는 적지 않았어요" else if (r.quiet) "묻지 않는 곳이에요" else "아직 안 가봤어요", 17.sp, Modifier.padding(top = 20.dp, bottom = 2.dp), weight = FontWeight.Bold)
         if (went.isNotEmpty()) Visits(s, v, f, x, went, { l, n -> big = l to n }, tour)
         val m = dating; if (!r.quiet || r.been) { if (m == null) Next(if (went.isEmpty()) "다녀온 날 적기" else "다녀온 날 더 적기", Glyph.CALENDAR) { dating = YearMonth.from(s.today) } else MonthPick(s, m, { dating = it }) { d -> if (d > s.today) s.notice = Notice("아직 오지 않은 날이에요") else { v.went(x.key, d); dating = null } } }
         Next("여행에 넣기", if (trips) Glyph.UP else Glyph.PIN) { trips = !trips }; if (trips) IntoTrip(s, v, x)
         Next(if (more) "접기" else "더 보기", if (more) Glyph.UP else Glyph.DOWN) { more = !more }
-        if (more) { Next(if (pinned) "Home에서 내리기" else "Home에 걸어 두기", Glyph.HOUSE) { s.set(s.prefs.copy(hung = if (pinned) "" else x.key)) }; if (pinned) Help("Home의 풍경만 이 그림이에요. 온도와 날씨는 보는 동네 그대로예요.")
+        if (more) { if (x.plain) { val pic = rememberPicture(v, { if (it.isNotEmpty()) s.notice = Notice(it) }) { file, line -> val undo = v.addPic(x, file, line); s.notice = Notice("내 그림을 넣었어요", undo = undo) }; if (bare) Next("내 그림 넣기", Glyph.PICTURE) { pic() } }
+            if (!bare) Next(if (pinned) "Home에서 내리기" else "Home에 걸어 두기", Glyph.HOUSE) { s.set(s.prefs.copy(hung = if (pinned) "" else x.key)) }; if (pinned) Help("Home의 풍경만 이 그림이에요. 온도와 날씨는 보는 동네 그대로예요.")
             if (f != null && put != null && !r.quiet) Next("사진 넣기", Glyph.PICTURE) { put(x) }
             if (x.lat != null && x.lon != null) Next("지도 앱으로 열기", Glyph.GO) { val at = "${x.lat},${x.lon}"; if (runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$at?q=$at(${Uri.encode(x.name)})")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure) s.notice = Notice("지도 앱을 찾지 못했어요") }
             Flip("여기는 묻지 않기", r.quiet, "늘 있는 곳에 켜세요. 왔는지 묻지 않고, 가본 곳으로 세지 않아요.") { v.quiet(x.key) }
+            if (x.plain) Help("이름과 자리는 한국관광공사의 관광 정보예요.")
             if (x.file != null) { Next("고치기", Glyph.PEN) { edit(x.key) }; Next("내 명소에서 지우기", Glyph.TRASH) { back(); val undo = v.remove(x.key); if (pinned) s.set(s.prefs.copy(hung = "")); s.notice = Notice("${x.name} 명소를 지웠어요") { undo(); if (pinned) s.set(s.prefs.copy(hung = x.key)) } } } }
     } }

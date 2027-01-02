@@ -353,7 +353,7 @@ data class ViewPrefs(
     val thumb: Thumb = Thumb.RIGHT,
     /** Home에 걸어 둔 명소. 비면 보는 동네의 풍경이다 */ val hung: String = "",
     /** 시도 고르기에서 광주와 전남을 하나로 묶는다 */ val joined: Boolean = false,
-    /** 풍경첩을 지도로 본다. 마지막에 본 쪽이 먼저 열린다 */ val charted: Boolean = false,
+    /** 풍경첩을 지도로 본다. 마지막에 본 쪽이 먼저 열린다 */ val charted: Boolean = false, /** 그림 없는 명소도 보인다 */ val bare: Boolean = false,
 ) {
 
     companion object {
@@ -368,7 +368,7 @@ data class ViewPrefs(
             x.keys().forEach { k -> if (k !in HERE) when (val v = x.get(k)) { is Boolean -> e.putBoolean(k, v); is Int -> if (k == "duty") e.putLong(k, v.toLong()) else e.putInt(k, v); is Long -> e.putLong(k, v); is String -> e.putString(k, v) } }
             check(e.commit())
         }
-        private val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb", "thumb", "charted")
+        private val HERE = setOf("homeNotes", "homeTies", "tieHints", "ieWeb", "thumb", "charted", "bare")
         fun load(c: Context): ViewPrefs = file(c).run {
             ViewPrefs(
                 Show.entries.getOrElse(getInt("show", 0)) { Show.ALL }, getInt("lines", 2), getBoolean("solid", false),
@@ -387,7 +387,7 @@ data class ViewPrefs(
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
                 getString("homeOff", "")!!.split(',').mapNotNullTo(HashSet()) { n -> HomePart.entries.firstOrNull { it.name == n } },
-                order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)), Thumb.entries.firstOrNull { it.name == getString("thumb", null) } ?: Thumb.RIGHT, getString("hung", "")!!, getBoolean("joined", false), getBoolean("charted", false),
+                order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)), Thumb.entries.firstOrNull { it.name == getString("thumb", null) } ?: Thumb.RIGHT, getString("hung", "")!!, getBoolean("joined", false), getBoolean("charted", false), getBoolean("bare", false),
             )
         }
     }
@@ -400,6 +400,6 @@ data class ViewPrefs(
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
             remove("iePanel"); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools); putString("ieKit", BoardTool.write(t.kit)) }
-        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined); putBoolean("charted", charted)
+        putString("bright", bright.name); putBoolean("large", large); putString("homeOff", homeOff.joinToString(",") { it.name }); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined); putBoolean("charted", charted); putBoolean("bare", bare)
     }.apply()
 }

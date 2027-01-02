@@ -42,6 +42,7 @@ import kr.itda.core.rezone
 import kr.itda.core.town
 import kr.itda.core.townWord
 import kr.itda.core.within
+import kr.itda.core.plain
 import kr.itda.core.zone
 import kr.itda.data.Sights
 import kr.itda.ui.Glyph
@@ -103,7 +104,7 @@ internal fun TownGrid(v: Sights, zone: String, now: String, pick: (String) -> Un
 @Composable
 internal fun ZonePick(s: CalState, v: Sights, now: String, zone: (String) -> Unit, near: () -> Unit, /** 지도에서 열었을 때의 전국 보기 */ nation: (() -> Unit)? = null, open: (Scene) -> Unit) { val p = LocalPalette.current; var q by remember { mutableStateOf("") }; val at = hereNow(); val one = s.prefs.joined
     Find(q, "명소나 지역 찾기") { q = it.take(30) }
-    if (q.isNotBlank()) { val l = remember(q, v.all) { v.all.filter { kr.itda.core.Find.hits(q, it.name, it.area, it.zone(false), v[it.key].memo.orEmpty()) }.sortedBy { !kr.itda.core.Find.hits(q, it.name) } }
+    if (q.isNotBlank()) { val l = remember(q, v.all, v.rest) { v.all.filter { kr.itda.core.Find.hits(q, it.name, it.area, it.zone(false), v[it.key].memo.orEmpty()) }.sortedBy { !kr.itda.core.Find.hits(q, it.name) } + v.rest.filter { kr.itda.core.Find.hits(q, it.scene.name) }.map { it.scene } }
         T(if (l.isEmpty()) "찾지 못했어요. 이름을 짧게 적어 보세요." else "${l.size}곳을 찾았어요" + if (l.size > 40) ". 먼저 40곳을 보여 드려요" else "", 14.sp, Modifier.padding(vertical = 8.dp), p.mut)
         l.take(40).forEach { x -> androidx.compose.runtime.key(x.key) { SightLine(v, x) { open(x) } } }; return }
     val here = (at?.let { (a, b) -> v.all.filter { it.file == null && it.lat != null }.minByOrNull { apart(a, b, it.lat!!, it.lon!!) }?.zone(one) } ?: LocalWeather.current?.spot?.name?.let { n -> v.all.firstOrNull { it.area.isNotEmpty() && it.file == null && n.startsWith(it.area) }?.zone(one) }); val lately = v.lately.map { rezone(it, one) }.firstOrNull { it != here && it != now && it != OWN && it != NEAR && it != SEEN }
@@ -112,10 +113,14 @@ internal fun ZonePick(s: CalState, v: Sights, now: String, zone: (String) -> Uni
         Column(Modifier.weight(1f).heightIn(min = 58.dp).clip(RoundedCornerShape(15.dp)).background(if (on) p.cal else p.calB).tap(onClick = go).semantics(mergeDescendants = true) { selected = on }.padding(12.dp, 8.dp)) { T(t, 14.5.sp, color = if (on) p.bg else p.cal, weight = FontWeight.Bold, lines = 1); T(d, 13.sp, color = if (on) p.bg else p.cal, lines = 1) } }; repeat(2 - r.size) { Spacer(Modifier.weight(1f)) } } } }
     ZoneGrid(s, v, now, zone) }
 
+/** 작은 그림. 그림 없는 곳은 갈래를 적는다 */
+@Composable
+internal fun Framed(v: Sights, x: Scene, modifier: Modifier, faint: Boolean) { val p = LocalPalette.current; if (v.pictured(x) || !x.plain) SightFace(x, modifier, faint) else Box(modifier.background(if (faint) p.s2 else p.calB).padding(horizontal = 5.dp), Alignment.Center) { T(v.kind(x) ?: "명소", 13.sp, color = if (faint) p.mut else p.cal, weight = FontWeight.SemiBold, lines = 1) } }
+
 /** 명소 한 줄: 작은 그림, 이름, 동네 */
 @Composable
 internal fun SightLine(v: Sights, x: Scene, end: @Composable () -> Unit = {}, label: String = "자세히", go: () -> Unit) { val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).tap(label, onClick = go).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SightFace(x, Modifier.size(80.dp, 48.dp).clip(RoundedCornerShape(11.dp)), !v[x.key].been && !v[x.key].quiet)
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).tap(label, onClick = go).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Framed(v, x, Modifier.size(80.dp, 48.dp).clip(RoundedCornerShape(11.dp)), !v[x.key].been && !v[x.key].quiet)
         Column(Modifier.weight(1f)) { T(x.name, 15.5.sp, weight = FontWeight.SemiBold, lines = 1); T(x.area.ifEmpty { "자리 없음" }, 13.5.sp, color = p.mut, lines = 1) }; end() } }
 
 /** 시도와 시군구를 여는 단추 */

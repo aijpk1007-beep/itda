@@ -147,13 +147,13 @@ internal fun Dig(i: IeumState, put: ((Outing) -> Unit)?) { val p = LocalPalette.
 
 /** 넣기의 명소: 찾아 놓거나, 다녀온 날을 눌러서 좁힌다 */
 @Composable
-internal fun ColumnScope.SightSource(i: IeumState, wide: Boolean) { val v = i.sights; val p = LocalPalette.current; if (v == null) { Say("명소를 불러오지 못했어요"); return }; var days by remember { mutableStateOf(false) }; var word by remember { mutableStateOf("") }; var most by remember { mutableStateOf(40) }
+internal fun ColumnScope.SightSource(i: IeumState, wide: Boolean) { val v = i.sights; val p = LocalPalette.current; if (v == null) { Say("명소를 불러오지 못했어요"); return }; var days by remember { mutableStateOf(false) }; var word by remember { mutableStateOf("") }; var most by remember { mutableStateOf(40) }; LaunchedEffect(Unit) { v.loadPlain() }
     Segments(listOf(false to "명소", true to "다녀온 날"), days, Modifier.fillMaxWidth().padding(vertical = 8.dp), true) { days = it }
     if (days) { Dig(i) { o -> if (i.trip != null && i.tour == Tour.PLAN) i.plan(o.places, i.planned().let { l -> l.indices.minByOrNull { l[it].size } ?: 0 }) else i.place(o.places.map { Thing.went(it.key, it.name, o.day) }) }; return }
     val one = i.s.prefs.joined; val want = "가고 싶은 곳"; val own = kr.itda.ui.home.OWN; var zoned by remember { mutableStateOf(i.trip?.let(i::regionOf) ?: want) }; val now = if (zoned == want || zoned == own) zoned else kr.itda.core.rezone(zoned, one); var open by remember { mutableStateOf(false) }
     Find(word, "명소 찾기") { word = it }; if (word.isBlank()) { kr.itda.ui.home.PickTile(if (now == want || now == own) "시도 고르기" else now, open || now != want && now != own, Modifier.fillMaxWidth()) { open = !open }; Spacer(Modifier.height(8.dp)); Chips(listOf(want to want, own to own), now) { zoned = it; most = 40; open = false } }
     if (open && word.isBlank()) { kr.itda.ui.home.ZoneGrid(i.s, v, now) { zoned = it; most = 40; open = false }; return }
-    val l = v.all.filter { x -> if (word.isNotBlank()) kr.itda.core.Find.hits(word, x.name) else if (now == want) v[x.key].want else if (now == own) v.own(x) else x.within(now) }
+    val l = v.all.filter { x -> if (word.isNotBlank()) kr.itda.core.Find.hits(word, x.name) else if (now == want) v[x.key].want else if (now == own) v.own(x) else x.within(now) } + if (word.isBlank()) emptyList() else v.rest.filter { kr.itda.core.Find.hits(word, it.scene.name) }.map { it.scene }
     if (l.isEmpty()) Say(if (word.isBlank()) "풍경첩에서 가고 싶은 곳을 고르면 여기에 나와요" else "그런 명소가 없어요"); l.take(most).forEach { x -> androidx.compose.runtime.key(x.key) { ThingRow(i, Thing.sight(x.key, x.name), wide) } }
     if (l.size > most) Next("${l.size - most}곳 더 보기", Glyph.DOWN) { most += 60 } }
 
@@ -165,7 +165,7 @@ fun ColumnScope.TripEditSheet(i: IeumState, x: Sheet.TripEdit) { val s = i.s; va
     PickRow("떠나는 날", whole(from), open == 1, { open = if (it) 1 else 0 }) { DayPick(s, from) { d -> val n = to.toEpochDay() - from.toEpochDay(); from = d; to = d.plusDays(n.coerceIn(0, 30)) } }
     PickRow("돌아오는 날", whole(to), open == 2, { open = if (it) 2 else 0 }) { DayPick(s, to) { d -> to = d.coerceIn(from, from.plusDays(30)) } }
     T("이름", 15.sp, Modifier.padding(top = 8.dp), weight = FontWeight.Bold); Find(name ?: auto, "여행 이름", slim = true) { name = it.take(30) }
-    Wide(if (had == null) "${to.toEpochDay() - from.toEpochDay() + 1}일 여행 만들기" else "저장", Glyph.OK, true, solid = true) { val t = (had ?: Trip(UUID.randomUUID().toString(), auto, 0, 0)).copy(name = name?.trim()?.ifEmpty { null } ?: auto, day = from.toEpochDay(), lastDay = to.toEpochDay(), region = region); v.set(t); s.sheet = null; s.tab = 4; i.openTrip(t, if (had == null) Tour.PLAN else i.tour.takeIf { i.trip != null }); x.sight?.let { k -> v.all.firstOrNull { it.key == k } }?.let { i.plan(listOf(it), 0) } }
+    Wide(if (had == null) "${to.toEpochDay() - from.toEpochDay() + 1}일 여행 만들기" else "저장", Glyph.OK, true, solid = true) { val t = (had ?: Trip(UUID.randomUUID().toString(), auto, 0, 0)).copy(name = name?.trim()?.ifEmpty { null } ?: auto, day = from.toEpochDay(), lastDay = to.toEpochDay(), region = region); v.set(t); s.sheet = null; s.tab = 4; i.openTrip(t, if (had == null) Tour.PLAN else i.tour.takeIf { i.trip != null }); x.sight?.let { k -> v.find(k) }?.let { i.plan(listOf(it), 0) } }
     if (had != null) { if (!sure) Next("여행 지우기", Glyph.TRASH) { sure = true } else { Help("여행판에 놓은 것이 함께 사라져요. 가본 곳과 사진, 달력의 일정은 그대로예요."); Wide("여행판까지 지우기", Glyph.TRASH, true) { s.sheet = null; i.erase(had) } } } }
 
 /** 계획한 곳에 갈 시각 */

@@ -102,7 +102,7 @@ private fun List<Long>.spread(n: Int): List<Long> = if (size <= n) this else Lis
 
 /** 판 위의 명소 카드. 계획판에서는 갈 시각과 그림, 추억판에서는 그날의 사진이 나온다 */
 @Composable
-internal fun SightCard(i: IeumState, t: Thing) { val p = LocalPalette.current; val v = i.sights; val x = v?.all?.firstOrNull { it.key == t.ref }; val went = i.went(t); val memory = t.page != 0; val missed = memory && went == null; val extra = i.extra(t); val f = i.finder
+internal fun SightCard(i: IeumState, t: Thing) { val p = LocalPalette.current; val v = i.sights; val x = v?.find(t.ref); val went = i.went(t); val memory = t.page != 0; val missed = memory && went == null; val extra = i.extra(t); val f = i.finder
     val pics = if (went != null && f != null) remember(f.seen, f.photos, f.big, t.id) { f.faces(t.ref.orEmpty(), t.page.toLong()) } else emptyList()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().weight(1f), Arrangement.spacedBy(3.dp)) { if (pics.isEmpty()) { if (x != null) SightFace(x, Modifier.fillMaxSize(), missed || !memory && v[x.key].let { !it.been && !it.quiet }) else Box(Modifier.fillMaxSize().background(p.s2), Alignment.Center) { Icon(Glyph.PIN, 26.dp, p.mut) } }
