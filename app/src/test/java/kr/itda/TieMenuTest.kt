@@ -32,7 +32,7 @@ class TieMenuTest {
     private fun open(s: CalState = Sample.state(), tab: Int = 0): CalState { c.setContent { ItdaTheme(false) { App(s) { s.now } } }; s.tab = tab; c.waitForIdle(); return s }
     private fun shot(name: String) { c.waitForIdle(); c.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png") }
     private fun tapText(t: String) { c.onNodeWithText(t).performClick(); c.waitForIdle() }
-    private fun hold(m: SemanticsMatcher) { c.onAllNodes(m).onFirst().performTouchInput { longClick() }; c.waitForIdle() }
+    private fun hold(m: SemanticsMatcher) { c.onAllNodes(m).onFirst().reach(c).performTouchInput { longClick() }; c.waitForIdle() }
     private fun strip(k: Float) { c.onNodeWithContentDescription("날짜 줄").performTouchInput { down(center); repeat(10) { moveBy(Offset(width * .045f * k, 0f)) }; up() }; c.waitForIdle() }
 
     @Test fun `날짜 줄은 한 주씩 넘어가고 고른 날이 따라간다`() {

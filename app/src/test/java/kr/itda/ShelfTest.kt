@@ -68,8 +68,8 @@ class ShelfTest {
         // 다른 기기에서 연 것이 들어오면 홈을 켜 둔 채로 바뀐다
         fun came(page: Int, at: Long) { kotlinx.coroutines.runBlocking { notes.getApplication<android.app.Application>().getSharedPreferences("pageViews", 0).edit().putLong("study.opened", at).putString("study.page", notes.pages("study", false)[page].pageId).commit() }; c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("${page + 1}쪽 쓰는 중").fetchSemanticsNodes().isNotEmpty() } }
         came(0, 50); came(1, 60)
-        c.runOnIdle { s.set(s.prefs.copy(homePhone = s.prefs.homePhone.drop(kr.itda.data.HomePart.STUDY), homeWide = s.prefs.homeWide.drop(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("2쪽 쓰는 중").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homePhone = kr.itda.data.HomeKind.MIX.lay(false), homeWide = kr.itda.data.HomeKind.MIX.lay(true))) }; settle()
-        c.onNodeWithText("2쪽 쓰는 중").performScrollTo().performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
+        c.runOnIdle { s.set(s.prefs.copy(homePhone = s.prefs.homePhone.drop(kr.itda.data.HomePart.STUDY), homeWide = s.prefs.homeWide.drop(kr.itda.data.HomePart.STUDY))) }; settle(); c.onNodeWithText("2쪽 쓰는 중").assertDoesNotExist(); c.runOnIdle { s.set(s.prefs.copy(homePhone = kr.itda.data.HomeKind.MIX.lay(false), homeWide = kr.itda.data.HomeKind.MIX.lay(true))) }; settle(); c.waitUntil(15000) { c.waitForIdle(); c.onAllNodesWithText("2쪽 쓰는 중").fetchSemanticsNodes().isNotEmpty() }
+        c.onNodeWithText("2쪽 쓰는 중").reach(c).performClick(); c.waitUntil(15000) { c.waitForIdle(); notes.editingBook }; settle(); assertEquals(2, s.tab); assertEquals(1, notes.current)
     }
     @Test fun `표지를 꾹 누르면 고르기가 시작되고 메뉴는 더보기에 있다`() {
         open(); c.onAllNodesWithText("펌프 매뉴얼").onFirst().performTouchInput { longClick() }; settle(); shot("sf-long"); c.onNodeWithText("1개 고름").assertExists(); text("더보기")

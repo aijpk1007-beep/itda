@@ -54,7 +54,7 @@ class NoteScreenTest {
 
     @Test fun `홈의 노트 쪽에서 공책을 열고 돌아온다`() {
         val s = open(); shot("n-home")
-        c.onNodeWithContentDescription("전기 공부 이어 하기").performScrollTo().performClick(); ready()
+        c.onNodeWithContentDescription("전기 공부 이어 하기").reach(c).performClick(); ready()
         assertEquals(2, s.tab); shot("n-edit")
         c.onNodeWithContentDescription("뒤로").performClick()
         c.waitUntil(10000) { c.waitForIdle(); !notes.editingBook && s.tab == 0 }
@@ -63,11 +63,11 @@ class NoteScreenTest {
     @Test fun `어두운 노트 쪽`() { open(true); shot("n-home-dark") }
     @Test fun `서재`() { val s = open(); c.runOnIdle { s.tab = 2 }; settle(); shot("n-library") }
     @Test @Config(qualifiers = "ko-rKR-w1280dp-h800dp-land-320dpi") fun `태블릿`() {
-        open(); shot("nt-home"); c.onNodeWithContentDescription("전기 공부 이어 하기").performScrollTo().performClick(); ready(); shot("nt-edit"); assertTrue(notes.editingBook)
+        open(); shot("nt-home"); c.onNodeWithContentDescription("전기 공부 이어 하기").reach(c).performClick(); ready(); shot("nt-edit"); assertTrue(notes.editingBook)
     }
 
     private fun tap(label: String) { c.onNodeWithContentDescription(label).press(); settle() }
-    private fun edit() { open(); c.onNodeWithContentDescription("전기 공부 이어 하기").performScrollTo().performClick(); ready(); settle() }
+    private fun edit() { open(); c.onNodeWithContentDescription("전기 공부 이어 하기").reach(c).performClick(); ready(); settle() }
 
     @Test fun `도구 창들`() {
         edit(); text("펜")
@@ -111,7 +111,7 @@ class NoteScreenTest {
         low("오늘에 이은 것"); c.onAllNodesWithText("전기 공부 3쪽").onLast().performClick(); ready(); settle(); assertEquals(2, notes.current)
     }
     private fun low(t: String) { c.onNodeWithText(t).performScrollTo(); c.onRoot().performTouchInput { swipe(center, androidx.compose.ui.geometry.Offset(centerX, height * .2f), 300) }; settle() }
-    private fun edit2() { c.onNodeWithContentDescription("전기 공부 이어 하기").performScrollTo().performClick(); ready(); settle() }
+    private fun edit2() { c.onNodeWithContentDescription("전기 공부 이어 하기").reach(c).performClick(); ready(); settle() }
 
     @Test fun `일정에서 연 공책은 저절로 잇지 않고 단추로 잇는다`() {
         val s = open(); s.sheet = Sheet.Card("d"); settle()
