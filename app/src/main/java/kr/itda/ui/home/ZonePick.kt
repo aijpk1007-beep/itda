@@ -115,7 +115,7 @@ internal fun ZonePick(s: CalState, v: Sights, now: String, zone: (String) -> Uni
 
 /** 작은 그림. 그림 없는 곳은 갈래를 적는다 */
 @Composable
-internal fun Framed(v: Sights, x: Scene, modifier: Modifier, faint: Boolean) { val p = LocalPalette.current; if (v.pictured(x) || !x.plain) SightFace(x, modifier, faint) else Box(modifier.background(if (faint) p.s2 else p.calB).padding(horizontal = 5.dp), Alignment.Center) { T(v.kind(x) ?: "명소", 13.sp, color = if (faint) p.mut else p.cal, weight = FontWeight.SemiBold, lines = 1) } }
+internal fun Framed(v: Sights, x: Scene, modifier: Modifier, faint: Boolean) { val p = LocalPalette.current; if (v.pictured(x) || !x.plain || mine(x) != null) SightFace(x, modifier, faint) else Box(modifier.background(if (faint) p.s2 else p.calB).padding(horizontal = 5.dp), Alignment.Center) { T(v.kind(x) ?: "명소", 13.sp, color = if (faint) p.mut else p.cal, weight = FontWeight.SemiBold, lines = 1) } }
 
 /** 명소 한 줄: 작은 그림, 이름, 동네 */
 @Composable

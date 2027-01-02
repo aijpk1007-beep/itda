@@ -99,7 +99,7 @@ internal fun TripRow(i: IeumState) { val v = i.sights ?: return; val p = LocalPa
 
 /** 이음의 여행: 여행판 목록과 풍경첩 */
 @Composable
-internal fun TripsScreen(i: IeumState, wide: Boolean) { val s = i.s; val v = i.sights; val f = i.finder; LaunchedEffect(f, v?.ready) { if (v != null && v.ready) f?.peek(v.all) }; var digging by remember { mutableStateOf(false) }
+internal fun TripsScreen(i: IeumState, wide: Boolean) { val s = i.s; val v = i.sights; val f = i.finder; LaunchedEffect(f, v?.ready) { if (v != null && v.ready) f?.peek(v.all, v) }; var digging by remember { mutableStateOf(false) }
     val head: @Composable () -> Unit = { Segments(listOf(false to "여행판", true to "풍경첩"), i.album, Modifier.fillMaxWidth().padding(bottom = 12.dp), true) { i.album = it } }
     BackHandler { if (digging && !i.album) digging = false else i.going = false }
     Box(Modifier.fillMaxSize(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 1100.dp).fillMaxSize().padding(horizontal = if (wide) 24.dp else 16.dp)) {
@@ -123,7 +123,7 @@ private fun Trips(i: IeumState, dig: () -> Unit) { val v = i.sights ?: return; v
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Dig(i: IeumState, put: ((Outing) -> Unit)?) { val p = LocalPalette.current; val s = i.s; val v = i.sights ?: return; val f = i.finder; var h by remember { mutableStateOf(Hint()) }; var at by remember { mutableStateOf<Long?>(null) }; var most by remember(h) { mutableStateOf(20) }
-    LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
+    LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all, v) }
     val all = remember(v.went, f?.photos) { outings(v.went, f?.shots().orEmpty()) }
     val kinds: (LocalDate) -> Set<Kind> = { d -> buildSet { val w = s.work(d); if (w != null) add(if (w.works) Kind.WORK else Kind.OFF); if (s.on(d).any { !it.holiday }) add(Kind.PLAN) } }
     val l = remember(all, h, s.events) { narrow(all, h, s.today, { f?.far(it) ?: true }, kinds) }; val one = l.indexOfFirst { it.day == at }

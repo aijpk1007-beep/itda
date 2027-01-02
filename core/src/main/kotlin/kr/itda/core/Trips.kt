@@ -32,7 +32,7 @@ fun List<Scene>.photoAt(lat: Double, lon: Double): Pair<Scene, Scene?>? = around
 fun List<Scene>.around(lat: Double, lon: Double, far: Double = 1.0): List<Pair<Scene, Double>> = filter { it.lat != null && it.name.isNotEmpty() }.map { it to it.off(lat, lon) }.filter { (s, d) -> d <= s.close * far }.sortedWith(compareBy({ it.second }, { apart(lat, lon, it.first.lat!!, it.first.lon!!) }))
 
 /** 명소가 정해진 사진 하나. [rival]이 있으면 그 명소일 수도 있다 */
-data class Seen(val id: Long, val sight: String, val day: Long, val minute: Int, val rival: String? = null) { val pair: Set<String> get() = setOfNotNull(sight, rival) }
+data class Seen(val id: Long, val sight: String, val day: Long, val minute: Int, val rival: String? = null, /** 그림 없는 곳까지의 거리(m) */ val off: Int? = null) { val pair: Set<String> get() = setOfNotNull(sight, rival) }
 
 /**
  * 어느 쪽인지 모르는 사진을 정한다. 그날 분명히 둘 가운데 한 곳에만 있었으면 그곳이고, 두 곳 다 갔으면 앞뒤 30분 안에 분명히 있던 곳이다. 그래도 모르면 고른 곳([picked]), 고르지 않았으면 더 가까운 곳이다.

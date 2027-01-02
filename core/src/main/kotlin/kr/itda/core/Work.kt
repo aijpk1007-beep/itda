@@ -239,6 +239,18 @@ data class WorkBook(val plans: List<WorkPlan> = emptyList(), val turn: DutyTurn?
         return Duty(at.shift, rest.last().end, rest.filter { !it.off }.sumOf { it.end - maxOf(it.start, now) }, at.start < 0 || all.any { it.shift == at.shift && it.start < 0 && at.start < at.shift.end - DAY_MINUTES })
     }
 
+    /** Home의 근무 칸에 보일 지금. 근무 중, 근무 전, 끝남, 쉬는 날 */
+    fun face(day: LocalDate, now: Int): WorkFace {
+        val all = window(day).filter { it.record?.whole != true }; val next = (1L..40).firstNotNullOfOrNull { n -> val d = day.plusDays(n); on(d).shifts.firstOrNull { it.works }?.let { d to it } }
+        fun face(state: WorkState, z: ShiftSpan, go: Int, end: Int, back: Boolean = false): WorkFace { val move = if (z.start >= z.shift.start && z.start >= 0) 0 else -DAY_MINUTES; return WorkFace(state, z.shift.short(), day, if (move < 0) day.minusDays(1) else day, now, minOf(z.shift.start + move, go), maxOf(z.shift.end + move, end), go, end, back, next) }
+        nowOn(day, now)?.let { duty -> val at = all.first { !it.off && now in it.start until it.end }; val from = at.end - (at.shift.end - at.shift.start); var chain = listOf(at)
+            while (true) { val b = all.firstOrNull { it.end == chain.first().start && it.shift == at.shift && it.start >= from } ?: break; chain = listOf(b) + chain }
+            val first = chain.dropWhile { it.off }.first(); return face(WorkState.ON, first, first.start, duty.end) }
+        all.filter { !it.off && it.start in now + 1 until DAY_MINUTES }.minByOrNull { it.start }?.let { z -> val end = all.filter { !it.off && it.shift == z.shift && it.start >= z.start && it.start < DAY_MINUTES }.maxOf { it.end }; return face(WorkState.SOON, z, z.start, end, all.any { !it.off && it.shift == z.shift && it.end in 1..now && it.start >= 0 }) }
+        all.filter { !it.off && it.start >= 0 && it.end <= now }.maxByOrNull { it.end }?.let { z -> return face(WorkState.DONE, z, all.filter { !it.off && it.start >= 0 && it.shift == z.shift }.minOf { it.start }, z.end) }
+        val w = on(day); return WorkFace(WorkState.OFF, if (w.away != null) w.text.substringBefore(" · ").substringAfter("→ ") else w.main?.short() ?: w.text, day, day, now, next = next)
+    }
+
     /** 넣으려는 기록이 있을 수 없거나 겹치면 그 까닭. 막지 않고 알려만 준다 */
     fun problem(r: WorkRecord): String? {
         val rest = copy(records = records.filter { it.id != r.id }); val now = rest.on(r.day)
@@ -276,6 +288,22 @@ fun threeTwo(anchor: LocalDate) = WorkPlan(ALWAYS, WorkForm.THREE_TWO, anchor = 
 data class ShiftSpan(val shift: Shift, val start: Int, val end: Int, val record: WorkRecord? = null) {
     /** 휴가로 비는 시간 */
     val off: Boolean get() = record?.kind == RecordKind.LEAVE
+}
+enum class WorkState { ON, SOON, DONE, OFF }
+/** '주간근무'를 '주간'으로 */
+fun Shift.short(): String = title.removeSuffix("근무").trim().ifEmpty { title }
+/** Home의 근무 칸. 시각은 모두 [day]의 0시부터 센다. [start]와 [stop]은 근무표의 시각이고 [go]와 [end]는 휴가와 초과근무를 셈한 진짜 출퇴근이다. [from]은 근무를 시작한 날, [back]이면 휴가를 쓰고 다시 나간다 */
+data class WorkFace(val state: WorkState, val name: String, val day: LocalDate, val from: LocalDate, val now: Int, val start: Int = 0, val stop: Int = 0, val go: Int = 0, val end: Int = 0, val back: Boolean = false, val next: Pair<LocalDate, Shift>? = null) {
+    val timed: Boolean get() = state != WorkState.OFF
+    /** 출근부터 퇴근까지 가운데 지나온 몫 */
+    val fill: Float get() = when (state) { WorkState.ON -> ((now - go) / (end - go).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f); WorkState.DONE -> 1f; else -> 0f }
+    /** 남은 시간이 반으로 줄 때마다 한 칸씩 오른다. 0, 반, 4분의 3, 8분의 7 */
+    val tone: Int get() = fill.let { if (it >= .875f) 3 else if (it >= .75f) 2 else if (it >= .5f) 1 else 0 }
+    /** '내일 야간' */
+    val coming: String get() = next?.let { (d, s) -> when (val n = ChronoUnit.DAYS.between(day, d)) { 1L -> "내일"; 2L -> "모레"; else -> "${n}일 뒤" } + " " + s.short() }.orEmpty()
+    val title: String get() = if (state == WorkState.DONE) "$name 끝" else name
+    /** 이름 옆의 말. 열 시간이 넘게 남으면 분은 뺀다 */
+    val word: String get() = when (state) { WorkState.ON -> (end - now).let { if (it >= 600) "${it / 60}시간" else duration(it) } + " 남음"; WorkState.SOON -> if (go - now <= 60) "${if (back) "근무" else "출근"} ${go - now}분 전" else clock(go) + if (back) " 다시 근무" else " 출근"; else -> coming }
 }
 data class DutyMark(val at: Int, val text: String)
 /** 지금의 근무. [end]는 오늘 0시부터 센 끝, [left]는 휴가를 뺀 남은 시간, [carried]면 어제 시작했다 */

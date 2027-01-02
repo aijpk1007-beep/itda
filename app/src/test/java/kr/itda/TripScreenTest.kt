@@ -45,6 +45,7 @@ import kr.itda.ui.ieum.openTrip
 import kr.itda.ui.ieum.plan
 import kr.itda.ui.ieum.planned
 import kr.itda.core.Memo
+import kr.itda.core.plain
 import kr.itda.core.Trip
 import kr.itda.data.Finder
 import kr.itda.data.SightRow
@@ -127,6 +128,25 @@ class TripScreenTest {
         // 새로 연 앱은 적어 둔 것을 읽고 새 사진만 본다. 끈 곳은 다시 권하지 않는다
         finder(); roll.read.clear(); roll.put(of("j_seongsan"), d(12, 1, 9), 5); f.peek(v.all); wait { f.photos.isNotEmpty() && roll.read.isNotEmpty() && f.seen.any { it.day == d(12, 1, 1).toLocalDate().toEpochDay() } }; still(); assertEquals(5, roll.read.size); assertEquals(listOf("j_seongsan"), f.guess(v, true).map { it.sight }); assertEquals(1, f.covers.size); assertTrue(f.guess(v).any { it.sight == "j_jusang" && !f.first(it) }) }
     private fun SightRow.sight() = id
+    /** 그림 있는 명소에서도, 서로에게서도 먼 그림 없는 곳들 */
+    private fun lone(n: Int, area: String): List<kr.itda.core.Scene> { runBlocking { v.loadPlain() }; val l = v.plain.values.map { it.scene }.filter { it.area.startsWith(area) }; return l.filter { x -> with(kr.itda.core.BareMap(l.filter { it.key != x.key })) { near(x.lat!!, x.lon!!) == null } && v.all.none { kr.itda.core.apart(x.lat!!, x.lon!!, it.lat ?: 0.0, it.lon ?: 0.0) < 3.5 } }.take(n) }
+    private fun kr.itda.core.Scene.by(m: Int) = lat!! + m / 111200.0 to lon!!
+    @Test fun `그림 없는 곳은 가까이서 찍은 것만 찾고 고른 곳만 적는다`() { fresh(); life(); val (a, b, x) = lone(3, "제주"); val (o) = lone(1, "부산"); assertTrue(setOf(a, b, x).all { it.plain })
+        roll.put(a.by(20), d(10, 9, 11), 12); roll.put(b.by(90), d(10, 10, 13), 4); roll.put(x.by(200), d(10, 10, 15), 5); for (i in 0 until 12) roll.put(o.by(30), LocalDate.of(2026, 1, 9).plusDays(i * 12L).atTime(18, 0), 2)
+        // 그림 있는 명소 둘레에서 찍은 사진은 그대로 그 명소의 것이다
+        val near = v.plain.values.map { it.scene }.first { p -> v.all.any { it.key == "haeundae" && it.shape!!.within(p.lat!!, p.lon!!) } || v.all.any { it.shape?.within(p.lat!!, p.lon!!) == true } }; roll.put(near.by(0), d(6, 6, 12), 3)
+        val s = open(); val was = v.all.size; s.sheet = Sheet.Album(find = true); still(); hit("찾기 시작"); wait { f.busy == null && f.began }; still(); wait { f.guessPlain(v).isNotEmpty() }; still()
+        val g = f.guessPlain(v).associateBy { it.guess.sight }; assertEquals(setOf(a.key, b.key, o.key), g.keys); assertEquals(listOf(12, 20), g.getValue(a.key).let { listOf(it.guess.photos, it.near) }); assertEquals(90, g.getValue(b.key).near); assertTrue(f.seen.none { it.sight == near.key }); assertEquals("아무것도 적지 않았다", was, v.all.size); assertTrue(f.guess(v).none { it.sight.startsWith("t_") })
+        val t = File(c.activity.noBackupFilesDir, "found.txt").readText(); assertFalse(t, "${a.by(20).first}".take(7) in t); say("관광 명소 2곳 · 사진 16장").assertExists(); shot("pf-shut"); hit("그림 없는 곳에서도 찾았어요"); Thread.sleep(300); still(); shot("pf-open"); say("10월 9일 · 20m 거리에서").assertExists(); val on = f.guess(v).count { f.first(it) }; say("${on}곳 채우기").assertExists()
+        hit(a.name); say("2곳 가운데 1곳을 골랐어요").assertExists(); say("${on + 1}곳 채우기").assertExists(); hit("자주 가는 곳이라 뺐어요 1곳"); still(); say("달 동안 12번").assertExists(); hit("넣기"); say("${on + 2}곳 채우기").assertExists(); shot("pf-often"); hit("빼기")
+        c.onNode(androidx.compose.ui.test.hasContentDescription("${b.name} 사진 4장")).performScrollTo().performClick(); still(); shot("pf-big"); back(); say("2곳 가운데 1곳을 골랐어요").assertExists(); hit("${on + 1}곳 채우기"); c.waitForIdle(); say(a.name).performScrollTo(); shot("pf-done"); say("내 사진이 그림이 돼요").assertExists()
+        assertTrue(v[a.key].been); assertFalse(v[b.key].been); assertTrue(v.all.any { it.key == a.key }); assertEquals(listOf(12), v.visits(a.key).map { it.count }); assertFalse("다시 읽지 않는다", f.stale(v.all)); val read = roll.read.size; f.peek(v.all, v); Thread.sleep(300); still(); assertEquals(read, roll.read.size)
+        assertEquals("고르지 않은 곳은 다음에 또 보인다", setOf(b.key, o.key), f.guessPlain(v).mapTo(HashSet()) { it.guess.sight }); c.runOnIdle { s.notice!!.undo!!() }; assertFalse(v[a.key].been); assertEquals(3, f.guessPlain(v).size); f.fill(v, f.guessPlain(v).map { it.guess }, setOf(a.key)); s.sheet = Sheet.Album(); still(); hit("가본 곳"); still(); shot("pf-book")
+        // 다시 켜도 거리와 함께 남아 있다
+        finder(); f.peek(v.all, v); wait { f.photos.isNotEmpty() }; still(); assertEquals(90, f.guessPlain(v).first { it.guess.sight == b.key }.near); assertEquals(read, roll.read.size) }
+    @Test fun `가까운 두 곳이면 묻고 여행 사진에는 고르지 않은 곳을 넣지 않는다`() { fresh(); life(); runBlocking { v.loadPlain() }; val l = v.plain.values.map { it.scene }.filter { it.area.startsWith("제주") }; val (a, b) = l.firstNotNullOf { x -> l.firstOrNull { y -> y.key > x.key && kr.itda.core.apart(x.lat!!, x.lon!!, y.lat!!, y.lon!!) in .02.. .03 }?.let { y -> x to y }?.takeIf { v.all.none { kr.itda.core.apart(x.lat!!, x.lon!!, it.lat ?: 0.0, it.lon ?: 0.0) < 3.5 } } }
+        roll.put(a.by(0), d(10, 9, 11), 3); val s = open(); f.search(v.all, v) { }; wait { f.busy == null && f.began }; still(); val k = f.asks(v).keys.single { p -> p.all { it.startsWith("t_") } }; assertTrue(a.key in k); f.fill(v, f.guess(v), setOf("j_seongsan", "j_udo", "j_hyeopjae")); assertEquals("보지 않은 물음은 그대로 둔다", 3, f.seen.count { it.rival != null && a.key in it.pair })
+        assertTrue(runBlocking { f.pics(v, v.trips.single()) }.none { it.sight?.startsWith("t_") == true }); f.picked = f.picked + (k to (k - a.key).first()); assertEquals((k - a.key).first(), f.guessPlain(v).single().guess.sight); s.sheet = Sheet.Album(find = true); still(); hit("새 사진만 찾기"); wait { f.busy == null }; still(); hit("그림 없는 곳에서도 찾았어요"); Thread.sleep(300); still(); say("여기는 어디였나요?").assertExists(); shot("pf-ask") }
     @Test fun `자리를 고치면 다시 찾고 틀린 것을 뺀다`() { fresh(); life(); roll.put(null, d(11, 1, 15, 10), 2); val s = open(); f.search(v.all) { }; wait { f.busy == null && f.began }; still(); assertFalse(f.stale(v.all)); assertEquals("앞뒤 사진으로 정한 두 장", 16, f.seen.count { it.sight == "b_bulguk" })
         // 전에는 자리가 틀려서 불국사 사진을 다른 곳에 적었다
         val key = "u_whale"; val temple = v.all.first { it.key == "b_bulguk" }; val old = v.all.map { if (it.key == "b_bulguk") it.copy(lat = 36.5, lon = 127.2, shape = null) else if (it.key == key) it.copy(lat = temple.lat, lon = temple.lon, shape = null) else it }

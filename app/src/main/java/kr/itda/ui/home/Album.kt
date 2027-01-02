@@ -117,10 +117,13 @@ val LocalFinder = staticCompositionLocalOf<kr.itda.data.Finder?> { null }
 val LocalSightPhotos = androidx.compose.runtime.compositionLocalOf<((Scene) -> Unit)?> { null }
 
 private val faces = object : LruCache<String, ImageBitmap>(24 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 / 1024 }
+/** 그림 없는 곳에 다녀왔으면 거기서 찍은 내 사진이 그림이 된다. 사진이 이 기기에 있을 때만이다 */
+@Composable
+internal fun mine(x: Scene): kr.ocrnote.ui.photo.ShelfPhoto? { if (!x.plain || x.file != null) return null; val v = LocalSights.current ?: return null; return LocalFinder.current?.front(x.key)?.takeIf { v[x.key].been && !v.pictured(x) } }
 /** 명소의 낮 그림. 목록에는 작게 읽어 둔 것을 쓴다 */
 @Composable
-internal fun SightFace(sight: Scene, modifier: Modifier, faint: Boolean = false, /** 대표 그림이 아니라 이 그림 */ just: Boolean = false) { val x = if (just) sight else LocalSights.current?.front(sight) ?: sight; val c = LocalContext.current; val key = x.file ?: "${x.key} ${Scenery.turn}"
-    val b by produceState(faces[key], key) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inSampleSize = 2 }
+internal fun SightFace(sight: Scene, modifier: Modifier, faint: Boolean = false, /** 대표 그림이 아니라 이 그림 */ just: Boolean = false) { val x = if (just) sight else LocalSights.current?.front(sight) ?: sight; val c = LocalContext.current; val own = mine(x); val f = LocalFinder.current; val key = own?.let { "my ${it.id}" } ?: x.file ?: "${x.key} ${Scenery.turn}"
+    val b by produceState(faces[key], key) { if (value == null) value = if (own != null) f?.shelf?.full(own, 720)?.asImageBitmap() else withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inSampleSize = 2 }
         (if (x.file != null) BitmapFactory.decodeFile(kr.itda.data.sightPic(c, x.file!!).path, o) else Scenery.open(c, "${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) })!!.asImageBitmap() }.getOrNull() }?.also { faces.put(key, it) } }
     // 주인공은 오른쪽에 있다. 가본 곳이 되면 색이 천천히 돌아온다
     val full by androidx.compose.animation.core.animateFloatAsState(if (faint) 0f else 1f, androidx.compose.animation.core.tween(800), label = "color")
@@ -177,7 +180,7 @@ fun ColumnScope.Album(s: CalState, x: Sheet.Album, inn: Boolean = false, head: @
     val turner: @Composable () -> Unit = { Segments(listOf(false to "목록", true to "지도"), map, Modifier.width(132.dp), true) { turn(it) } }
     fun go(z: String) { if (z != zone) v.lately = (listOf(zone) + v.lately).filter { it != z }.distinct().take(5); tab = z; town = ""; sift = Sift.ALL; at = null; step = Step.BOOK; if (map) aim(z) }
     fun nearby() = measure { near = false; go(NEAR) }
-    LaunchedEffect(Unit) { v.loadPlain() }; LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all) }
+    LaunchedEffect(Unit) { v.loadPlain() }; LaunchedEffect(f, v.ready) { if (v.ready) f?.peek(v.all, v) }
     LaunchedEffect(zone, town, sift) { scroll.scrollTo(0) }
     // 방금 채운 곳은 잠깐 흐리게 두었다가 하나씩 색이 돌아온다
     LaunchedEffect(pale) { if (pale.isNotEmpty()) { kotlinx.coroutines.delay(if (pale.size > 12) 60 else 220); pale = pale.drop(1) } }

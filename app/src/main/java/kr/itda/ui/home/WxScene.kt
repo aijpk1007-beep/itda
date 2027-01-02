@@ -145,7 +145,7 @@ internal fun bake(c: Context, s: Scene, h0: Heavens, v0: Veil, w: Int, h: Int, z
         val k = n.saveLayer(full, p); p.xfermode = null; n.drawBitmap(shot.land, null, frame, p); n.restoreToCount(k) } else null
     if (soft) { // 종이에 스민다: 오른쪽 아래에서 왼쪽 위로 비스듬히 옅어지고, 맨 아래는 짧게
         val stops = FloatArray(13) { it / 12f }; p.color = -1; p.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-        p.shader = RadialGradient(0f, 0f, 1f, IntArray(13) { fade(-1, SOFT * melt(stops[it])) }, stops, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(RX * high, ry(rise / high) * high); postTranslate(frame.right, top + RY * high) }) }; g.drawRect(full, p)
+        p.shader = RadialGradient(0f, 0f, 1f, IntArray(13) { fade(-1, SOFT * melt(stops[it], rise / high)) }, stops, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(RX * high, ry(rise / high) * high); postTranslate(frame.right, top + RY * high) }) }; g.drawRect(full, p)
         p.shader = LinearGradient(0f, top, 0f, top + high, intArrayOf(-1, -1, fade(-1, .6f), 0), floatArrayOf(0f, .72f, .87f, 1f), Shader.TileMode.CLAMP); g.drawRect(full, p); p.shader = null; p.xfermode = null }
     // 해와 달은 산과 건물 뒤에 있다
     val way = shot.way(s.line)
@@ -176,9 +176,10 @@ private fun moon(g: Canvas, p: Paint, o: Offset, r: Float, phase: Double, a: Flo
 
 /** 종이에 스미는 꼴: 오른쪽 아래에 가운데를 둔 타원. 가로와 세로는 그림 높이로 센다 */
 private const val RX = 2.89f; private const val RY = .63f; private const val SOFT = .95f
-private fun ry(rise: Float) = RY + rise
-private fun melt(d: Float): Float { val k = ((1 - d) / .66f).coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
-private fun edge(x: Float, y: Float, rise: Float) = melt(kotlin.math.hypot((1 - x) * 3 / RX, (y - RY) / ry(rise))) * (1 - ((y - .74f) / .26f).coerceIn(0f, 1f))
+/** 휴대폰 Home([rise]가 있을 때)에서는 위로 덜 번지고 왼쪽은 근무 칸 뒤까지 은은하게 닿는다 */
+private fun ry(rise: Float) = (RY + rise) * if (rise > 0) .82f else 1f
+private fun melt(d: Float, rise: Float): Float { val k = ((1 - d) / if (rise > 0) .6f else .66f).coerceIn(0f, 1f); return k * k * (3 - 2 * k) }
+private fun edge(x: Float, y: Float, rise: Float) = melt(kotlin.math.hypot((1 - x) * 3 / RX, (y - RY) / ry(rise)), rise) * (1 - ((y - .74f) / .26f).coerceIn(0f, 1f))
 /** 이미 그린 그림 위에만 얹는다. 종이로 스미는 곳에서는 함께 옅어진다 */
 private val TOP = BlendMode.SrcAtop
 private fun part(v: Float, m: Float) = ((v % m) + m) % m

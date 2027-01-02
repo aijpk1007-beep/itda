@@ -167,7 +167,7 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
         HomePart.WANT -> Wants(s, big, side)
         HomePart.MAP -> LittleMap(s, big, side)
         HomePart.LINK -> kr.itda.ui.ieum.HomeLinks(s, side, roomy) } }
-    val low = HEAD - DROP - SCENE; val rise = 32.dp + low; @Composable fun scene(m: Modifier) { if (wx?.scene != null) HomeScene(wx, SCENE, m.offset(room - SCENE * 3, low - rise), rise) }
+    val low = HEAD - DROP - SCENE; val rise = 32.dp + low; @Composable fun scene(m: Modifier) { if (wx?.scene != null) HomeScene(wx, SCENE, /* 자리를 먼저 옮긴다. 나중에 옮기면 흐려질 때 옮기기 전의 네모로 잘린다 */ Modifier.offset(room - SCENE * 3, low - rise).then(m), rise) }
     if (s.homeEdit) { HomeEdit(s, tab, land, { i -> if (tab && i == 1) card(if (land) 24.dp else 18.dp) else { if (!tab && s.home == s.today) scene(Modifier); day() } }) { x, big, i -> part(x, big, land && i == 1, 0.dp) }; return@BoxWithConstraints }
     // 휴대폰의 풍경은 맨 아래에 깐다. 하늘이 메인탭 줄까지 번지고, 쪽을 올리면 따라 올라가며 사라진다
     if (!tab && s.home == s.today) scene(Modifier.graphicsLayer { translationY = -s.homeScroll.value.toFloat(); alpha = (1 - s.homeScroll.value / SCENE.toPx()).coerceIn(0f, 1f) })
@@ -304,15 +304,15 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
     // 큰 날짜의 오른쪽은 어디를 눌러도 날씨. 근무와 이름표처럼 따로 누르는 것은 이 위에 놓인다
     if (wx?.scene != null) Box(Modifier.align(Alignment.TopEnd).size(room - 97.dp, if (tall) HEAD else SCENE).tap("날씨 자세히") { s.sheet = Sheet.Weather })
     // 근무의 밑선을 풍경의 밑선에 맞춘다. 한 줄이면 남는 높이를 위와 사이에 나누고, 두 줄이면 그만큼 좁힌다
-    val foot = tall && s.book.used
+    val foot = tall && s.book.used; var two by remember { mutableStateOf(false) }; val big by androidx.compose.animation.core.animateFloatAsState(if (!s.book.used) 64f else if (two) 59f else 68f, tween(260), label = "date"); val small = (big / 4).sp
     Column(Modifier.fillMaxWidth().height(if (tall) HEAD else if (s.book.used) 106.dp else 72.dp).padding(start = 18.dp, end = 18.dp, top = if (tall && !foot) 12.dp else 0.dp, bottom = if (foot) DROP + 1.dp else 0.dp), if (foot) Arrangement.Top else Arrangement.SpaceEvenly) {
         if (foot) Spacer(Modifier.weight(.6f))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("${d.dayOfMonth}", 64.sp, Modifier.height(56.dp).wrapContentHeight(unbounded = true).graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, tight = true)
-            Column(Modifier.padding(start = 10.dp), Arrangement.spacedBy(5.dp)) { OnScene("${d.monthValue}월", 16.sp, color = p.mut); OnScene("${nameOf(d)}요일", 16.sp, color = p.mut) }
+            T("${d.dayOfMonth}", big.sp, Modifier.height(56.dp).wrapContentHeight(unbounded = true).graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, tight = true)
+            Column(Modifier.padding(start = 10.dp), Arrangement.spacedBy(5.dp)) { OnScene("${d.monthValue}월", small, color = p.mut); OnScene("${nameOf(d)}요일", small, color = p.mut) }
             if (!s.book.used && d != s.today) Today(s, Modifier.padding(start = 14.dp)) }
         if (foot) Spacer(Modifier.weight(.4f))
-        if (s.book.used) Row(verticalAlignment = Alignment.CenterVertically) { HomeWork(s, d, Modifier.weight(1f, false).widthIn(max = if (wx?.scene != null) room * .66f else 999.dp)); if (d != s.today) Today(s, Modifier.padding(start = 12.dp)) }
+        if (s.book.used) Row(verticalAlignment = Alignment.CenterVertically) { WorkPill(s, d, Modifier) { two = it }; if (d != s.today) Today(s, Modifier.padding(start = 12.dp)) }
     }
     if (wx != null) SkyLine(s, wx, Modifier.align(Alignment.TopEnd).widthIn(max = room - 18.dp))
     }
@@ -324,16 +324,6 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
 
 @Composable
 private fun Today(s: CalState, modifier: Modifier) = Box(modifier.heightIn(min = 34.dp).tap { s.select(s.today) }, Alignment.Center) { T("오늘로", 13.sp, color = LocalPalette.current.home, weight = FontWeight.Bold, lines = 1) }
-
-/** 날짜 아래의 짧은 근무. 반투명한 알약에 적고, 길면 두 줄까지 간다. 누르면 근무를 적는 창 */
-@Composable
-private fun HomeWork(s: CalState, d: LocalDate, modifier: Modifier) { val p = LocalPalette.current; val w = s.work(d) ?: return; val on = s.duty?.takeIf { d == s.today && it.carried }
-    val (name, time) = on?.let { it.shift.title + " 중" to "${clock(it.end)}까지" } ?: kr.itda.ui.cal.workShort(w).let { if (it.first.isEmpty()) "근무 적기" to it.second else it }
-    Row(modifier.offset(x = (-4).dp).heightIn(min = 32.dp).clip(RoundedCornerShape(17.dp)).background(p.s2.copy(alpha = .8f)).tap("근무 적기") { s.sheet = Sheet.Work(if (on != null) d.minusDays(1) else d) }.semantics(mergeDescendants = true) {}.padding(start = 13.dp, end = 9.dp, top = 5.dp, bottom = 5.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        // 이름이 길어 시각이 들어갈 자리가 없으면 시각을 아랫줄로 내린다
-        if (time.isEmpty()) T(name, 13.5.sp, Modifier.weight(1f, false), weight = FontWeight.SemiBold, lines = 2, height = 1.28.em)
-        else @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class) androidx.compose.foundation.layout.FlowRow(Modifier.weight(1f, false), Arrangement.spacedBy(6.dp)) { T(name, 13.5.sp, Modifier.alignByBaseline(), weight = FontWeight.SemiBold, lines = 1, height = 1.28.em); T(time, 13.5.sp, Modifier.alignByBaseline(), color = p.mut, lines = 1, height = 1.28.em) }
-        Icon(Glyph.RIGHT, 12.dp, p.mut) } }
 
 /** 날짜 줄의 한 쪽은 월요일부터 한 주다 */
 internal fun weekPage(d: LocalDate) = ((d.toEpochDay() + 3) / 7).toInt()

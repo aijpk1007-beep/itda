@@ -125,7 +125,7 @@ private fun hues(x: SoonItem): Hues { val p = LocalPalette.current; val c = x.ki
 /** Home의 `곧`: 가까운 일을 한 장에서 넘겨 본다. 카드는 그대로이고 안의 내용만 바뀐다 */
 @Composable
 internal fun SoonCard(s: CalState, review: Int, town: Scene?, modifier: Modifier = Modifier, study: () -> Unit) { val c = LocalContext.current; val p = LocalPalette.current; val v = LocalSights.current; val i = LocalIeum.current; val store = remember { PastStore(c, s.today) }; var past by remember { mutableStateOf(false) }; val calm = reducedMotion(); var spot by remember { mutableStateOf(Rect.Zero) }
-    val trips = v?.trips.orEmpty(); val all = remember(s.events, s.book, s.todos, review, trips, s.now, s.prefs.tints) { Soon.next(s.events, s.book, s.todos, review, trips, s.today, s.minute, s.prefs.tints) }
+    val trips = v?.trips.orEmpty(); val all = remember(s.events, s.book, s.todos, review, trips, s.now, s.prefs.tints) { Soon.next(s.events, s.book, s.todos, review, trips, s.today, s.minute, s.prefs.tints, shifts = false) }
     fun go(k: SoonKind, ref: String, day: LocalDate) { when { k == SoonKind.PLAN -> s.showEvent(ref); k == SoonKind.DUTY -> s.sheet = Sheet.Work(day); k == SoonKind.TRIP -> v?.trips?.firstOrNull { it.id == ref }?.let { s.tab = 4; i?.openTrip(it) }; ref == Soon.REVIEW -> study(); ref.isEmpty() -> s.card(day); else -> s.open(ref) } }
     val pulse = remember { Animatable(0f) }
     Box(modifier.fillMaxWidth().onGloballyPositioned { val a = it.positionOnScreen(); spot = Rect(a, Size(it.size.width.toFloat(), it.size.height.toFloat())) }) {

@@ -19,7 +19,7 @@ object Soon {
     private val WEEK = "월화수목금토일"
 
     /** 가까운 차례로 [max]개. 되풀이하는 일정은 가장 가까운 것 하나만 나온다 */
-    fun next(events: List<Event>, work: WorkBook, todos: List<Todo>, /** 오늘 복습할 것 */ review: Int, trips: List<Trip>, today: LocalDate, now: Int, chosen: Map<String, EventColor> = emptyMap(), max: Int = 7): List<SoonItem> {
+    fun next(events: List<Event>, work: WorkBook, todos: List<Todo>, /** 오늘 복습할 것 */ review: Int, trips: List<Trip>, today: LocalDate, now: Int, chosen: Map<String, EventColor> = emptyMap(), max: Int = 7, /** 출근, 퇴근, 육아시간도 넣는다. Home에서는 날짜 아래의 근무 칸이 맡는다 */ shifts: Boolean = true): List<SoonItem> {
         val late = DAY_MINUTES - 1; val last = today.plusDays(AHEAD); val out = ArrayList<SoonItem>()
         fun far(d: LocalDate) = ChronoUnit.DAYS.between(today, d).toInt()
         fun add(key: String, kind: SoonKind, name: String, d: LocalDate, start: Int?, end: Int?, ref: String, color: EventColor?, night: Boolean = false) { val n = far(d); val move = n * DAY_MINUTES
@@ -29,12 +29,12 @@ object Soon {
                 if (live) end?.let { "${clock((it + move) % DAY_MINUTES)}까지" }.orEmpty() else if (at < DAY_MINUTES) "" else if (n == 1) clock(start % DAY_MINUTES) else "${d.dayOfMonth}일 ${WEEK[d.dayOfWeek.value - 1]}요일", if (!live && at < DAY_MINUTES) clock(at) else "", left <= NEAR, ref, d, color, night) }
         // 달력에도 적어 둔 여행은 여행 하나로 나온다
         events.filter { e -> trips.none { it.name == e.name && it.day == e.day.toEpochDay() } }.filter { !it.holiday && it.lastDay >= today && it.day <= last && (it.allDay || it.lastDay > today || it.end > now) }.sortedWith(compareBy({ it.day }, { it.allDay }, { it.start })).distinctBy { e -> e.series?.let { it + e.name } ?: e.id }.forEach { e -> add("e:${e.id}:${e.day}", SoonKind.PLAN, e.name, maxOf(e.day, today), e.start.takeIf { !e.allDay && e.day >= today }, e.end, e.id, e.color.takeIf { it != EventColor.HOME }) }
-        val duty = work.nowOn(today, now); fun tint(s: Shift) = chosen[s.label]
+        val duty = work.nowOn(today, now).takeIf { shifts }; fun tint(s: Shift) = chosen[s.label]
         if (duty != null) { val n = duty.end / DAY_MINUTES; add("o:${today.plusDays(n.toLong())}:${duty.end % DAY_MINUTES}", SoonKind.DUTY, "퇴근", today.plusDays(n.toLong()), duty.end % DAY_MINUTES, null, "", tint(duty.shift)) }
         // 오늘의 휴가와 육아시간처럼 근무 사이에 비는 때
-        work.spans(today).filter { it.off && it.record?.whole != true && it.end > now }.forEach { z -> add("l:$today:${z.start}", SoonKind.DUTY, z.record!!.title, today, z.start, z.end, "", chosen[Tints.LEAVE]) }
+        if (shifts) work.spans(today).filter { it.off && it.record?.whole != true && it.end > now }.forEach { z -> add("l:$today:${z.start}", SoonKind.DUTY, z.record!!.title, today, z.start, z.end, "", chosen[Tints.LEAVE]) }
         // 다음에 시작할 근무 하나
-        (0..AHEAD).firstNotNullOfOrNull { n -> val d = today.plusDays(n); work.spans(d).filter { it.record == null && it.start == it.shift.start && (n > 0 || it.start > now) }.minByOrNull { it.start }?.let { d to it } }?.let { (d, z) -> add("w:$d:${z.start}", SoonKind.DUTY, z.shift.title, d, z.start, z.end, "", tint(z.shift), z.shift.night) }
+        if (shifts) (0..AHEAD).firstNotNullOfOrNull { n -> val d = today.plusDays(n); work.spans(d).filter { it.record == null && it.start == it.shift.start && (n > 0 || it.start > now) }.minByOrNull { it.start }?.let { d to it } }?.let { (d, z) -> add("w:$d:${z.start}", SoonKind.DUTY, z.shift.title, d, z.start, z.end, "", tint(z.shift), z.shift.night) }
         // 시각이 없는 오늘 할 일은 한 줄로 모은다
         val live = todos.filter { it.done == null && it.from == null && it.day != null && it.day in today..last }; val (loose, rest) = live.partition { it.day == today && it.time == null }; val color = chosen[Tints.TODO]
         if (loose.size == 1) loose[0].let { add("t:${it.id}:$today", SoonKind.TODO, it.name, today, null, null, it.id, color) }

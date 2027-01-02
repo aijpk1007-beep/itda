@@ -112,6 +112,24 @@ class WorkTest {
         assertNull(book.problem(WorkRecord("a", RecordKind.LEAVE, d(1), name = "연가")))
         assertNotNull(book.copy(turn = DutyTurn(d(2))).problem(WorkRecord("a", RecordKind.LEAVE, d(2), name = "연가")))
     }
+    private fun WorkBook.at(day: Int, h: Int, m: Int = 0) = face(d(day), h * 60 + m)
+    @Test fun `근무 칸은 출근과 퇴근까지 남은 시간을 알린다`() {
+        // 1일 주간, 2일 야간, 3일 비번
+        val a = book.at(1, 6, 20); assertEquals(listOf(WorkState.SOON, "08:00 출근", 0f), listOf(a.state, a.word, a.fill)); assertEquals("출근 35분 전", book.at(1, 7, 25).word)
+        val b = book.at(1, 12, 30); assertEquals(listOf(WorkState.ON, "주간", "4시간 30분 남음", 1, .5f), listOf(b.state, b.name, b.word, b.tone, b.fill)); assertEquals(listOf(0, 1, 2, 3), listOf(9 to 0, 12 to 30, 14 to 45, 16 to 0).map { (h, m) -> book.at(1, h, m).tone })
+        val c = book.at(1, 17); assertEquals(listOf(WorkState.DONE, "주간 끝", "내일 야간", 1f), listOf(c.state, c.title, c.word, c.fill))
+        val n = book.at(2, 18); assertEquals("14시간 남음", n.word); assertEquals(d(2), n.from)
+        // 밤을 넘기면 아침까지 어제의 근무다
+        val m = book.at(3, 2); assertEquals(listOf(WorkState.ON, "야간", "6시간 남음", d(2), -420, 480), listOf(m.state, m.name, m.word, m.from, m.go, m.end)); assertEquals(.6f, m.fill, .001f)
+        val o = book.at(3, 9); assertFalse(o.state == WorkState.ON); assertEquals("내일 주간", o.word)
+    }
+    @Test fun `근무 칸은 휴가를 빼고 센다`() {
+        fun leave(from: Int, n: Int, name: String = "육아시간") = book.copy(records = listOf(WorkRecord("a", RecordKind.LEAVE, d(1), name = name, start = from, minutes = n)))
+        val late = leave(480, 120); assertEquals("10:00 출근", late.at(1, 7, 30).word); assertEquals(600 to 480, late.at(1, 7, 30).let { it.go to it.start }); assertEquals(0f, late.at(1, 10).fill)
+        val early = leave(900, 120); assertEquals("2시간 남음", early.at(1, 13).word); assertEquals(900 to 1020, early.at(1, 13).let { it.end to it.stop }); assertEquals(WorkState.DONE, early.at(1, 15).state)
+        val mid = leave(780, 60); assertEquals(listOf(WorkState.ON, 1020), mid.at(1, 9).let { listOf(it.state, it.end) }); val g = mid.at(1, 13, 10); assertEquals(listOf(WorkState.SOON, true, "근무 50분 전"), listOf(g.state, g.back, g.word)); val r = mid.at(1, 15); assertEquals(WorkState.ON, r.state); assertEquals(1020, r.end)
+        val off = book.copy(records = listOf(WorkRecord("a", RecordKind.LEAVE, d(1), name = "연가"))).at(1, 11); assertEquals(listOf(WorkState.OFF, "연가", "내일 야간"), listOf(off.state, off.name, off.word)); assertEquals("", WorkBook().face(d(1), 600).name)
+    }
 }
 
 class TodoTest {

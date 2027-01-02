@@ -39,7 +39,7 @@ class HomeSwipeTest {
         c.onRoot().performTouchInput { down(from); repeat(20) { moveBy(Offset(width * k / 20, 0f), 25) }; if (up) { advanceEventTime(200); up() } }; if (up) settle() else c.waitForIdle()
     }
     @Test fun `큰 날짜는 하루 요일 줄은 한 주만 넘긴다`() {
-        val s = open(); val big = at(hasText("12월 화요일")); val week = at(hasContentDescription("날짜 줄")); val w = week.width
+        val s = open(); val big = at(hasText("화요일")); val week = at(hasContentDescription("날짜 줄")); val w = week.width
         drag(Offset(w * .6f, big.center.y), -.4f); assertEquals(today.plusDays(1), s.home); shot("sw-day")
         drag(Offset(w * .2f, big.center.y), .4f); assertEquals(today, s.home)
         drag(Offset(w * .6f, big.center.y), -.06f); assertEquals(today, s.home)

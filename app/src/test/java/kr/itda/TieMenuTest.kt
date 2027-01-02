@@ -49,7 +49,7 @@ class TieMenuTest {
 
     @Test fun `메인탭을 펼치면 이름이 다 보인다`() {
         open(); tapText("Home"); shot("w-tabs")
-        val name = c.onNodeWithText("Viewer").fetchSemanticsNode().boundsInRoot; val pill = c.onNodeWithText("12월 화요일").fetchSemanticsNode().boundsInRoot
+        val name = c.onNodeWithText("Viewer").fetchSemanticsNode().boundsInRoot; val pill = c.onNodeWithText("화요일").fetchSemanticsNode().boundsInRoot
         assertTrue("$name $pill", name.bottom < pill.top)
         c.onNodeWithContentDescription("Calendar").performClick(); c.waitForIdle(); c.onNodeWithContentDescription("보기 설정").assertExists()
     }
