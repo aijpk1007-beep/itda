@@ -303,12 +303,15 @@ private fun Head(s: CalState, d: LocalDate, sky: HomeWx?, card: Boolean) {
     }) { val room = maxWidth
     // 큰 날짜의 오른쪽은 어디를 눌러도 날씨. 근무와 이름표처럼 따로 누르는 것은 이 위에 놓인다
     if (wx?.scene != null) Box(Modifier.align(Alignment.TopEnd).size(room - 97.dp, if (tall) HEAD else SCENE).tap("날씨 자세히") { s.sheet = Sheet.Weather })
-    // 근무가 한 줄이면 남는 높이를 위와 사이, 아래에 고르게 나누고, 두 줄이면 그만큼 좁힌다
-    Column(Modifier.fillMaxWidth().height(if (tall) HEAD else if (s.book.used) 106.dp else 72.dp).padding(start = 18.dp, end = 18.dp, top = if (tall) 12.dp else 0.dp), Arrangement.SpaceEvenly) {
+    // 근무의 밑선을 풍경의 밑선에 맞춘다. 한 줄이면 남는 높이를 위와 사이에 나누고, 두 줄이면 그만큼 좁힌다
+    val foot = tall && s.book.used
+    Column(Modifier.fillMaxWidth().height(if (tall) HEAD else if (s.book.used) 106.dp else 72.dp).padding(start = 18.dp, end = 18.dp, top = if (tall && !foot) 12.dp else 0.dp, bottom = if (foot) DROP + 1.dp else 0.dp), if (foot) Arrangement.Top else Arrangement.SpaceEvenly) {
+        if (foot) Spacer(Modifier.weight(.6f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             T("${d.dayOfMonth}", 64.sp, Modifier.height(56.dp).wrapContentHeight(unbounded = true).graphicsLayer { translationX = pull.value }, color = if (p.dateColor(d) == p.sun) p.sun else p.ink, weight = FontWeight.Bold, lines = 1, tight = true)
             Column(Modifier.padding(start = 10.dp), Arrangement.spacedBy(5.dp)) { OnScene("${d.monthValue}월", 16.sp, color = p.mut); OnScene("${nameOf(d)}요일", 16.sp, color = p.mut) }
             if (!s.book.used && d != s.today) Today(s, Modifier.padding(start = 14.dp)) }
+        if (foot) Spacer(Modifier.weight(.4f))
         if (s.book.used) Row(verticalAlignment = Alignment.CenterVertically) { HomeWork(s, d, Modifier.weight(1f, false).widthIn(max = if (wx?.scene != null) room * .66f else 999.dp)); if (d != s.today) Today(s, Modifier.padding(start = 12.dp)) }
     }
     if (wx != null) SkyLine(s, wx, Modifier.align(Alignment.TopEnd).widthIn(max = room - 18.dp))
