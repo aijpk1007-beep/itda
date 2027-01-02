@@ -205,7 +205,7 @@ private fun ground(l: Land, z: Bounds, one: Boolean, at: MapAt, w: Float, h: Flo
     if (at.s > 190) c.drawPath(edges(false), line(0xFFD2CAA8.toInt(), .9f)); c.drawPath(edges(true), line(0xFFB0A780.toInt(), 1.5f)); return Base(b.asImageBitmap(), at, w, h) }
 
 private var bounds: Bounds? = null
-private suspend fun boundsOf(c: Context): Bounds? = bounds ?: withContext(Dispatchers.IO) { runCatching { readBounds(c.resources.openRawResource(kr.itda.R.raw.bounds).use { it.readBytes() }) }.getOrNull()?.also { bounds = it } }
+internal suspend fun boundsOf(c: Context): Bounds? = bounds ?: withContext(Dispatchers.IO) { runCatching { readBounds(c.resources.openRawResource(kr.itda.R.raw.bounds).use { it.readBytes() }) }.getOrNull()?.also { bounds = it } }
 
 /** 쉬는 날인가. 근무표가 있으면 근무표를, 없으면 주말과 공휴일을 본다 */
 internal fun CalState.free(d: LocalDate): Boolean = if (book.planOn(d)?.form != null) work(d)?.works == false else d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY || on(d).any { it.holiday }

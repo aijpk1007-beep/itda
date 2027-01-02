@@ -45,7 +45,7 @@ private const val WIDE = 1080f
 private const val SIDE = 54f
 
 /** 여행을 그림 한 장으로 그린다: 이름, 지도, 날마다 들른 곳과 사진. 위치 숫자는 들어가지 않는다 */
-internal suspend fun tripPicture(c: Context, i: IeumState, t: Trip): ImageBitmap? { val land = landOf(c) ?: return null; val v = i.sights ?: return null; val f = i.finder; val days = tour(v.went, t).filter { it.stops.isNotEmpty() }; if (days.isEmpty()) return null
+internal suspend fun tripPicture(c: Context, i: IeumState, t: Trip): ImageBitmap? { val land = landOf(c) ?: return null; val zones = kr.itda.ui.home.boundsOf(c); val v = i.sights ?: return null; val f = i.finder; val days = tour(v.went, t).filter { it.stops.isNotEmpty() }; if (days.isEmpty()) return null
     val shots = HashMap<String, List<ImageBitmap>>(); for (d in days) for ((x, _) in d.stops) f?.faces(x.key, d.day)?.mapNotNull { id -> f.photos[id]?.let { f.shelf.full(it, 640) }?.let { b -> (if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b).asImageBitmap() } }?.let { shots["${x.key} ${d.day}"] = it }
     return withContext(Dispatchers.Default) { val one = Density(1f, 1f); val m = TextMeasurer(createFontFamilyResolver(c), one, LayoutDirection.Ltr, 0); val all = tour(v.went, t)
         fun words(s: String, size: Float, col: Color = Color(0xFF23272F), w: FontWeight = FontWeight.Bold, wide: Float = WIDE - SIDE * 2) = m.measure(s, TextStyle(fontSize = size.sp, fontWeight = w, color = col), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, constraints = Constraints(maxWidth = wide.toInt()))
@@ -53,7 +53,7 @@ internal suspend fun tripPicture(c: Context, i: IeumState, t: Trip): ImageBitmap
         val high = 190f + mapHigh + 30f + rows.sumOf { (_, l) -> 96.0 + l.sumOf { (if (it.third.isEmpty()) 62.0 else 330.0) } }.toFloat() + 70f
         val out = ImageBitmap(WIDE.toInt(), high.toInt().coerceAtMost(12000)); CanvasDrawScope().draw(one, LayoutDirection.Ltr, Canvas(out), Size(WIDE, out.height.toFloat())) {
             drawRect(Color(0xFFFFFEF9)); drawText(words(t.name, 66f), topLeft = Offset(SIDE, 44f)); drawText(words(tripSpan(t), 30f, Color(0xFF5B6470), FontWeight.Medium), topLeft = Offset(SIDE, 128f))
-            val view = TripView(all.map { d -> d.stops.map { it.first } }); val w = WIDE - SIDE * 2; ground(land, view, w, mapHigh, 84f)?.let { g -> translate(SIDE, 190f) { rounded(Size(w, mapHigh), 34f) { in1(Size(w, mapHigh)) { tripMap(g, view, m, 2.3f, false) } } } }
+            val view = TripView(all.map { d -> d.stops.map { it.first } }); val w = WIDE - SIDE * 2; ground(land, zones, i.s.prefs.joined, view, w, mapHigh, 84f, 2.3f)?.let { g -> translate(SIDE, 190f) { rounded(Size(w, mapHigh), 34f) { in1(Size(w, mapHigh)) { tripMap(g, view, m, 2.3f, false) } } } }
             drawText(words("해안선 © OpenStreetMap 기여자", 19f, Color(0xFF5B7480), FontWeight.Normal), topLeft = Offset(SIDE + 14, 190f + mapHigh - 34))
             var y = 190f + mapHigh + 30f
             for ((d, l) in rows) { val k = (d.day - t.day).toInt(); val day = LocalDate.ofEpochDay(d.day); drawRoundRect(tripInk(k), Offset(SIDE, y + 22), Size(12f, 42f), CornerRadius(6f)); drawText(words("${k + 1}일째 · ${dateText(day)} ${nameOf(day)}", 36f), topLeft = Offset(SIDE + 30, y + 18)); y += 96f
