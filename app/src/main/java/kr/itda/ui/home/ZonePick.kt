@@ -56,6 +56,7 @@ import kr.itda.ui.tap
 internal const val OWN = "내 명소"
 /** 지금 있는 곳에서 가까운 명소들 */
 internal const val NEAR = "이 근처"
+/** 지도에서 목록으로 왔을 때 */ internal const val SEEN = "지도에 보이는 곳"
 /** `이 근처`로 볼 거리(km) */
 internal const val AROUND = 30.0
 
@@ -100,13 +101,13 @@ internal fun TownGrid(v: Sights, zone: String, now: String, pick: (String) -> Un
 
 /** 시도 고르기: 이름으로 찾거나, 바로 가거나, 시도를 누른다. 태블릿에서는 풍경첩의 왼쪽에 늘 있다 */
 @Composable
-internal fun ZonePick(s: CalState, v: Sights, now: String, zone: (String) -> Unit, near: () -> Unit, open: (Scene) -> Unit) { val p = LocalPalette.current; var q by remember { mutableStateOf("") }; val at = hereNow(); val one = s.prefs.joined
+internal fun ZonePick(s: CalState, v: Sights, now: String, zone: (String) -> Unit, near: () -> Unit, /** 지도에서 열었을 때의 전국 보기 */ nation: (() -> Unit)? = null, open: (Scene) -> Unit) { val p = LocalPalette.current; var q by remember { mutableStateOf("") }; val at = hereNow(); val one = s.prefs.joined
     Find(q, "명소나 지역 찾기") { q = it.take(30) }
     if (q.isNotBlank()) { val l = remember(q, v.all) { v.all.filter { kr.itda.core.Find.hits(q, it.name, it.area, it.zone(false), v[it.key].memo.orEmpty()) }.sortedBy { !kr.itda.core.Find.hits(q, it.name) } }
         T(if (l.isEmpty()) "찾지 못했어요. 이름을 짧게 적어 보세요." else "${l.size}곳을 찾았어요" + if (l.size > 40) ". 먼저 40곳을 보여 드려요" else "", 14.sp, Modifier.padding(vertical = 8.dp), p.mut)
         l.take(40).forEach { x -> androidx.compose.runtime.key(x.key) { SightLine(v, x) { open(x) } } }; return }
-    val here = (at?.let { (a, b) -> v.all.filter { it.file == null && it.lat != null }.minByOrNull { apart(a, b, it.lat!!, it.lon!!) }?.zone(one) } ?: LocalWeather.current?.spot?.name?.let { n -> v.all.firstOrNull { it.area.isNotEmpty() && it.file == null && n.startsWith(it.area) }?.zone(one) }); val lately = v.lately.map { rezone(it, one) }.firstOrNull { it != here && it != now && it != OWN && it != NEAR }
-    Sub("바로 가기"); val quick = listOfNotNull(here?.let { Triple("지금 있는 곳", it) { zone(it) } }, lately?.let { Triple("최근 본 곳", it) { zone(it) } }, Triple(NEAR + " 명소", at?.let { a -> "${v.all.count { x -> x.away(a).let { it != null && it <= AROUND } }}곳" } ?: "가까운 순서") { near() }, Triple(OWN, "${v.all.count(v::own)}곳") { zone(OWN) })
+    val here = (at?.let { (a, b) -> v.all.filter { it.file == null && it.lat != null }.minByOrNull { apart(a, b, it.lat!!, it.lon!!) }?.zone(one) } ?: LocalWeather.current?.spot?.name?.let { n -> v.all.firstOrNull { it.area.isNotEmpty() && it.file == null && n.startsWith(it.area) }?.zone(one) }); val lately = v.lately.map { rezone(it, one) }.firstOrNull { it != here && it != now && it != OWN && it != NEAR && it != SEEN }
+    Sub("바로 가기"); val quick = listOfNotNull(nation?.let { Triple("전국", "가본 곳 ${v.all.count { x -> v.counts(x.key) }} / ${v.all.size}", it) }, here?.let { Triple("지금 있는 곳", it) { zone(it) } }, lately?.let { Triple("최근 본 곳", it) { zone(it) } }, Triple(NEAR + " 명소", at?.let { a -> "${v.all.count { x -> x.away(a).let { it != null && it <= AROUND } }}곳" } ?: "가까운 순서") { near() }, Triple(OWN, "${v.all.count(v::own)}곳") { zone(OWN) })
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { quick.chunked(2).forEach { r -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { r.forEach { (t, d, go) -> val on = t == now || t == "$NEAR 명소" && now == NEAR
         Column(Modifier.weight(1f).heightIn(min = 58.dp).clip(RoundedCornerShape(15.dp)).background(if (on) p.cal else p.calB).tap(onClick = go).semantics(mergeDescendants = true) { selected = on }.padding(12.dp, 8.dp)) { T(t, 14.5.sp, color = if (on) p.bg else p.cal, weight = FontWeight.Bold, lines = 1); T(d, 13.sp, color = if (on) p.bg else p.cal, lines = 1) } }; repeat(2 - r.size) { Spacer(Modifier.weight(1f)) } } } }
     ZoneGrid(s, v, now, zone) }

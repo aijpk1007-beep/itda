@@ -64,6 +64,9 @@ fun IeumState.plan(l: List<Scene>, k: Int) { if (trip == null) return; val n = k
 fun IeumState.into(t: Trip, x: Scene, k: Int) { val key = TRIP + t.id; val was = all.firstOrNull { it.id == key }; val base = lined(was ?: Ieum(key, t.name, pans = listOf(Pan("계획"), Pan("추억")), made = System.currentTimeMillis()), t); val new = Thing.sight(x.key, x.name)
     if (new.id in base.pans[0].spots) { s.notice = Notice("이미 ${t.name}에 있어요"); return }; val y = base.sown(listOf(new), k); keep(y.copy(pans = y.pans.map { IeumDesk(y.things, sizes).ranked(it, null) })); s.notice = Notice("${t.name} ${k + 1}일째에 넣었어요") { if (was == null) drop(key) else keep(was) } }
 private fun Ieum.sown(new: List<Thing>, n: Int): Ieum { var y = new.fold(this) { a, b -> a.with(b) }; val g = lane(n); y = y.pan(0) { p -> val had = p.groups[g].orEmpty().mapNotNull { p.spots[it] }; val at = had.minOfOrNull { it.x } ?: (n * LANE); val low = (had.maxOfOrNull { it.y } ?: 0f) + 1000f; p.copy(spots = p.spots + new.mapIndexed { i, t -> t.id to Pt(at, low + i * 400f) }, groups = p.groups + (g to p.groups[g].orEmpty() + new.map { it.id }), rows = p.rows + g) }; return y }
+/** 갈 곳이 정해진 새 여행을 만들어 계획판을 연다. [days]는 날마다 갈 곳이다 */
+fun IeumState.newTrip(t: Trip, days: List<List<Scene>>) { val v = sights ?: return; val key = TRIP + t.id; v.set(t); val base = lined(Ieum(key, t.name, pans = listOf(Pan("계획"), Pan("추억")), made = System.currentTimeMillis()), t); var y = base; days.forEachIndexed { k, l -> if (l.isNotEmpty()) y = y.sown(l.map { Thing.sight(it.key, it.name) }, k) }
+    keep(y.copy(pans = y.pans.map { IeumDesk(y.things, sizes).ranked(it, null) })); openTrip(t, Tour.PLAN); s.notice = Notice("${t.name}을 만들고 ${days.sumOf { it.size }}곳을 넣었어요", undo = { erase(t); s.notice = null }) }
 /** 갈 시각을 적는다 */
 fun IeumState.timeOf(id: String, m: Int?) = edit { x -> x.things[id]?.let { x.with(it.copy(from = m?.let { kr.itda.core.clock(it) }.orEmpty())) } ?: x }
 

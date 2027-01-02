@@ -123,6 +123,9 @@ private fun IntoTrip(s: CalState, v: Sights, x: Scene) { val p = LocalPalette.cu
         if (i != null) Next("새 여행 만들기", Glyph.ADD) { s.sheet = Sheet.TripEdit(region = x.zone(s.prefs.joined).ifEmpty { null }, sight = x.key) }
         Next("일정으로 적기", Glyph.CALENDAR) { s.sheet = null; s.create(); s.draft = s.draft?.let { val e = it.event.copy(name = x.name); it.copy(event = e, from = e) } } } }
 
+/** 가본 곳으로 적거나 뺀다. 명소 화면과 지도가 함께 쓴다 */
+internal fun beenTo(s: CalState, v: Sights, f: kr.itda.data.Finder?, x: Scene) { if (!v[x.key].been) return v.visit(x.key); val went = v.visits(x.key); val undo = v.leave(x.key); went.filter { it.count > 0 }.forEach { f?.refuse(x.key, it.day) }; if (went.isNotEmpty()) s.notice = Notice("다녀온 날 ${went.size}번을 함께 뺐어요", undo = undo) }
+
 @Composable
 internal fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> Unit, tidy: () -> Unit, tour: (String) -> Unit, edit: (String) -> Unit) { val c = LocalContext.current; val f = LocalFinder.current; val put = LocalSightPhotos.current; val went = v.visits(x.key); val p = LocalPalette.current; val r = v[x.key]; val pinned = s.prefs.hung == x.key; val own = v.own(x)
     var big by remember(x.key) { mutableStateOf<Pair<List<Long>, Int>?>(null) }; val b = big; val scroll = rememberScrollState()
@@ -131,7 +134,7 @@ internal fun ColumnScope.SightOne(s: CalState, v: Sights, x: Scene, back: () -> 
     Top(x.name, back) { if (v.pictured(x)) Box(Modifier.heightIn(min = 44.dp).tap(onClick = tidy).padding(start = 10.dp), Alignment.Center) { T("그림 정리", 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1) } }; Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(bottom = 20.dp)) {
         T(x.area.ifEmpty { "자리는 적지 않았어요" } + if (r.been && went.any { it.count > 0 }) " · ${went.size}번 다녀옴 · 사진 ${went.sumOf { it.count }}장" else "", 15.sp, Modifier.padding(bottom = 10.dp), p.mut); Looks(s, v, x, hour); Segments(Hour.entries.map { it to it.label }, hour, Modifier.fillMaxWidth().padding(top = 10.dp), true) { hour = it }
         if (!v.pictured(x)) { Spacer(Modifier.height(12.dp)); SceneryRow() }
-        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { Big("가본 곳", null, r.been) { dating = null; if (r.been) { val n = went.size; val undo = v.leave(x.key); went.filter { it.count > 0 }.forEach { f?.refuse(x.key, it.day) }; if (n > 0) s.notice = Notice("다녀온 날 ${n}번을 함께 뺐어요", undo = undo) } else v.visit(x.key) }; Big("가고 싶은 곳", null, r.want) { v.want(x.key) }
+        Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(8.dp)) { Big("가본 곳", null, r.been) { dating = null; beenTo(s, v, f, x) }; Big("가고 싶은 곳", null, r.want) { v.want(x.key) }
             Big("내 명소", null, own) { if (x.file != null) s.notice = Notice("직접 만든 명소예요. 더 보기에서 지울 수 있어요") else v.keep(x.key) } }
         // 한 줄 메모. 적기를 멈추면 저장한다
         var memo by remember(x.key) { mutableStateOf(r.memo.orEmpty()) }; val last by rememberUpdatedState(memo); val keep = { if (v.all.any { it.key == x.key }) v.memo(x.key, last) }; LaunchedEffect(memo) { kotlinx.coroutines.delay(700); keep() }; DisposableEffect(x.key) { onDispose { keep() } }
