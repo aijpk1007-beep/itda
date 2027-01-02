@@ -1,0 +1,22 @@
+name: Tour list
+# 관광지 목록을 한 번 받아 tour-data 가지에 둔다. 이 파일이나 받는 코드가 바뀔 때만 돈다
+on:
+  push:
+    branches: [android-app]
+    paths: ["design/tour/get.py", ".github/workflows/tour.yml"]
+permissions:
+  contents: read
+jobs:
+  get:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          TOUR_API_KEY: ${{ secrets.TOUR_API_KEY }}
+        run: python3 design/tour/get.py "$RUNNER_TEMP/tour.json.gz"
+      - run: |
+          git checkout --orphan tour-data && git rm -rfq --cached . && cp "$RUNNER_TEMP/tour.json.gz" tour.json.gz && git add -f tour.json.gz
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "한국관광공사 국문 관광정보 목록" && git push -qf origin HEAD:tour-data
