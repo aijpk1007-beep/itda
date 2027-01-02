@@ -165,6 +165,8 @@ class WeatherNow(val now: LocalDateTime, val lat: Double, val lon: Double, val f
         (hour?.sky ?: 1) >= 3 -> Sky.CLOUD
         else -> Sky.SUN
     }
+    /** 풍경이 입을 옷. 비가 오면 젖고, 눈이 오거나 오늘 눈이 쌓일 만큼 왔으면 눈에 덮인다. 올 것이라는 예보만으로는 입지 않는다 */
+    val wear: Wear? = when { falling == 3 || snowToday >= 1 && falling == 0 && (temp ?: 9.0) <= 2 -> Wear.SNOWY; falling > 0 || rainHour > 0 && (fresh?.rain15 ?: 0.0) > 0 -> Wear.WET; else -> null }
     /** 두 시간 안에 비가 온다 */
     private val soon: Boolean get() = falling == 0 && ahead.take(2).any { it.fall in 1..2 && Duration.between(now, it.at).toMinutes() <= 120 }
 

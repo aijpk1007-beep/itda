@@ -49,6 +49,7 @@ import kr.itda.core.Holidays
 import kr.itda.core.WeatherNow
 import kr.itda.core.clock
 import kr.itda.core.duration
+import kr.itda.core.common
 import kr.itda.core.label
 import kr.itda.core.sunTimes
 import kr.itda.data.Weather
@@ -72,7 +73,7 @@ private fun WeatherNow.tint(): Color { val p = LocalPalette.current; return if (
 
 /** 보고 있는 동네의 풍경 그림 */
 @Composable
-internal fun sceneOf(w: Weather): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine, kr.itda.data.Scenery.turn) { it = w.scene() }; return it }
+internal fun sceneOf(w: Weather, wear: kr.itda.core.Wear? = null): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine, wear, kr.itda.data.Scenery.turn) { it = w.scene(wear) }; return it }
 
 /** Home의 날짜에 쓰는 날씨. 날짜 줄의 그림과 온도, 그 오른쪽에 스미는 풍경이 같은 시계로 움직인다 */
 internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?, /** 풍경의 명소. 함께 쓰는 그림이면 null */ val sight: kr.itda.core.Scene? = null, /** 풍경의 이름표 */ val word: kr.itda.core.SceneWord? = null) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || scene.inside || it !in SKY_SAYS } }
@@ -80,7 +81,9 @@ internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val c
 internal fun homeWx(s: CalState): HomeWx? {
     val w = LocalWeather.current ?: return null; if (!w.on) return null
     LaunchedEffect(s.now, w.on, w.spot) { w.refresh() }
-    val n = weatherNow(s) ?: return null; val town = sceneOf(w); val v = LocalSights.current; val hung = v?.scene(s.prefs.hung); val sc = hung ?: town; val sight = sc?.takeIf { x -> v != null && x.name.isNotEmpty() && v.all.any { it.key == x.key } }; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null), sight, /* 걸어 둔 그림은 직접 고른 것이라 이름만 적는다 */ if (hung != null) sight?.let { kr.itda.core.SceneWord("", it.name, "") } else sight?.label(w.exact.takeIf { w.spot?.here == true }))
+    // Home을 열거나 앱으로 돌아오면 있는 곳을 바로 다시 본다
+    androidx.lifecycle.compose.LifecycleResumeEffect(w, s.tab) { if (s.tab == 0) w.look(); onPauseOrDispose { } }
+    val n = weatherNow(s) ?: return null; val town = sceneOf(w, n.wear); val v = LocalSights.current; val hung = v?.scene(s.prefs.hung); val sc = hung ?: town; val sight = sc?.takeIf { x -> v != null && x.name.isNotEmpty() && v.all.any { it.key == x.key } }; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null), sight, /* 걸어 둔 그림은 직접 고른 것이라 이름만 적는다 */ if (hung != null) sight?.let { kr.itda.core.SceneWord("", it.name, "") } else (sight ?: sc?.takeIf { it.common })?.label(w.exact.takeIf { w.spot?.here == true }))
 }
 /** 풍경에 단 명소의 이름표. 누르면 풍경첩이 그 명소에서 열린다 */
 @Composable
@@ -123,9 +126,11 @@ internal fun WxAlert(s: CalState, modifier: Modifier = Modifier) { val w = Local
 internal fun ColumnScope.WeatherDetail(s: CalState) {
     val p = LocalPalette.current; val w = LocalWeather.current; val n = weatherNow(s); var moving by remember { mutableStateOf(false) }
     if (moving && w != null) { PlacePick(w) { moving = false }; return }
-    Title("날씨"); if (w == null || n == null) { Help(if (w?.on == true && w.spot != null && w.trouble == null) "날씨를 받고 있어요." else w?.trouble ?: "아직 받은 날씨가 없어요."); return }
+    LaunchedEffect(w) { w?.look(true) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Title("날씨"); Spacer(Modifier.weight(1f)); if (w != null && n != null) Fresh(w, s.now) }
+    if (w == null || n == null) { Help(if (w?.on == true && w.spot != null && w.trouble == null) "날씨를 받고 있어요." else w?.trouble ?: "아직 받은 날씨가 없어요."); return }
     val clock = wxClock(true)
-    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w).let { LocalSights.current?.home(it, s.today) ?: it }, clock) { w.trouble = null; moving = true }
+    WxStrip(n, w.spot?.name.orEmpty(), sceneOf(w, n.wear).let { LocalSights.current?.home(it, s.today) ?: it }, clock) { w.trouble = null; moving = true }
     Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp)).background(p.homeB.copy(alpha = if (p.dark) .5f else .62f)).padding(16.dp, 13.dp)) {
         n.sky.say?.let { T(it, 17.sp, color = n.tint(), weight = FontWeight.Bold) }
         Text(buildAnnotatedString { n.line.forEach { x -> if (x.strong) withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(kr.itda.ui.keepWords(x.text)) } else append(kr.itda.ui.keepWords(x.text)) } }, color = p.ink, fontSize = 15.5.sp, lineHeight = 1.5.em, style = TextStyle(lineBreak = LineBreak.Paragraph))
@@ -148,6 +153,12 @@ internal fun ColumnScope.WeatherDetail(s: CalState) {
     Help(if (m != null && far != null) "온도는 가까운 관측소에서 잰 값이에요. ${if (far < 1) "1km 안" else "%.1fkm 떨어진 곳".format(far)}, ${clock(m.at.hour * 60 + m.at.minute)}. 기상청" else "예보로 보여 주는 온도예요. 기상청")
     w.trouble?.let { T(if (it.endsWith("보여요.")) it else "새로 받지 못했어요. $it", 13.sp, color = p.cal, weight = FontWeight.Medium) }
 }
+
+/** 언제 확인했는지와 새로고침 */
+@Composable
+private fun Fresh(w: Weather, now: java.time.LocalDateTime) { val p = LocalPalette.current; val ago = w.seen?.let { Duration.between(it, now).toMinutes().coerceAtLeast(0) }
+    Row(Modifier.padding(bottom = 4.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).tap("새로고침") { w.look(true) }.padding(start = 10.dp, end = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        T(when { w.busy -> "확인하는 중"; ago == null -> "새로고침"; ago < 1 -> "방금 확인"; ago < 60 -> "${ago}분 전 확인"; else -> "${clock(w.seen!!.hour * 60 + w.seen!!.minute)} 확인" }, 13.5.sp, color = p.mut, lines = 1); kr.itda.ui.Icon(kr.itda.ui.Glyph.LOOP, 18.dp, p.cal) } }
 
 private val STEP = 58.dp
 /** 한낮, 낮, 해가 뜨고 질 때, 어스름, 밤의 하늘빛 */

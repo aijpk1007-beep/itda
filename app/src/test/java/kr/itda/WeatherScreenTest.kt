@@ -1,11 +1,13 @@
 package kr.itda
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -56,10 +58,10 @@ class WeatherScreenTest {
                 "getMidTa" in u -> ("{\"item\":[{" + (4..10).joinToString(",") { "\"taMin$it\":${it - 9},\"taMax$it\":${it + 1}" } + "}]}").toByteArray()
                 "getMidLand" in u -> ("{\"item\":[{" + (4..10).joinToString(",") { "\"wf$it\":\"${if (it == 6) "흐리고 비" else if (it == 8) "구름많음" else "맑음"}\",\"rnSt$it\":${if (it == 6) 70 else 10}" } + "}]}").toByteArray()
                 "aws2_min_vis" in u -> "202612220938,159,129,35,1,500,300,0,0,=".toByteArray()
-                "aws2_min" in u -> "#START7777\n202612220938,159,10,2.1,12,4.9,11,2.5,${mapOf("heat" to 35.0, "cold" to -12.0, "rain" to 6.0, "pour" to 21.0).getOrDefault(kind, 3.4)},0,${mapOf("pour" to 9, "rain" to 1).getOrDefault(kind, 0)},${mapOf("pour" to 35, "rain" to 2).getOrDefault(kind, 0)},0,0,41,1010,1020,-8,=\n#7777END".toByteArray()
+                "aws2_min" in u -> "#START7777\n202612220938,159,10,2.1,12,4.9,11,2.5,${mapOf("heat" to 35.0, "cold" to -12.0, "rain" to 6.0, "pour" to 21.0, "snow" to -1.0).getOrDefault(kind, 3.4)},0,${mapOf("pour" to 9, "rain" to 1).getOrDefault(kind, 0)},${mapOf("pour" to 35, "rain" to 2).getOrDefault(kind, 0)},0,0,41,1010,1020,-8,=\n#7777END".toByteArray()
                 else -> { val near = "UltraSrt" in u; val from = today.atTime(if (near) 9 else 3, 0); (0 until if (near) 6 else 90).flatMap { i -> val t = from.plusHours(i.toLong()); val warm = 4 - kotlin.math.abs(t.hour - 14) * .5 + mapOf("heat" to 31, "cold" to -12, "pour" to 18).getOrDefault(kind, 2)
-                    val wet = kind == "rain" && t.hour !in 12..14 || kind == "pour" || t.toLocalDate() == today.plusDays(2)
-                    listOf(item(if (near) "T1H" else "TMP", t, warm), item("SKY", t, if (wet) 4 else if (t.hour in 12..15) 3 else 1), item("PTY", t, if (wet) 1 else 0), item("REH", t, 55)) + if (near) emptyList() else listOf(item("POP", t, if (wet) 80 else 0), item("PCP", t, if (kind == "pour") "30.0~50.0mm" else if (wet) "2.0mm" else "강수없음")) }.joinToString(",", """{"response":{"body":{"items":{"item":[""", "]},\"totalCount\":900}}}").toByteArray() } } }
+                    val wet = kind == "snow" || kind == "rain" && t.hour !in 12..14 || kind == "pour" || t.toLocalDate() == today.plusDays(2)
+                    listOf(item(if (near) "T1H" else "TMP", t, warm), item("SKY", t, if (wet) 4 else if (t.hour in 12..15) 3 else 1), item("PTY", t, if (!wet) 0 else if (kind == "snow") 3 else 1), item("REH", t, 55)) + if (near) emptyList() else listOf(item("POP", t, if (wet) 80 else 0), item("PCP", t, if (kind == "pour") "30.0~50.0mm" else if (wet) "2.0mm" else "강수없음")) }.joinToString(",", """{"response":{"body":{"items":{"item":[""", "]},\"totalCount\":900}}}").toByteArray() } } }
     }
     private fun make(f: Fake) = Weather(c.activity.applicationContext, CoroutineScope(Dispatchers.Main), Plain(), f) { clock }
     private fun wait(what: () -> Boolean) = c.waitUntil(8000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); what() }
@@ -141,6 +143,29 @@ class WeatherScreenTest {
         val w = at("부산 수영구"); val s = open(w); baked(); c.onNode(androidx.compose.ui.test.hasText("수영구 명소", substring = true)).assertExists(); shot("tag-area")
         val x = w.scenes.first { it.key == "haeundae" }; put(x.lat!!, x.lon!!); c.runOnIdle { w.here() }; wait { w.exact != null && w.doing.isEmpty() }; baked(); assertEquals("마린시티", x.label(w.exact).toString()); c.onNode(androidx.compose.ui.test.hasText("구 명소", substring = true)).assertDoesNotExist(); shot("tag-at")
         put(x.lat!! + .008, x.lon!!); c.runOnIdle { w.here() }; wait { w.exact?.first == x.lat!! + .008 && w.doing.isEmpty() }; baked(); shot("tag-near"); c.runOnIdle { s.set(s.prefs.copy(hung = "haeundae")) }; baked(); c.onNode(androidx.compose.ui.test.hasText("m", substring = true) and androidx.compose.ui.test.hasText("마린시티")).assertDoesNotExist(); shot("tag-hung") }
+    /** 공용 그림을 흉내 낸다: 있는 그림을 z_ 이름으로 둔다. 젖은 그림은 푸르게, 눈 그림은 희게 */
+    private fun commons() { val d = kr.itda.data.Scenery.dir(c.activity); fun tint(n: String, to: String, k: Float, r: Float, g: Float, b: Float) { val x = android.graphics.BitmapFactory.decodeFile(File(PICS, "$n.webp").path); val o = android.graphics.Bitmap.createBitmap(x.width, x.height, android.graphics.Bitmap.Config.ARGB_8888); android.graphics.Canvas(o).drawBitmap(x, 0f, 0f, android.graphics.Paint().apply { colorFilter = android.graphics.ColorMatrixColorFilter(floatArrayOf(k, 0f, 0f, 0f, r, 0f, k, 0f, 0f, g, 0f, 0f, k, 0f, b, 0f, 0f, 0f, 1f, 0f)) }); File(d, to).outputStream().use { o.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+        val l = mapOf("z_city1" to "cityhall", "z_river1" to "c_yedang", "z_mount1" to "c_magok", "z_field1" to "cityhall", "z_sea1" to "c_daecheon"); for ((k, n) in l) for (e in listOf("", "_m", "_n", "_l")) File(PICS, "$n$e.webp").copyTo(File(d, "$k$e.webp"), true)
+        tint("cityhall", "z_city1_r.webp", .55f, 0f, 20f, 60f); tint("cityhall", "z_city1_s.webp", .5f, 120f, 120f, 128f)
+        File(d, "common.index.txt").writeText("!공용|판 1\n" + l.keys.joinToString("\n") { "$it|공용|.66|0||||" }); File(d, "common.where.txt").writeText("!"); kr.itda.data.Scenery.fresh() }
+    @Test fun `지나가는 곳은 땅 모양에 맞는 공용 그림이다`() { sights(); commons(); val m = org.robolectric.Shadows.shadowOf(c.activity.getSystemService(android.location.LocationManager::class.java)); org.robolectric.Shadows.shadowOf(c.activity.application).grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION); m.setProviderEnabled("gps", true)
+        fun put(lat: Double, lon: Double) = m.setLastKnownLocation("gps", android.location.Location("gps").apply { latitude = lat; longitude = lon; time = System.currentTimeMillis(); accuracy = 20f; elapsedRealtimeNanos = 1 })
+        val w = at("부산 수영구"); assertEquals("시군구만 고르면 그곳의 명소", "부산 수영구", runBlocking { w.scene() }!!.area); assertFalse(runBlocking { w.scene() }!!.key.startsWith("z_"))
+        fun go(lat: Double, lon: Double, wear: kr.itda.core.Wear? = null): Scene { put(lat, lon); c.runOnIdle { w.here() }; wait { w.exact == lat to lon && w.doing.isEmpty() }; return runBlocking { w.scene(wear) }!! }
+        for ((k, x) in listOf("z_mount1" to go(35.285, 129.045), "z_river1" to go(35.37, 128.93), "z_field1" to go(35.80, 126.80))) assertEquals(k, x.key)
+        val x = w.scenes.first { it.key == "haeundae" }; assertEquals("haeundae", go(x.lat!!, x.lon!!).key); val city = go(35.338, 129.026); assertEquals("z_city1", city.key); assertTrue(city.area, city.area.startsWith("경남 양산시"))
+        val s = open(w); baked(); c.onNodeWithText("양산시").assertExists(); shot("cm-city"); c.onNode(hasClickLabel("풍경첩 열기")).performClick(); baked(); assertEquals(Sheet.Album(open = null), s.sheet) }
+    @Test fun `비와 눈이 오면 공용 그림이 옷을 입는다`() { sights(); commons(); for (k in listOf("rain", "snow")) { val w = at("양산시 물금읍", k); clock = today.atTime(9, 41); assertEquals(if (k == "rain") kr.itda.core.Wear.WET else kr.itda.core.Wear.SNOWY, w.now(clock, WorkBook(), false)!!.wear); if (k == "rain") { val s = open(w); baked(); shot("cm-rain"); clock = today.atTime(20, 30); c.runOnIdle { s.tick(clock) }; baked(); shot("cm-rain-night") }; wears(w, k) } }
+    private fun wears(w: Weather, k: String) { val n = w.now(clock, WorkBook(), false)!!; val sc = runBlocking { w.scene(n.wear) }!!; val b = runBlocking { kr.itda.ui.home.bake(c.activity, sc, kr.itda.core.heavens(today.atTime(11, 0), 35.3, 129.0), kr.itda.ui.home.veil(n), 1200, 400, 1f, false, wear = n.wear) }!!; File("build/outputs/roborazzi/cm-$k-bake.png").outputStream().use { b.base.asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }
+    @Test fun `열면 바로 다시 받고 1분 안에는 다시 묻지 않는다`() { val f = Fake(); val w = ready(f); val s = open(w); fun rest() { Thread.sleep(200); c.waitForIdle() }; rest(); val n = f.asked.size
+        s.sheet = Sheet.Weather; rest(); assertEquals("방금 받았으면 묻지 않는다", n, f.asked.size); c.onNodeWithText("방금 확인").assertExists(); shot("wx-fresh"); s.sheet = null; rest()
+        clock = clock.plusMinutes(3); c.runOnIdle { s.tick(clock) }; rest(); assertEquals(n, f.asked.size); s.sheet = Sheet.Weather; wait { f.asked.size == n + 1 }; rest(); assertEquals(n + 1, f.asked.size); c.onNodeWithText("방금 확인").performClick(); rest(); assertEquals(n + 1, f.asked.size)
+        clock = clock.plusMinutes(2); c.runOnIdle { s.tick(clock) }; rest(); c.onNodeWithText("2분 전 확인").performClick(); wait { f.asked.size == n + 2 }; rest(); c.onNodeWithText("방금 확인").assertExists() }
+    @Test fun `움직이는 동안에는 1분마다 자리를 본다`() { val m = org.robolectric.Shadows.shadowOf(c.activity.getSystemService(android.location.LocationManager::class.java)); org.robolectric.Shadows.shadowOf(c.activity.application).grantPermissions(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION); m.setProviderEnabled("gps", true)
+        fun put(lat: Double) = m.setLastKnownLocation("gps", android.location.Location("gps").apply { latitude = lat; longitude = 129.06; time = System.currentTimeMillis(); accuracy = 20f; elapsedRealtimeNanos = 1 })
+        fun later(n: Long) { clock = clock.plusMinutes(n) }; fun tick(w: Weather) { c.runOnIdle { w.refresh() }; Thread.sleep(200); c.waitForIdle(); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        val w = at("부산 중구"); put(35.16); c.runOnIdle { w.here() }; wait { w.exact?.first == 35.16 && w.doing.isEmpty() }; tick(w); later(6); tick(w); put(35.17); later(1); tick(w); assertEquals("가만히 있으면 5분마다", 35.16, w.exact!!.first, 1e-9)
+        c.runOnIdle { w.look() }; wait { w.exact!!.first == 35.17 }; put(35.18); later(1); tick(w); assertEquals("움직이면 1분마다", 35.18, w.exact!!.first, 1e-9) }
     @Test fun `부산의 풍경`() { clock = today.atTime(19, 30); val w = at("만덕"); val s = open(w); baked(); shot("wx-sc-mandeok"); for ((g, k) in listOf("부산 영도구" to "harborbridge", "부산 북구" to "geumbit")) { w.pick(w.places(g).first()); wait { w.forecast.hours.isNotEmpty() && runBlocking { w.scene() }?.key == k }; baked(); shot("wx-sc-$k") }; w.pick(w.places("부산 중구").first()); wait { w.forecast.hours.isNotEmpty() }; clock = today.atTime(11, 0); c.runOnIdle { s.tick(clock) }; baked(); shot("wx-sc-jagalchi"); w.pick(w.places("부산 남구").first()); baked(); shot("wx-sc-igidae") }
     private fun sights() = kr.itda.data.Sights(c.activity.applicationContext) { put, gone -> rows.removeAll { r -> r.id in gone || put.any { it.id == r.id } }; rows += put }.also { it.show(emptyList()); v = it }
     private fun photo(): android.graphics.Bitmap = android.graphics.Bitmap.createBitmap(900, 1200, android.graphics.Bitmap.Config.ARGB_8888).also { b -> val g = android.graphics.Canvas(b); g.drawColor(0xFF6FB2EE.toInt()); g.drawRect(0f, 640f, 900f, 1200f, android.graphics.Paint().apply { color = 0xFF3E7A3A.toInt() }); g.drawRect(560f, 420f, 760f, 700f, android.graphics.Paint().apply { color = 0xFFB0562E.toInt() }) }

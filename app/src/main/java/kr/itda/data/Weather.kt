@@ -38,6 +38,11 @@ import kr.itda.core.Measured
 import kr.itda.core.Town
 import kr.itda.core.Station
 import kr.itda.core.Scene
+import kr.itda.core.Terrains
+import kr.itda.core.Wear
+import kr.itda.core.beside
+import kr.itda.core.common
+import kr.itda.core.readTerrains
 import kr.itda.core.near
 import kr.itda.core.WeatherNow
 import kr.itda.core.WorkBook
@@ -92,10 +97,15 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     /** 초단기예보만 막혔을 때의 까닭. 나머지 예보는 그대로 보인다 */ private var part: String? = null
     private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
     /** 이 기기에 그림이 있는 풍경. 첫 그림은 앱에 들어 있다 */ val scenes: List<Scene> get() = Scenery.scenes(app).filter { Scenery.has(app, it.key) }
-    /** 보고 있는 동네의 풍경 그림. 그림이 없는 동네에는 첫 그림이 나온다 */
-    suspend fun scene(): Scene? { val p = spot ?: return null; val e = exact; return withContext(Dispatchers.IO) { val t = townOf(p); val scenes = scenes
+    /** 보고 있는 동네의 풍경 그림. 명소에서 1.2km 안이면 그 명소, 아니면 땅 모양에 맞는 공용 그림이다. 공용 그림을 넣지 않았으면 동네의 첫 그림이 나온다 */
+    suspend fun scene(wear: Wear? = null): Scene? { val p = spot ?: return null; val e = exact; return withContext(Dispatchers.IO) { val t = townOf(p); val scenes = scenes
         // 시군구만 골랐으면 그곳의 첫 그림, 읍면동을 골랐으면 그 동네, 따라가는 중이면 있는 곳에서 가까운 명소
-        when { p.here -> scenes.near(t.area, e?.first ?: p.lat, e?.second ?: p.lon, shown, mine()); t.name.isEmpty() -> scenes.at(t.area); else -> scenes.near(t.area, t.lat, t.lon, mine = mine()) }.also { shown = it?.key } } }
+        if (!p.here && t.name.isEmpty()) scenes.at(t.area) else { val la = if (p.here) e?.first ?: p.lat else t.lat; val lo = if (p.here) e?.second ?: p.lon else t.lon; val any = scenes.any { it.common }
+            scenes.beside(t.area, la, lo, shown.takeIf { p.here }, mine(), if (any) 1.2 else 99.0) ?: (if (any) ground(la, lo, scenes, wear)?.copy(area = t.area) else null) ?: scenes.at(t.area) }.also { shown = it?.key } } }
+    private val lands: Terrains? by lazy { runCatching { readTerrains(app.resources.openRawResource(R.raw.ground).use { it.readBytes() }) }.getOrNull() }
+    /** 공용 그림을 고른 자리. 칸의 가장자리에서 그림이 오락가락하지 않게 400m는 벗어나야 다시 고른다 */ @Volatile private var chosen: Pair<Double, Double>? = null
+    private fun ground(la: Double, lo: Double, l: List<Scene>, wear: Wear?): Scene? { val at = chosen?.takeIf { apart(it.first, it.second, la, lo) < .4 } ?: (la to lo); chosen = at
+        return lands?.at(at.first, at.second)?.let { k -> l.common(k, at.first, at.second) { wear != null && Scenery.has(app, it.key, wear) } } }
     @Volatile private var shown: String? = null
     /** 방금 잰 자리 그대로. 가까운 명소를 고를 때만 쓰고, 남기거나 보내지 않는다 */
     var exact by mutableStateOf<Pair<Double, Double>?>(null); private set
@@ -159,6 +169,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private fun keep(x: Town? = null) { val was = spot?.takeIf { !it.here && it.name.isNotEmpty() }?.let(::named); recent = (listOfNotNull(x, was) + recent).distinctBy { it.full }.take(4); kept.edit().putString("recent", recent.joinToString("\n") { "${it.area}|${it.name}|${it.lat}|${it.lon}" }).apply() }
     private fun cut(v: Double) = round(v * 100) / 100
     private suspend fun move(l: Location, force: Boolean = false) { val a = cut(l.latitude); val b = cut(l.longitude); val o = spot; val name = withContext(Dispatchers.IO) { nearest(l.latitude, l.longitude)!!.area }; if (spot != o) return; exact = l.latitude to l.longitude
+        val s = anchor; if (s == null || apart(s.first, s.second, l.latitude, l.longitude) > .3) { if (s != null) movedAt = clock(); anchor = exact }
         if (!force && o != null && o.name == name && apart(o.lat, o.lon, a, b) < 1) return; set(Spot(a, b, name, true)) }
     private fun set(p: Spot) { val o = spot; val moved = o?.let { Kma.cell(it.lat, it.lon) } != Kma.cell(p.lat, p.lon); spot = p; kept.edit().putString("spot", "${p.lat}|${p.lon}|${p.name}|${if (p.here) 1 else 0}").apply(); 
         // 따라가는 중에 옆 동네로 갔으면 새것이 올 때까지 받아 둔 날씨를 보인다. 비우면 그동안 Home에서 날씨와 풍경이 사라진다
@@ -193,10 +204,18 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
 
     /** 손으로 다시 받는다. 받던 중이면 그만두고 처음부터 받는다 */
     fun again() { job?.cancel(); job = null; clean(); triedHere = null; refresh() }
+    /** Home을 열거나 앱으로 돌아오면 있는 곳을 바로 다시 보고, 날씨 창을 열거나 새로고침을 누르면([all]) 잰 값도 바로 다시 받는다. 1분 안에 본 것은 그대로 쓴다 */
+    fun look(all: Boolean = false) { if (!on || !hasKey) return; val was = job?.takeIf { it.isActive }; scope.launch { if (all) looking++
+        try { was?.join(); if (triedHere.old(1)) { triedHere = null; eager = true }; if (all && triedNow.old(1)) triedNow = null; refresh(); if (all) job?.join() } finally { if (all) looking-- } } }
+    /** 바로 다시 받는 중 */ val busy: Boolean get() = looking > 0
+    private var looking by androidx.compose.runtime.mutableIntStateOf(0)
+    /** 마지막으로 받기를 마친 때. 막혔으면 바뀌지 않는다 */ var seen by mutableStateOf<LocalDateTime?>(null); private set
+    /** 새로 잰 자리를 바란다 */ private var eager = false
+    /** 300m 넘게 옮긴 것을 마지막으로 안 때와 그때의 자리 */ private var movedAt: LocalDateTime? = null; private var anchor: Pair<Double, Double>? = null
     /** Home이 보일 때 1분마다 부른다. 잰 값은 10분, 예보는 새로 발표됐을 때만 받는다 */
     fun refresh() { if (!on || !hasKey || job?.isActive == true) return; job = scope.launch { load(); 
-        // 따라가는 중이면 Home이 보이는 동안 5분마다 있는 곳을 다시 본다. Home을 열 때 오래됐으면 바로 본다
-        if (spot?.here == true && triedHere.old(5)) { triedHere = clock(); locate(5, 8_000)?.let { move(it) } }
+        // 따라가는 중이면 Home이 보이는 동안 5분마다, 움직이는 중이면 1분마다 있는 곳을 다시 본다
+        val gap = if (!movedAt.old(5)) 1L else 5L; if (spot?.here == true && triedHere.old(gap)) { val soon = gap == 1L || eager; eager = false; triedHere = clock(); locate(if (soon) 1 else 5, 8_000)?.let { move(it) } }
         val p = spot ?: return@launch
         val at = clock(); val today = at.toLocalDate()
         try {
@@ -219,7 +238,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
                 if (f.hours.isNotEmpty()) { forecast = f; borrowed = false; baseNear = n; if (got.first.isNotEmpty() || had == s) baseShort = s
                     val low = f.days.firstOrNull { it.day == today }?.low; val was = kept.getString("lowNow", null)?.split(',')
                     kept.edit().apply { if (was != null && was[0] != today.toString()) putString("low", was.joinToString(",")); if (low != null) putString("lowNow", "$today,$low"); putString("short", s.toString()); putString("cell", cellOf()); if (p.here) putString("from", "${p.lat},${p.lon}") else remove("from") }.apply(); withContext(Dispatchers.IO) { save("ahead", f.pack()) } } }
-            trouble = part
+            trouble = part; seen = clock()
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, if (triedAhead == at) AHEAD else MINUTE) }
         extras(p, at) } }
     /** 특보와 중기예보. 신청하지 않았거나 받지 못해도 나머지 날씨는 그대로다 */

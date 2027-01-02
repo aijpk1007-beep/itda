@@ -42,6 +42,7 @@ object Scenery {
 
     fun dir(c: Context) = File(c.filesDir, "scenery")
     private fun files(c: Context): Set<String> { val t = "$turn ${c.filesDir}"; keys?.takeIf { it.first == t }?.let { return it.second }; return dir(c).list().orEmpty().filterTo(HashSet()) { it.endsWith("_m.webp") }.mapTo(HashSet()) { it.removeSuffix("_m.webp") }.also { keys = t to it } }
+    /** 비에 젖은 그림이나 눈 쌓인 그림이 있나 */ fun has(c: Context, key: String, wear: kr.itda.core.Wear) = File(dir(c), "$key${wear.tail}.webp").isFile
     fun has(c: Context, key: String) = key == BASIC || key in files(c)
     /** 그림 하나를 연다. 묶음에 없으면 앱에 든 것을 찾는다 */
     fun open(c: Context, name: String): InputStream = File(dir(c), name).takeIf { it.isFile }?.inputStream() ?: c.assets.open("scene/$name")

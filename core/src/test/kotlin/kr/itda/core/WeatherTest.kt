@@ -15,6 +15,10 @@ class WeatherTest {
     private fun got(h: Int, m: Int = 0, temp: Double = 5.0, d: LocalDate = day) = Measured(d.atTime(h, m), 159, temp, 0.0, 0.0)
     private fun Said.t() = text; private fun WeatherNow.said() = line.joinToString("") { it.t() }
 
+    @Test fun `풍경은 비가 오면 젖고 눈이 쌓이면 덮인다`() { assertNull(at(12).wear); assertEquals(Wear.WET, at(12, fc = hours { it.copy(fall = 1, rain = 2.0) }).wear); assertEquals(Wear.SNOWY, at(12, fc = hours { it.copy(temp = -1.0, fall = 3, snow = 1.0) }).wear)
+        // 저녁에 온다는 예보만으로는 입지 않고, 그친 뒤에도 쌓인 날은 덮여 있다
+        assertNull(at(9, fc = hours { if (it.at.hour > 17) it.copy(fall = 1, rain = 2.0) else it }).wear); val snow = hours { if (it.at.hour in 5..10) it.copy(temp = -1.0, fall = 3, snow = 0.5) else it.copy(temp = if (it.at.hour < 14) 0.0 else 6.0) }; assertEquals(Wear.SNOWY, at(13, fc = snow).wear); assertNull(at(16, fc = snow).wear)
+        assertNull(at(13, fc = hours { if (it.at.hour == 10) it.copy(temp = 0.0, fall = 3, snow = .3) else it.copy(temp = 0.0) }).wear) }
     @Test fun `위도와 경도를 5km 칸으로 바꾼다`() {
         assertEquals(98 to 76, Kma.cell(35.1796, 129.0756)); assertEquals(60 to 127, Kma.cell(37.5665, 126.9780)); assertEquals(52 to 38, Kma.cell(33.4856, 126.5003))
     }

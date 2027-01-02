@@ -50,15 +50,18 @@ fun List<Scene>.at(area: String): Scene? { val w = area.split(' '); return (w.si
  * 그 자리의 그림. 같은 시군구에서는 [Scene.reach] 안, 옆 시군구라도 1.2km 안이면 가장 가까운 명소가 나오고, 없으면 동네의 첫 그림이다.
  * [was]는 지금 보이는 그림. 두 명소의 가운데에서 그림이 오락가락하지 않게 조금 더 벗어나야 바뀐다
  */
-fun List<Scene>.near(area: String, lat: Double, lon: Double, was: String? = null, /** 근처에 가면 그림을 보일 내 명소 */ mine: List<Scene> = emptyList()): Scene? =
-    (this + mine).filter { it.lat != null }.map { it to it.rank(lat, lon) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) s.reach else 1.2 }.minWithOrNull(compareBy({ it.second }, { apart(lat, lon, it.first.lat!!, it.first.lon!!) }))?.first ?: at(area)
+fun List<Scene>.near(area: String, lat: Double, lon: Double, was: String? = null, /** 근처에 가면 그림을 보일 내 명소 */ mine: List<Scene> = emptyList()): Scene? = beside(area, lat, lon, was, mine) ?: at(area)
+/** [near]에서 가까운 명소만. 없으면 null. [most]는 명소가 닿는 거리를 더 좁힐 때 쓴다 */
+fun List<Scene>.beside(area: String, lat: Double, lon: Double, was: String? = null, mine: List<Scene> = emptyList(), most: Double = 99.0): Scene? =
+    (this + mine).filter { it.lat != null }.map { it to it.rank(lat, lon) - if (it.key == was) .5 else 0.0 }.filter { (s, d) -> d <= if (s.area == area) minOf(s.reach, most) else 1.2 }.minWithOrNull(compareBy({ it.second }, { apart(lat, lon, it.first.lat!!, it.first.lon!!) }))?.first
 /** 풍경에 다는 이름표. 앞말, 명소 이름, 거리로 나뉜다 */
 data class SceneWord(val before: String, val name: String, val after: String) { override fun toString() = before + name + after }
 /**
  * 풍경의 이름표. 명소에 와 있으면 이름만, [Scene.reach] 안이면 거리도, 그 동네를 지나갈 뿐이면 `수영구 명소 · 이름`이다. 거기 있는 것처럼 보이지 않게 한다.
  * [at]은 지금 있는 자리. 모르거나 이름으로 고른 동네면 null이다
  */
-fun Scene.label(at: Pair<Double, Double>?): SceneWord { val d = if (at == null || lat == null) null else off(at.first, at.second)
+fun Scene.label(at: Pair<Double, Double>?): SceneWord { if (common) return SceneWord("", area.substringAfterLast(' '), "")
+    val d = if (at == null || lat == null) null else off(at.first, at.second)
     return when { d != null && d <= .3 -> SceneWord("", name, ""); d != null && d <= reach -> { val m = Math.round(d * 10); SceneWord("", name, if (m < 10) " ${m * 100}m" else " ${m / 10}.${m % 10}km") }
         area.isBlank() -> SceneWord("", name, ""); else -> SceneWord("${area.substringAfterLast(' ')} 명소 · ", name, "") } }
 /** 와 있는 명소. 그림이 바뀌는 거리보다 좁게, 모양의 둘레 안(내 명소는 1km 안)에서 가장 가까운 곳이다. [kept]는 이미 가봤거나 물어본 곳 */
