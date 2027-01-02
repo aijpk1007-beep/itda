@@ -58,11 +58,11 @@ fun List<Scene>.beside(area: String, lat: Double, lon: Double, was: String? = nu
 data class SceneWord(val before: String, val name: String, val after: String) { override fun toString() = before + name + after }
 /**
  * 풍경의 이름표. 명소에 와 있으면 이름만, [Scene.reach] 안이면 거리도, 그 동네를 지나갈 뿐이면 `수영구 명소 · 이름`이다. 거기 있는 것처럼 보이지 않게 한다.
- * [at]은 지금 있는 자리. 모르거나 이름으로 고른 동네면 null이다
+ * [at]은 지금 있는 자리. 모르거나 이름으로 고른 동네면 null이다. [place]는 구와 동(`수영구 광안동`). 명소에 가까우면 이름 앞에, 공용 그림이면 이름 대신 적는다
  */
-fun Scene.label(at: Pair<Double, Double>?): SceneWord { if (common) return SceneWord("", area.substringAfterLast(' '), "")
+fun Scene.label(at: Pair<Double, Double>?, place: String = ""): SceneWord { if (common) return SceneWord("", place.ifEmpty { area.substringAfterLast(' ') }, ""); val lead = if (place.isEmpty()) "" else "$place "
     val d = if (at == null || lat == null) null else off(at.first, at.second)
-    return when { d != null && d <= .3 -> SceneWord("", name, ""); d != null && d <= reach -> { val m = Math.round(d * 10); SceneWord("", name, if (m < 10) " ${m * 100}m" else " ${m / 10}.${m % 10}km") }
+    return when { d != null && d <= .3 -> SceneWord(lead, name, ""); d != null && d <= reach -> { val m = Math.round(d * 10); SceneWord(lead, name, if (m < 10) " ${m * 100}m" else " ${m / 10}.${m % 10}km") }
         area.isBlank() -> SceneWord("", name, ""); else -> SceneWord("${area.substringAfterLast(' ')} 명소 · ", name, "") } }
 /** 와 있는 명소. 그림이 바뀌는 거리보다 좁게, 모양의 둘레 안(내 명소는 1km 안)에서 가장 가까운 곳이다. [kept]는 이미 가봤거나 물어본 곳 */
 fun List<Scene>.here(lat: Double, lon: Double, kept: Set<String>): Scene? =

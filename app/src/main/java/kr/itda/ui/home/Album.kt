@@ -121,7 +121,7 @@ private val faces = object : LruCache<String, ImageBitmap>(24 * 1024) { override
 @Composable
 internal fun SightFace(sight: Scene, modifier: Modifier, faint: Boolean = false, /** 대표 그림이 아니라 이 그림 */ just: Boolean = false) { val x = if (just) sight else LocalSights.current?.front(sight) ?: sight; val c = LocalContext.current; val key = x.file ?: "${x.key} ${Scenery.turn}"
     val b by produceState(faces[key], key) { if (value == null) value = withContext(Dispatchers.IO) { runCatching { val o = BitmapFactory.Options().apply { inSampleSize = 2 }
-        (if (x.file != null) BitmapFactory.decodeFile(File(sightDir(c), x.file!!).path, o) else Scenery.open(c, "${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) })!!.asImageBitmap() }.getOrNull() }?.also { faces.put(key, it) } }
+        (if (x.file != null) BitmapFactory.decodeFile(kr.itda.data.sightPic(c, x.file!!).path, o) else Scenery.open(c, "${x.key}.webp").use { BitmapFactory.decodeStream(it, null, o) })!!.asImageBitmap() }.getOrNull() }?.also { faces.put(key, it) } }
     // 주인공은 오른쪽에 있다. 가본 곳이 되면 색이 천천히 돌아온다
     val full by androidx.compose.animation.core.animateFloatAsState(if (faint) 0f else 1f, androidx.compose.animation.core.tween(800), label = "color")
     b?.let { androidx.compose.foundation.Image(it, null, modifier.graphicsLayer { alpha = .5f + .5f * full }, BiasAlignment(1f, 0f), ContentScale.Crop, colorFilter = if (full < 1f) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(.15f + .85f * full) }) else null) } ?: Box(modifier.background(LocalPalette.current.s2)) }
@@ -140,7 +140,7 @@ internal fun SceneryRow() { val p = LocalPalette.current; val c = LocalContext.c
 @Composable
 internal fun Arrived(s: CalState, modifier: Modifier = Modifier) { val v = LocalSights.current ?: return; val w = LocalWeather.current ?: return; val p = LocalPalette.current
     DisposableEffect(Unit) { onDispose { v.added = null } }
-    val done = v.added?.let { id -> v.all.firstOrNull { it.key == id } }; val at = w.exact.takeIf { w.on && w.spot?.here == true && w.sharp() && v.ready }
+    val done = v.added?.let { id -> v.all.firstOrNull { it.key == id } }; val at = w.exact.takeIf { w.on && w.spot?.here == true && w.nest == null && w.sharp() && v.ready }
     val x = done ?: at?.let { (a, b) -> v.all.here(a, b, v.known) } ?: return
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(p.calB).padding(16.dp, 13.dp)) {
         T(if (done == null) "${x.name}에 왔어요" else "${x.name}, 풍경첩에 넣었어요", 17.sp, weight = FontWeight.Bold); if (done == null) T("가본 곳에 넣을까요? 명소 이름과 날짜만 남겨요.", 14.sp, Modifier.padding(top = 2.dp), p.mut)
@@ -154,7 +154,7 @@ internal fun RowScope.Big(t: String, g: Glyph?, on: Boolean, soft: Color = Local
 
 internal enum class Sift(val label: String) { ALL("모두"), BEEN("가본 곳"), WANT("가고 싶은 곳") }
 /** 풍경첩 안에서 여는 것 */
-private enum class Step { BOOK, ZONE, TOWN, ADD, KEEP, FIND, TIDY }
+private enum class Step { BOOK, ZONE, TOWN, ADD, KEEP, FIND, TIDY, NEST }
 /** 태블릿처럼 넓어서 시도를 왼쪽에 늘 둔다 */
 @Composable
 fun sided() = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 900
@@ -166,7 +166,7 @@ internal fun hereZone(v: Sights, w: kr.itda.data.Weather?, at: Pair<Double, Doub
 /** 풍경첩: 명소의 목록, 시도 고르기, 명소 하나, 사진에서 찾기, 추가가 한 창 안에서 오간다. 여행은 이음의 여행판에 있다. [inn]이면 창이 아니라 이음의 `여행` 안이다 */
 @Composable
 fun ColumnScope.Album(s: CalState, x: Sheet.Album, inn: Boolean = false, head: @Composable () -> Unit = {}) { val i = kr.itda.ui.ieum.LocalIeum.current; val v = LocalSights.current ?: return; val f = LocalFinder.current; val one = s.prefs.joined; val side = sided()
-    var at by remember { mutableStateOf(x.open) }; var form by remember { mutableStateOf<String?>(null) }; val scroll = rememberScrollState(); var step by remember { mutableStateOf(if (x.find && f != null) Step.FIND else Step.BOOK) }
+    var at by remember { mutableStateOf(x.open) }; var form by remember { mutableStateOf<String?>(null) }; val scroll = rememberScrollState(); var step by remember { mutableStateOf(if (x.find && f != null) Step.FIND else if (x.nest != null) Step.NEST else Step.BOOK) }; var nest by remember { mutableStateOf(x.nest.orEmpty()) }
     var tab by remember { mutableStateOf(x.open?.let { id -> v.find(id)?.let { if (it.file != null) OWN else it.zone(one) } }) }; var town by remember { mutableStateOf("") }; var sift by remember { mutableStateOf(Sift.ALL) }; var broad by remember { mutableStateOf(false) }; var near by remember { mutableStateOf(false) }
     var pale by remember { mutableStateOf<List<String>>(emptyList()) }; var say by remember { mutableStateOf("") }; val measure = rememberHere { say = it }; val now = hereNow()
     val sight = at?.let(v::find); val zone = tab?.let { if (it == OWN || it == NEAR || it == SEEN) it else rezone(it, one) } ?: hereZone(v, LocalWeather.current, now, one) ?: v.all.firstOrNull { it.file == null }?.zone(one) ?: OWN
@@ -181,20 +181,21 @@ fun ColumnScope.Album(s: CalState, x: Sheet.Album, inn: Boolean = false, head: @
     LaunchedEffect(zone, town, sift) { scroll.scrollTo(0) }
     // 방금 채운 곳은 잠깐 흐리게 두었다가 하나씩 색이 돌아온다
     LaunchedEffect(pale) { if (pale.isNotEmpty()) { kotlinx.coroutines.delay(if (pale.size > 12) 60 else 220); pale = pale.drop(1) } }
-    fun back() { when { form != null -> form = null; step == Step.FIND -> { if (f?.busy != null) f.stop(); if (x.find) s.sheet = null else step = Step.BOOK }; step == Step.KEEP -> step = Step.ADD; step != Step.BOOK -> step = Step.BOOK; sight != null -> at = null; map && chart.rest -> chart.calm(); map && chart.sel != null -> chart.sel = null; else -> s.sheet = null } }
+    fun back() { when { form != null -> form = null; step == Step.FIND -> { if (f?.busy != null) f.stop(); if (x.find) s.sheet = null else step = Step.BOOK }; step == Step.KEEP -> step = Step.ADD; step == Step.NEST && x.nest != null -> s.sheet = null; step != Step.BOOK -> step = Step.BOOK; sight != null -> at = null; map && chart.rest -> chart.calm(); map && chart.sel != null -> chart.sel = null; else -> s.sheet = null } }
     BackHandler(!inn || step != Step.BOOK || form != null || sight != null || map && (chart.rest || chart.sel != null)) { back() }
-    val whole = step == Step.FIND || form != null || step == Step.ADD || step == Step.KEEP || map && step == Step.ZONE; val spread = map && step == Step.BOOK && sight == null && form == null
+    val whole = step == Step.FIND || form != null || step == Step.ADD || step == Step.KEEP || step == Step.NEST || map && step == Step.ZONE; val spread = map && step == Step.BOOK && sight == null && form == null
     @Composable fun ColumnScope.page() { when {
         form != null -> SightForm(s, v, form!!, { back() }) { id -> form = null; step = Step.BOOK; at = id; tab = OWN; town = ""; sift = Sift.ALL }
         step == Step.FIND && f != null -> FindPhotos(s, v, f, { back() }, { tour(it) }) { g -> step = Step.BOOK; at = null; sift = Sift.BEEN; town = ""; val keys = g.sights.toSet(); val l = v.all.filter { it.key in keys }; tab = l.groupingBy { if (it.file != null) OWN else it.zone(one) }.eachCount().maxByOrNull { it.value }?.key ?: tab; pale = l.map { it.key } }
         step == Step.ADD -> AddPage({ back() }, { form = "" }) { step = Step.KEEP }
         step == Step.KEEP -> KeepPage(s, v, zone) { back() }
+        step == Step.NEST -> NestPage(s, v, nest) { back() }
         step == Step.TIDY && sight != null -> Tidy(s, v, sight) { back() }
         step == Step.ZONE && (!side || map) -> { Top("어디를 볼까요", { back() }); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) { if (say.isNotEmpty()) T(say, 14.sp, color = LocalPalette.current.cal, weight = FontWeight.Bold); ZonePick(s, v, zone, { go(it) }, { nearby() }, if (map) ({ at = null; step = Step.BOOK; chart.calm(); chart.nation() }) else null) { y -> go(if (y.file != null) OWN else y.zone(one)); at = y.key } } }
         step == Step.TOWN -> { Top("${townWord(zone)} 고르기", { back() }); Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) { Sub("${zone}의 ${townWord(zone)}"); TownGrid(v, zone, town) { town = it; step = Step.BOOK } } }
         sight != null -> SightOne(s, v, sight, { back() }, { step = Step.TIDY }, { tour(it) }) { form = it }
         spread -> { if (inn) head(); MapBook(s, v, chart, sift, { sift = it }, zone, { step = Step.ZONE }, { step = Step.ADD }, turner, side) { at = it } }
-        else -> { if (inn) head(); Book(s, v, scroll, turner, chart.seen, zone, town, { step = Step.ZONE }, { step = Step.TOWN }, sift, { sift = it }, broad, { broad = it }, near, { if (near) near = false else measure { near = true } }, now, say, { step = Step.ADD }, { if (f != null) FindRow(v, f) { step = Step.FIND } }, pale.toSet(), side) { at = it } } } }
+        else -> { if (inn) head(); Book(s, v, scroll, turner, chart.seen, zone, town, { step = Step.ZONE }, { step = Step.TOWN }, sift, { sift = it }, broad, { broad = it }, near, { if (near) near = false else measure { near = true } }, now, say, { step = Step.ADD }, { NestRow { nest = it; step = Step.NEST }; if (f != null) FindRow(v, f) { step = Step.FIND } }, pale.toSet(), side) { at = it } } } }
     if (spread) page() else if (side && !whole) Row(Modifier.weight(1f, inn).fillMaxWidth(), Arrangement.spacedBy(20.dp)) { Column(Modifier.width(290.dp).verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) { if (say.isNotEmpty()) T(say, 14.sp, color = LocalPalette.current.cal, weight = FontWeight.Bold); ZonePick(s, v, zone, { go(it) }, { nearby() }, if (map) ({ at = null; step = Step.BOOK; chart.calm(); chart.nation() }) else null) { y -> go(if (y.file != null) OWN else y.zone(one)); at = y.key } }
         Column(Modifier.weight(1f)) { page() } }
     else if (side) Column(Modifier.weight(1f, false).align(Alignment.CenterHorizontally).widthIn(max = 600.dp)) { page() } else page()

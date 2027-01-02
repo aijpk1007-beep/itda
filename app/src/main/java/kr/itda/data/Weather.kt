@@ -77,7 +77,7 @@ internal fun kmaGet(url: String): ByteArray {
  * 기상청 날씨. 사용자가 켜고 자기 인증키를 넣기 전에는 아무것도 보내지 않는다.
  * 인증키는 이 기기의 보관소로 잠가 두고 동기화와 백업에 넣지 않는다. 나가는 자리는 5km 칸의 번호뿐이다.
  */
-class Weather(private val app: Context, private val scope: CoroutineScope, private val locker: Locker, private val get: (String) -> ByteArray = ::kmaGet, /** 근처에 가면 그림을 보일 내 명소 */ private val mine: () -> List<Scene> = { emptyList() }, private val clock: () -> LocalDateTime = { LocalDateTime.now(KOREA) }) {
+class Weather(private val app: Context, private val scope: CoroutineScope, private val locker: Locker, private val get: (String) -> ByteArray = ::kmaGet, /** 근처에 가면 그림을 보일 내 명소 */ private val mine: () -> List<Scene> = { emptyList() }, /** 내 자리(우리 집 같은 곳) */ val nests: Nests? = null, private val clock: () -> LocalDateTime = { LocalDateTime.now(KOREA) }) {
     private val kept = app.getSharedPreferences("weather", Context.MODE_PRIVATE); private val dir = File(app.noBackupFilesDir, "weather")
     var on by mutableStateOf(kept.getBoolean("on", false)); private set
     var hasKey by mutableStateOf(kept.contains("key")); private set
@@ -98,14 +98,20 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
     private val dongs: List<Town> by lazy { readTowns(app.resources.openRawResource(R.raw.dongs).use { it.readBytes().decodeToString() }) }
     /** 이 기기에 그림이 있는 풍경. 첫 그림은 앱에 들어 있다 */ val scenes: List<Scene> get() = Scenery.scenes(app).filter { Scenery.has(app, it.key) }
     /** 보고 있는 동네의 풍경 그림. 명소에서 1.2km 안이면 그 명소, 아니면 땅 모양에 맞는 공용 그림이다. 공용 그림을 넣지 않았으면 동네의 첫 그림이 나온다 */
-    suspend fun scene(wear: Wear? = null): Scene? { val p = spot ?: return null; val e = exact; return withContext(Dispatchers.IO) { val t = townOf(p); val scenes = scenes
+    suspend fun scene(wear: Wear? = null): Scene? { val p = spot ?: return null; val e = exact; val (sc, t, n) = withContext(Dispatchers.IO) { val t = if (p.here && e != null) nearest(e.first, e.second, p.name) ?: townOf(p) else townOf(p)
+        // 내 자리에 있으면 거기서 고른 그림이다. 아직 재지 못했으면 지난번에 있던 1km 칸으로 본다
+        val n = if (!p.here || nests == null) null else if (e != null) nests.near(e.first, e.second, nest?.id) else nests.all.firstOrNull { it.lat != null && it.lon != null && cut(it.lat) == p.lat && cut(it.lon) == p.lon }
+        Triple(n?.let { nests?.scene(it) } ?: town(p, e, t, wear), t, n) }; if (spot == p) { place = t.spot; nest = n }; return sc }
+    /** 지금 보는 구와 동: '부산진구 부전동' */ var place by mutableStateOf(""); private set
+    /** 지금 있는 내 자리 */ var nest by mutableStateOf<Nest?>(null); private set
+    private fun town(p: Spot, e: Pair<Double, Double>?, t: Town, wear: Wear?): Scene? { val scenes = scenes
         // 시군구만 골랐으면 그곳의 첫 그림, 읍면동을 골랐으면 그 동네, 따라가는 중이면 있는 곳에서 가까운 명소
-        if (!p.here && t.name.isEmpty()) scenes.at(t.area) else { val la = if (p.here) e?.first ?: p.lat else t.lat; val lo = if (p.here) e?.second ?: p.lon else t.lon; val any = scenes.any { it.common }
-            scenes.beside(t.area, la, lo, shown.takeIf { p.here }, mine(), if (any) 1.2 else 99.0) ?: (if (any) ground(la, lo, scenes, wear)?.copy(area = t.area) else null) ?: scenes.at(t.area) }.also { shown = it?.key } } }
+        return if (!p.here && t.name.isEmpty()) scenes.at(t.area) else { val la = if (p.here) e?.first ?: p.lat else t.lat; val lo = if (p.here) e?.second ?: p.lon else t.lon; val any = scenes.any { it.common }
+            scenes.beside(t.area, la, lo, shown.takeIf { p.here }, mine(), if (any) 1.2 else 99.0) ?: (if (any) ground(la, lo, t.rural, scenes, wear)?.copy(area = t.area) else null) ?: scenes.at(t.area) }.also { shown = it?.key } }
     private val lands: Terrains? by lazy { runCatching { readTerrains(app.resources.openRawResource(R.raw.ground).use { it.readBytes() }) }.getOrNull() }
     /** 공용 그림을 고른 자리. 칸의 가장자리에서 그림이 오락가락하지 않게 400m는 벗어나야 다시 고른다 */ @Volatile private var chosen: Pair<Double, Double>? = null
-    private fun ground(la: Double, lo: Double, l: List<Scene>, wear: Wear?): Scene? { val at = chosen?.takeIf { apart(it.first, it.second, la, lo) < .4 } ?: (la to lo); chosen = at
-        return lands?.at(at.first, at.second)?.let { k -> l.common(k, at.first, at.second) { wear != null && Scenery.has(app, it.key, wear) } } }
+    private fun ground(la: Double, lo: Double, rural: Boolean, l: List<Scene>, wear: Wear?): Scene? { val at = chosen?.takeIf { apart(it.first, it.second, la, lo) < .4 } ?: (la to lo); chosen = at
+        return lands?.look(at.first, at.second, rural)?.let { k -> l.common(k, at.first, at.second) { wear != null && Scenery.has(app, it.key, wear) } } }
     @Volatile private var shown: String? = null
     /** 방금 잰 자리 그대로. 가까운 명소를 고를 때만 쓰고, 남기거나 보내지 않는다 */
     var exact by mutableStateOf<Pair<Double, Double>?>(null); private set
@@ -238,7 +244,7 @@ class Weather(private val app: Context, private val scope: CoroutineScope, priva
                 if (f.hours.isNotEmpty()) { forecast = f; borrowed = false; baseNear = n; if (got.first.isNotEmpty() || had == s) baseShort = s
                     val low = f.days.firstOrNull { it.day == today }?.low; val was = kept.getString("lowNow", null)?.split(',')
                     kept.edit().apply { if (was != null && was[0] != today.toString()) putString("low", was.joinToString(",")); if (low != null) putString("lowNow", "$today,$low"); putString("short", s.toString()); putString("cell", cellOf()); if (p.here) putString("from", "${p.lat},${p.lon}") else remove("from") }.apply(); withContext(Dispatchers.IO) { save("ahead", f.pack()) } } }
-            trouble = part; seen = clock()
+            trouble = part; if (triedNow == at || seen == null) seen = clock()
         } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; trouble = say(e, if (triedAhead == at) AHEAD else MINUTE) }
         extras(p, at) } }
     /** 특보와 중기예보. 신청하지 않았거나 받지 못해도 나머지 날씨는 그대로다 */

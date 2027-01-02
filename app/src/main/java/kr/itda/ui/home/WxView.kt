@@ -73,34 +73,40 @@ private fun WeatherNow.tint(): Color { val p = LocalPalette.current; return if (
 
 /** 보고 있는 동네의 풍경 그림 */
 @Composable
-internal fun sceneOf(w: Weather, wear: kr.itda.core.Wear? = null): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine, wear, kr.itda.data.Scenery.turn) { it = w.scene(wear) }; return it }
+internal fun sceneOf(w: Weather, wear: kr.itda.core.Wear? = null): kr.itda.core.Scene? { var it by remember { mutableStateOf<kr.itda.core.Scene?>(null) }; val mine = LocalSights.current?.nearby; LaunchedEffect(w.spot, w.exact, mine, w.nests?.all, wear, kr.itda.data.Scenery.turn) { it = w.scene(wear) }; return it }
 
 /** Home의 날짜에 쓰는 날씨. 날짜 줄의 그림과 온도, 그 오른쪽에 스미는 풍경이 같은 시계로 움직인다 */
-internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?, /** 풍경의 명소. 함께 쓰는 그림이면 null */ val sight: kr.itda.core.Scene? = null, /** 풍경의 이름표 */ val word: kr.itda.core.SceneWord? = null) { /** 풍경에 해나 달이 있으면 같은 뜻의 그림은 뺀다 */ val picture: String? get() = now.picture.takeIf { scene == null || scene.inside || it !in SKY_SAYS } }
+internal class HomeWx(val now: WeatherNow, val scene: kr.itda.core.Scene?, val clock: State<Float>?, /** 풍경의 명소. 함께 쓰는 그림이면 null */ val sight: kr.itda.core.Scene? = null, /** 풍경의 이름표 */ val word: kr.itda.core.SceneWord? = null, /** 지금 있는 내 자리 */ val nest: kr.itda.data.Nest? = null)
+/** 풍경의 이름표. 따라가는 중이면 있는 곳에서, 읍면동을 골랐으면 그 동네에서 본다. 시군구만 골랐으면 `수영구 명소`다 */
+private fun wordOf(w: Weather, x: kr.itda.core.Scene): kr.itda.core.SceneWord { val p = w.spot; val here = p?.here == true; val dong = w.place.takeIf { ' ' in it }.orEmpty()
+    return if (here) x.label(w.exact, w.place) else x.label(p?.takeIf { dong.isNotEmpty() }?.let { it.lat to it.lon }, dong).copy(after = "") }
 @Composable
 internal fun homeWx(s: CalState): HomeWx? {
     val w = LocalWeather.current ?: return null; if (!w.on) return null
     LaunchedEffect(s.now, w.on, w.spot) { w.refresh() }
     // Home을 열거나 앱으로 돌아오면 있는 곳을 바로 다시 본다
     androidx.lifecycle.compose.LifecycleResumeEffect(w, s.tab) { if (s.tab == 0) w.look(); onPauseOrDispose { } }
-    val n = weatherNow(s) ?: return null; val town = sceneOf(w, n.wear); val v = LocalSights.current; val hung = v?.scene(s.prefs.hung); val sc = hung ?: town; val sight = sc?.takeIf { x -> v != null && x.name.isNotEmpty() && v.all.any { it.key == x.key } }; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null), sight, /* 걸어 둔 그림은 직접 고른 것이라 이름만 적는다 */ if (hung != null) sight?.let { kr.itda.core.SceneWord("", it.name, "") } else (sight ?: sc?.takeIf { it.common })?.label(w.exact.takeIf { w.spot?.here == true }))
+    val n = weatherNow(s) ?: return null; val town = sceneOf(w, n.wear); val v = LocalSights.current; val hung = v?.scene(s.prefs.hung); val sc = hung ?: town; val nest = w.nest.takeIf { hung == null && w.spot?.here == true }; val sight = sc?.takeIf { x -> v != null && x.name.isNotEmpty() && v.all.any { it.key == x.key } }; return HomeWx(n, if (v == null) sc else v.home(sc, s.today), wxClock(s.sheet == null), sight, /* 걸어 둔 그림은 직접 고른 것이라 이름만 적는다 */ if (hung != null) sight?.let { kr.itda.core.SceneWord("", it.name, "") } else nest?.let { kr.itda.core.SceneWord("", it.name, "") } ?: (sight ?: sc?.takeIf { it.common })?.let { wordOf(w, it) }, nest)
 }
-/** 풍경에 단 명소의 이름표. 누르면 풍경첩이 그 명소에서 열린다 */
+/** 이름표를 누르면: 내 자리면 그 자리, 명소면 그 명소에서 풍경첩이 열린다 */
+private fun album(s: CalState, x: HomeWx) { s.sheet = if (x.nest != null) Sheet.Album(nest = x.nest.id) else Sheet.Album(open = x.sight?.key) }
+/** 태블릿의 날씨 카드에 단 이름표 */
 @Composable
-internal fun SceneTag(s: CalState, x: HomeWx, modifier: Modifier = Modifier, /** 한 줄로. 휴대폰은 근무 시각에 닿지 않게 두 줄로 둔다 */ line: Boolean = false) { if (LocalSights.current == null) return; val p = LocalPalette.current
-    Box(modifier.heightIn(min = 46.dp).tap("풍경첩 열기") { s.sheet = Sheet.Album(open = x.sight?.key) }.semantics(mergeDescendants = true) {}, Alignment.Center) { Row(Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(15.dp)).background(p.bg.copy(alpha = .88f)).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) { val name: @Composable () -> Unit = { kr.itda.ui.T(x.word?.name ?: "풍경첩", 13.5.sp, Modifier.widthIn(max = 130.dp), weight = FontWeight.SemiBold, lines = 1, tight = true) }; val a = x.word?.before.orEmpty(); val b = x.word?.after.orEmpty()
-        if (line) { if (a.isNotEmpty()) kr.itda.ui.T(a.trim() + " ", 13.sp, color = p.mut, lines = 1); name(); if (b.isNotEmpty()) kr.itda.ui.T(b, 13.sp, color = p.mut, lines = 1) }
-        else if ((a + b).isEmpty()) name() else Column(Modifier.padding(vertical = 4.dp)) { kr.itda.ui.T((a + b).trim().removeSuffix(" ·"), 11.5.sp, color = p.mut, lines = 1, tight = true); name() }; kr.itda.ui.Icon(kr.itda.ui.Glyph.RIGHT, 12.dp, p.ink) } } }
-/** 날짜 옆의 작은 그림과 온도. 누르면 자세히 */
+internal fun SceneTag(s: CalState, x: HomeWx, modifier: Modifier = Modifier) { if (LocalSights.current == null) return; val p = LocalPalette.current; val a = x.word?.before.orEmpty(); val b = x.word?.after.orEmpty()
+    Box(modifier.heightIn(min = 46.dp).tap("풍경첩 열기") { album(s, x) }.semantics(mergeDescendants = true) {}, Alignment.Center) { Row(Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(15.dp)).background(p.bg.copy(alpha = .88f)).padding(start = 12.dp, end = 8.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        if (a.isNotEmpty()) kr.itda.ui.T(a.trim() + " ", 13.sp, color = p.mut, lines = 1); kr.itda.ui.T(x.word?.name ?: "풍경첩", 13.5.sp, Modifier.widthIn(max = 130.dp), weight = FontWeight.SemiBold, lines = 1, tight = true); if (b.isNotEmpty()) kr.itda.ui.T(b, 13.sp, color = p.mut, lines = 1); kr.itda.ui.Icon(kr.itda.ui.Glyph.RIGHT, 12.dp, p.ink) } } }
+/** 휴대폰 Home의 하늘에 놓는 한 줄: 구와 동, 명소의 이름, 날씨 그림, 온도. 이름을 누르면 풍경첩, 온도를 누르면 날씨가 열린다. 좁으면 구와 동부터 줄인다 */
 @Composable
-internal fun WxSpot(s: CalState, x: HomeWx, modifier: Modifier = Modifier) = Row(modifier.tap("날씨 자세히") { s.sheet = Sheet.Weather }.semantics(mergeDescendants = true) { contentDescription = "날씨 ${x.now.sky.label} ${WeatherNow.deg(x.now.temp)}" }, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) {
-    x.picture?.let { WxPicture(it, Modifier.size(31.dp), x.clock) }; OnScene(WeatherNow.deg(x.now.temp), 17.sp, Modifier.clearAndSetSemantics {}, LocalPalette.current.ink, FontWeight.Bold) }
+internal fun SkyLine(s: CalState, x: HomeWx, modifier: Modifier = Modifier) = Row(modifier.height(40.dp), verticalAlignment = Alignment.Top) { val p = LocalPalette.current; val w = x.word; val night = x.scene != null && x.now.dark && !p.dark; val ink = if (night) Color.White else p.ink; val mut = if (night) Color(0xFFE6EAF6) else p.mut
+    if (LocalSights.current != null && x.scene != null) Box(Modifier.weight(1f, false).fillMaxHeight().tap("풍경첩 열기") { album(s, x) }.semantics(mergeDescendants = true) {}.padding(start = 8.dp, end = 6.dp)) { Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically) { val a = w?.before.orEmpty().trim().removeSuffix(" ·")
+        if (a.isNotEmpty()) /* 앞글은 종이에 스민 자리라 밤에도 짙은 글자다 */ OnScene(a, 12.5.sp, Modifier.weight(1f, false), p.mut, FontWeight.Medium); OnScene(w?.name ?: "풍경첩", 13.5.sp, Modifier.padding(start = if (a.isEmpty()) 0.dp else 5.dp).widthIn(max = 170.dp), ink, FontWeight.Bold); val b = w?.after.orEmpty(); if (b.isNotEmpty()) OnScene(b, 12.5.sp, color = mut); Spacer(Modifier.width(2.dp)); kr.itda.ui.Icon(kr.itda.ui.Glyph.RIGHT, 11.dp, mut) } }
+    Box(Modifier.fillMaxHeight().tap("날씨 자세히") { s.sheet = Sheet.Weather }.semantics(mergeDescendants = true) { contentDescription = "날씨 ${x.now.sky.label} ${WeatherNow.deg(x.now.temp)}" }.padding(end = 14.dp)) { Row(Modifier.height(28.dp), Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { WxPicture(x.now.picture, Modifier.size(28.dp), x.clock); OnScene(WeatherNow.deg(x.now.temp), 17.sp, Modifier.clearAndSetSemantics {}, ink, FontWeight.Bold) } } }
 
-/** 풍경 위에 걸쳐도 읽히게 종이색을 두른 글자 */
+/** 풍경 위에 걸쳐도 읽히게 종이색을 두른 글자. 밤하늘 위의 흰 글자는 밤빛을 두른다 */
 @Composable
-internal fun OnScene(t: String, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier, color: Color, weight: FontWeight = FontWeight.Normal) { val p = LocalPalette.current; val r = with(androidx.compose.ui.platform.LocalDensity.current) { 5.dp.toPx() }
+internal fun OnScene(t: String, size: androidx.compose.ui.unit.TextUnit, modifier: Modifier = Modifier, color: Color, weight: FontWeight = FontWeight.Normal) { val p = LocalPalette.current; val halo = if (color.red > .85f && !p.dark) Color(0xFF26315F) else p.bg; val r = with(androidx.compose.ui.platform.LocalDensity.current) { 5.dp.toPx() }
     @Composable fun one(m: Modifier, sh: androidx.compose.ui.graphics.Shadow?) = Text(t, m, color, size, fontWeight = weight, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = TextStyle(shadow = sh, fontFeatureSettings = "tnum"))
-    Box(modifier) { one(Modifier.clearAndSetSemantics {}, androidx.compose.ui.graphics.Shadow(p.bg, Offset.Zero, r)); one(Modifier, androidx.compose.ui.graphics.Shadow(p.bg, Offset.Zero, r / 2)) } }
+    Box(modifier) { one(Modifier.clearAndSetSemantics {}, androidx.compose.ui.graphics.Shadow(halo, Offset.Zero, r)); one(Modifier, androidx.compose.ui.graphics.Shadow(halo, Offset.Zero, r / 2)) } }
 
 /** 종이에 스민 동네 풍경. 가로 3, 세로 1이고 크기는 늘 같다. [rise]만큼 하늘이 위로 더 번진다 */
 @Composable

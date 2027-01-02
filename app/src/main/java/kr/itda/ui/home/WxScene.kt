@@ -78,10 +78,10 @@ private fun name(s: Scene, wear: kr.itda.core.Wear?) = if (s.file != null) "${s.
 private fun load(c: Context, s: Scene, wear: kr.itda.core.Wear? = null): Shot? = held?.takeIf { it.key == name(s, wear) } ?: runCatching {
     fun read(n: String) = kr.itda.data.Scenery.open(c, n).use { BitmapFactory.decodeStream(it)!! }
     fun alpha(m: Bitmap) = Bitmap.createBitmap(m.width, m.height, Bitmap.Config.ALPHA_8).also { a -> val b = m.extractAlpha(); Canvas(a).drawBitmap(b, 0f, 0f, null) }
-    val f = s.file?.let { java.io.File(kr.itda.data.sightDir(c), it) }
+    val f = s.file?.let { kr.itda.data.sightPic(c, it) }
     if (f == null) Shot(name(s, wear), read("${s.key}.webp"), alpha(read("${s.key}_m.webp")), read("${s.key}_l.webp"), runCatching { read("${s.key}_n.webp") }.getOrNull(), wear?.takeIf { s.common && kr.itda.data.Scenery.has(c, s.key, it) }?.let { runCatching { read("${s.key}${it.tail}.webp") }.getOrNull() })
     // 내가 넣은 사진은 하늘과 땅을 나누지 못했으면 모두 땅으로 본다. 그때는 전체의 빛깔만 바뀐다
-    else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(name(s, wear), pic, kr.itda.data.landOf(pic).first, null, s.dark?.let { d -> BitmapFactory.decodeFile(java.io.File(kr.itda.data.sightDir(c), d).path) }) } }.getOrNull()?.also { held = it }
+    else { val pic = BitmapFactory.decodeFile(f.path)!!; Shot(name(s, wear), pic, kr.itda.data.landOf(pic).first, null, s.dark?.let { d -> BitmapFactory.decodeFile(kr.itda.data.sightPic(c, d).path) }) } }.getOrNull()?.also { held = it }
 
 /** 구워 둔 바탕과 그 위에서 움직일 것들 */
 internal class Baked(val scene: Scene, val base: ImageBitmap, val sky: Heavens, val veil: Veil, /** 그림이 놓인 왼쪽과 폭(틀의 폭이 1) */ val left: Float, val wide: Float, /** 종이로 스미는 꼴 */ val soft: Boolean, val stars: List<Triple<Float, Float, Float>>, /** 그림 위로 번진 하늘(그림 높이가 1) */ val rise: Float, /** 땅과 물만. 그 뒤로 구름이 지나간다 */ val front: ImageBitmap? = null, /** 가끔 켜지고 꺼지는 창 */ val blink: List<List<Float>> = emptyList(), /** 해와 달이 다니는 길 */ val way: SkyWay = SkyWay()) {

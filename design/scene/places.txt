@@ -14,7 +14,6 @@ dongnae|.1|=동래읍성@wood;35.2118,129.0910
 igidae|.08|=이기대도시자연공원@wood
 oryukdo|.35|35.1006,129.1246;=오륙도@archipelago
 geumbit|.35|35.2117,129.0006
-mandeok|.8|35.2103,129.0357
 arboretum|.2|=화명수목원@park
 lct|.3|35.1612,129.1690
 cheongsapo|0.5|35.1606,129.1918

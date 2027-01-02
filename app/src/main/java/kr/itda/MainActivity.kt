@@ -173,7 +173,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     /** 저장하지 못한 것이 있으면 다시 저장한다 */
     fun retry() { saver.retry(); ieums.retry(); views.retry() }
     /** 날씨. 켜기 전에는 아무것도 하지 않는다 */
-    val weather = kr.itda.data.Weather(app, viewModelScope, kr.itda.sync.DeviceLocker("itda-weather"), mine = { sights.nearby })
+    val weather = kr.itda.data.Weather(app, viewModelScope, kr.itda.sync.DeviceLocker("itda-weather"), mine = { sights.nearby }, nests = kr.itda.data.Nests(app))
     /** 풍경첩: 가본 곳, 가고 싶은 곳, 내 명소 */
     val sights: kr.itda.data.Sights = kr.itda.data.Sights(app, { put, gone -> views.save { dao.changeTrips(put.map { it.row() }, gone) } }) { put, gone -> views.save { dao.changeSights(put, gone) } }
     /** 사진에서 다녀온 명소 찾기. 누르기 전에는 아무것도 읽지 않는다 */
@@ -223,7 +223,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         // 백업을 되돌리면 설정도 새로 읽고, 되돌리기 전의 "되돌리기" 단추는 없앤다
         viewModelScope.launch { CalendarBackup.restored.drop(1).collect { state.renewed(ViewPrefs.load(app)); withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } } } }
         viewModelScope.launch(Dispatchers.IO) { Reminders.refresh(app) }
-        viewModelScope.launch(Dispatchers.IO) { val l = dao.ieums().first().map { it.ieum() }; kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet() + kr.itda.ui.ieum.usedPhotos(l)); kr.itda.ui.ieum.sweepClips(app, l); kr.itda.data.sweepSights(app, dao.sights().first()) }
+        viewModelScope.launch(Dispatchers.IO) { val l = dao.ieums().first().map { it.ieum() }; kr.itda.ui.cal.sweepPhotos(app, dao.tiedNotes().toSet() + kr.itda.ui.ieum.usedPhotos(l)); kr.itda.ui.ieum.sweepClips(app, l); kr.itda.data.sweepSights(app, dao.sights().first()); weather.nests?.sweep() }
     }
 }
 

@@ -71,7 +71,7 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     fun scene(id: String): Scene? = if (id.isEmpty()) null else all.firstOrNull { it.key == id }?.takeIf(::pictured)
     /** 이 기기에 그림이 있는가. 앱의 명소는 풍경 묶음을 넣어야 그림이 온다 */
     fun pictured(x: Scene): Boolean = there(x) || x.file == null && readShelf(rows[x.key]?.pics).any { File(sightDir(app), it.file).exists() }
-    private fun there(x: Scene) = if (x.file == null) Scenery.has(app, x.key) else File(sightDir(app), x.file!!).exists()
+    private fun there(x: Scene) = if (x.file == null) Scenery.has(app, x.key) else sightPic(app, x.file!!).exists()
     /** 내 명소인가: 직접 넣었거나 앱의 명소를 담았다 */ fun own(x: Scene) = x.file != null || this[x.key].kept
     /** 앱의 명소를 내 명소에 담거나 뺀다. 같은 명소이고 베끼지 않는다 */ fun keep(id: String) = set(this[id].let { it.copy(kept = !it.kept) })
     fun memo(id: String, t: String) { val m = t.replace('\n', ' ').trim().take(80).ifEmpty { null }; if (m != this[id].memo) set(this[id].copy(memo = m)) }
@@ -131,8 +131,8 @@ class Sights(private val app: Context, private val saveTrips: (List<Trip>, List<
     /** 내 명소를 지운다. 되돌리는 일을 준다 */
     fun remove(id: String): () -> Unit { val was = this[id]; put(rows - id); save(emptyList(), listOf(id)); return { set(was) } }
     /** 고른 사진에서 가로 3, 세로 1을 잘라 넣는다. [at]은 위아래의 자리(0에서 1). 옆이 남으면 오른쪽을 남긴다 */
-    fun store(pic: Bitmap, at: Float): Pair<String, Double?> { val wide = minOf(pic.width, pic.height * 3); val high = (wide / 3).coerceIn(1, pic.height); val cut = Bitmap.createBitmap(pic, pic.width - wide, ((pic.height - high) * at.coerceIn(0f, 1f)).toInt(), wide, high)
-        val out = Bitmap.createScaledBitmap(cut, 1500, 500, true); val name = "${UUID.randomUUID()}.jpg"; val dir = sightDir(app).apply { mkdirs() }; val part = File(dir, "$name.part")
+    fun store(pic: Bitmap, at: Float, dir: File = sightDir(app)): Pair<String, Double?> { val wide = minOf(pic.width, pic.height * 3); val high = (wide / 3).coerceIn(1, pic.height); val cut = Bitmap.createBitmap(pic, pic.width - wide, ((pic.height - high) * at.coerceIn(0f, 1f)).toInt(), wide, high)
+        val out = Bitmap.createScaledBitmap(cut, 1500, 500, true); val name = "${UUID.randomUUID()}.jpg"; dir.mkdirs(); val part = File(dir, "$name.part")
         part.outputStream().use { check(out.compress(Bitmap.CompressFormat.JPEG, 90, it)) }; check(part.renameTo(File(dir, name))); return name to landOf(out).second?.toDouble() }
 }
 

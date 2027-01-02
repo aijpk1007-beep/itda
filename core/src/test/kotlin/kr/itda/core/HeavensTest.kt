@@ -28,9 +28,20 @@ class HeavensTest {
     private val lands = readTerrains(java.io.File("../app/src/main/res/raw/ground.bin").readBytes())
     @Test fun `땅 모양을 자리로 찾는다`() { fun at(a: Double, o: Double) = lands.at(a, o)
         assertEquals(Terrain.CITY, at(35.158, 129.059)); assertEquals(Terrain.RIVER, at(35.208, 128.995)); assertEquals(Terrain.MOUNT, at(35.27, 129.05)); assertEquals(Terrain.SEA, at(35.153, 129.119)); assertEquals(Terrain.RIVER, at(37.52, 126.995)); assertEquals(Terrain.FIELD, at(35.80, 126.80)); assertEquals(Terrain.MOUNT, at(33.36, 126.53)); assertNull(at(36.0, 131.9)); assertNull(at(0.0, 0.0)) }
-    @Test fun `공용 그림은 땅 모양에 맞고 같은 자리에서는 같다`() { fun of(k: String) = Scene(k, "공용", .64f, false, emptyList()); val l = listOf("busan", "z_city1", "z_city2", "z_city3", "z_river1", "z_field1").map(::of)
+    @Test fun `공용 그림은 땅 모양에 맞고 같은 자리에서는 같다`() {
+        fun of(k: String) = Scene(k, "공용", .64f, false, emptyList())
+        val l = listOf("busan", "z_city1", "z_city2", "z_city3", "z_river1", "z_field1").map(::of)
         assertEquals("z_river1", l.common(Terrain.RIVER, 35.2, 129.0)!!.key); assertEquals("z_river1", l.common(Terrain.LAKE, 35.2, 129.0)!!.key); assertNull(l.common(Terrain.SEA, 35.2, 129.0)); assertNull(listOf(of("busan")).common(Terrain.CITY, 35.2, 129.0))
         assertEquals(l.common(Terrain.CITY, 35.201, 129.001)!!.key, l.common(Terrain.CITY, 35.209, 129.009)!!.key); assertEquals(3, (0..5).map { l.common(Terrain.CITY, 35.2, 129.01 + it * .02)!!.key }.distinct().size)
-        assertEquals("z_city2", l.common(Terrain.CITY, 35.2, 129.0) { it.key == "z_city2" }!!.key); assertEquals("수영구", of("z_city1").copy(area = "부산 수영구").label(35.1 to 129.1).toString()) }
+        assertEquals("z_city2", l.common(Terrain.CITY, 35.2, 129.0) { it.key == "z_city2" }!!.key); assertEquals("수영구", of("z_city1").copy(area = "부산 수영구").label(35.1 to 129.1).toString()); assertEquals("수영구 광안동", of("z_city1").copy(area = "부산 수영구").label(null, "수영구 광안동").toString())
+        // 바다는 그 바다의 그림과 함께 쓰는 바다 그림이 번갈아 나온다. 지역 그림이 없으면 함께 쓰는 것만
+        val m = listOf("z_sea1", "z_east1", "z_west1", "z_city1", "z_field1").map(::of)
+        fun kinds(k: Terrain) = (0..9).map { m.common(k, 35.2, 129.01 + it * .02)!!.key }.toSet()
+        assertEquals(setOf("z_sea1", "z_east1"), kinds(Terrain.EAST)); assertEquals(setOf("z_sea1"), kinds(Terrain.SOUTH)); assertEquals(setOf("z_city1"), kinds(Terrain.METRO)); assertEquals(setOf("z_field1"), kinds(Terrain.JEJU)) }
+    @Test fun `번화가와 동네, 세 바다와 제주를 나눈다`() { val t = readTerrains(java.io.File("../app/src/main/res/raw/ground.bin").readBytes()); fun of(la: Double, lo: Double, rural: Boolean = false) = t.look(la, lo, rural)
+        for ((a, b) in listOf(37.498 to 127.028, 35.158 to 129.059, 35.169 to 129.130)) assertEquals(Terrain.METRO, of(a, b)); assertEquals(Terrain.METRO, of(35.309, 129.008, true)); assertEquals(Terrain.CITY, of(36.565, 128.731))
+        assertEquals(Terrain.EAST, of(35.153, 129.119)); assertEquals(Terrain.EAST, of(38.19, 128.605)); assertEquals(Terrain.WEST, of(36.50, 126.33)); assertEquals(Terrain.SOUTH, of(34.83, 128.43)); assertEquals(Terrain.JEJU, of(33.45, 126.90)); assertEquals(Terrain.RIVER, of(35.208, 128.995)); assertNull(of(0.0, 0.0)) }
+    @Test fun `이름표에는 구와 동이 나온다`() { val x = Scene("gwangan", "부산 수영구", .6f, true, emptyList(), 35.1457, 129.1292, name = "광안대교"); assertEquals("수영구 광안동 광안대교", x.label(35.1457 to 129.1292, "수영구 광안동").toString()); assertEquals("수영구 광안동 광안대교 600m", x.label(35.1511 to 129.1292, "수영구 광안동").toString()); assertEquals("수영구 명소 · 광안대교", x.label(null, "수영구 광안동").toString())
+        assertEquals("부산진구 부전동", Town("부산 부산진구", "부전2동", 35.1, 129.0).spot); assertEquals("분당구 금곡동", Town("경기 성남시분당구", "금곡동", 37.3, 127.1).spot); assertEquals("양산시 물금읍", Town("경남 양산시", "물금읍", 35.3, 129.0).spot); assertTrue(Town("경남 양산시", "물금읍", 35.3, 129.0).rural) }
     @Test fun `공용 그림이 있으면 명소는 1점2km 안에서만 나온다`() { val l = readScenes("busan|부산|.64|1\na|부산 북구|.6|1||35.21,129.0"); assertEquals("a", l.beside("부산 북구", 35.23, 129.0)!!.key); assertNull(l.beside("부산 북구", 35.23, 129.0, most = 1.2)); assertEquals("a", l.beside("부산 북구", 35.22, 129.0, most = 1.2)!!.key) }
 }

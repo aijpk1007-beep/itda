@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kr.itda.core.Scene
+import kr.itda.core.common
 import kr.itda.core.readGrounds
 import kr.itda.core.readScenes
 import kr.itda.core.shaped
@@ -66,10 +67,10 @@ object Scenery {
         scope.launch { val got = ArrayList<Pack>(); var bad = ""
             for ((i, u) in l.withIndex()) try { got += withContext(Dispatchers.IO) { take(app, u) { done = (i + it) / l.size } } } catch (e: Refused) { bad = e.message!! } catch (e: Exception) { bad = if (dir(app).usableSpace < 20L shl 20) "저장 공간이 모자라요" else "파일을 읽지 못했어요" }
             if (got.isNotEmpty()) fresh(); busy = false
-            val spots = got.filter { it.count > 0 }; val more = got.sumOf { it.more }
-            said = listOfNotNull(if (spots.isNotEmpty()) "${spots.flatMap { it.places }.distinct().joinToString(", ")} 풍경 ${spots.sumOf { it.count }}곳을 넣었어요" else null, if (more > 0) "넘겨 볼 그림 ${more}장을 ${if (spots.isEmpty()) "" else "함께 "}넣었어요" else null, bad.ifEmpty { null }?.let { if (l.size > 1) "넣지 못한 파일이 있어요. $it" else it }).joinToString(". "); android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_LONG).show() } }
+            val spots = got.filter { it.count > 0 }; val more = got.sumOf { it.more }; val shared = got.sumOf { it.shared }
+            said = listOfNotNull(if (spots.isNotEmpty()) "${spots.flatMap { it.places }.distinct().joinToString(", ")} 풍경 ${spots.sumOf { it.count }}곳을 넣었어요" else null, if (shared > 0) "공용 풍경 ${shared}장을 넣었어요" else null, if (more > 0) "넘겨 볼 그림 ${more}장을 ${if (spots.isEmpty()) "" else "함께 "}넣었어요" else null, bad.ifEmpty { null }?.let { if (l.size > 1) "넣지 못한 파일이 있어요. $it" else it }).joinToString(". "); android.widget.Toast.makeText(app, said, android.widget.Toast.LENGTH_LONG).show() } }
     /** 지금까지 나눠 준 묶음. 차례는 묶음의 번호다 */
-    private val PACKS = listOf("first" to "1 부산 서울 제주 경상 강원", "jeonnam" to "2 전남", "jeonbuk" to "3 전북", "gwangju" to "4 광주", "busan2" to "5 부산 추가", "more1" to "6 넘겨 보기", "seoul2" to "7 서울 추가", "capital" to "8 인천 경기", "chungnam" to "9 충남", "chungbuk" to "10 충북", "daejeon" to "11 대전 세종")
+    private val PACKS = listOf("first" to "1 부산 서울 제주 경상 강원", "jeonnam" to "2 전남", "jeonbuk" to "3 전북", "gwangju" to "4 광주", "busan2" to "5 부산 추가", "more1" to "6 넘겨 보기", "seoul2" to "7 서울 추가", "capital" to "8 인천 경기", "chungnam" to "9 충남", "chungbuk" to "10 충북", "daejeon" to "11 대전 세종", "common" to "12 공용")
     /** 묶음의 이름과 이 기기에 들었는지. 앱이 모르는 새 묶음은 든 지역으로 부른다 */
     fun packs(c: Context): List<Pair<String, Boolean>> { val had = dir(c).list().orEmpty().filter { it.endsWith(".index.txt") || it.endsWith(".more.txt") }.mapTo(LinkedHashSet()) { it.substringBefore('.') }
         return PACKS.map { (id, n) -> n to (id in had) } + had.filter { id -> PACKS.none { it.first == id } }.map { id -> (runCatching { readScenes(File(dir(c), "$id.index.txt").readText()).map { it.region }.distinct().joinToString(" ") }.getOrNull()?.ifEmpty { null } ?: "넘겨 보기") to true } }
@@ -77,7 +78,7 @@ object Scenery {
     fun hush() { said = "" }
 
     private class Refused(m: String) : Exception(m)
-    class Pack(val places: List<String>, val count: Int, /** 같은 명소의 다른 그림 */ val more: Int = 0)
+    class Pack(val places: List<String>, val count: Int, /** 같은 명소의 다른 그림 */ val more: Int = 0, /** 공용 그림 */ val shared: Int = 0)
     /** 묶음 하나를 옮겨 온다. 끝까지 읽고 살핀 다음에만 제자리에 놓아, 도중에 끊겨도 있던 그림이 상하지 않는다 */
     internal fun take(c: Context, u: Uri, tick: (Float) -> Unit): Pack { val new = File(c.filesDir, "scenery.new"); new.deleteRecursively(); check(new.mkdirs())
         try { val size = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null } }.getOrNull() ?: 0
@@ -94,7 +95,7 @@ object Scenery {
             if (index != null && where != null) { File(new, "$id.index.txt").writeText(index); File(new, "$id.where.txt").writeText(where) }; if (extra != null) File(new, "$id.more.txt").writeText(extra); val to = dir(c).apply { mkdirs() }
             // 목록은 그림이 모두 놓인 다음에 놓는다
             new.listFiles().orEmpty().sortedBy { it.name.endsWith(".txt") }.forEach { f -> val t = File(to, f.name); if (!f.renameTo(t)) { t.delete(); if (!f.renameTo(t)) throw IOException() } }
-            return Pack(l.map { it.region }.distinct(), l.size, m.size)
+            val named = l.filter { it.name.isNotEmpty() }; return Pack(named.map { it.region }.distinct(), named.size, m.size, l.count { it.common })
         } finally { new.deleteRecursively() } }
     private const val NOT = "풍경 묶음 파일이 아니에요"
     private fun InputStream.limited(): ByteArray { val out = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 14); while (true) { val n = read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > MOST) throw Refused(NOT) }; return out.toByteArray() }

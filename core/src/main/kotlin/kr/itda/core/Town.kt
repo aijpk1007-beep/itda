@@ -3,7 +3,9 @@ package kr.itda.core
 /** 고를 수 있는 동네. [name]이 비면 시군구 하나다 */
 data class Town(val area: String, val name: String, val lat: Double, val lon: Double) {
     /** 찾은 줄에 적는 이름: '경남 양산시 물금읍' */ val full: String get() = "$area $name".trim()
-    /** Home에 적는 짧은 이름: '양산시 물금읍' */ val short: String get() = if (name.isEmpty()) area else "${area.substringAfterLast(' ')} $name"
+    /** Home에 적는 짧은 이름: '양산시 물금읍' */ val short: String get() = if (name.isEmpty()) area else "${area.substringAfterLast(' ').let { a -> if (a.endsWith("구")) a.replace(Regex("^.+시(?=.+구$)"), "") else a }} $name"
+    /** 풍경에 적는 구와 동: '부산진구 부전동'. 부전1동의 숫자는 빼고, '성남시분당구'는 분당구만 적는다 */ val spot: String get() = "${area.substringAfterLast(' ').let { a -> if (a.endsWith("구")) a.replace(Regex("^.+시(?=.+구$)"), "") else a }} ${number.replace(name, "")}".trim()
+    /** 읍이나 면인가 */ val rural: Boolean get() = name.endsWith("읍") || name.endsWith("면")
 }
 
 /** 동네 목록을 읽는다. 시군구마다 그 안의 가운데에 가장 가까운 동네의 자리로 한 줄을 더 둔다 */
