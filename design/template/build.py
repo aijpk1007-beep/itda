@@ -18,6 +18,8 @@ G = [g for g in getattr(G, 'geoms', [G]) if g.area > 20000]; R = [[round(v) for 
 xs = [v for r in R for v in r[::2]]; ys = [v for r in R for v in r[1::2]]
 m = 560; box = f'{min(xs) - m} {min(ys) - m} {max(xs) - min(xs) + 2 * m} {max(ys) - min(ys) + 2 * m}'
 d = ''.join('M' + 'L'.join(f'{r[i]} {r[i + 1]}' for i in range(0, len(r), 2)) + 'Z' for r in R)
+W = [f for f in (l.split('|') for l in (A / 'plain.txt').read_text().split('\n')) if len(f) > 5 and f[2].startswith('제주') and f[3] in ('박물관', '미술관', '수족관')]
+W = [[f[1].replace('(제주)', ''), float(f[4]), float(f[5])] for f in W]
 t = (here / 'page.html').read_text()
-for k, v in (('PICS', P), ('JEJU', J), ('LAND', dict(d=d, box=box))): t = t.replace(f'/*{k}*/', json.dumps(v, ensure_ascii=False))
+for k, v in (('LIB', json.loads((here / 'lib.json').read_text())), ('RAIN', W), ('PICS', P), ('JEJU', J), ('LAND', dict(d=d, box=box))): t = t.replace(f'/*{k}*/', json.dumps(v, ensure_ascii=False))
 (here / 'index.html').write_text(t); print(len(t) // 1000, 'KB', len(J), box)
