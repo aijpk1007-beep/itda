@@ -189,15 +189,16 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } }
     }) }
     /** 담아 둔 링크를 다 읽었다. 그 전에는 이미 담은 것인지 알 수 없다 */
-    var urlsReady = false; private set
+    private val read = kotlinx.coroutines.CompletableDeferred<Unit>(); private var urlsReady = false
+    private fun ready() { if (urlsReady && ieum.ready) read.complete(Unit) }
     /** 0.1.78까지 공유로 받아 `모은 것`에 둔 링크를 링크 모음으로 한 번만 옮긴다. 판에 놓은 것은 그대로 둔다 */
     private suspend fun moveLinks() { val once = getApplication<Application>().getSharedPreferences("once", 0); if (once.getBoolean("links", false)) return
-        while (!urlsReady || !ieum.ready) delay(50)
+        read.await()
         val l = ieum.waiting.filter { it.kind == kr.itda.core.ThingKind.WEB && kr.itda.core.Links.allowed(it.ref) }
         if (l.isNotEmpty()) { l.reversed().forEach { state.keepUrl(it.text, it.ref!!) }; ieum.unbox(l) }
         once.edit().putBoolean("links", true).apply() }
     /** 다른 앱에서 공유한 글. 주소가 있으면 링크에 담고, 없으면 `모은 것`에 둔다 */
-    suspend fun receive(text: String?, title: String?) { while (!urlsReady || !ieum.ready) delay(50)
+    suspend fun receive(text: String?, title: String?) { read.await()
         val l = kr.itda.core.Links.split(text.orEmpty().take(4000), title)
         if (l != null) { state.sheet = Sheet.LinkKept(state.keepUrl(l.first, l.second).id, true); return }
         kr.itda.ui.ieum.shared(text, title, ieum.newId())?.let { t -> ieum.gather(listOf(t)); state.sheet = null; state.setting = null; ieum.close(); ieum.going = false; ieum.linking = false; state.tab = 4 } }
@@ -214,9 +215,9 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { withContext(Dispatchers.IO) { dao.sweepBoards() }; dao.boards().collect { rows -> saver.seen { state.boards = rows.map { it.board() } } } }
         viewModelScope.launch { dao.records().collect { rows -> saver.seen { state.records = rows.mapNotNull { it.record() } } } }
         viewModelScope.launch { dao.todos().collect { rows -> saver.seen { state.todos = rows.map { it.todo() }; state.roll() } } }
-        viewModelScope.launch { dao.urls().collect { rows -> saver.seen { state.urls = rows.map { it.link() }; urlsReady = true } } }
+        viewModelScope.launch { dao.urls().collect { rows -> saver.seen { state.urls = rows.map { it.link() }; urlsReady = true; ready() } } }
         viewModelScope.launch { moveLinks() }
-        viewModelScope.launch { dao.ieums().map { l -> l.map { it.ieum() } }.flowOn(Dispatchers.Default).collect { l -> ieums.seen { ieum.show(l) } } }
+        viewModelScope.launch { dao.ieums().map { l -> l.map { it.ieum() } }.flowOn(Dispatchers.Default).collect { l -> ieums.seen { ieum.show(l); ready() } } }
         viewModelScope.launch { dao.sights().collect { l -> views.seen { sights.show(l) } } }
         viewModelScope.launch { dao.trips().collect { l -> views.seen { sights.showTrips(l.map { it.trip() }) } } }
         // 백업을 되돌리면 설정도 새로 읽고, 되돌리기 전의 "되돌리기" 단추는 없앤다
@@ -533,7 +534,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
             AnimatedVisibility(s.timeline && tab != 2, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { Timeline(s) }
             AnimatedVisibility(s.workOpen && tab == 1, enter = slideInHorizontally(tween(300, easing = Ease)) { it }, exit = slideOutHorizontally(tween(300, easing = Ease)) { it }) { kr.itda.ui.cal.WorkScreen(s) }
         }
-        if (!(whole || bare || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, s.prefs.order, open, spacious, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = ie.trip?.let { Sheet.TripEdit(it.id) } ?: kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, back = if (barBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
+        if (!(whole || bare || editing && notes.full || viewing && notes.reader.full)) MainBar(tab, s.prefs.order, open, spacious, s.today, { open = it }, { s.timeline = false; s.workOpen = false; s.board = null; trail.restart(); s.tab = it }, !editing && !viewing, title = if (tab == 4) ie.now?.let { x -> x.name to { s.sheet = ie.trip?.let { Sheet.TripEdit(it.id) } ?: kr.itda.ui.cal.Sheet.IeumName(x.id) } } else null, under = if (tab == 4 && maxWidth < 840.dp) ie.trip?.let { kr.itda.ui.ieum.tripWord(ie, it) } else null, back = if (barBack) ({ BackTile("뒤로", p.tabs[tab], p.tabsB[tab], to = backTo?.let { kr.itda.ui.TabNames[it] }) { dispatcher?.onBackPressed() } }) else null, room = backRoom) {
             if (tab == 0 && !(open && !spacious)) { IconTap(Glyph.FIND, "찾기") { s.startFinding() }; IconTap(Glyph.ADD, "추가", size = 24.dp) { s.sheet = Sheet.Add(s.home) }; IconTap(Glyph.GEAR, "설정", box = 44.dp) { s.setting = SetTab.ALL } }
             if (tab == 1 && !(open && !spacious)) {
                 Box(Modifier.height(48.dp).tap { s.goToday() }.padding(horizontal = 12.dp), Alignment.Center) { T("오늘", 14.sp, color = p.cal, weight = FontWeight.Medium) }

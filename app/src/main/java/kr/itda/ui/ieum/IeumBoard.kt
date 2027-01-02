@@ -203,6 +203,8 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
             }
             val c = e.changes.firstOrNull { it.id == down.id }
             if (c == null || !c.pressed) {
+                // 위에 올라온 창을 닫느라 이미 쓴 손가락이면 판은 모른 척한다
+                if (!going && !pinch && c?.isConsumed == true) { drag = null; break }
                 e.changes.forEach { it.consume() }
                 if (c != null) v.addPosition(c.uptimeMillis, c.position)
                 if (pinch) { if (on.isNotEmpty()) continue
@@ -293,7 +295,7 @@ fun IeumBoard(i: IeumState, wide: Boolean, modifier: Modifier = Modifier, /** �
         if (i.quiet) Row(Modifier.align(Alignment.BottomCenter).padding(16.dp).height(48.dp).clip(RoundedCornerShape(16.dp)).background(p.tabs[4]).tap { i.quiet = false }.padding(horizontal = 18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Icon(Glyph.CLOSE, 18.dp, p.onAccent); T("보기 끝내기", 15.sp, color = p.onAccent, weight = FontWeight.Bold) }
         else {
             // 확대하고 축소할 때만 잠깐 보인다
-            var shown by remember { mutableStateOf(false) }; LaunchedEffect(cam) { var last = -1f; snapshotFlow { cam.zoom }.collect { if (last > 0 && it != last && !cam.whole) shown = true; last = it } }; LaunchedEffect(shown, cam.zoom) { if (shown) { delay(2600); shown = false } }
+            var shown by remember { mutableStateOf(false) }; LaunchedEffect(cam) { var last = -1f; snapshotFlow { cam.zoom }.collect { if (last > 0 && it != last && !cam.whole && !cam.led) shown = true; last = it } }; LaunchedEffect(shown, cam.zoom) { if (shown) { delay(2600); shown = false } }
             if (shown) ZoomBar(cam, Modifier.align(Alignment.TopStart).padding(10.dp)) { cam.fit(desk.whole(pan), 30f, 90f) }
             if (i.hand == Hand.MOVE && !picked && !busy && i.tying == null && (i.panel == null || wide)) Edges(cam, desk, pan, !hint)
             if (i.aid == null && (i.panel == null || wide) && !kr.itda.ui.LocalSpace.current.short) Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = 8.dp, vertical = 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {

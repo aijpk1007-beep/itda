@@ -48,6 +48,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -246,10 +247,16 @@ private fun androidx.compose.foundation.layout.BoxScope.Shelf(i: IeumState, open
 private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
     val tap = if (wide) 46.dp else 42.dp
     val p = LocalPalette.current; val x = i.now ?: return; val o = i.s.prefs.ties
-    val trip = i.trip; if (trip != null && i.tour == Tour.PAST) { Column(Modifier.fillMaxSize()) { TripHead(i, trip, wide); PastPage(i, trip, wide) }; return }
+    val trip = i.trip; if (trip != null && i.tour == Tour.PAST) { Column(Modifier.fillMaxSize()) { TripHead(i, trip, LocalConfiguration.current.screenWidthDp >= 840); PastPage(i, trip, wide) }; return }
     val side = trip != null && LocalConfiguration.current.screenWidthDp >= 840 && !i.quiet && !i.full && i.panel == null
+    // 좁은 화면의 여행판은 판이 먼저다. 지도와 보내기는 아래 한 줄에 접혀 있다가 판 위로 올라온다
+    val line = trip != null && !side && !i.quiet && !i.full && i.panel == null && !kr.itda.ui.LocalSpace.current.low; var up by rememberSaveable(trip?.id, i.tour, line) { mutableStateOf(false) }
+    val fill = if (line && i.tour == Tour.MEMORY) filler(i, trip!!) else null; val blank = line && i.pan.spots.keys.all { it.startsWith("date:") || i.tour == Tour.PLAN && !it.startsWith("sight:") }
+    if (fill != null) { var was by remember(trip!!.id) { mutableStateOf(blank) }; LaunchedEffect(blank) { if (was && !blank) { i.align(); i.sit() }; was = blank } }
+    // 빈 판에서는 날짜를 위에 두고 그 아래에 안내를 둔다
+    if (blank) LaunchedEffect(i.tour, i.camera().size) { val c = i.camera(); if (c.size.width > 0) { c.fresh = false; i.align(); IeumDesk(i.now!!.things, i.sizes).room(i.pan, "day-0")?.let { r -> val to = c.above(r, c.size.height.toFloat(), 40f); c.set(to[0], 14 * c.density - r.x * to[0] * c.density, to[2]) } } }
     Row(Modifier.fillMaxSize()) { Column(Modifier.weight(1f).fillMaxHeight()) {
-        if (trip != null && !i.quiet && !i.full) { TripHead(i, trip, wide); if (!side && i.panel == null && !kr.itda.ui.LocalSpace.current.low) TripStrip(i, trip, (LocalConfiguration.current.screenHeightDp * .52f).dp) }
+        if (trip != null && !i.quiet && !i.full) TripHead(i, trip, LocalConfiguration.current.screenWidthDp >= 840)
         // 자주 쓰는 것은 판 위의 도구 줄에, 드문 일은 ⋯에 있다
         if (!i.quiet && !i.full && (i.mapOn || x.pans.size > 1) && trip == null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = 4.dp), Arrangement.spacedBy(4.dp), Arrangement.Center) {
             if (i.mapOn) Box(Modifier.height(48.dp), Alignment.Center) { Segments(listOf(false to "판", true to "마인드맵"), i.mapOn) { if (it != i.mapOn) i.look(it) } }
@@ -258,8 +265,8 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
             if (!i.mapOn) x.pans.forEachIndexed { n, q -> Box(Modifier.height(48.dp).tap { i.turn(n) }.semantics { selected = n == i.page }, Alignment.Center) { T(q.name, 14.sp, Modifier.clip(RoundedCornerShape(11.dp)).background(if (n == i.page) p.tabsB[4] else p.s2).padding(horizontal = 12.dp, vertical = 8.dp), if (n == i.page) p.tabs[4] else p.ink, FontWeight.Medium, 1) } }
         }
         val bar = !i.mapOn && !i.quiet && !i.full; val low = kr.itda.ui.LocalSpace.current.low; val spread = bar && (o.tools ?: (wide && !low))
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            Box(Modifier.fillMaxSize().padding(top = if (spread) ShelfHigh else 0.dp)) {
+        Box(Modifier.weight(1f).fillMaxWidth()) { Box(Modifier.fillMaxSize().background(if (line) p.desk else Color.Transparent).padding(bottom = if (line) TripLine - 6.dp else 0.dp)) {
+            Box(Modifier.fillMaxSize().padding(top = if (spread) ShelfHigh else 0.dp).shuts(line && up) { up = false }) {
             if (i.mapOn) IeumMap(i, wide)
             else if (wide && (LocalConfiguration.current.screenWidthDp >= 720 || kr.itda.ui.LocalSpace.current.low)) Box(Modifier.fillMaxSize()) {
                 // 경계를 끌면 폭이 바뀐다. 다음에 열 때도 그 폭이다
@@ -291,6 +298,9 @@ private fun Open(i: IeumState, wide: Boolean, photos: () -> Unit) {
             if (bar) Shelf(i, spread, wide)
             val fresh = i.fresh
             if (x.map != null && !i.mapOn && fresh.isNotEmpty() && i.panel == null && !i.quiet && i.sel == null) Row(Modifier.align(Alignment.TopEnd).padding(top = if (spread) ShelfHigh + 10.dp else 10.dp, end = 10.dp).shadow(6.dp, RoundedCornerShape(15.dp)).background(p.bg).hold().padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { T("새로 넣은 ${fresh.size}개", 14.sp, lines = 1); Quiet("마인드맵에도 넣기") { i.grow() }; IconTap(Glyph.CLOSE, "넣지 않기", size = 15.dp, box = 42.dp) { i.later() } }
+            if (blank && !up && i.hand == Hand.MOVE && !i.asking && i.aid == null && i.held == null) TripBlank(i, trip!!, fill, Modifier.align(Alignment.Center).padding(top = if (spread) ShelfHigh + 60.dp else 100.dp, bottom = 84.dp)) { up = true }
+            }
+            if (line) TripSheet(i, trip!!, fill, up) { up = it }
         }
     }
         if (side && trip != null) { Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); TripSide(i, trip, Modifier.width(330.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = 10.dp, bottom = 90.dp)) } }

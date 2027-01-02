@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -94,7 +95,7 @@ val TabsRoom = 20.dp
  * 제목 줄. 휴대폰은 누르면 다섯 개가 펼쳐지고, 태블릿은 늘 펼쳐 둔다. 휴대폰에서 펼치면 폭에 고르게 놓이고, 본문은 크기를 바꾸지 않고 [TabsRoom]만큼 내려간다.
  */
 @Composable
-fun MainBar(tab: Int, /** 탭을 놓는 차례 */ order: List<Int>, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, /** 탭 이름 대신 보일 제목과 누르면 할 일 */ title: Pair<String, () -> Unit>? = null, /** 왼쪽 위의 ← */ back: (@Composable () -> Unit)? = null, room: Dp = 0.dp, tools: @Composable RowScope.() -> Unit) {
+fun MainBar(tab: Int, /** 탭을 놓는 차례 */ order: List<Int>, open: Boolean, wide: Boolean, today: LocalDate, onOpen: (Boolean) -> Unit, onTab: (Int) -> Unit, named: Boolean = true, /** 탭 이름 대신 보일 제목과 누르면 할 일 */ title: Pair<String, () -> Unit>? = null, /** 제목 아래의 작은 글 */ under: String? = null, /** 왼쪽 위의 ← */ back: (@Composable () -> Unit)? = null, room: Dp = 0.dp, tools: @Composable RowScope.() -> Unit) {
     val p = LocalPalette.current
     val full = open || wide
     var played by remember { mutableIntStateOf(0) }
@@ -127,7 +128,7 @@ fun MainBar(tab: Int, /** 탭을 놓는 차례 */ order: List<Int>, open: Boolea
             Modifier.padding(start = shift + if (wide) 310.dp else 54.dp).height(64.dp).alpha(shown).then(if (wide || open) Modifier else Modifier.tap("메인탭 펼치기") { onOpen(true) }),
             Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
         ) {
-            if (title != null) T(title.first, 18.sp, Modifier.widthIn(max = if (wide) (this@BoxWithConstraints.maxWidth - shift - 310.dp - 16.dp - with(density) { used.toDp() }).coerceIn(0.dp, 420.dp) else (this@BoxWithConstraints.maxWidth - room - 54.dp - 14.dp - with(density) { used.toDp() }).coerceAtLeast(72.dp)).tap("이름 바꾸기", onClick = title.second).padding(vertical = 12.dp), weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1)
+            if (title != null) Column(Modifier.widthIn(max = if (wide) (this@BoxWithConstraints.maxWidth - shift - 310.dp - 16.dp - with(density) { used.toDp() }).coerceIn(0.dp, 420.dp) else (this@BoxWithConstraints.maxWidth - room - 54.dp - 14.dp - with(density) { used.toDp() }).coerceAtLeast(72.dp)).tap("이름 바꾸기", onClick = title.second).semantics(mergeDescendants = true) {}.padding(vertical = if (under == null) 12.dp else 6.dp)) { T(title.first, if (under == null) 18.sp else 17.sp, weight = androidx.compose.ui.text.font.FontWeight.Bold, lines = 1); if (under != null) T(under, 12.5.sp, color = p.mut, lines = 1) }
             else Text(TabNames[tab], color = p.ink, style = TextStyle(fontSize = 23.sp, fontStyle = if (tab == 4) FontStyle.Normal else FontStyle.Italic, letterSpacing = (-.6).sp), maxLines = 1)
             if (!wide && title == null) Icon(Glyph.DOWN, 15.dp, p.mut)
         }

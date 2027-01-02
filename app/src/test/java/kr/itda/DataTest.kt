@@ -46,7 +46,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class DataTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    @After fun close() { Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) } }
+    @After fun close() { Store.get(app).close(); Store::class.java.getDeclaredField("one").run { isAccessible = true; set(null, null) }
+        // 앱을 여는 시험이 앞 시험의 앱(과 그 설정)을 물려받지 않게 한다
+        androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory::class.java.getDeclaredField("_instance").run { isAccessible = true; set(null, null) } }
 
     @Test fun `저장하고 다시 열어도 그대로다`() {
         fun open() = Room.databaseBuilder(app, Store::class.java, "check.db").allowMainThreadQueries().build()
@@ -302,7 +304,7 @@ class DataTest {
         runBlocking { Store.get(app).events().changeIeums(listOf(old.fold(kr.itda.core.Ieum(kr.itda.core.Ieum.BOX, "모은 것")) { a, t -> a.with(t) }.row()), emptyList()) }
         ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "시외버스 노선조회").putExtra(Intent.EXTRA_TEXT, "https://bus.example.com/route")).use { sc -> sc.onActivity { a ->
             val m = androidx.lifecycle.ViewModelProvider(a)[CalModel::class.java]; val s = m.state
-            fun wait(ok: () -> Boolean) { repeat(200) { if (ok()) return; Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60)) }; assertTrue(ok()) }
+            fun wait(ok: () -> Boolean) { repeat(200) { if (ok()) return; Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60)) }; assertTrue("${s.urls.map { it.name }} ${s.sheet} ${m.ieum.waiting.map { it.id }}", ok()) }
             wait { s.urls.size == 2 && s.sheet is kr.itda.ui.cal.Sheet.LinkKept }; assertEquals(setOf("전에 모은 것", "시외버스 노선조회"), s.urls.map { it.name }.toSet()); wait { m.ieum.waiting.map { it.id } == listOf("x") }
             assertEquals("시외버스 노선조회", s.url((s.sheet as kr.itda.ui.cal.Sheet.LinkKept).id)!!.name); wait { runBlocking { Store.get(app).events().urls().first() }.size == 2 }
             val box = m.ieum.waiting.size; m.viewModelScope.launch { m.receive("주소 없는 글", null) }; wait { m.ieum.waiting.size == box + 1 }; assertEquals(4, s.tab); assertEquals(2, s.urls.size) } }

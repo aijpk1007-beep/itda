@@ -53,6 +53,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kr.itda.core.IeumDesk
+import kr.itda.ui.hold
+import kr.itda.ui.pulls
 import kr.itda.core.Bunch
 import kr.itda.core.Outing
 import kr.itda.core.Pic
@@ -111,12 +128,16 @@ internal fun SightCard(i: IeumState, t: Thing) { val p = LocalPalette.current; v
             Row(Modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { if (!memory && t.from.isNotEmpty()) T(t.from, 15.sp, color = p.cal, weight = FontWeight.Bold, lines = 1); T(i.title(t).ifBlank { "명소" }, 16.sp, Modifier.weight(1f, false), if (missed) p.mut else p.ink, FontWeight.Bold, 1) }
             T(if (extra) "계획에 없던 곳 · ${i.sub(t)}" else if (memory) i.sub(t) else x?.area.orEmpty(), 12.5.sp, color = if (extra) Away else p.mut, weight = if (extra) FontWeight.Bold else FontWeight.Normal, lines = 1) } } }
 
-/** 여행판의 머리: 날짜와 세 쪽 */
+/** 여행의 날짜와, 남은 날이나 사진 수. 옆 패널이 없는 화면에서는 제목 아래에 작게 적는다 */
 @Composable
-internal fun TripHead(i: IeumState, t: Trip, wide: Boolean) { val p = LocalPalette.current; val say = tripSpan(t) + (left(t, i.s.today.toEpochDay())?.let { " · $it" } ?: i.sights?.went.orEmpty().sumOf { (_, l) -> l.filter { it.day in t }.sumOf { it.count } }.let { if (it > 0) " · 사진 ${it}장" else "" })
+internal fun tripWord(i: IeumState, t: Trip): String { val now = t.day.let(LocalDate::ofEpochDay).year == i.s.today.year; return (if (now) tripSpan(t).substringAfter("년 ") else tripSpan(t)) + (left(t, i.s.today.toEpochDay())?.let { " · $it" } ?: i.sights?.went.orEmpty().sumOf { (_, l) -> l.filter { it.day in t }.sumOf { it.count } }.let { if (it > 0) (if (now) " · 사진 " else " · ") + "${it}장" else "" }) }
+
+/** 여행판의 머리: 세 쪽. [date]면 날짜도 적는다 */
+@Composable
+internal fun TripHead(i: IeumState, t: Trip, date: Boolean) { val p = LocalPalette.current
     @Composable fun seg(m: Modifier) = Segments(Tour.entries.map { it to it.label }, i.tour, m, true) { i.turnTour(it) }
-    if (wide) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { T(say, 15.sp, Modifier.weight(1f), p.mut, lines = 1); seg(Modifier.width(400.dp)) }
-    else Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp)) { T(say, 14.sp, Modifier.padding(bottom = 6.dp), p.mut, lines = 1); seg(Modifier.fillMaxWidth()) } }
+    if (date) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { T(tripWord(i, t), 15.sp, Modifier.weight(1f), p.mut, lines = 1); seg(Modifier.width(400.dp)) }
+    else Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 8.dp)) { seg(Modifier.fillMaxWidth()) } }
 
 @Composable
 internal fun Pill(t: String, on: Boolean, c: Color = LocalPalette.current.tabs[4], g: Glyph? = null, tap: () -> Unit) { val p = LocalPalette.current; Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c else p.s2).tap(onClick = tap).semantics(mergeDescendants = true) { selected = on }.padding(horizontal = 13.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { if (g != null) Icon(g, 15.dp, if (on) Color.White else p.ink); T(t, 14.5.sp, color = if (on) Color.White else p.ink, weight = FontWeight.SemiBold, lines = 1) } }
@@ -142,29 +163,33 @@ internal fun PastPage(i: IeumState, t: Trip, wide: Boolean) { val p = LocalPalet
             Spacer(Modifier.height(18.dp)); if (ahead) Go(Glyph.ADD, "이걸 보며 계획 짜기") { i.turnTour(Tour.PLAN) } else { val next = v.trips.firstOrNull { it.day > i.s.today.toEpochDay() && kr.itda.core.wider(i.regionOf(it)) == kr.itda.core.wider(region) }; Go(Glyph.ADD, "이걸 보며 계획 짜기") { if (next != null) i.openTrip(next, Tour.PAST) else i.s.sheet = Sheet.TripEdit(region = region) } } } }
     BoxWithConstraints(Modifier.fillMaxSize()) { val two = maxWidth >= 820.dp; Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 16.dp).padding(bottom = 90.dp)) { if (two) Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) { Box(Modifier.weight(1.9f)) { map() }; Box(Modifier.weight(1f)) { said() } } else { map(); said() } } } }
 
-/** 판 옆(휴대폰은 위)의 여행 정보 */
+/** 판 옆(좁은 화면은 아래에서 올라오는 창)의 여행 정보. [day]에는 갈 곳이 들어갈 날을 알린다 */
 @Composable
-internal fun TripSide(i: IeumState, t: Trip, modifier: Modifier) = Column(modifier) { LaunchedEffect(i.sizes, i.sights?.went, t, i.tour) { i.align() }; if (i.tour == Tour.PLAN) PlanSide(i, t) else MemorySide(i, t) }
+internal fun TripSide(i: IeumState, t: Trip, modifier: Modifier, f: Filler? = null, /** 판 위에 올라온 창이다 */ over: Boolean = false, day: (Int) -> Unit = {}) = Column(modifier) { LaunchedEffect(i.sizes, i.sights?.went, t, i.tour) { i.align() }; if (i.tour == Tour.PLAN) PlanSide(i, t, over, day) else MemorySide(i, t, f ?: filler(i, t)) }
 /** 접었을 때의 한 줄 */
 @Composable
 internal fun sideWord(i: IeumState, t: Trip): String = if (i.tour == Tour.PLAN) { val l = i.planned(); val n = l.maxOfOrNull { it.size } ?: 0; if (n == 0) "아직 안 간 곳 ${i.left(t).size}" else "하루 ${n}곳까지 · 아직 안 간 곳 ${i.left(t).size}" } else { val n = i.walked(t).flatten().size; if (n == 0) "여행 사진 모으기" else "${n}곳 다녀옴 · 지도와 보내기" }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlanSide(i: IeumState, t: Trip) { val p = LocalPalette.current; val plan = i.planned(); val past = i.pastOf(t); val v = i.sights ?: return; val went = v.went; val most = plan.maxOfOrNull { it.size } ?: 0; var all by remember(t.id) { mutableStateOf(false) }; var pick by remember(t.id) { mutableStateOf<Int?>(null) }
+private fun PlanSide(i: IeumState, t: Trip, over: Boolean, day: (Int) -> Unit) { val p = LocalPalette.current; val plan = i.planned(); val past = i.pastOf(t); val v = i.sights ?: return; val went = v.went; val most = plan.maxOfOrNull { it.size } ?: 0; var all by remember(t.id) { mutableStateOf(false) }; var pick by remember(t.id) { mutableStateOf<Int?>(null) }
     val to = pick ?: plan.indices.minByOrNull { plan[it].size } ?: 0; val l = i.left(t); val say = past?.let { facts(tour(went, it)) }
+    LaunchedEffect(to) { day(to) }
+    @Composable fun map() {
     if (most > 0) TripMap(TripView(plan, dotted = true), high = 200.dp, say = "계획 지도")
-    if (most > 0) Fact("하루 ${most}곳까지", (if (say != null && past.id != t.id) "지난번에는 하루 ${say.pace}곳이었어요. " else "") + if (most > maxOf(3, (say?.pace ?: 0) + 1)) "조금 빡빡할 수 있어요." else "이 정도면 괜찮아요.")
+    if (most > 0) Fact("하루 ${most}곳까지", (if (say != null && past.id != t.id) "지난번에는 하루 ${say.pace}곳이었어요. " else "") + if (most > maxOf(3, (say?.pace ?: 0) + 1)) "조금 빡빡할 수 있어요." else "이 정도면 괜찮아요.") }
+    if (!over) map()
     T(if (past != null && past.id != t.id) "지난번에 안 간 곳" else "아직 안 간 곳", 17.sp, Modifier.padding(top = 16.dp), weight = FontWeight.Bold); T("누르면 ${to + 1}일째에 들어가요", 13.5.sp, Modifier.padding(bottom = 8.dp), p.mut)
     if (plan.size > 1) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) { plan.indices.forEach { k -> Pill("${k + 1}일", k == to, tripInk(k)) { pick = k } } }
     if (l.isEmpty()) T("모두 넣었어요", 15.sp, color = p.mut) else FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) { (if (all) l else l.take(10)).forEach { x -> Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(p.tabsB[4]).tap("${to + 1}일째에 넣기") { pick = to; i.plan(listOf(x), to) }.semantics(mergeDescendants = true) {}.padding(horizontal = 12.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Icon(if (v[x.key].want) Glyph.STAR else Glyph.ADD, 14.dp, p.tabs[4]); T(x.name, 14.5.sp, color = p.tabs[4], weight = FontWeight.SemiBold, lines = 1) } }
         if (!all && l.size > 10) Pill("${l.size - 10}곳 더 보기", false) { all = true } }
-    if (i.regionOf(t) == null) Quiet("어디로 가는지 정하기", Modifier.padding(top = 10.dp), soft = true) { i.s.sheet = Sheet.TripEdit(t.id) } }
+    if (i.regionOf(t) == null) Quiet("어디로 가는지 정하기", Modifier.padding(top = 10.dp), soft = true) { i.s.sheet = Sheet.TripEdit(t.id) }
+    if (over) { Spacer(Modifier.height(18.dp)); map() } }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MemorySide(i: IeumState, t: Trip) { val p = LocalPalette.current; val v = i.sights ?: return; val went = v.went; val days = remember(went, t) { tour(went, t) }; val l = days.map { d -> d.stops.map { it.first } }; val n = l.flatten().distinctBy { it.key }; val plan = i.planned(); val planned = plan.flatten().mapTo(HashSet()) { it.key }; val c = LocalContext.current; val scope = rememberCoroutineScope(); var making by remember { mutableStateOf(false) }
-    Fill(i, t)
+private fun MemorySide(i: IeumState, t: Trip, filler: Filler) { val p = LocalPalette.current; val v = i.sights ?: return; val went = v.went; val days = remember(went, t) { tour(went, t) }; val l = days.map { d -> d.stops.map { it.first } }; val n = l.flatten().distinctBy { it.key }; val plan = i.planned(); val planned = plan.flatten().mapTo(HashSet()) { it.key }; val c = LocalContext.current; val scope = rememberCoroutineScope(); var making by remember { mutableStateOf(false) }
+    Fill(i, t, filler)
     if (n.isEmpty()) return; val fresh = n.count { it.key !in planned }
     TripMap(TripView(l, plan), Modifier.padding(top = 10.dp), 200.dp, "다녀온 지도")
     Fact("${n.size}곳" + days.sumOf { it.photos }.let { if (it > 0) " · ${it}장" else "" }, if (planned.isEmpty()) "지도의 선은 들른 차례예요." else if (fresh == 0) "모두 계획대로 다녀왔어요." else "${n.size - fresh}곳은 계획대로, ${fresh}곳은 새로 들렀어요. 회색이 계획이에요.")
@@ -172,26 +197,35 @@ private fun MemorySide(i: IeumState, t: Trip) { val p = LocalPalette.current; va
     Go(Glyph.SHARE, if (making) "만드는 중" else "가족에게 한 장으로 보내기", Modifier.fillMaxWidth().padding(top = 18.dp), !making) { making = true; scope.launch { val ok = sendTrip(c, i, t); making = false; if (!ok) i.s.notice = Notice("그림을 만들지 못했어요") } }
     T("지도와 사진이 든 그림 한 장이에요. 보낼 곳은 직접 골라요.", 13.sp, Modifier.padding(top = 6.dp), p.mut) }
 
-/** 여행 사진을 모아 판에 채운다. 물어볼 것이 있으면 한 번에 하나만 묻는다 */
-@OptIn(ExperimentalLayoutApi::class)
+/** 여행 사진을 모으는 일의 지금. 판 가운데의 안내와 창이 같은 것을 본다 */
+internal class Filler(val f: Finder?, val pics: List<Pic>?, val cams: List<String>, /** 시계를 맞추지 않은 카메라 */ val open: List<String>, val asks: List<Bunch>, val some: Boolean, /** 다녀왔지만 판에 없는 곳 */ val blank: Int, val go: Boolean, val begin: () -> Unit, val tell: (Long, String) -> Unit, val again: () -> Unit) {
+    val due get() = some || blank > 0
+}
 @Composable
-private fun Fill(i: IeumState, t: Trip) { val p = LocalPalette.current; val v = i.sights ?: return; val f = i.finder; val scope = rememberCoroutineScope(); var turn by remember(t.id) { mutableStateOf(0) }; var go by remember(t.id) { mutableStateOf(false) }; var told by remember(t.id) { mutableStateOf<Map<Long, String>>(emptyMap()) }
-    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { turn++ }
-    val pics by produceState<List<Pic>?>(null, t, turn, f) { value = if (f != null && f.allowed && t.day <= i.s.today.toEpochDay()) f.pics(v, t) else null }
+internal fun filler(i: IeumState, t: Trip): Filler { val v = i.sights; val f = i.finder; var turn by remember(t.id) { mutableStateOf(0) }; var go by remember(t.id) { mutableStateOf(false) }; var told by remember(t.id) { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    val pics by produceState<List<Pic>?>(null, t, turn, f) { value = if (v != null && f != null && f.allowed && t.day <= i.s.today.toEpochDay()) f.pics(v, t) else null }
     val blank = i.walked(t).flatMapIndexed { k, l -> l.map { Thing.went(it.key, it.name, t.day + k).id } }.count { it !in i.now?.pans?.getOrNull(1)?.spots.orEmpty() }
     val l = pics; val cams = l?.let(::cameras).orEmpty(); val open = cams.filter { f?.ahead(t, it) == null }; val sorted = remember(l, f?.clocks, told) { if (l == null || f == null) null else sortPics(l.set(cams.mapNotNull { k -> f.ahead(t, k)?.let { k to it } }.toMap()), cams.toSet(), told) }
     val new = sorted?.seen?.count { f?.at(it.id) == null } ?: 0; val asks = sorted?.asks.orEmpty(); val some = new > 0 || asks.isNotEmpty() || open.isNotEmpty()
-    fun fill() { val x = sorted ?: return; val g = f ?: return; val no = told.filterValues { it.isEmpty() }.keys; val undo = g.take(v, x.seen, l.orEmpty().filter { it.cam in cams }.mapTo(HashSet()) { it.id }, l.orEmpty().let { a -> sortPics(a, cams.toSet()).asks.filter { it.id in no }.flatMap { b -> b.pics.map { it.id } } }); val n = i.recall(); go = false; told = emptyMap(); turn++; i.s.notice = Notice("${x.seen.size}장을 판에 채웠어요") { undo(); if (n > 0) i.undo(); turn++ } }
+    fun fill() { val x = sorted ?: return; val g = f ?: return; val w = v ?: return; val no = told.filterValues { it.isEmpty() }.keys; val undo = g.take(w, x.seen, l.orEmpty().filter { it.cam in cams }.mapTo(HashSet()) { it.id }, l.orEmpty().let { a -> sortPics(a, cams.toSet()).asks.filter { it.id in no }.flatMap { b -> b.pics.map { it.id } } }); val n = i.recall(); go = false; told = emptyMap(); turn++; i.s.notice = Notice("${x.seen.size}장을 판에 채웠어요") { undo(); if (n > 0) i.undo(); turn++ } }
     if (go && open.isEmpty() && asks.isEmpty() && sorted != null) LaunchedEffect(Unit) { fill() }
+    return Filler(f, l, cams, open, asks, some, blank, go, { go = true }, { a, b -> told = told + (a to b) }, { turn++ }) }
+private fun IeumState.lay() { val n = recall(); s.notice = Notice("${n}곳을 놓았어요") { undo() } }
+
+/** 여행 사진을 모아 판에 채운다. 물어볼 것이 있으면 한 번에 하나만 묻는다 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Fill(i: IeumState, t: Trip, x: Filler) { val p = LocalPalette.current; val f = x.f; val l = x.pics; val cams = x.cams; val asks = x.asks
+    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) { x.again() }
     @Composable fun card(body: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(18.dp)).background(p.slip).padding(15.dp, 13.dp)) { body() }
     when {
         t.day > i.s.today.toEpochDay() -> card { T("다녀온 뒤에 채워요", 17.sp, weight = FontWeight.Bold); T("여행을 다녀오면 그날 찍은 사진을 모아서 들른 차례대로 판에 놓아요. 계획과 달라진 것도 보여요.", 14.sp, Modifier.padding(top = 3.dp), p.slipMut) }
         f != null && !f.allowed -> card { T("여행 사진을 모을까요?", 17.sp, weight = FontWeight.Bold); T("그날 찍은 사진을 찾아 판에 놓아요. 사진은 옮기지 않고, 위치는 이 기기 안에서만 읽어요.", 14.sp, Modifier.padding(top = 3.dp, bottom = 10.dp), p.slipMut); Go(Glyph.PICTURE, "사진 보기 허용") { ask.launch(PLACE_PERMISSIONS) } }
-        go && open.isNotEmpty() -> card { Clock(f!!, t, open[0], l!!) }
-        go && asks.isNotEmpty() -> card { val b = asks[0]; androidx.compose.runtime.key(b.id) { Which(i, t, f!!, b) { told = told + (b.id to it) } } }
-        some || blank > 0 -> card { val phone = l.orEmpty().count { it.cam !in cams }
-            if (some) { T("여행 사진 ${l!!.size}장을 찾았어요", 18.sp, weight = FontWeight.Bold); T(if (cams.isEmpty()) "찍은 곳과 시각을 보고 들른 차례대로 놓아요." else "폰 사진 ${phone}장, " + cams.joinToString(", ") { k -> "${k.replace('_', ' ')} 사진 ${l.count { it.cam == k }}장" } + ". 카메라 사진에는 위치가 없어서 찍은 시각으로 맞춰요.", 14.sp, Modifier.padding(top = 3.dp, bottom = 10.dp), p.slipMut); Go(Glyph.PICTURE, "판에 채우기") { go = true } }
-            else { T("다녀온 곳 ${blank}곳이 아직 판에 없어요", 17.sp, weight = FontWeight.Bold); Go(Glyph.ADD, "판에 놓기", Modifier.padding(top = 10.dp)) { val n = i.recall(); i.s.notice = Notice("${n}곳을 놓았어요") { i.undo() } } } }
+        x.go && x.open.isNotEmpty() -> card { Clock(f!!, t, x.open[0], l!!) }
+        x.go && asks.isNotEmpty() -> card { val b = asks[0]; androidx.compose.runtime.key(b.id) { Which(i, t, f!!, b) { x.tell(b.id, it) } } }
+        x.due -> card { val phone = l.orEmpty().count { it.cam !in cams }
+            if (x.some) { T("여행 사진 ${l!!.size}장을 찾았어요", 18.sp, weight = FontWeight.Bold); T(if (cams.isEmpty()) "찍은 곳과 시각을 보고 들른 차례대로 놓아요." else "폰 사진 ${phone}장, " + cams.joinToString(", ") { k -> "${k.replace('_', ' ')} 사진 ${l.count { it.cam == k }}장" } + ". 카메라 사진에는 위치가 없어서 찍은 시각으로 맞춰요.", 14.sp, Modifier.padding(top = 3.dp, bottom = 10.dp), p.slipMut); Go(Glyph.PICTURE, "판에 채우기") { x.begin() } }
+            else { T("다녀온 곳 ${x.blank}곳이 아직 판에 없어요", 17.sp, weight = FontWeight.Bold); Go(Glyph.ADD, "판에 놓기", Modifier.padding(top = 10.dp)) { i.lay() } } }
         f != null && f.allowed && l == null -> T("여행 사진을 찾는 중이에요", 14.sp, Modifier.padding(vertical = 12.dp), p.mut)
         i.walked(t).all { it.isEmpty() } -> card { T(if (l.isNullOrEmpty()) "이 기기에는 여행 사진이 없어요" else "여행 사진 ${l.size}장에 위치가 없어요", 17.sp, weight = FontWeight.Bold); T(if (!l.isNullOrEmpty()) "위치가 적힌 사진이 한 장도 없으면 어디였는지 맞출 수 없어요. 넣기의 명소에서 다녀온 곳을 손으로 놓아 주세요." else "카메라 사진은 휴대폰이나 태블릿의 갤러리로 옮긴 뒤에 찾을 수 있어요. 넣기의 명소에서 다녀온 곳을 손으로 놓아도 돼요.", 14.sp, Modifier.padding(top = 3.dp), p.slipMut) }
     } }
@@ -221,8 +255,33 @@ private fun Which(i: IeumState, t: Trip, f: Finder, b: Bunch, told: (String) -> 
         if (w == null) Quiet("다른 곳 찾기", g = Glyph.FIND) { find = "" }; Quiet("명소가 아니에요") { told("") } }
     find?.let { Find(it, "명소 이름", slim = true) { x -> find = x } } }
 
-/** 휴대폰에서 판 위의 한 줄. 누르면 펴진다 */
+/** 접힌 창이 판 아래에 남기는 높이 */
+internal val TripLine = 56.dp
+/** 판에 날짜 카드밖에 없을 때 가운데에 놓는 안내 */
 @Composable
-internal fun TripStrip(i: IeumState, t: Trip, high: androidx.compose.ui.unit.Dp) { val p = LocalPalette.current; var open by rememberSaveable(t.id, i.tour) { mutableStateOf(i.now?.pans?.getOrNull(if (i.tour == Tour.PLAN) 0 else 1)?.spots?.keys?.none { it.startsWith("sight:") || it.startsWith("went:") } != false) }
-    Column(Modifier.fillMaxWidth().background(p.bg)) { Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).tap { open = !open }.semantics(mergeDescendants = true) { stateDescription = if (open) "펼침" else "접힘" }.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) { T(sideWord(i, t), 15.sp, Modifier.weight(1f), weight = FontWeight.SemiBold, lines = 1); Icon(if (open) Glyph.UP else Glyph.DOWN, 17.dp, p.mut) }
-        if (open) TripSide(i, t, Modifier.fillMaxWidth().heightIn(max = high).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp)) else LaunchedEffect(i.sizes, i.sights?.went, t, i.tour) { i.align() }; Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln)) } }
+internal fun TripBlank(i: IeumState, t: Trip, f: Filler?, modifier: Modifier, up: () -> Unit) { val p = LocalPalette.current
+    if (f != null && (f.some || f.blank == 0)) { Box(modifier.padding(horizontal = 18.dp, vertical = 12.dp).widthIn(max = 420.dp).verticalScroll(rememberScrollState())) { Fill(i, t, f) }; return }
+    val n = i.left(t).size; if (f == null && n == 0) return
+    Column(modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) { T("아직 놓은 것이 없어요", 19.sp, weight = FontWeight.Bold); T(if (f == null) "가 볼 만한 곳이 ${n}곳 있어요" else "다녀온 ${f.blank}곳을 날짜별로 놓아 드려요", 15.sp, Modifier.padding(top = 3.dp, bottom = 15.dp), p.mut); Go(Glyph.ADD, if (f == null) "갈 곳 고르기" else "판에 놓기") { if (f == null) up() else i.lay() } } }
+
+/** 좁은 화면에서 판 아래의 한 줄. 누르거나 끌어 올리면 지도와 보내기가 판 위로 올라온다. 판은 밀리지 않는다 */
+@Composable
+internal fun TripSheet(i: IeumState, t: Trip, f: Filler?, up: Boolean, turn: (Boolean) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize(), Alignment.BottomCenter) { val p = LocalPalette.current; val d = LocalDensity.current; val high = if (kr.itda.ui.LocalSpace.current.short) maxHeight else minOf(maxHeight * .68f, 520.dp); val far = with(d) { (high - TripLine).toPx() }.coerceAtLeast(1f)
+    val lift = remember { mutableFloatStateOf(if (up) 1f else 0f) }; var hand by remember { mutableStateOf(false) }; val here by remember { derivedStateOf { lift.floatValue > 0f } }; var day by remember(t.id) { mutableStateOf(0) }
+    LaunchedEffect(up, hand) { if (!hand) animate(lift.floatValue, if (up) 1f else 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = .001f)) { v, _ -> lift.floatValue = v } }
+    BackHandler(up) { turn(false) }
+    // 계획을 짜는 동안에는 고른 날의 기둥이 창 위로 보이게 판을 옮기고, 닫으면 보던 자리로 돌아온다
+    val plan = i.planned(); val cam = i.camera(); val was = remember(t.id) { arrayOfNulls<FloatArray>(2) }
+    suspend fun glide(to: FloatArray) { val a = floatArrayOf(cam.zoom, cam.x, cam.y); animate(0f, 1f, animationSpec = tween(260)) { v, _ -> cam.set(a[0] + (to[0] - a[0]) * v, a[1] + (to[1] - a[1]) * v, a[2] + (to[2] - a[2]) * v) } }
+    LaunchedEffect(up, day, plan) { if (i.tour != Tour.PLAN) return@LaunchedEffect; if (up) { val x = i.now ?: return@LaunchedEffect; val r = IeumDesk(x.things, i.sizes).room(x.pans[0], "day-$day") ?: return@LaunchedEffect; if (was[0] == null) was[0] = floatArrayOf(cam.zoom, cam.x, cam.y); val to = cam.above(r, cam.size.height - far); was[1] = to; glide(to) }
+        else { val a = was[0]; val b = was[1]; was[0] = null; was[1] = null; if (a != null && b != null && kotlin.math.abs(cam.x - b[1]) + kotlin.math.abs(cam.y - b[2]) < 2f) glide(a) } }
+    Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().height(high).graphicsLayer { translationY = far * (1 - lift.floatValue) }.shadow(14.dp, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(p.bg).hold()) {
+        Box(Modifier.fillMaxWidth().height(TripLine).pulls(true, { hand = true }, { v -> val to = lift.floatValue - v / far * .12f; hand = false; turn(if (up) to > .7f else to > .25f) }) { v -> lift.floatValue = (lift.floatValue - v / far).coerceIn(0f, 1f) }.tap { turn(!up) }.semantics(mergeDescendants = true) { stateDescription = if (up) "펼침" else "접힘" }) {
+            Box(Modifier.align(Alignment.TopCenter).padding(top = 7.dp).size(40.dp, 5.dp).clip(RoundedCornerShape(3.dp)).background(p.mut.copy(alpha = .35f)))
+            Row(Modifier.fillMaxSize().padding(start = 20.dp, end = 18.dp, top = 9.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { T(sideWord(i, t), 15.5.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1); if (f?.due == true) T(if (f.asks.isNotEmpty() && f.open.isEmpty()) "물어볼 것 ${f.asks.size}" else "놓을 것 있음", 13.sp, Modifier.clip(RoundedCornerShape(10.dp)).background(p.slip).padding(horizontal = 9.dp, vertical = 3.dp), p.slipMut, FontWeight.Bold, 1); Icon(if (up) Glyph.DOWN else Glyph.UP, 17.dp, p.mut) } }
+        if (here || up) TripSide(i, t, Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 20.dp), f, true) { day = it } else LaunchedEffect(i.sizes, i.sights?.went, t, i.tour) { i.align() } } }
+
+/** 창이 올라와 있을 때 판을 누르면 창만 닫힌다. 밀거나 벌리는 것은 판이 그대로 받는다 */
+internal fun Modifier.shuts(on: Boolean, shut: () -> Unit) = if (!on) this else pointerInput(Unit) { awaitEachGesture { val a = awaitFirstDown(false, PointerEventPass.Initial); while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val c = e.changes.firstOrNull { it.id == a.id } ?: break; if (e.changes.size > 1 || (c.position - a.position).getDistance() > viewConfiguration.touchSlop) break; if (!c.pressed) { c.consume(); shut(); break } } } }
+/** 빈 판에 처음 놓았을 때: 다 읽히면 전체를, 아니면 첫날부터 보인다 */
+internal fun IeumState.sit() { val x = now ?: return; val q = pan; val d = IeumDesk(x.things, sizes); val all = d.whole(q) ?: return; val c = camera(); if (c.size.width == 0) return; val one = d.room(q, "day-0"); if (one == null || c.reads(all, 30f, 90f)) c.fit(all, 30f, 90f) else c.read(one, all, 30f, 90f) }

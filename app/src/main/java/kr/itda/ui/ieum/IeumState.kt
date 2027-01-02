@@ -89,8 +89,10 @@ class Camera {
     fun on(p: Pt) = Offset(p.x * unit + x, p.y * unit + y)
     /** 전체를 보고 있다. 창이 올라오면 남은 자리에 다시 맞춘다 */
     var whole = false
+    /** 손이 아니라 앱이 맞춘 자리다. 배율을 알리지 않는다 */
+    var led = false; private set
     fun move(d: Offset) { whole = false; x += d.x; y += d.y }
-    fun zoom(k: Float, mid: Offset) { whole = false; val was = at(mid); zoom = (zoom * k).coerceIn(.2f, 3f); x = mid.x - was.x * unit; y = mid.y - was.y * unit }
+    fun zoom(k: Float, mid: Offset) { whole = false; led = false; val was = at(mid); zoom = (zoom * k).coerceIn(.2f, 3f); x = mid.x - was.x * unit; y = mid.y - was.y * unit }
     /** 지금 보이는 곳 */
     fun view(): Room { val a = at(Offset.Zero); return Room(a.x, a.y, size.width / unit, maxOf(80f, (size.height - cover) / unit)) }
     fun fit(r: Room?, top: Float = 0f, bottom: Float = 0f, most: Float = 1.3f, /** 오른쪽에 뜬 창이 가린 폭 */ right: Float = 0f) {
@@ -104,11 +106,14 @@ class Camera {
     /** [r]을 읽을 수 있는 크기로 가운데 둔다. 빈 곳이 많이 보이면 [all] 쪽으로 당긴다 */
     fun read(r: Room, all: Room, top: Float, bottom: Float) {
         val w = size.width / density; val h = size.height / density - top - bottom
-        whole = false; zoom = minOf(1f, w / (r.w + 32), h / (r.h + 32)).coerceAtLeast(READ)
+        whole = false; led = true; zoom = minOf(1f, w / (r.w + 32), h / (r.h + 32)).coerceAtLeast(READ)
         fun put(mid: Float, a: Float, b: Float, room: Float): Float { val half = room / 2 / zoom; val lo = a - 24 + half; val hi = b + 24 - half; return if (lo > hi) (a + b) / 2 else mid.coerceIn(lo, hi) }
         x = size.width / 2f - put(r.mid.x, all.x, all.right, w) * unit; y = (top + h / 2) * density - put(r.mid.y, all.y, all.bottom, h) * unit
     }
     private companion object { const val READ = .8f }
+    fun set(z: Float, a: Float, b: Float) { whole = false; led = true; zoom = z.coerceIn(.2f, 3f); x = a; y = b }
+    /** [r]이 위쪽 [free] 높이 안에 보이는 자리: 배율과 x, y */
+    fun above(r: Room, free: Float, top: Float = 24f): FloatArray { val z = (free / density - 36) .div(r.h).coerceIn(.5f, .8f); val u = z * density; return floatArrayOf(z, size.width / 2f - r.mid.x * u, minOf(top * density, free - 12 * density - r.h * u) - r.y * u) }
     /** 이 자리가 보이게 옮긴다 */
     fun show(r: Room) { val v = view(); if (r.x < v.x || r.right > v.right || r.y < v.y || r.bottom > v.bottom) { x = size.width / 2f - r.mid.x * unit; y = (size.height - cover) / 2f - r.mid.y * unit } }
 }
