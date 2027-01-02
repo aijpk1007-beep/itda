@@ -1,0 +1,91 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>살아 있는 근무 칸 시안</title>
+<meta name="claude:search" content="휴대폰 Home의 근무 칸을 아이폰 다이나믹 아일랜드처럼 바꾼 시안. 시각을 옮기면 출근까지, 퇴근까지 남은 시간이 바뀌고, 누르면 칸이 부드럽게 펼쳐져 근무 시각과 다음 근무가 나온다. 지금 모양과 견줘 볼 수 있다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dcecf7,#16222d);--ink:light-dark(#1f2a36,#eef3f7);--mut:light-dark(#4b5a68,#a9b8c5);--card:light-dark(#fffefa,#22303c);--on:light-dark(#2f5f8f,#9cc8ee);--ont:light-dark(#fff,#10202e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Pretendard,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all}
+main{max-width:960px;margin:auto;padding:22px 16px 56px}h1{font-size:clamp(25px,6vw,36px);line-height:1.15;margin:0 0 4px}p{margin:0 0 14px;color:var(--mut);max-width:60ch}h2{font-size:19px;margin:0 0 8px}
+.two{display:grid;gap:20px 34px;align-items:start}@media(min-width:780px){.two{grid-template-columns:minmax(0,420px) minmax(0,1fr)}}
+button{font:inherit;cursor:pointer}button:focus-visible,input:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}.row button{font-size:15px;color:var(--ink);background:var(--card);border:0;border-radius:14px;min-height:44px;padding:0 14px}.row button[aria-pressed=true]{background:var(--on);color:var(--ont);font-weight:700}
+.time{display:flex;align-items:center;gap:12px;margin:0 0 18px}.time b{font-size:24px;width:74px;font-variant-numeric:tabular-nums}.time input{flex:1;height:44px;accent-color:var(--on)}.time button{border:0;border-radius:14px;min-height:44px;padding:0 14px;font-size:15px;background:var(--card);color:var(--ink)}
+ul{margin:0;padding-left:20px;color:var(--mut)}li{margin:4px 0}li b{color:var(--ink)}
+/* 휴대폰. 1cqw는 앱 화면 폭의 백분의 일(409dp 가운데 4.09dp) */
+.ph{width:100%;max-width:420px;margin:auto;border-radius:32px;overflow:hidden;background:#fffef9;box-shadow:0 18px 44px #2b4a6633;container-type:inline-size;position:relative;color:#2a2f3a;font-family:"Noto Sans KR",Roboto,sans-serif;user-select:none;-webkit-user-select:none}
+.top{position:relative;aspect-ratio:1023/490}.top>img{position:absolute;inset:0;width:100%;height:100%;transition:opacity .8s}.top>.date{width:33.72cqw;height:auto;left:3.62cqw;top:21.02cqw;inset-inline-end:auto;transition:transform .45s cubic-bezier(.3,1.2,.4,1)}
+.ph>img,.wk img{display:block;width:100%}.wk{position:relative}.wk span{position:absolute;left:20.6cqw;top:16cqw;width:5.4cqw;text-align:center;background:#fffef9;font-size:3.3cqw;line-height:3.6cqw;color:#3f64a8}
+.got{margin:2cqw 4.1cqw 1.6cqw;height:16.9cqw;border-radius:5.9cqw;background:#e4eeea;position:relative;overflow:hidden}.got img{position:absolute;left:1.8cqw;top:2.3cqw;width:10.3cqw}
+.got b{position:absolute;left:13.2cqw;top:2.3cqw;font-size:4.1cqw;line-height:5.2cqw;font-weight:600}.got i{position:absolute;left:13.2cqw;top:8.2cqw;font:600 3.4cqw/4.4cqw "Noto Sans KR";color:#22705a}.got em{position:absolute;right:4cqw;top:3.6cqw;font:400 5.6cqw/7cqw Roboto,"Noto Sans KR";color:#22705a;font-variant-numeric:tabular-nums}
+.got s{position:absolute;left:4cqw;right:4cqw;bottom:2.1cqw;height:.45cqw;background:#b2d0c7}.got u{position:absolute;bottom:1.6cqw;width:1.5cqw;height:1.5cqw;border-radius:50%;margin-left:-.75cqw;transition:left .4s}
+.got.dup{box-shadow:inset 0 0 0 .5cqw #e0705f}
+.veil{position:absolute;inset:0;z-index:2;background:#fffef900;border:0;padding:0;pointer-events:none;transition:background .3s}.open .veil{pointer-events:auto;background:#fffef999}
+.isl{position:absolute;z-index:3;left:3.62cqw;border:0;padding:0;text-align:left;color:inherit;background:#e9ecf3;cursor:pointer;overflow:hidden;will-change:width,height;--t:.46s cubic-bezier(.32,1.28,.42,1);transition:width var(--t),height var(--t),top var(--t),border-radius .4s,background .3s,box-shadow .4s;background:#e9edf3d6}
+.open .isl{background:#f1f4f9;box-shadow:0 2.4cqw 7cqw #24324a38;cursor:default}
+.isl svg.ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .2s}.open .ring{opacity:0}.ring path{fill:none;stroke:var(--c);stroke-width:1.6;stroke-linecap:round;transition:stroke-dashoffset .5s}
+.s,.b{position:absolute;top:0;left:0;transition:opacity .22s,filter .25s,transform .35s}.s{display:flex;align-items:center;gap:1.3cqw;padding:1.55cqw 2.6cqw 1.55cqw 3.4cqw;width:max-content;max-width:64cqw;font-size:3.35cqw;line-height:4.9cqw}.s span{display:flex;flex-wrap:wrap;gap:0 1.5cqw}.s b{font-weight:600;white-space:nowrap}.s q{quotes:none;color:#565e6b;white-space:nowrap;font-variant-numeric:tabular-nums}.s svg{flex:none;width:2.9cqw;height:2.9cqw;color:#7b828f}
+.b{width:92.7cqw;padding:4cqw 4.4cqw 4cqw;opacity:0;filter:blur(5px);pointer-events:none;transform:scale(.94);transform-origin:0 0}.open .b{opacity:1;filter:none;pointer-events:auto;transform:none;transition-delay:.1s}.open .s{opacity:0;filter:blur(5px);transform:scale(1.15)}.swap .s{opacity:0;filter:blur(3px);transition-duration:.12s}
+.hd{display:flex;justify-content:space-between;align-items:flex-start}.hd b{display:block;font-size:5.2cqw;line-height:6.6cqw;font-weight:700}.hd small{font-size:3.3cqw;line-height:4.6cqw;color:#565e6b;display:block;font-variant-numeric:tabular-nums}.hd div+div{text-align:right;flex:none}.hd div+div b{color:var(--c);font-variant-numeric:tabular-nums}
+.bar{position:relative;height:2cqw;border-radius:1cqw;background:#d8deea;margin:3.6cqw 0 1cqw}.bar i{position:absolute;inset:0 auto 0 0;border-radius:1cqw;background:var(--c);transition:width .4s}.bar u{position:absolute;inset:0 0 0 auto;border-radius:0 1cqw 1cqw 0;background:repeating-linear-gradient(115deg,#9fb9a9 0 .7cqw,#d7e5db .7cqw 1.5cqw)}.bar .lead{inset:0 auto 0 0;border-radius:1cqw 0 0 1cqw}.bar em{position:absolute;top:50%;width:3.4cqw;height:3.4cqw;margin:-1.7cqw;border-radius:50%;background:#fff;box-shadow:0 .2cqw 1cqw #24324a55;transition:left .4s}
+.ends{display:flex;justify-content:space-between;font-size:2.95cqw;line-height:4cqw;color:#565e6b;font-variant-numeric:tabular-nums}
+.li{display:flex;gap:3cqw;font-size:3.45cqw;line-height:5.2cqw;padding:1.9cqw 0;border-top:1px solid #dde2eb}.li.one{margin-top:3cqw}.li span{color:#6a717e;width:17cqw;flex:none}.go{width:100%;margin-top:2cqw;height:10.8cqw;border:0;border-radius:3.6cqw;background:#3f64a8;color:#fff;font-weight:600;font-size:3.6cqw}
+.note{position:absolute;left:50%;bottom:4cqw;transform:translateX(-50%);z-index:5;background:#2a2f3a;color:#fff;border-radius:4cqw;padding:2cqw 4cqw;font-size:3.3cqw;white-space:nowrap;opacity:0;transition:opacity .25s;pointer-events:none}.note.on{opacity:1}
+@media(max-width:779px){.ph{border-radius:24px}}
+@media(prefers-reduced-motion:reduce){.ph *{transition:none!important}}
+</style></head><body><main>
+<h1>살아 있는 근무 칸</h1><p>화면의 근무 칸을 눌러 보세요. 아래의 시각을 옮기면 칸의 글이 저절로 바뀌어요.</p>
+<div class="two"><div class="ph" id="ph"><div class="top"><img src="/*DAY*/" alt=""><img id="night" src="/*NIGHT*/" alt="" style="opacity:0"><img class="date" id="date" src="/*DATE*/" alt="22일 12월 화요일"></div>
+<div class="wk"><img src="/*WEEK*/" alt="이번 주"><span id="mark"></span></div><div class="got" id="got"><img src="/*GOT*/" alt="곧"><b></b><i></i><em></em><s></s><div id="dots"></div></div><img src="/*MEMO*/" alt="메모">
+<button class="veil" id="veil" tabindex="-1" aria-label="접기"></button>
+<div class="isl" id="isl" role="button" tabindex="0" aria-expanded="false"><svg class="ring" aria-hidden="true"><path id="way" style="stroke-opacity:.16"/><path id="ring" pathLength="100" stroke-dasharray="100 200"/></svg><div class="s" id="s"></div><div class="b" id="b"></div></div><div class="note" id="note"></div></div>
+<div><h2>모양</h2><div class="row" id="mode"><button data-v="new">새 모양</button><button data-v="old">지금 모양</button></div>
+<h2>시각</h2><div class="time"><b id="clock"></b><input id="at" type="range" min="0" max="1435" step="5" aria-label="시각"><button id="play">하루 돌려 보기</button></div>
+<h2>오늘의 근무</h2><div class="row" id="kinds"></div>
+<h2>이렇게 움직여요</h2><ul><li><b>글이 짧으면 한 줄, 길면 두 줄</b>이고 밑선은 늘 그림과 같아요.</li><li><b>테두리의 가는 선</b>은 근무가 지나온 만큼 차요.</li><li><b>누르면</b> 그 자리에서 펼쳐지고, 바깥을 누르면 접혀요. 아래 칸은 밀리지 않아요.</li><li><b>곧</b>에서는 출근과 퇴근이 빠져요. ‘지금 모양’에서는 겹치는 때에 곧 카드에 붉은 테두리를 둘렀어요.</li></ul></div></div>
+</main><script>{
+const $=i=>document.getElementById(i),DAYC='#3f64a8',NIGHTC='#a8475c';
+// a, b: 오늘 0시부터 센 시작과 끝(분). cut: 일찍 퇴근하는 시각
+const K=[
+ {k:'일근',n:'일근',m:'일',a:480,b:1020,next:['내일','야간',1020]},
+ {k:'야간',n:'야간',m:'야',a:1020,b:1920,night:1,duty:1,next:['모레','휴무']},
+ {k:'밤새고 퇴근하는 날',n:'비번',m:'비',before:{n:'야간',a:-420,b:480},next:['내일','휴무']},
+ {k:'육아시간으로 일찍 퇴근',n:'일근',m:'일',a:480,b:1020,cut:900,rec:'육아시간 2시간, 15:00 퇴근',next:['내일','야간',1020]},
+ {k:'육아시간으로 늦게 출근',n:'야간',m:'야',a:1020,b:1920,night:1,duty:1,late:1140,rec:'육아시간 2시간, 19:00 출근',next:['모레','휴무']},
+ {k:'연가',n:'일근 → 연가',m:'연',rec:'연가, 하루',next:['내일','야간',1020]},
+ {k:'쉬는 날',n:'휴무',m:'휴',next:['내일','일근',480]},
+ {k:'이름이 길 때',n:'재난안전상황실 비상대기',m:'재',a:480,b:1020,next:['내일','야간',1020]}];
+const EV=[[600,'전기설비 점검','#e0705f'],[720,'점심 식사','#cf8a50'],[840,'업무 회의','#6f8fd0'],[1140,'전기 공부','#8f7fd6'],[2040,'주간 회의','#52a085']];
+let k=K[0],t=820,open=false,mode='new',last='';
+const two=n=>String(n).padStart(2,'0'),ck=m=>{m=((m%1440)+1440)%1440;return two(Math.floor(m/60))+':'+two(m%60)},dur=m=>{const h=Math.floor(m/60),n=m%60;return [h&&h+'시간',n&&n+'분'].filter(Boolean).join(' ')||'곧'};
+const nx=()=>`${k.next[0]} ${k.next[1]}${k.next[2]!=null?' '+ck(k.next[2]):''}`;
+// 지금의 모습: on이 있으면 근무 중
+function now(){const q=k.before;if(q&&t<q.b)return{n:q.n,a:q.a,b:q.b,end:q.b,on:1,c:NIGHTC};if(k.a==null)return{n:k.n,c:DAYC};const c=k.night?NIGHTC:DAYC,end=k.cut??k.b,go=k.late??k.a;return{n:k.n,a:k.a,b:k.b,go,end,c,on:t>=go&&t<end,soon:t<go,done:t>=end}}
+function words(w){if(mode==='old')return w.on&&k.before?[w.n+'근무 중',ck(w.end)+'까지']:w.a!=null&&!k.before?(k.cut?['일근 · 15:00 퇴근','']:k.late?['야간 · 19:00 출근 · 당번','']:[w.n,`${ck(w.a)} – ${ck(w.b)}`]):[k.n,''];
+ if(w.on)return[w.n,`${k.cut?ck(w.end)+' ':''}퇴근까지 ${dur(w.end-t)}`];if(w.soon)return[w.n,`${ck(w.go)} 출근 · ${dur(w.go-t)} 뒤`];if(w.done)return[w.n+' 끝',nx()];return k.rec?[w.n,'']:[w.n,nx()]}
+const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+function big(w){const b=$('b');b.textContent='';const h=el('div',null,'hd'),l=el('div'),r=el('div');l.append(el('b',w.n),el('small',w.a!=null?`${ck(w.a)} – ${ck(w.b)}`:'오늘은 근무가 없어요'));
+ if(w.on)r.append(el('small','퇴근까지'),el('b',dur(w.end-t)));else if(w.soon)r.append(el('small','출근까지'),el('b',dur(w.go-t)));else if(w.done)r.append(el('small','오늘 근무'),el('b','끝'));h.append(l,r);b.append(h);
+ if(w.a!=null){const len=w.b-w.a,f=Math.max(0,Math.min(1,(Math.min(t,w.end)-w.a)/len))*100,bar=el('div',null,'bar'),i=el('i'),d=el('em');i.style.width=f+'%';d.style.left=f+'%';bar.append(i);if(k.late&&!k.before){const u=el('u');u.className='lead';u.style.width=(k.late-w.a)/len*100+'%';bar.append(u)}if(k.cut){const u=el('u');u.style.width=(w.b-k.cut)/len*100+'%';bar.append(u)}bar.append(d);const e=el('div',null,'ends');e.append(el('span',ck(w.go??w.a)+' 출근'),el('span',ck(w.end)+' 퇴근'));if(k.cut)e.lastChild.style.marginRight=(w.b-k.cut)/len*100-8+'%';b.append(bar,e)}
+ const li=(a,c)=>{const x=el('div',null,b.querySelector('.li')?'li':'li one');x.append(el('span',a),el('div',c));b.append(x)};if(k.rec)li('적어 둔 것',k.rec);if(k.duty)li('당번','오늘 당번이에요');li('다음 근무',nx());
+ const g=el('button','근무 적기','go');g.onclick=e=>{e.stopPropagation();say('지금 쓰는 근무 적기 창이 열려요')};g.tabIndex=open?0:-1;b.append(g)}
+let nt;const say=m=>{$('note').textContent=m;$('note').classList.add('on');clearTimeout(nt);nt=setTimeout(()=>$('note').classList.remove('on'),1800)};
+function size(){const W=$('ph').clientWidth,q=W/1023,s=$('s'),b=$('b'),i=$('isl');const sw=s.offsetWidth,sh=s.offsetHeight,lift=Math.max(0,sh-83*q),w=open?W*.927:sw,h=open?b.offsetHeight:sh,rad=open?W*.062:Math.min(sh/2,W*.0415);
+ i.style.width=w+'px';i.style.height=h+'px';i.style.top=(open?370*q-lift:453*q-sh)+'px';i.style.borderRadius=rad+'px';$('date').style.transform=`translateY(${-lift*.62}px)`;
+ // 가는 선은 위 가운데에서 시작해 오른쪽으로 돈다
+ const o=.9,X=sw-o,Y=sh-o,R=Math.min(sh/2,W*.0415)-o,A=`A${R} ${R} 0 0 1 `,d=`M${sw/2} ${o}H${X-R}${A}${X} ${o+R}V${Y-R}${A}${X-R} ${Y}H${o+R}${A}${o} ${Y-R}V${o+R}${A}${o+R} ${o}Z`;if(sw>30){$('ring').setAttribute('d',d);$('way').setAttribute('d',d)}}
+function got(w){const l=EV.filter(e=>e[0]>t).map(e=>[...e]);if(mode==='old'){if(w.on)l.push([w.end,'퇴근','#4a74cd',1]);if(w.soon)l.push(k.late&&t>=k.a?[t,'육아시간 2시간','#4a74cd',1,k.late]:[w.a,w.n+'근무','#4a74cd',1]);if(k.next[2]!=null)l.push([1440+k.next[2],k.next[1]+'근무','#4a74cd'])}l.sort((a,b)=>a[0]-b[0]);const f=l[0],g=$('got');g.children[1].textContent=f[1];g.children[2].textContent=f[4]?'지금 · '+ck(f[4])+'까지':f[0]>=1440?'내일':dur(f[0]-t)+' 뒤';g.children[3].textContent=f[4]?'':ck(f[0]);g.classList.toggle('dup',!!f[3]);
+ $('dots').textContent='';l.forEach((e,i)=>{const u=el('u');u.style.left=4+(l.length>1?i/(l.length-1):0)*84+'cqw';u.style.background=e[2];if(!i)u.style.transform='scale(1.5)';$('dots').append(u)})}
+function draw(){const w=now(),[a,c]=words(w),i=$('isl'),key=a+(mode==='old'?c:c.replace(/\d+(시간|분)/g,''));i.style.setProperty('--c',w.c);
+ const put=()=>{const s=$('s');s.textContent='';const sp=el('span');sp.append(el('b',a));if(c)sp.append(el('q',c));s.append(sp);s.insertAdjacentHTML('beforeend',mode==='old'?'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6 4.5 9.5"/></svg>':'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8 9.5 4.5"/></svg>');big(w);size()};
+ if(last&&key!==last){i.classList.add('swap');setTimeout(()=>{put();i.classList.remove('swap')},110)}else put();last=key;
+ const f=w.on&&mode==='new'?(t-w.a)/(w.end-w.a):0;$('ring').style.strokeDashoffset=100-f*100;$('ring').style.opacity=f>0?1:0;$('way').style.opacity=w.on&&mode==='new'?1:0;i.setAttribute('aria-expanded',open);i.setAttribute('aria-label',`${a} ${c}`);$('ph').classList.toggle('open',open);
+ $('night').style.opacity=t<430||t>=1050?1:0;$('mark').textContent=k.m;$('mark').style.color=k.night?NIGHTC:DAYC;$('clock').textContent=ck(t);$('at').value=t;got(w);
+ for(const b of $('kinds').children)b.setAttribute('aria-pressed',b.textContent===k.k);for(const b of $('mode').children)b.setAttribute('aria-pressed',b.dataset.v===mode)}
+const tog=v=>{if(mode==='old'){say('지금은 근무 적기 창이 바로 열려요');return}open=v;draw()};
+$('isl').onclick=()=>{if(!open)tog(true)};$('isl').onkeydown=e=>{if(e.target===$('isl')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();tog(!open)}};$('veil').onclick=()=>tog(false);addEventListener('keydown',e=>{if(e.key==='Escape'&&open)tog(false)});
+$('at').oninput=e=>{stop();t=+e.target.value;draw()};
+let run=0;const stop=()=>{cancelAnimationFrame(run);run=0;$('play').textContent='하루 돌려 보기'};
+$('play').onclick=()=>{if(run)return stop();$('play').textContent='멈추기';const from=performance.now(),t0=t>=1400?360:t;let was=-1;const go=n=>{const m=Math.floor((t0+(n-from)*.06)/5)*5;if(m>1435)return stop();if(m!==was){was=t=m;draw()}run=requestAnimationFrame(go)};run=requestAnimationFrame(go)};
+$('kinds').innerHTML=K.map(x=>`<button>${x.k}</button>`).join('');[...$('kinds').children].forEach((b,i)=>b.onclick=()=>{k=K[i];if(k.before&&t>480)t=420;draw()});for(const b of $('mode').children)b.onclick=()=>{mode=b.dataset.v;open=false;draw()};
+draw();new ResizeObserver(size).observe($('ph'));document.fonts?.ready.then(size);
+}</script></body></html>
