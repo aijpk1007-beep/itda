@@ -103,7 +103,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kr.itda.core.Area
+import kr.itda.core.Bounds
 import kr.itda.core.Flock
+import kr.itda.core.JOINED
 import kr.itda.core.Land
 import kr.itda.core.MapAt
 import kr.itda.core.PinAsk
@@ -112,6 +115,7 @@ import kr.itda.core.Scene
 import kr.itda.core.Trip
 import kr.itda.core.flocks
 import kr.itda.core.pinned
+import kr.itda.core.readBounds
 import kr.itda.core.rests
 import kr.itda.core.spread
 import kr.itda.core.strayed
@@ -141,7 +145,7 @@ internal class Spotted(val x: Scene, val been: Boolean, val want: Boolean, val c
 /** 멀리서 볼 때의 시도 하나 */
 private class ZoneDot(val zone: String, val got: Int, val n: Int, val all: Int, val px: Double, val py: Double)
 /** 지금의 지도에서 그림으로 놓을 것과 점으로 놓을 것 */
-private class Laid(val at: MapAt, val zones: List<ZoneDot>, val pins: List<Spotted>, val dots: List<Spotted>, val named: Boolean, val fresh: Set<String>)
+private class Laid(val at: MapAt, val zones: List<ZoneDot>, val pins: List<Spotted>, val dots: List<Spotted>, val named: Boolean, val fresh: Set<String>, /** 핀에 가리지 않는 구역 이름 */ val places: List<Area> = emptyList())
 /** 미리 그려 둔 땅. 화면보다 넉넉하다 */
 private class Base(val img: ImageBitmap, val at: MapAt, val w: Float, val h: Float) { fun covers(a: MapAt, w: Float, h: Float): Boolean { val k = a.s / at.s; return k in .6..1.9 && (a.x - at.x).let { kotlin.math.abs(it) } * a.s + w / 2 <= this.w / 2 * k && (a.y - at.y).let { kotlin.math.abs(it) } * a.s + h / 2 <= this.h / 2 * k } }
 
@@ -184,7 +188,7 @@ private fun bubble(z: ZoneDot, sift: Sift, r: Float, d: Float) = bit("z ${z.zone
     val long = z.zone.length > 2; drawText(z.zone, m, m + if (big) 0f else -1f, words(if (long) 9.5f else if (big) 14f else 12f, INK, true)); drawText(if (sift == Sift.ALL) "${z.got}/${z.all}" else "${z.n}", m, m + if (big) 15f else 11f, words(if (big) 12.5f else 10.5f, 0xFF4F5A66.toInt(), false)) }
 
 /** 땅을 그린다. 화면 밖에서만 도는 점과 한 점으로 뭉치는 점은 건너뛴다 */
-private fun ground(l: Land, at: MapAt, w: Float, h: Float, d: Float): Base { val q = min(d, sqrt(5e6f / (w * h))); val b = Bitmap.createBitmap((w * q).toInt().coerceAtLeast(1), (h * q).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.scale(q, q); c.drawColor(SEA); val ox = w / 2 - at.x * at.s; val oy = h / 2 - at.y * at.s
+private fun ground(l: Land, z: Bounds, one: Boolean, at: MapAt, w: Float, h: Float, d: Float): Base { val q = min(d, sqrt(5e6f / (w * h))); val b = Bitmap.createBitmap((w * q).toInt().coerceAtLeast(1), (h * q).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); c.scale(q, q); c.drawColor(SEA); val ox = w / 2 - at.x * at.s; val oy = h / 2 - at.y * at.s
     fun trace(water: Boolean) = Path().apply { for (r in l.rings) { if (r.water != water) continue; val x0 = MapAt.wide(r.west) * at.s + ox; val x1 = MapAt.wide(r.east) * at.s + ox; val y0 = -r.north * at.s + oy; val y1 = -r.south * at.s + oy; if (x1 < -4 || x0 > w + 4 || y1 < -4 || y0 > h + 4 || max(x1 - x0, y1 - y0) < .8) continue
         val n = r.at.size / 2
         fun x(i: Int) = (MapAt.wide(r.at[i * 2]) * at.s + ox).toFloat()
@@ -192,7 +196,14 @@ private fun ground(l: Land, at: MapAt, w: Float, h: Float, d: Float): Base { val
         fun side(u: Float, v: Float) = (if (u < -4) 1 else if (u > w + 4) 2 else 0) or (if (v < -4) 4 else if (v > h + 4) 8 else 0)
         var lx = x(0); var ly = y(0); var lc = side(lx, ly); moveTo(lx, ly); var nx = x(1 % n); var ny = y(1 % n); var nc = side(nx, ny)
         for (i in 1 until n) { val cx = nx; val cy = ny; val cc = nc; val j = (i + 1) % n; nx = x(j); ny = y(j); nc = side(nx, ny); if (lc and cc and nc != 0) continue; if (cc == 0 && kotlin.math.abs(cx - lx) + kotlin.math.abs(cy - ly) < .6f) continue; lineTo(cx, cy); lx = cx; ly = cy; lc = cc }; close() } }
-    trace(false).let { c.drawPath(it, fill(0xFFF6F3E4.toInt())); c.drawPath(it, line(0xFFA9C9B4.toInt(), 1.4f)) }; c.drawPath(trace(true), fill(SEA)); return Base(b.asImageBitmap(), at, w, h) }
+    trace(false).let { c.drawPath(it, fill(0xFFF6F3E4.toInt())); c.drawPath(it, line(0xFFA9C9B4.toInt(), 1.4f)) }; c.drawPath(trace(true), fill(SEA))
+    // 행정구역: 시도는 늘, 시군구는 다가가면. 얇은 것부터 그린다
+    fun edges(wide: Boolean) = Path().apply { for (e in z.edges) { if (e.wide(one) != wide || MapAt.wide(e.east) * at.s + ox < 0 || MapAt.wide(e.west) * at.s + ox > w || -e.south * at.s + oy < 0 || -e.north * at.s + oy > h) continue; var lx = 0f; var ly = 0f
+        for (i in e.at.indices step 2) { val x = (MapAt.wide(e.at[i]) * at.s + ox).toFloat(); val y = (-e.at[i + 1] * at.s + oy).toFloat(); if (i == 0) moveTo(x, y) else if (i < e.at.size - 2 && kotlin.math.abs(x - lx) + kotlin.math.abs(y - ly) < .8f) continue else lineTo(x, y); lx = x; ly = y } } }
+    if (at.s > 190) c.drawPath(edges(false), line(0xFFD2CAA8.toInt(), .9f)); c.drawPath(edges(true), line(0xFFB0A780.toInt(), 1.5f)); return Base(b.asImageBitmap(), at, w, h) }
+
+private var bounds: Bounds? = null
+private suspend fun boundsOf(c: Context): Bounds? = bounds ?: withContext(Dispatchers.IO) { runCatching { readBounds(c.resources.openRawResource(kr.itda.R.raw.bounds).use { it.readBytes() }) }.getOrNull()?.also { bounds = it } }
 
 /** 쉬는 날인가. 근무표가 있으면 근무표를, 없으면 주말과 공휴일을 본다 */
 internal fun CalState.free(d: LocalDate): Boolean = if (book.planOn(d)?.form != null) work(d)?.works == false else d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY || on(d).any { it.holiday }
@@ -224,7 +235,7 @@ internal fun ColumnScope.MapBook(s: CalState, v: Sights, ch: Charted, sift: Sift
                 tile { IconTap(Glyph.PIN, "지금 있는 곳", size = 21.dp, box = 46.dp) { measure { val a = w?.exact ?: v.me; if (a != null) { ch.sel = null; ch.wish = { _, _ -> MapAt.of(a.first, a.second, max(ch.at?.s ?: 0.0, 1600.0)) } } } } }
                 fun zoom(k: Double) { ch.at?.let { a -> ch.wish = { _, _ -> a.zoomed(k, 0.0, 0.0) } } }
                 tile { Column { IconTap(Glyph.ADD, "크게", size = 21.dp, box = 46.dp) { zoom(1.9) }; IconTap(Glyph.LESS, "작게", size = 21.dp, box = 46.dp) { zoom(1 / 1.9) } } } }
-            T("해안선 © OpenStreetMap 기여자", 9.5.sp, Modifier.align(Alignment.BottomEnd).padding(8.dp, 3.dp), Color(0xFF4F707C), lines = 1)
+            T("지도 © OpenStreetMap 기여자, Overture Maps", 9.5.sp, Modifier.align(Alignment.BottomEnd).padding(8.dp, 3.dp), Color(0xFF4F707C), lines = 1)
             Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, end = 10.dp, bottom = 18.dp), Arrangement.spacedBy(8.dp)) { if (say.isNotEmpty()) T(say, 14.sp, Modifier.clip(RoundedCornerShape(12.dp)).background(p.bg).padding(12.dp, 7.dp), p.cal, FontWeight.Bold)
                 val m = ch.sel?.let { id -> marks.firstOrNull { it.key == id } }
                 if (ch.rest && !side) Box(Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(22.dp)).background(p.bg, RoundedCornerShape(22.dp)).hold()) { Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) { panel() } }
@@ -263,16 +274,16 @@ private fun Seen(v: Sights, ch: Charted, marks: List<Spotted>, pick: (String) ->
 @Composable
 private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, here: Pair<Double, Double>?, from: Pair<Double, Double>?, reach: Double?, zone: (String) -> Unit, pick: (String?) -> Unit) { val c = LocalContext.current; val dens = LocalDensity.current; val d = dens.density; val scope = rememberCoroutineScope(); var fly by remember { mutableStateOf<Job?>(null) }
     BoxWithConstraints(Modifier.fillMaxSize()) { val w = maxWidth.value; val h = maxHeight.value; val tw = if (w > 500) 66f else 57f; val rest = ch.rest; val edge = if (w > 500) 190.0 else 150.0
-        var land by remember { mutableStateOf<Land?>(null) }; LaunchedEffect(Unit) { land = landOf(c) }
+        var land by remember { mutableStateOf<Land?>(null) }; var zones by remember { mutableStateOf<Bounds?>(null) }; LaunchedEffect(Unit) { zones = boundsOf(c); land = landOf(c) }
         val wish = ch.wish; LaunchedEffect(wish, w, h) { val go = wish ?: return@LaunchedEffect; if (w <= 0 || h <= 0) return@LaunchedEffect; val to = go(w, h)?.held(); val a = ch.at; fly?.cancel(); ch.wish = null; if (to == null) return@LaunchedEffect; if (a == null) ch.at = to else fly = scope.launch { animate(0f, 1f, animationSpec = tween(620, easing = FastOutSlowInEasing)) { k, _ -> ch.at = a.toward(to, k.toDouble()) } } }
         // 땅: 모자라면 바로, 멎으면 또렷하게 다시 그린다
-        LaunchedEffect(land, w, h) { val l = land ?: return@LaunchedEffect; suspend fun make(a: MapAt) { ch.base = withContext(Dispatchers.Default) { ground(l, a, w * 1.5f, h * 1.5f, d) } }
-            if (ch.whole == null) ch.whole = withContext(Dispatchers.Default) { ground(l, MapAt.nation(w, h).let { it.copy(s = it.s * 1.6) }, w * 2f, h * 2f, d) }
+        LaunchedEffect(land, w, h, one) { val l = land ?: return@LaunchedEffect; val z = zones ?: return@LaunchedEffect; suspend fun make(a: MapAt) { ch.base = withContext(Dispatchers.Default) { ground(l, z, one, a, w * 1.5f, h * 1.5f, d) } }
+            if (ch.whole == null) ch.whole = withContext(Dispatchers.Default) { ground(l, z, one, MapAt.nation(w, h).let { it.copy(s = it.s * 1.6) }, w * 2f, h * 2f, d) }
             launch { snapshotFlow { ch.at }.conflate().collect { a -> if (a != null) ch.one { if ((ch.base as Base?)?.covers(a, w, h) != true) make(a) } } }
             launch { snapshotFlow { ch.at }.collectLatest { a -> if (a != null) { delay(90); ch.one { val b = ch.base as Base?; if (b == null || !b.covers(a, w, h) || kotlin.math.abs(a.s / b.at.s - 1) > .004) make(a) } } } } }
         // 핀과 점: 조금 움직인 동안은 그대로 두고, 이미 보이던 그림을 먼저 남긴다
-        LaunchedEffect(shown, w, h, ch.sel, ch.flock, rest, one) { var first = true; suspend fun lay(a: MapAt, still: Boolean) { val was = ch.laid as Laid?; if (!first && was != null && !a.strayed(was.at, still)) return; first = false; val sel = ch.sel; val flock = ch.flock
-                val new = withContext(Dispatchers.Default) { lay(a, w, h, tw, shown, marks, sift, one, sel, flock != null, rest, edge, was) }; ch.laid = new; if (new.fresh.isNotEmpty()) scope.launch { ch.fade = 0f; animate(0f, 1f, animationSpec = tween(170)) { k, _ -> ch.fade = k } }
+        LaunchedEffect(shown, w, h, ch.sel, ch.flock, rest, one, zones) { var first = true; suspend fun lay(a: MapAt, still: Boolean) { val was = ch.laid as Laid?; if (!first && was != null && !a.strayed(was.at, still)) return; first = false; val sel = ch.sel; val flock = ch.flock
+                val new = withContext(Dispatchers.Default) { lay(a, w, h, tw, shown, marks, sift, one, sel, flock != null, rest, edge, was, zones?.places.orEmpty()) }; ch.laid = new; if (new.fresh.isNotEmpty()) scope.launch { ch.fade = 0f; animate(0f, 1f, animationSpec = tween(170)) { k, _ -> ch.fade = k } }
             }
             fun look(a: MapAt) { v.looked = a; val l = shown.filter { m -> val x = (m.px - a.x) * a.s + w / 2; val y = (m.py - a.y) * a.s + h / 2; x > 0 && x < w && y > 20 && y < h }; ch.seen = l.sortedWith(compareBy({ !it.counts }, { !it.want }, { it.order })).map { it.key } }
             launch { snapshotFlow { ch.at }.conflate().collect { a -> if (a != null) lay(a, false) } }
@@ -295,6 +306,8 @@ private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, marks: List<Sp
                 fun put(b: Bitmap, x: Float, y: Float, alpha: Float = 1f) = drawImage(b.asImageBitmap(), Offset(kotlin.math.round(x * d), kotlin.math.round(y * d)), alpha)
                 fun tag(t: String, o: Offset, y: Float, size: Float, ink: Int, bold: Boolean = false, alpha: Float = 1f, halo: Int = PAPER) { val b = label(t, size * dens.fontScale.coerceIn(.9f, 1.25f), ink, bold, d, halo); put(b, o.x - b.width / d / 2, o.y + y, alpha) }
                 if (a.s > 140 && l?.zones.isNullOrEmpty()) land?.peaks?.forEach { q -> val o = at(MapAt.wide(q.lon), -q.lat, a); if (o.x > -30 && o.x < w + 30 && o.y > -30 && o.y < h + 30) { put(bit("peak $d", 16f, 14f, d) { drawPath(Path().apply { moveTo(1f, 12f); lineTo(8f, 1f); lineTo(15f, 12f); close() }, fill(0xFF8FB59C.toInt())) }, o.x - 8, o.y - 8); tag(q.name, o, 4f, 11f, 0xFF5B6470.toInt(), halo = 0xFFF6F3E4.toInt()) } }
+                // 구역 이름: 그 안에 들어갈 만큼 커졌을 때만. 멀리서는 시도, 다가가면 시군구
+                l?.places?.forEach { q -> val name = if (one && q.zone && q.name == "전남") JOINED else q.name; val o = at(MapAt.wide(q.lon), -q.lat, a); if (o.x > -40 && o.x < w + 40 && o.y > -20 && o.y < h + 20) tag(name, o, -9f, if (q.zone) 14f else 11.5f, 0xFF8A8264.toInt(), q.zone, halo = 0xFFF6F3E4.toInt()) }
                 if (rest && reach != null && from != null) { val o = at(MapAt.wide(from.second), -from.first, a) * d; val r = (reach / 111.2 * a.s * d).toFloat(); drawCircle(Color(0x142E6D53), r, o); drawCircle(Color(GREEN), r, o, style = Stroke(1.8f * d, pathEffect = PathEffect.dashPathEffect(floatArrayOf(7 * d, 7 * d)))) }
                 if (l == null) return@clipRect
                 if (l.zones.isNotEmpty()) { val r = if (w > 500) 27f else 21f; l.zones.forEach { z -> val o = at(z.px, z.py, a); put(bubble(z, sift, r, d), o.x - r - 8, o.y - r - 8) }; return@clipRect }
@@ -303,8 +316,13 @@ private fun MapFace(v: Sights, ch: Charted, shown: List<Spotted>, marks: List<Sp
                     if (b == null) put(dot(m, d), o.x - 7, o.y - 7) else put(b, o.x - pw / 2 - 14, o.y - pw * 2 / 3 - 23, alpha); if (l.named || on) tag(m.x.name, o, 0f, if (on) 13f else 11.5f, INK, on, alpha) }
                 here?.let { (la, lo) -> val o = at(MapAt.wide(lo), -la, a) * d; drawCircle(Color(0x383F5AA0), 15 * d, o); drawCircle(Color(0xFF3F5AA0), 6.5f * d, o); drawCircle(Color.White, 6.5f * d, o, style = Stroke(2.5f * d)) } } } } }
 
-private fun lay(a: MapAt, w: Float, h: Float, tw: Float, shown: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, sel: String?, picked: Boolean, rest: Boolean, edge: Double, was: Laid?): Laid {
+private fun lay(a: MapAt, w: Float, h: Float, tw: Float, shown: List<Spotted>, marks: List<Spotted>, sift: Sift, one: Boolean, sel: String?, picked: Boolean, rest: Boolean, edge: Double, was: Laid?, areas: List<Area>): Laid {
     if (a.s < edge && !rest) return Laid(a, marks.filter { it.x.file == null }.groupBy { it.x.zone(one) }.mapNotNull { (z, l) -> val got = l.count { it.counts }; val n = when (sift) { Sift.ALL -> l.size; Sift.BEEN -> got; Sift.WANT -> l.count { it.want } }; if (n == 0) return@mapNotNull null; val near = l.filter { it.x.lon!! < 130.5 }.ifEmpty { l }; val (dx, dy) = NUDGE[z] ?: (.0 to .0); ZoneDot(z, got, n, l.size, near.sumOf { it.px } / near.size + MapAt.wide(dx), near.sumOf { it.py } / near.size - dy) }, emptyList(), emptyList(), false, emptySet())
     val old = was?.pins.orEmpty().mapTo(HashSet()) { it.key }; val by = shown.associateBy { it.key }
     val asks = shown.mapNotNull { m -> val x = ((m.px - a.x) * a.s + w / 2).toFloat(); val y = ((m.py - a.y) * a.s + h / 2).toFloat(); if (x < -120 || x > w + 120 || y < -90 || y > h + 130) null else PinAsk(m.key, x, y, (if (m.want) -2f else 0f) + (if (m.counts) -2.5f else 0f) + m.order / 1000f - (if (m.key in old) .9f else 0f), m.pic != null, m.key == sel) }
-    val named = a.s > 420; val (pins, dots) = pinned(asks, tw, if (named) 13f else 1f); return Laid(a, emptyList(), pins.mapNotNull(by::get).reversed(), dots.mapNotNull(by::get), named, if (was == null) emptySet() else pins.filterTo(HashSet()) { it !in old }) }
+    val named = a.s > 420; val (pins, dots) = pinned(asks, tw, if (named) 13f else 1f); val spots = asks.associateBy { it.key }
+    val taken = pins.mapNotNullTo(ArrayList()) { k -> spots[k]?.let { q -> floatArrayOf(q.x - tw / 2 - 2, q.y - tw * 2 / 3 - 12, q.x + tw / 2 + 2, q.y + if (named) 17f else 3f) } }
+    val places = areas.filter { q -> if (q.zone != a.s < 330 || q.room * a.s < (if (q.zone) 24 else 20) || one && q.zone && q.name == "광주") return@filter false
+        val x = ((MapAt.wide(q.lon) - a.x) * a.s + w / 2).toFloat(); val y = ((-q.lat - a.y) * a.s + h / 2).toFloat(); val half = q.name.length * (if (q.zone) 7f else 6f); if (x < -100 || x > w + 100 || y < -60 || y > h + 60) return@filter false
+        if (taken.any { x + half > it[0] && x - half < it[2] && y + 8 > it[1] && y - 8 < it[3] }) false else { taken += floatArrayOf(x - half, y - 8, x + half, y + 8); true } }
+    return Laid(a, emptyList(), pins.mapNotNull(by::get).reversed(), dots.mapNotNull(by::get), named, if (was == null) emptySet() else pins.filterTo(HashSet()) { it !in old }, places) }
