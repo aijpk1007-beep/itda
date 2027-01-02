@@ -160,7 +160,7 @@ class CalModel(app: Application) : AndroidViewModel(app) {
     private val dao = Store.get(app).events()
     private val saver: Saver<Change> = Saver(viewModelScope, failed = { state.notice = kr.itda.ui.cal.Notice("저장하지 못했어요. 저장 공간이 넉넉한지 봐 주세요", go = "다시 저장" to { retry() }) }, reload = { val w = dao.whole(); { show(w) } }) { c ->
         withContext(Dispatchers.IO) {
-            dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone, c.boards.map { it.row() }, c.todos.map { it.row() }, c.todosGone, c.records.map { it.row() }, c.recordsGone)
+            dao.change(c.put.map { it.row() }, c.remove, c.memos.map { it.row() }, c.memosGone, c.ties.map { it.row() }, c.tiesGone, c.boards.map { it.row() }, c.todos.map { it.row() }, c.todosGone, c.records.map { it.row() }, c.recordsGone, c.urls.map { it.row() }, c.urlsGone)
             // 저장은 끝났다. 알림이나 위젯이 잘못돼도 저장하지 못한 것으로 보지 않는다
             runCatching { Reminders.refresh(app) }
         }
@@ -188,9 +188,22 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         ieum.landed(out.rows.filter { it.startsWith("ieum|") }.mapTo(HashSet()) { it.substringAfter('|') })
         withContext(Dispatchers.IO) { runCatching { Reminders.refresh(app) } }
     }) }
+    /** 담아 둔 링크를 다 읽었다. 그 전에는 이미 담은 것인지 알 수 없다 */
+    var urlsReady = false; private set
+    /** 0.1.78까지 공유로 받아 `모은 것`에 둔 링크를 링크 모음으로 한 번만 옮긴다. 판에 놓은 것은 그대로 둔다 */
+    private suspend fun moveLinks() { val once = getApplication<Application>().getSharedPreferences("once", 0); if (once.getBoolean("links", false)) return
+        while (!urlsReady || !ieum.ready) delay(50)
+        val l = ieum.waiting.filter { it.kind == kr.itda.core.ThingKind.WEB && kr.itda.core.Links.allowed(it.ref) }
+        if (l.isNotEmpty()) { l.reversed().forEach { state.keepUrl(it.text, it.ref!!) }; ieum.unbox(l) }
+        once.edit().putBoolean("links", true).apply() }
+    /** 다른 앱에서 공유한 글. 주소가 있으면 링크에 담고, 없으면 `모은 것`에 둔다 */
+    suspend fun receive(text: String?, title: String?) { while (!urlsReady || !ieum.ready) delay(50)
+        val l = kr.itda.core.Links.split(text.orEmpty().take(4000), title)
+        if (l != null) { state.sheet = Sheet.LinkKept(state.keepUrl(l.first, l.second).id, true); return }
+        kr.itda.ui.ieum.shared(text, title, ieum.newId())?.let { t -> ieum.gather(listOf(t)); state.sheet = null; state.setting = null; ieum.close(); ieum.going = false; ieum.linking = false; state.tab = 4 } }
     private fun show(w: Whole) {
         state.events = w.events.map { it.event() }; state.memos = w.memos.map { it.memo() }; state.links = w.ties.map { it.tie() }
-        state.boards = w.boards.map { it.board() }; state.records = w.records.mapNotNull { it.record() }; state.todos = w.todos.map { it.todo() }; state.roll()
+        state.boards = w.boards.map { it.board() }; state.records = w.records.mapNotNull { it.record() }; state.todos = w.todos.map { it.todo() }; state.urls = w.urls.map { it.link() }; state.roll()
     }
 
     init {
@@ -201,6 +214,8 @@ class CalModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { withContext(Dispatchers.IO) { dao.sweepBoards() }; dao.boards().collect { rows -> saver.seen { state.boards = rows.map { it.board() } } } }
         viewModelScope.launch { dao.records().collect { rows -> saver.seen { state.records = rows.mapNotNull { it.record() } } } }
         viewModelScope.launch { dao.todos().collect { rows -> saver.seen { state.todos = rows.map { it.todo() }; state.roll() } } }
+        viewModelScope.launch { dao.urls().collect { rows -> saver.seen { state.urls = rows.map { it.link() }; urlsReady = true } } }
+        viewModelScope.launch { moveLinks() }
         viewModelScope.launch { dao.ieums().map { l -> l.map { it.ieum() } }.flowOn(Dispatchers.Default).collect { l -> ieums.seen { ieum.show(l) } } }
         viewModelScope.launch { dao.sights().collect { l -> views.seen { sights.show(l) } } }
         viewModelScope.launch { dao.trips().collect { l -> views.seen { sights.showTrips(l.map { it.trip() }) } } }
@@ -256,10 +271,10 @@ class MainActivity : ComponentActivity() {
         if (asked(intent)) model.state.find = null
         if (intent.action == REVIEW_ACTION) { model.state.tab = 2; notes.reviewing = true }
         if (intent.action == Intent.ACTION_VIEW) { model.state.tab = 2; notes.arrived++ }
-        // 다른 앱의 공유로 온 글이나 주소. 모은 것에 넣고 그 화면을 보인다
+        // 다른 앱의 공유로 온 글이나 주소. 주소는 링크에 담고 글은 모은 것에 넣는다
         // 갤러리에서 공유한 사진. 어디에 넣을지 묻고, 끝나면 갤러리로 돌아간다. 쓰던 화면은 그대로 둔다
         val pictures = kr.itda.ui.home.sharedPhotos(intent, packageName); if (pictures.isNotEmpty()) model.state.sheet = Sheet.Share(pictures)
-        else if (intent.action == Intent.ACTION_SEND) kr.itda.ui.ieum.shared(intent.getStringExtra(Intent.EXTRA_TEXT), intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE), model.ieum.newId())?.let { t -> model.viewModelScope.launch { while (!model.ieum.ready) delay(50); model.ieum.gather(listOf(t)) }; model.state.sheet = null; model.state.setting = null; model.ieum.close(); model.state.tab = 4 }
+        else if (intent.action == Intent.ACTION_SEND) { val t = intent.getStringExtra(Intent.EXTRA_TEXT); val n = intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: intent.getStringExtra(Intent.EXTRA_TITLE); model.viewModelScope.launch { model.receive(t, n) } }
         intent.getStringExtra("todo")?.let { model.state.open(it) }
         intent.getStringExtra("trip")?.let { model.state.sheet = Sheet.TripEnd(it) }
         if (intent.hasExtra("day")) { model.state.tab = 1; model.state.mode = Mode.MONTH; model.state.openDay(LocalDate.ofEpochDay(intent.getLongExtra("day", 0)), true) }
@@ -338,12 +353,13 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         val all = shelf?.associateBy { it.id }; val pdfs = texts.toSet()
         Books(notes, all, words, pdfs, { x ->
             if (x.photo) { s.sheet = Sheet.Photo(x); return@Books }
+            if (x.linkId != null) { s.url(x.linkId)?.let { s.sheet = null; kr.itda.ui.openLink(context, it.url) } ?: run { s.notice = kr.itda.ui.cal.Notice("링크를 뺐어요") }; return@Books }
             val gone = all?.get(x.noteId).let { it == null || it.trashed }
             if (gone && x.area != null && x.picture(context).exists()) s.sheet = Sheet.Kept(x)
             else if (gone) s.notice = kr.itda.ui.cal.Notice(if (all?.get(x.noteId)?.trashed == true) "책장 휴지통에 있어요. 복원하면 다시 열려요" else "원본이 없어요")
             else if (x.noteId in pdfs) toViewer(x.noteId, x.pageId, x.area, x.eventId)
             else toNotes(x.eventId, x.noteId) { if (notes.editingBook) notes.openSoon(x.noteId, x.pageId) else notes.openBook(x.noteId, x.pageId) }
-        }, { s.memo(it) }) { e ->
+        }, { s.memo(it) }, { s.url(it) }) { e ->
             // 이어 둔 공책, 같은 이름의 공책, 새 공책 차례로 찾는다
             val tied = s.links.filter { it.eventId == e.id && !it.textbook }.mapNotNull { x -> all?.get(x.noteId)?.takeIf { !it.trashed } }.maxByOrNull { it.updatedAt }
             val same = all?.values?.filter { !it.trashed && it.title == e.name && it.id !in pdfs }?.maxByOrNull { it.updatedAt }
@@ -469,7 +485,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
     BackHandler { goBack() }
     // 창이 열릴 때마다 새로 붙어서 뒤에 있는 화면보다 먼저 듣는다
     if (open || covered(s, ie)) BackHandler { if (open) open = false else shut() }
-    val deep = editing || viewing || tab == 4 && (ie.id != null || ie.going) || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && (notes.folder != null || notes.desk?.viewer == false) || tab == 3 && (notes.reader.folder != null || notes.desk?.viewer == true)
+    val deep = editing || viewing || tab == 4 && (ie.id != null || ie.going || ie.linking) || s.timeline && tab != 2 || s.workOpen && tab == 1 || tab == 2 && (notes.folder != null || notes.desk?.viewer == false) || tab == 3 && (notes.reader.folder != null || notes.desk?.viewer == true)
     val before1 = trail.past.lastOrNull()?.tab
     /** 다른 탭에서 왔으면 그 이름을 적는다. 쓰거나 읽는 화면에는 화살표만 둔다 */
     val backTo = before1?.takeIf { it != tab && !editing && !viewing && !deep }
@@ -496,7 +512,11 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         // 눕힌 휴대폰의 책상에서는 맨 윗줄을 책상의 줄과 합친다
         val shaping = s.homeEdit && tab == 0
         val bare = shaping || fold || low && wide && desking || low && short && project || project && !ie.deskOn && !ie.mapOn && ie.full
-        CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.home.LocalSightPhotos provides sightPhotos, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie, kr.itda.ui.home.LocalDoors provides doors) {
+        val links = remember(s) { object : kr.itda.ui.LinkShelf {
+            override fun has(url: String) = s.kept(url) != null
+            override fun keep(url: String, name: String) { val had = s.kept(url); s.sheet = if (had != null) Sheet.LinkMenu(had.id) else Sheet.LinkKept(s.keepUrl(name, url).id) }
+        } }
+        CompositionLocalProvider(kr.itda.ui.LocalSpace provides space, LocalBooks provides books, LocalOutside provides outside, kr.itda.ui.home.LocalSightPhotos provides sightPhotos, LocalBarBack provides barBack, kr.itda.ui.cal.LocalPhotos provides photos, kr.itda.ui.cal.LocalAsk provides askNotify, kr.itda.ui.ieum.LocalIeum provides ie, kr.itda.ui.LocalLinkShelf provides links, kr.itda.ui.home.LocalDoors provides doors) {
         val room by androidx.compose.animation.core.animateDpAsState(if (open && !spacious) kr.itda.ui.TabsRoom else 0.dp, tween(300, easing = Ease), label = "tabs")
         val whole = desking && (if (ie.noteOnly) notes.editingBook && notes.full else !notes.reader.home && ie.now?.desk?.doc != null && notes.reader.full)
         // 엄지 버튼. 쓰거나 읽는 동안, 글자판이 올라왔을 때, 다른 창이 떠 있을 때는 숨는다
@@ -538,6 +558,7 @@ fun App(s: CalState, notes: NotesModel = viewModel(), trail: Trail = remember { 
         AnimatedVisibility(s.find != null, enter = androidx.compose.animation.fadeIn(tween(160)), exit = androidx.compose.animation.fadeOut(tween(140))) {
             var from by remember { mutableIntStateOf(s.find ?: 0) }; s.find?.let { from = it }
             kr.itda.ui.FindScreen(s, books, from, { goBack() }) { x, hit, word ->
+                if (x.kind == kr.itda.core.FindKind.LINK) { s.url(x.id)?.let { kr.itda.ui.openLink(context, it.url) }; return@FindScreen }
                 if (x.kind != kr.itda.core.FindKind.NOTE && x.kind != kr.itda.core.FindKind.DOC) { s.showFound(x); return@FindScreen }
                 s.find = null; val doc = x.id in texts; s.timeline = false; s.watching = null; s.sheet = null; s.tab = if (doc) 3 else 2
                 notes.openHit(x.id, doc, hit, word)

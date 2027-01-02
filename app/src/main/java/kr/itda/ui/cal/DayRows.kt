@@ -252,7 +252,7 @@ fun NoteLine(s: CalState, e: Event, modifier: Modifier = Modifier, lines: Int = 
     var writing by remember(e.id) { mutableStateOf(false) }
     if (!writing) {
         Box(modifier.heightIn(min = if (e.note.isEmpty()) 40.dp else 32.dp).tap { writing = true }.semantics(mergeDescendants = true) { contentDescription = "${e.name} 메모" }, Alignment.CenterStart) {
-            if (e.note.isEmpty()) T("메모", 13.sp, color = p.mut) else HandText(e.note, 21.sp, color = p.mut, lines = lines)
+            if (e.note.isEmpty()) T("메모", 13.sp, color = p.mut) else kr.itda.ui.LinkT(e.note, 21.sp, color = p.mut, lines = lines, hand = true)
         }
         return
     }
@@ -261,7 +261,7 @@ fun NoteLine(s: CalState, e: Event, modifier: Modifier = Modifier, lines: Int = 
     val focus = remember { FocusRequester() }
     fun end() { if (writing) { writing = false; s.note(s.event(e.id) ?: return, text) } }
     BasicTextField(
-        text, { text = it.replace("\n", "").take(maxOf(40, e.note.length)) },
+        text, { text = it.replace("\n", "").let { x -> if (kr.itda.core.Links.may(x)) x.take(500) else x.take(maxOf(40, e.note.length)) } },
         modifier.height(42.dp).focusRequester(focus).onFocusChanged { if (it.isFocused) had = true else if (had) end() }.semantics { contentDescription = "${e.name} 메모 한 줄" },
         textStyle = TextStyle(p.ink, 21.sp, fontFamily = Hand), cursorBrush = SolidColor(p.note), singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { end() },

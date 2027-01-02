@@ -191,7 +191,7 @@ val Hand = androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.fon
 
 @Composable
 fun HandText(text: String, size: TextUnit, modifier: Modifier = Modifier, color: Color = LocalPalette.current.ink, lines: Int = Int.MAX_VALUE) =
-    Text(text, modifier, color, size, fontFamily = Hand, lineHeight = 1.15.em, maxLines = lines, overflow = TextOverflow.Ellipsis)
+    Text(linked(text), modifier, color, size, fontFamily = Hand, lineHeight = 1.15.em, maxLines = lines, overflow = TextOverflow.Ellipsis)
 
 /** 좁은 칸에서도 한글을 낱말 가운데에서 끊지 않게 글자 사이를 붙인다. 낱말이 칸보다 길 때만 끊긴다 */
 fun keepWords(text: String): String = buildString {

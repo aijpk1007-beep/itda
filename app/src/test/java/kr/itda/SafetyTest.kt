@@ -46,11 +46,12 @@ class SafetyTest {
     private val photo = Tie("t2", Tie.PHOTO + "abc", null, 0, "", false, 6, null, day)
     private val board = Board(events[0].id, mapOf("t1" to Spot(1f, 2f, 3f)), listOf("t1" to "flow"))
     private val todo = Todo("d1", "보고서 \"초안\"\n둘째 줄", day, 540, LocalDateTime.of(2026, 12, 22, 9, 0), 30, null, true, TodoRepeat.NONE, 1, null)
+    private val link = kr.itda.core.Link("l", "시외버스 노선조회", "https://bus.example.com/route", "여행", true, 5)
     private val record = WorkRecord("r1", RecordKind.LEAVE, day, day.plusDays(1), "연가", null, null, null, null, 0, "메모")
-    private val prefs = ViewPrefs(lines = 3, plans = listOf(threeTwo(day)), cuts = mapOf("ㅈㄱ" to "점검"), pastel = true)
+    private val prefs = ViewPrefs(lines = 3, plans = listOf(threeTwo(day)), cuts = mapOf("ㅈㄱ" to "점검"), pastel = true, linkTags = listOf("교통", "여행"))
 
     private fun <T> io(f: suspend () -> T): T { var r: Result<T>? = null; Thread { r = runCatching { runBlocking { f() } } }.apply { start(); join() }; return r!!.getOrThrow() }
-    private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row())); dao.changeIeums(listOf(ieum.row()), emptyList()); dao.changeSights(sights, emptyList()); dao.changeTrips(listOf(trip), emptyList()) }; own().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(7)) }; clip().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(4, 5)) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
+    private fun fill() { io { dao.change(events.map { it.row() }, emptyList(), memos.map { it.row() }, ties = listOf(tie, photo).map { it.row() }, boards = listOf(board.row()), todos = listOf(todo.row()), records = listOf(record.row()), urls = listOf(link.row())); dao.changeIeums(listOf(ieum.row()), emptyList()); dao.changeSights(sights, emptyList()); dao.changeTrips(listOf(trip), emptyList()) }; own().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(7)) }; clip().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(4, 5)) }; prefs.save(app); picture().apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) } }
     private val ieum = Ieum("i", "점검 준비", made = 3).with(Thing.of(ThingKind.EVENT, events[0].id)).with(Thing("clip", ThingKind.CLIP, ratio = 1.5f)).pan(0) { it.copy(spots = mapOf("event:${events[0].id}" to Pt(1f, 2f), "clip" to Pt(300f, 2f))) }
     private fun clip() = File(app.filesDir, "ieum/clip.jpg")
     private val sights = listOf(kr.itda.data.SightRow("gwangan", true, 20000, quiet = true, days = "20000:3:500:620"), kr.itda.data.SightRow("own", want = true, name = "산책길", lat = 35.2, lon = 129.0, file = "own.jpg", line = .5, made = 1))
@@ -63,7 +64,7 @@ class SafetyTest {
         val w = io { dao.whole() }
         assertEquals(events.toSet(), w.events.map { it.event() }.toSet()); assertEquals(memos.toSet(), w.memos.map { it.memo() }.toSet())
         assertEquals(setOf(tie, photo), w.ties.map { it.tie() }.toSet()); assertEquals(listOf(board), w.boards.map { it.board() })
-        assertEquals(listOf(todo), w.todos.map { it.todo() }); assertEquals(listOf(record), w.records.map { it.record() })
+        assertEquals(listOf(link), w.urls.map { it.link() }); assertEquals(listOf(todo), w.todos.map { it.todo() }); assertEquals(listOf(record), w.records.map { it.record() })
         assertArrayEquals(byteArrayOf(1, 2, 3), picture().readBytes()); assertEquals(listOf(ieum), io { dao.ieums().first() }.map { it.ieum() }); assertArrayEquals(byteArrayOf(4, 5), clip().readBytes()); assertEquals(sights, io { dao.sights().first() }); assertEquals(listOf(trip), io { dao.trips().first() }); assertArrayEquals(byteArrayOf(7), own().readBytes())
         ViewPrefs.load(app).let { assertEquals(prefs, it) }
     }

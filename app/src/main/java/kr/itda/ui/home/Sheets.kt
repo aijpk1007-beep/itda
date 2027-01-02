@@ -94,7 +94,13 @@ import kr.itda.ui.Glyph
 import kr.itda.ui.Hand
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
+import kr.itda.ui.LinkWindow
 import kr.itda.ui.LocalPalette
+import kr.itda.ui.linkTaps
+import kr.itda.ui.rememberLinkTap
+import kr.itda.ui.withLinks
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
 import kr.itda.ui.Segments
 import kr.itda.ui.T
 import kr.itda.ui.cal.CalState
@@ -170,6 +176,11 @@ fun ColumnScope.SheetBody(s: CalState, x: Sheet) = if (x == Sheet.PhoneCal) Phon
         is Sheet.TripEdit -> LocalIeum.current?.let { TripEditSheet(it, x) }
         is Sheet.SightTime -> LocalIeum.current?.let { SightTimeSheet(it, x.thing) }
         is Sheet.Share -> ShareSheet(s, x.photos)
+        is Sheet.LinkKept -> s.url(x.id)?.let { LinkKept(s, it, x) }
+        is Sheet.LinkMenu -> s.url(x.id)?.let { LinkMenu(s, it, x) }
+        is Sheet.LinkName -> s.url(x.id)?.let { LinkName(s, it) }
+        is Sheet.LinkTags -> LinkTags(s, x)
+        Sheet.LinkNew -> LinkNew(s)
         is Sheet.Photo -> {
             Title(x.tie.title); kr.itda.ui.cal.PhotoCard(x.tie, Modifier.fillMaxWidth().height(420.dp), large = true)
             CopyInGallery(x.tie.noteId) { go -> Next("갤러리에서 보기", Glyph.PICTURE, go) }
@@ -302,7 +313,7 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean, write: Boolean = fal
         mutableStateOf(TextFieldValue(x, TextRange(c)))
     }
     val ask = remember { FocusRequester() }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }; val link = rememberLinkTap(); val blue = p.home
     fun store() = s.saveMemo(m.id, MemoText.toStore(v.text))
     fun fresh() = m.copy(text = MemoText.toStore(v.text))
     // 창을 닫으면 저장한다. 뗀 메모는 다시 만들지 않는다
@@ -318,7 +329,7 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean, write: Boolean = fal
                 val (t, c) = MemoText.typed(v.text, n.text, n.selection.end)
                 v = if (t == n.text) n else TextFieldValue(t, TextRange(c))
             },
-            Modifier.fillMaxWidth().heightIn(min = 120.dp).focusRequester(ask).semantics { contentDescription = "메모 내용" }.pointerInput(Unit) {
+            Modifier.fillMaxWidth().heightIn(min = 120.dp).focusRequester(ask).semantics { contentDescription = "메모 내용" }.linkTaps(link, { v.text }, { layout }).pointerInput(Unit) {
                 // 네모를 누르면 체크가 바뀐다
                 awaitPointerEventScope {
                     var hit: String? = null
@@ -329,8 +340,9 @@ private fun MemoEditor(s: CalState, m: Memo, more: Boolean, write: Boolean = fal
                     }
                 }
             },
-            textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand, lineHeight = 1.35.em), cursorBrush = SolidColor(p.note), onTextLayout = { layout = it },
+            textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand, lineHeight = 1.35.em), cursorBrush = SolidColor(p.note), onTextLayout = { layout = it }, visualTransformation = { TransformedText(it.withLinks(blue), OffsetMapping.Identity) },
         )
+        LinkWindow(link)
     }
     Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
         listOf("체크" to "☐ ", "번호" to "1. ", "점" to "• ").forEach { (n, k) -> Choice(n) { val (t, c) = MemoText.mark(v.text, v.selection.end, k); v = TextFieldValue(t, TextRange(c)) } }
@@ -481,6 +493,8 @@ internal fun MemoBox(s: CalState, m: Memo) {
     var v by remember(m.id) { val t = MemoText.toScreen(m.text); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }
     DisposableEffect(m.id) { onDispose { val t = MemoText.toStore(v.text); if (t.isNotBlank() && s.memo(m.id)?.let { it.text != t } == true) s.saveMemo(m.id, t) } }
     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(p.slip).padding(horizontal = 14.dp, vertical = 10.dp)) {
-        BasicTextField(v, { v = it }, Modifier.fillMaxWidth().heightIn(min = 80.dp).semantics { contentDescription = "메모 내용" }, textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand, lineHeight = 1.35.em), cursorBrush = SolidColor(p.note))
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }; val link = rememberLinkTap(); val blue = p.home
+        BasicTextField(v, { v = it }, Modifier.fillMaxWidth().heightIn(min = 80.dp).semantics { contentDescription = "메모 내용" }.linkTaps(link, { v.text }, { layout }), textStyle = TextStyle(p.ink, 23.sp, fontFamily = Hand, lineHeight = 1.35.em), cursorBrush = SolidColor(p.note), onTextLayout = { layout = it }, visualTransformation = { TransformedText(it.withLinks(blue), OffsetMapping.Identity) })
+        LinkWindow(link)
     }
 }

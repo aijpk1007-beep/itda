@@ -47,7 +47,7 @@ internal fun Ways(s: CalState, due: Int, side: Dp, /** 넓은 칸이라 그림�
     val work = i.live.count { !it.id.startsWith(TRIP) && !it.blank() }; val pad = i.pad
     class Way(val g: Glyph, val name: String, val say: String, val c: Int, val go: () -> Unit)
     val l = listOf(
-        Way(Glyph.PICTURE, "여행·풍경첩", trip, 4) { if (i.id != null) i.close(); i.going = true; s.tab = 4 }, Way(Glyph.CASE, "프로젝트", if (work > 0) "${work}개" else "시작하기", 4) { if (i.id != null) i.close(); i.going = false; s.tab = 4 },
+        Way(Glyph.PICTURE, "여행·풍경첩", trip, 4) { if (i.id != null) i.close(); i.going = true; i.linking = false; s.tab = 4 }, Way(Glyph.CASE, "프로젝트", if (work > 0) "${work}개" else "시작하기", 4) { if (i.id != null) i.close(); i.going = false; i.linking = false; s.tab = 4 },
         Way(Glyph.PAD, "낙서장", if (pad.empty) "비어 있음" else "${ago(pad.last, s.today)} 적음", 4) { if (!pad.open) pad.toggle() }, Way(Glyph.LOOP, "복습", if (due > 0) "오늘 ${due}개" else "없음", 2, study))
     Row(Modifier.fillMaxWidth().padding(start = side, end = side, top = 14.dp), Arrangement.spacedBy(8.dp)) { l.forEachIndexed { k, w -> val c = p.tabs[w.c]; val m = Modifier.clip(RoundedCornerShape(18.dp)).background(p.tabsB[w.c]).tap("열기", onClick = w.go).semantics(mergeDescendants = true) { }
         if (long) Row(Modifier.weight(1f).then(m).heightIn(min = 62.dp).padding(horizontal = 14.dp), Arrangement.spacedBy(11.dp), Alignment.CenterVertically) { Icon(w.g, 23.dp, c); Column(Modifier.weight(1f)) { T(w.name, 15.sp, weight = FontWeight.SemiBold, lines = 1); T(w.say, 13.sp, color = c, weight = FontWeight.Medium, lines = 1) } }

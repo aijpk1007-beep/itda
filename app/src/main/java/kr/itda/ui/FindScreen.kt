@@ -74,13 +74,17 @@ class Finding {
 
 /** 어느 탭에서 열었는지에 따라 그 탭 것이 먼저 나온다 */
 private fun order(tab: Int) = when (tab) {
-    1 -> listOf(FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.NOTE, FindKind.DOC, FindKind.SIGHT)
-    2 -> listOf(FindKind.NOTE, FindKind.DOC, FindKind.MEMO, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.SIGHT)
-    3 -> listOf(FindKind.DOC, FindKind.NOTE, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.SIGHT)
+    1 -> listOf(FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.NOTE, FindKind.DOC, FindKind.LINK, FindKind.SIGHT)
+    2 -> listOf(FindKind.NOTE, FindKind.DOC, FindKind.MEMO, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.LINK, FindKind.SIGHT)
+    3 -> listOf(FindKind.DOC, FindKind.NOTE, FindKind.EVENT, FindKind.TODO, FindKind.WORK, FindKind.MEMO, FindKind.LINK, FindKind.SIGHT)
+    4 -> listOf(FindKind.LINK) + (FindKind.entries - FindKind.LINK)
     else -> FindKind.entries.toList()
 }
 
 private fun day(at: Long) = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** 모아 둔 링크. 제목, 주소, 이름표에서 찾는다 */
+private fun links(word: String, l: List<kr.itda.core.Link>): List<Found> = kr.itda.core.Links.sorted(l).filter { Find.hits(word, it.name, it.url, it.tag) }.map { Found(FindKind.LINK, it.id, null, it.name, listOf(it.tag, if (Find.hits(word, it.host) || !Find.hits(word, it.url)) it.host else it.url.substringAfter("://")).filter { x -> x.isNotEmpty() }.joinToString(", ")) }
 
 /** 명소. 이름과 메모에서 찾은 것이 먼저이고 동네에서 찾은 것이 뒤다 */
 private fun sights(word: String, v: kr.itda.data.Sights): List<Found> = v.all.mapNotNull { x -> val r = v[x.key]; val at = if (Find.hits(word, x.name)) 0 else if (r.memo != null && Find.hits(word, r.memo)) 1 else if (Find.hits(word, x.name, x.area)) 2 else return@mapNotNull null; at to x }.plus(v.rest.filter { Find.hits(word, it.scene.name) }.map { 3 to it.scene }).sortedBy { it.first }.take(30).map { (_, x) -> val r = v[x.key]; val n = v.visits(x.key).size
@@ -117,7 +121,7 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
     val focus = remember { FocusRequester() }; val focusing = LocalFocusManager.current
     LaunchedEffect(Unit) { if (f.word.isEmpty()) focus.requestFocus() }
     val v = kr.itda.ui.home.LocalSights.current; val went = v?.went
-    LaunchedEffect(word, went, v?.all, s.events, s.memos, s.links, s.todos, s.records, books, books.model.hand.turn) {
+    LaunchedEffect(word, went, v?.all, s.events, s.memos, s.links, s.todos, s.records, s.urls, books, books.model.hand.turn) {
         if (word.isEmpty()) { f.asked = ""; f.rows = emptyList(); return@LaunchedEffect }
         if (word != f.asked) delay(120)
         val (mine, theirs) = withContext(Dispatchers.Default) {
@@ -125,7 +129,7 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
         }
         if (word != f.asked) { f.opened = emptySet(); f.list.requestScrollToItem(0) }
         val places = withContext(Dispatchers.Default) { v?.also { it.loadPlain() }?.let { sights(word, it) }.orEmpty() }
-        f.hits = theirs.second; f.rows = mine + theirs.first + places; f.asked = word
+        f.hits = theirs.second; f.rows = mine + theirs.first + links(word, s.urls) + places; f.asked = word
     }
     fun keep() { if (word.isNotEmpty()) { recent = (listOf(word) + recent.filter { it != word }).take(8); prefs.edit().putString("recent", recent.joinToString("\n")).apply() } }
     Box(Modifier.fillMaxSize().background(p.bg).hold(), Alignment.TopCenter) { Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
@@ -134,7 +138,7 @@ fun FindScreen(s: CalState, books: Books, from: Int, back: () -> Unit, open: (Fo
             Row(Modifier.weight(1f).height(50.dp).clip(RoundedCornerShape(16.dp)).background(p.sf).padding(start = 14.dp, end = 4.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                 Icon(Glyph.FIND, 19.dp, p.mut)
                 BasicTextField(f.word, { f.word = it.replace('\n', ' ').take(60); f.kind = null }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "찾을 말" }, textStyle = TextStyle(p.ink, 17.sp), singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { keep(); focusing.clearFocus() }, cursorBrush = SolidColor(p.tabs[from])) { inner -> Box { if (f.word.isEmpty()) T("일정, 노트, 문서 찾기", 17.sp, color = p.mut, lines = 1); inner() } }
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { keep(); focusing.clearFocus() }, cursorBrush = SolidColor(p.tabs[from])) { inner -> Box { if (f.word.isEmpty()) T("일정, 노트, 문서, 링크 찾기", 17.sp, color = p.mut, lines = 1); inner() } }
                 if (f.word.isNotEmpty()) IconTap(Glyph.CLOSE, "찾을 말 지우기", size = 17.dp, box = 44.dp, color = p.mut) { f.clear(); focus.requestFocus() }
             }
         }
@@ -191,6 +195,7 @@ private fun Row1(s: CalState, books: Books, x: Found, word: String, opened: Bool
             when {
                 note != null -> NoteFace(books.model, note, x.kind == FindKind.DOC, Modifier.padding(top = 2.dp).width(36.dp))
                 x.kind == FindKind.SIGHT -> kr.itda.ui.home.LocalSights.current?.let { v -> v.find(x.id) }?.let { kr.itda.ui.home.SightFace(it, Modifier.padding(top = 2.dp).size(54.dp, 38.dp).clip(RoundedCornerShape(9.dp))) }
+                x.kind == FindKind.LINK -> s.url(x.id)?.let { Box(Modifier.padding(top = 2.dp)) { kr.itda.ui.ieum.LinkTile(s, it, 38.dp) } }
                 x.kind == FindKind.MEMO -> T("📝", 21.sp, Modifier.padding(top = 2.dp))
                 x.day == null -> Box(Modifier.padding(top = 5.dp)) { Icon(Glyph.OK, 20.dp, p.mut) }
                 else -> { T("${x.day!!.dayOfMonth}", 21.sp, weight = FontWeight.SemiBold, height = 1.15.em, tight = true); T(Find.under(x.day!!, s.today), 12.sp, color = p.mut, lines = 1) }

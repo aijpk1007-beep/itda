@@ -200,7 +200,7 @@ internal fun nearby(s: CalState, books: Books, t: Target): List<Material> {
     val e = s.event(t.eventId); val here = s.ties(t).filterIsInstance<Tie>().mapTo(HashSet()) { it.noteId }
     val same = s.links.filter { x -> x.eventId != t.eventId && e != null && s.event(x.eventId)?.name == e.name }.sortedByDescending { it.order }
     val more = s.links.filter { it.noteId in here && !(it.eventId == t.eventId && it.day == t.day) }.sortedByDescending { it.order }
-    return (same + more).filter { it.pageId != null && !it.photo && it.memoId == null && !books.lost(it) }.distinctBy { it.noteId to it.pageId }.map { Material(it.noteId, it.pageId, it.page, books.all?.get(it.noteId)?.displayTitle ?: it.name, it.textbook) }
+    return (same + more).filter { it.pageId != null && !it.photo && it.memoId == null && it.linkId == null && !books.lost(it) }.distinctBy { it.noteId to it.pageId }.map { Material(it.noteId, it.pageId, it.page, books.all?.get(it.noteId)?.displayTitle ?: it.name, it.textbook) }
 }
 
 /** 한 쪽을 크게 본다. 끌어서 고른 부분은 그 부분만 놓는다 */

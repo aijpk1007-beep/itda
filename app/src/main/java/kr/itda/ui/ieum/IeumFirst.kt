@@ -111,24 +111,25 @@ internal fun First(i: IeumState) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val wide = maxWidth >= 600.dp; val two = maxWidth >= 760.dp; val p = LocalPalette.current; val empties = i.live.filter { it.blank() }; val shown = (i.live - empties.toSet()).filter { !it.id.startsWith(TRIP) }
     val last = shown.filter { x -> x.things.isNotEmpty() || x.map != null || !x.desk.empty }.maxByOrNull { it.touched }; val rest = shown.filter { it.id != last?.id }
     @Composable
-    fun left() {
+    fun left(links: Boolean) {
         if (last != null) { Head("이어 하기", first = true); Again(i, last, if (wide) 236.dp else 176.dp) }
         Starts(i); TripRow(i)
         if (rest.isNotEmpty() || last == null) Head("프로젝트", rest.size.takeIf { it > 0 }?.toString())
         if (shown.isEmpty() && i.ready) T("아직 프로젝트가 없어요. 문서, 노트, 일정, 메모를 한곳에 모아 보세요.", 15.sp, color = p.mut)
         Grid(rest, if (wide && !two) 3 else 2) { x, m -> Card(i, x, if (wide) 140.dp else 112.dp, m) }
         if (empties.isNotEmpty()) Empties(i, empties)
+        if (links) LinksPart(i, false)
         Gathered(i, if (wide && !two) 3 else 2)
     }
     @Composable
-    fun right(first: Boolean) { Map(i, first); Recent(i) }
+    fun right(first: Boolean) { if (first) LinksPart(i, true); Map(i, first && i.s.urls.isEmpty()); Recent(i) }
     @Composable
     fun bin() { if (i.gone.isNotEmpty()) Box(Modifier.padding(top = 18.dp)) { Next("휴지통 ${i.gone.size}", Glyph.TRASH) { i.s.sheet = Sheet.IeumTrash } } }
     if (two) Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1.12f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 96.dp)) { left(); bin() }
+        Column(Modifier.weight(1.12f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 96.dp)) { left(false); bin() }
         Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln))
         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 96.dp)) { right(true) }
-    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 16.dp).padding(bottom = 96.dp)) { left(); right(false); bin() }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (wide) 24.dp else 16.dp).padding(bottom = 96.dp)) { left(true); right(false); bin() }
     // 모은 것을 고르면 아래에 할 일이 나온다
     if (i.pick.isNotEmpty()) Row(Modifier.align(Alignment.BottomCenter).padding(14.dp).shadow(10.dp, RoundedCornerShape(20.dp)).background(p.bg).hold().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
         T("${i.pick.size}개", 16.sp, weight = FontWeight.Bold); IconTap(Glyph.CLOSE, "고른 것 풀기", size = 16.dp, box = 40.dp) { i.pick = emptyList() }; IconTap(Glyph.TRASH, "모은 것에서 빼기", size = 18.dp, box = 42.dp) { i.forget(i.pick); i.pick = emptyList() }
@@ -136,7 +137,8 @@ internal fun First(i: IeumState) = BoxWithConstraints(Modifier.fillMaxSize()) {
     }
 }
 @Composable
-private fun Head(t: String, sub: String? = null, first: Boolean = false) = Row(Modifier.fillMaxWidth().padding(top = if (first) 2.dp else 18.dp).height(48.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { T(t, 19.sp, weight = FontWeight.Bold); if (sub != null) T(sub, 14.sp, color = LocalPalette.current.mut, weight = FontWeight.Medium) }
+internal fun Head(t: String, sub: String? = null, first: Boolean = false, more: (() -> Unit)? = null) = Row(Modifier.fillMaxWidth().padding(top = if (first) 2.dp else 18.dp).height(48.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { T(t, 19.sp, weight = FontWeight.Bold); if (sub != null) T(sub, 14.sp, color = LocalPalette.current.mut, weight = FontWeight.Medium)
+    if (more != null) { Spacer(Modifier.weight(1f)); Row(Modifier.height(48.dp).tap(onClick = more).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(3.dp), Alignment.CenterVertically) { T("모두 보기", 14.sp, color = LocalPalette.current.tabs[4], weight = FontWeight.Bold, lines = 1); Icon(Glyph.RIGHT, 15.dp, LocalPalette.current.tabs[4]) } } }
 @Composable
 private fun <X> Grid(l: List<X>, columns: Int, cell: @Composable (X, Modifier) -> Unit) = Column(Modifier, Arrangement.spacedBy(12.dp)) { l.chunked(columns).forEach { r -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) { r.forEach { cell(it, Modifier.weight(1f)) }; repeat(columns - r.size) { Spacer(Modifier.weight(1f)) } } } }
 
@@ -240,7 +242,7 @@ private fun Map(i: IeumState, first: Boolean) {
         fun paper(id: String, name: String, doc: Boolean) = "n:$id".also { k -> if (k !in names) names[k] = (if (doc) KnotKind.DOC else KnotKind.NOTE) to (books?.all?.get(id)?.let { books.name(it) } ?: name) }
         fun memo(id: String) = s.memo(id)?.let { m -> "m:$id".also { names[it] = KnotKind.MEMO to m.title.ifBlank { "메모" } } }
         fun title(e: String) = s.event(e)?.name ?: s.todo(e)?.name ?: s.nameOf(e).orEmpty()
-        fun one(id: String, name: String, doc: Boolean) = if (id.startsWith(Tie.MEMO)) memo(id.removePrefix(Tie.MEMO)) else if (id.startsWith(Tie.PHOTO)) null else paper(id, name, doc)
+        fun one(id: String, name: String, doc: Boolean) = if (id.startsWith(Tie.MEMO)) memo(id.removePrefix(Tie.MEMO)) else if (id.startsWith(Tie.PHOTO) || id.startsWith(Tie.LINK)) null else paper(id, name, doc)
         made.forEach { x -> val a = one(x.noteId, x.name, x.textbook); val b = x.to?.let { one(it.noteId, it.name, it.textbook) } ?: x.eventId?.let { e -> "e:$e".also { names[it] = KnotKind.DAY to title(e); goTo.getOrPut(it) { x } } } ?: x.day?.let { d -> "d:$d".also { names[it] = KnotKind.DAY to nearDay(d, s.today); goTo.getOrPut(it) { x } } }; if (a != null && b != null) ties += a to b }
         s.memos.forEach { m -> val e = m.eventId ?: return@forEach; if (s.nameOf(e) == null) return@forEach; val name = title(e); memo(m.id)?.let { a -> "e:$e".let { names[it] = KnotKind.DAY to name; goTo.getOrPut(it) { Tie("", "", null, 0, "", false, 0, eventId = e) }; ties += a to it } } }
         books?.live.orEmpty().forEach { n -> paper(n.id, n.title, n.id in books!!.texts) }
@@ -274,13 +276,13 @@ private fun Map(i: IeumState, first: Boolean) {
 }
 /** 지금도 양쪽이 다 있는 이음. 최근 것이 앞이다 */
 @Composable
-private fun made(i: IeumState): List<Tie> { val s = i.s; val books = LocalBooks.current; return remember(s.links, s.memos, s.events, s.todos, books?.all) { s.links.filter { books?.lost(it) != true && (it.memoId == null || s.memo(it.memoId) != null) && (it.eventId == null || s.nameOf(it.eventId) != null) }.sortedByDescending { it.order } } }
+private fun made(i: IeumState): List<Tie> { val s = i.s; val books = LocalBooks.current; return remember(s.links, s.memos, s.events, s.todos, books?.all) { s.links.filter { books?.lost(it) != true && (it.memoId == null || s.memo(it.memoId) != null) && (it.linkId == null || s.url(it.linkId) != null) && (it.eventId == null || s.nameOf(it.eventId) != null) }.sortedByDescending { it.order } } }
 @Composable
 private fun Recent(i: IeumState) {
     val s = i.s; val p = LocalPalette.current; val l = made(i).distinctBy { listOf(it.noteId, it.pageId, it.area, it.eventId, it.day, it.to) }; if (l.isEmpty()) return
     var all by rememberSaveable { mutableStateOf(false) }; val open = tieOpener(s)
     Head("최근에 이은 것")
-    l.take(if (all) 12 else 4).forEach { x -> key(x.id) { val (g, back, ink) = when { x.memoId != null -> Triple(Glyph.MEMO, p.slip, p.slipMut); x.photo -> Triple(Glyph.PICTURE, p.homeB, p.home); x.textbook -> Triple(Glyph.BOOK, p.viewB, p.view); else -> Triple(Glyph.PEN, p.noteB, p.note) }
+    l.take(if (all) 12 else 4).forEach { x -> key(x.id) { val (g, back, ink) = when { x.memoId != null -> Triple(Glyph.MEMO, p.slip, p.slipMut); x.photo -> Triple(Glyph.PICTURE, p.homeB, p.home); x.linkId != null -> Triple(Glyph.WEB, p.tabsB[4], p.tabs[4]); x.textbook -> Triple(Glyph.BOOK, p.viewB, p.view); else -> Triple(Glyph.PEN, p.noteB, p.note) }
         Box(Modifier.fillMaxWidth().height(1.dp).background(p.ln))
         Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).tap { x.memoId?.let { s.sheet = Sheet.MemoEdit(it) } ?: open(x) }.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(back), Alignment.Center) { Icon(g, 22.dp, ink) }

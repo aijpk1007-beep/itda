@@ -889,6 +889,9 @@ internal class PageInk {
                                     model.followShortcut(sheetNow, hit)
                                 }
                             }
+                            // 글 속의 링크를 누르면 작은 창만 뜬다. 필기를 잠가 두어도 열린다
+                            val spot = if (change.pressed || action.handle != null || tape != null || target?.type != BlockType.TEXT || !isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis)) null else linkAt(target.text, textRows[target.id].orEmpty().flatten(), transform.x(change.position.x), transform.y(change.position.y))
+                            if (spot != null) { change.consume(); model.linkAt = target!!.id to spot; live = null; writing = null; gesture = null; continue }
                             if (!model.locked && !change.pressed && target == null && tape == null && !action.consume && !change.isPen() && !guard.rejectFinger && !action.wasSelected &&
                                 isElementTap(action.distance, change.uptimeMillis - action.down.uptimeMillis) &&
                                 model.tables.tap(pageId, InkPoint(transform.x(change.position.x), transform.y(change.position.y)), model.ink.text)) {

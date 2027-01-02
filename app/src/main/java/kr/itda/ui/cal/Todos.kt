@@ -96,7 +96,7 @@ private fun Row1(s: CalState, t: Todo, time: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).drawBehind { drawLine(p.ln, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }, verticalAlignment = Alignment.CenterVertically) {
         Circle(t) { s.finish(t) }
         Row(Modifier.weight(1f).heightIn(min = 48.dp).tap { s.sheet = Sheet.TodoEdit(t.id) }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            T(t.name, 16.sp, Modifier.weight(1f), if (done) p.mut else p.ink, FontWeight.Medium, 2, strike = done)
+            kr.itda.ui.LinkT(t.name, 16.sp, Modifier.weight(1f), if (done) p.mut else p.ink, FontWeight.Medium, 2, strike = done)
             if (n > 0) Icon(Glyph.TIE, 14.dp, p.mut)
             if (t.repeat != TodoRepeat.NONE) Icon(Glyph.LOOP, 14.dp, p.mut)
             if (time.isNotEmpty()) T(time, 13.sp, color = if (late) p.sun else p.mut, weight = if (late) FontWeight.Bold else FontWeight.Normal, lines = 1)
@@ -162,7 +162,7 @@ fun TodoChip(t: Todo, wide: Boolean, back: Color? = null) {
 internal fun Input(value: String, hint: String, label: String, modifier: Modifier = Modifier, focus: FocusRequester? = null, onDone: () -> Unit = {}, onChange: (String) -> Unit) {
     val p = LocalPalette.current
     BasicTextField(
-        value, { onChange(it.replace("\n", "").take(80)) }, modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label },
+        value, { onChange(it.replace("\n", "").let { x -> x.take(if (kr.itda.core.Links.may(x)) 500 else 80) }) }, modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label },
         textStyle = TextStyle(p.ink, 17.sp), cursorBrush = SolidColor(p.cal), singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { onDone() },
     ) { inner -> Box(Modifier.fillMaxWidth().heightIn(min = 50.dp).clip(RoundedCornerShape(13.dp)).background(p.sf).border(1.dp, p.ln, RoundedCornerShape(13.dp)).padding(horizontal = 14.dp), Alignment.CenterStart) { if (value.isEmpty()) T(hint, 16.sp, color = p.mut, lines = 1); inner() } }
 }

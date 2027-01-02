@@ -68,7 +68,8 @@ class Notice(val text: String, /** 바로 가는 단추 */ val go: Pair<String, 
 /** 저장할 것. 되돌리기도 이것 하나로 한다 */
 class Change(val put: List<Event> = emptyList(), val remove: List<String> = emptyList(), val memos: List<Memo> = emptyList(), val memosGone: List<String> = emptyList(),
     val ties: List<Tie> = emptyList(), val tiesGone: List<String> = emptyList(), val boards: List<Board> = emptyList(),
-    val todos: List<Todo> = emptyList(), val todosGone: List<String> = emptyList(), val records: List<WorkRecord> = emptyList(), val recordsGone: List<String> = emptyList())
+    val todos: List<Todo> = emptyList(), val todosGone: List<String> = emptyList(), val records: List<WorkRecord> = emptyList(), val recordsGone: List<String> = emptyList(),
+    val urls: List<kr.itda.core.Link> = emptyList(), val urlsGone: List<String> = emptyList())
 
 /** 이음이 걸리는 곳. 일정이거나 날짜 자체다. 할 일은 "todo:번호", 휴가 종류는 "leave:이름"으로 적는다 */
 data class Target(val eventId: String? = null, val day: LocalDate? = null)
@@ -94,6 +95,13 @@ sealed interface Sheet {
     /** 휴대폰에서 글로 쓴 시간 줄을 일정으로 넣는다 */
     data class Lines(val note: String) : Sheet
     data class Attach(val to: Target) : Sheet
+    /** 방금 담은 링크. [away]면 닫을 때 보던 앱으로 돌아간다 */
+    data class LinkKept(val id: String, val away: Boolean = false) : Sheet
+    data class LinkMenu(val id: String) : Sheet
+    data class LinkName(val id: String) : Sheet
+    /** 이름표를 더하고 고친다. [of]가 있으면 새 이름표를 그 링크에 붙인다 */
+    data class LinkTags(val of: Sheet? = null) : Sheet
+    data object LinkNew : Sheet
     data class Ties(val of: Target) : Sheet
     /** 이음 판에 넣을 것을 고른다 */
     data class BoardAdd(val eventId: String) : Sheet

@@ -131,7 +131,7 @@ class Engine(private val cloud: Cloud, private val vault: Vault, private val me:
     companion object {
         private const val FORMAT = 1
         /** 노트와 일정 데이터베이스의 판. 판이 오르면 여기도 올린다 */
-        val VERSIONS = 17 to 11
+        val VERSIONS = 17 to 14
         private const val FEW = 4L * 1024 * 1024
         private const val WEEK = 7 * 86_400_000L
         /** 받은 이름이 앱의 다른 파일을 가리키지 못하게 한다 */

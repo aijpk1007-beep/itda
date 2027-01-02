@@ -12,7 +12,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import androidx.lifecycle.viewModelScope
 import kr.itda.core.Event
 import kr.itda.core.Reminder
 import kr.itda.core.Show
@@ -164,6 +166,19 @@ class DataTest {
         Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { assertEquals(listOf(kr.itda.data.SightRow("lct", true, 20000, asked = true, made = 5)), runBlocking { events().sights().first() }); close() }
     }
 
+    /** 0.1.78까지 적은 것에 링크 자리만 더한다 */
+    @Test fun `열셋째 판에 링크 자리가 생긴다`() {
+        val name = "thirteen.db"; app.deleteDatabase(name); val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/13.json").readText()).getJSONObject("database")
+        app.openOrCreateDatabase(name, 0, null).use { db ->
+            schema.getJSONArray("entities").let { all -> repeat(all.length()) { n -> val t = all.getJSONObject(n); fun sql(x: String) = db.execSQL(x.replace("\${TABLE_NAME}", t.getString("tableName")))
+                sql(t.getString("createSql")); t.optJSONArray("indices")?.let { l -> repeat(l.length()) { sql(l.getJSONObject(it).getString("createSql")) } } } }
+            schema.getJSONArray("setupQueries").let { l -> repeat(l.length()) { db.execSQL(l.getString(it)) } }
+            db.execSQL("INSERT INTO sight (id, been, day, want, asked, near, made, quiet) VALUES('gwangan',1,20005,0,0,0,0,0)"); db.version = 13 }
+        val l = kr.itda.core.Link("a", "시외버스 노선조회", "https://bus.example.com/route", "교통", true, 5)
+        repeat(2) { n -> Room.databaseBuilder(app, Store::class.java, name).allowMainThreadQueries().build().run { runBlocking {
+            assertEquals("gwangan", events().sights().first().single().id); assertEquals(if (n == 0) emptyList() else listOf(l), events().urls().first().map { it.link() }); if (n == 0) events().change(emptyList(), emptyList(), urls = listOf(l.row())) }; close() } }
+    }
+
     /** 0.1.73까지 적은 것: 가본 곳, 다녀온 날들, 가고 싶은 곳, 묻지 않는 곳, 내 명소와 그림, 여행 */
     @Test fun `열두째 판의 풍경첩과 여행이 그대로 남는다`() {
         val name = "twelve.db"; app.deleteDatabase(name); val schema = org.json.JSONObject(java.io.File("schemas/kr.itda.data.Store/12.json").readText()).getJSONObject("database")
@@ -280,6 +295,17 @@ class DataTest {
         assertTrue(alarm.triggerAtTime - System.currentTimeMillis() in 28 * 60_000..30 * 60_000)
         val shown = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications
         assertEquals(listOf("순회 a"), shown.map { it.extras.getString("android.title") })
+    }
+
+    @Test fun `공유한 주소는 링크에 담기고 모은 것의 주소는 한 번만 옮겨 온다`() {
+        val old = listOf(kr.itda.core.Thing.web("w1", "https://old.example.com/a", "전에 모은 것", "old.example.com"), kr.itda.core.Thing("x", kr.itda.core.ThingKind.TEXT, "예비 부품"))
+        runBlocking { Store.get(app).events().changeIeums(listOf(old.fold(kr.itda.core.Ieum(kr.itda.core.Ieum.BOX, "모은 것")) { a, t -> a.with(t) }.row()), emptyList()) }
+        ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "시외버스 노선조회").putExtra(Intent.EXTRA_TEXT, "https://bus.example.com/route")).use { sc -> sc.onActivity { a ->
+            val m = androidx.lifecycle.ViewModelProvider(a)[CalModel::class.java]; val s = m.state
+            fun wait(ok: () -> Boolean) { repeat(200) { if (ok()) return; Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(60)) }; assertTrue(ok()) }
+            wait { s.urls.size == 2 && s.sheet is kr.itda.ui.cal.Sheet.LinkKept }; assertEquals(setOf("전에 모은 것", "시외버스 노선조회"), s.urls.map { it.name }.toSet()); wait { m.ieum.waiting.map { it.id } == listOf("x") }
+            assertEquals("시외버스 노선조회", s.url((s.sheet as kr.itda.ui.cal.Sheet.LinkKept).id)!!.name); wait { runBlocking { Store.get(app).events().urls().first() }.size == 2 }
+            val box = m.ieum.waiting.size; m.viewModelScope.launch { m.receive("주소 없는 글", null) }; wait { m.ieum.waiting.size == box + 1 }; assertEquals(4, s.tab); assertEquals(2, s.urls.size) } }
     }
 
     @Test fun `앱을 열고 저장하고 알림으로 그날을 연다`() {

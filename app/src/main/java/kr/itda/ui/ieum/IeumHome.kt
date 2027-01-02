@@ -112,7 +112,7 @@ fun IeumScreen(i: IeumState, pen: BoardPen? = null, photos: () -> Unit) = BoxWit
     val wide = maxWidth >= 600.dp; val span = maxWidth; val measure = rememberTextMeasurer(400); val context = LocalContext.current; val sizer = remember(i, measure) { Sizer(i, measure) }
     SideEffect { if (i.sizes !== sizer) i.sizes = sizer; i.pen = pen }
     LaunchedEffect(i.s.writing) { i.settled() }
-    if (i.now == null) { if (i.going) TripsScreen(i, wide) else First(i) } else Open(i, wide, photos)
+    if (i.now == null) { if (i.going) TripsScreen(i, wide) else if (i.linking) LinksScreen(i) else First(i) } else Open(i, wide, photos)
     IeumOver(i, span)
 }
 /** 좁은 자리의 판. 넣기 창은 아래에서 올라온다 */
@@ -185,11 +185,11 @@ fun ColumnScope.IeumTrashSheet(i: IeumState) {
 fun ColumnScope.IeumNameSheet(i: IeumState, id: String) { val x = i.all.firstOrNull { it.id == id } ?: return; Title("이음 이름"); Naming(x.name, false) { i.rename(id, it); i.s.sheet = null } }
 
 @Composable
-internal fun Naming(old: String, lines: Boolean, /** 비워도 된다 */ blank: Boolean = false, done: (String) -> Unit) {
+internal fun Naming(old: String, lines: Boolean, /** 비워도 된다 */ blank: Boolean = false, hint: String = "", ok: String = "저장", done: (String) -> Unit) {
     val p = LocalPalette.current; var v by remember { mutableStateOf(TextFieldValue(old, TextRange(0, old.length))) }; val f = remember { FocusRequester() }
     LaunchedEffect(Unit) { f.requestFocus() }
-    BasicTextField(v, { v = if (lines) it else it.copy(text = it.text.replace("\n", " ")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).focusRequester(f).semantics { contentDescription = "이름" }.padding(14.dp), textStyle = TextStyle(p.ink, 17.sp), singleLine = !lines, maxLines = 8, cursorBrush = SolidColor(p.tabs[4]), keyboardOptions = if (lines) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done(v.text) }))
-    Go(null, "저장", Modifier.fillMaxWidth().padding(top = 12.dp), blank || v.text.isNotBlank()) { done(v.text) }
+    BasicTextField(v, { v = if (lines) it else it.copy(text = it.text.replace("\n", " ")) }, Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(13.dp)).background(p.s2).focusRequester(f).semantics { contentDescription = "이름" }.padding(14.dp), textStyle = TextStyle(p.ink, 17.sp), singleLine = !lines, maxLines = 8, cursorBrush = SolidColor(p.tabs[4]), keyboardOptions = if (lines) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { done(v.text) })) { inner -> Box { if (v.text.isEmpty() && hint.isNotEmpty()) T(hint, 17.sp, color = p.mut); inner() } }
+    Go(null, ok, Modifier.fillMaxWidth().padding(top = 12.dp), blank || v.text.isNotBlank()) { done(v.text) }
 }
 /** 카드나 가지, 묶음의 글을 고친다 */
 @Composable

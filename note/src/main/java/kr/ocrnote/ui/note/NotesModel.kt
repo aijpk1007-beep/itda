@@ -553,6 +553,8 @@ class NotesModel private constructor(app: Application, private val state: SavedS
     // Practice state belongs to the page, even after switching notebooks.
     internal val openedTapes = mutableStateMapOf<String, Boolean>()
     /** 고치는 가리개: 쪽과 가리개 번호 */
+    /** 방금 누른 글 속의 링크: 글의 번호와 주소 */
+    internal var linkAt by mutableStateOf<Pair<String, kr.itda.core.Links.Spot>?>(null)
     internal var tapeMenu by mutableStateOf<Pair<String, String>?>(null)
     /** 끄는 동안 보이는 모양. 손을 떼면 [changeTape]로 남긴다 */
     internal var tapeShown by mutableStateOf<Stroke?>(null)

@@ -45,13 +45,13 @@ import kr.ocrnote.ui.note.NotesModel
 import kr.ocrnote.ui.note.PagePicture
 
 /** 일정 쪽에서 보는 서재. [all]이 null이면 아직 읽는 중이다 */
-class Books(val model: NotesModel, val all: Map<String, Note>?, /** 이름 없는 노트의 첫 글 */ val words: Map<String, String>, val texts: Set<String>, val open: (Tie) -> Unit, /** 여러 곳에 이은 메모 */ val memo: (String?) -> Memo? = { null }, val write: (Event) -> Unit) {
+class Books(val model: NotesModel, val all: Map<String, Note>?, /** 이름 없는 노트의 첫 글 */ val words: Map<String, String>, val texts: Set<String>, val open: (Tie) -> Unit, /** 여러 곳에 이은 메모 */ val memo: (String?) -> Memo? = { null }, /** 모아 둔 링크 */ val link: (String?) -> kr.itda.core.Link? = { null }, val write: (Event) -> Unit) {
     /** 이을 수 있는 공책과 교재. 최근 것이 앞이다 */
     val live = all.orEmpty().values.filter { !it.trashed }.sortedByDescending { it.updatedAt }
-    fun lost(x: Tie) = !x.photo && x.memoId == null && all != null && all[x.noteId].let { it == null || it.trashed }
+    fun lost(x: Tie) = !x.photo && x.memoId == null && x.linkId == null && all != null && all[x.noteId].let { it == null || it.trashed }
     fun name(b: Note) = b.called(words[b.id])
     /** 이름을 바꿨으면 지금 이름으로 보인다 */
-    fun title(x: Tie) = memo(x.memoId)?.title ?: (all?.get(x.noteId)?.let { x.copy(name = name(it)) } ?: x).title
+    fun title(x: Tie) = memo(x.memoId)?.title ?: link(x.linkId)?.name ?: (all?.get(x.noteId)?.let { x.copy(name = name(it)) } ?: x).title
 }
 val LocalBooks = compositionLocalOf<Books?> { null }
 
@@ -65,6 +65,7 @@ fun TieCard(x: Tied, modifier: Modifier, /** 쪽 전체를 보인다. 자리를 
     if (x is Memo) return SlipCard(x, modifier)
     x as Tie
     if (x.photo) return PhotoCard(x, modifier)
+    if (x.linkId != null) return LinkFace(LocalBooks.current?.link?.invoke(x.linkId) ?: kr.itda.core.Link("", x.name, ""), modifier)
     val books = LocalBooks.current; val shape = RoundedCornerShape(8.dp)
     if (x.memoId != null) { val m = books?.memo?.invoke(x.memoId); return if (m != null) SlipCard(m, modifier) else Box(modifier.clip(shape).background(p.slip)) }
     val trashed = books?.all?.get(x.noteId)?.trashed == true
@@ -128,3 +129,8 @@ private fun Lost(t: String) {
 
 /** 아직 어디에도 잇지 않은 이음을 만든다 */
 fun kr.ocrnote.ui.note.Material.tie() = Tie(java.util.UUID.randomUUID().toString(), noteId, pageId, page, title, textbook, System.currentTimeMillis(), area = area)
+
+/** 이은 링크의 작은 그림: 첫 글자와 사이트 이름 */
+@Composable
+private fun LinkFace(x: kr.itda.core.Link, modifier: Modifier) { val p = LocalPalette.current
+    Column(modifier.clip(RoundedCornerShape(8.dp)).background(p.homeB), Arrangement.Center, Alignment.CenterHorizontally) { Icon(Glyph.WEB, 22.dp, p.home); if (x.host.isNotEmpty()) T(x.host, 12.sp, Modifier.padding(horizontal = 6.dp, vertical = 3.dp), p.home, androidx.compose.ui.text.font.FontWeight.SemiBold, 1) } }

@@ -140,13 +140,13 @@ fun ThingCard(i: IeumState, t: Thing, on: Boolean, top: Boolean, modifier: Modif
             ThingKind.MEMO -> HandText(title.ifBlank { "메모" }, 25.sp, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), lines = 14)
             ThingKind.QUOTE -> Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(5.dp).fillMaxHeight().background(if (t.color != 0) Color(t.color) else p.view))
-                Column(Modifier.padding(start = 13.dp, end = 14.dp, top = 11.dp)) { androidx.compose.material3.Text(t.text, style = quoteStyle.copy(color = p.ink), modifier = Modifier.weight(1f)); T(i.sub(t), 12.sp, Modifier.padding(bottom = 7.dp), p.mut, lines = 1) }
+                Column(Modifier.padding(start = 13.dp, end = 14.dp, top = 11.dp)) { androidx.compose.material3.Text(kr.itda.ui.linked(t.text), style = quoteStyle.copy(color = p.ink), modifier = Modifier.weight(1f)); T(i.sub(t), 12.sp, Modifier.padding(bottom = 7.dp), p.mut, lines = 1) }
             }
             ThingKind.PAGE -> Column(Modifier.fillMaxSize()) { t.place?.let { Box(Modifier.fillMaxWidth().weight(1f)) { TieCard(it.tie(), Modifier.fillMaxSize().spun(t.spin, flat(t)!!.let { (w, h) -> w / h })) } }; Caption(i, t) }
             ThingKind.PHOTO, ThingKind.CLIP -> Column(Modifier.fillMaxSize()) { FilePicture(t, Modifier.fillMaxWidth().weight(1f), true); if (t.kind == ThingKind.CLIP || t.text.isNotBlank()) Caption(i, t) }
             ThingKind.DATE -> Column(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.Center) { T(title, 18.sp, color = p.onAccent, weight = FontWeight.Bold, lines = 1); T(i.sub(t), 12.5.sp, color = p.onAccent.copy(alpha = .85f), lines = 1) }
             ThingKind.SIGHT -> SightCard(i, t)
-            ThingKind.TEXT -> Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), Alignment.CenterStart) { androidx.compose.material3.Text(t.text, style = titleStyle.copy(color = p.ink)) }
+            ThingKind.TEXT -> Box(Modifier.fillMaxSize().padding(horizontal = 14.dp), Alignment.CenterStart) { androidx.compose.material3.Text(kr.itda.ui.linked(t.text), style = titleStyle.copy(color = p.ink)) }
             else -> Row(Modifier.fillMaxSize().padding(horizontal = 13.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 glyph(t, done)?.let { Icon(it, 18.dp, tint(t)) }
                 Column(Modifier.weight(1f)) {

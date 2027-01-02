@@ -93,7 +93,7 @@ internal fun TieSteps(s: CalState, x: Sheet.PlaceBook) {
         }
         2 -> what?.let { m ->
             Title(if (move != null) "어디로 옮길까요" else "어디에 이을까요")
-            Segments((if (m.memoId != null) listOf(Tab.BOOK) else Tab.entries).map { it to it.label }, tab, Modifier.fillMaxWidth(), true) { tab = it }
+            Segments((if (m.memoId != null) listOf(Tab.BOOK) else if (m.linkId != null) listOf(Tab.EVENT, Tab.DAY) else Tab.entries).map { it to it.label }, tab, Modifier.fillMaxWidth(), true) { tab = it }
             when (tab) {
                 Tab.EVENT -> Events(s, m) { goal(At(Target(it.id))) }
                 Tab.DAY -> Days(s, m) { goal(At(Target(day = it))) }
@@ -115,9 +115,9 @@ internal fun TieSteps(s: CalState, x: Sheet.PlaceBook) {
 
 /** 이음판으로 가는 길 */
 @Composable
-private fun Together(s: CalState, l: List<Tie>) { if (kr.itda.ui.ieum.LocalIeum.current != null && l.none { it.photo }) Next("이음판에 놓기", Glyph.BRANCH) { s.sheet = Sheet.Into(l.take(1).map { m -> m.memoId?.let { kr.itda.core.Thing.of(kr.itda.core.ThingKind.MEMO, it, m.name) } ?: kr.itda.core.Thing.page(m.place) }) } }
+private fun Together(s: CalState, l: List<Tie>) { if (kr.itda.ui.ieum.LocalIeum.current != null && l.none { it.photo || it.linkId != null }) Next("이음판에 놓기", Glyph.BRANCH) { s.sheet = Sheet.Into(l.take(1).map { m -> m.memoId?.let { kr.itda.core.Thing.of(kr.itda.core.ThingKind.MEMO, it, m.name) } ?: kr.itda.core.Thing.page(m.place) }) } }
 
-private fun what(m: Tie) = when { m.memoId != null -> "메모"; m.photo -> "사진"; m.area != null -> "고른 부분"; m.pageId != null -> "이 쪽"; m.textbook -> "문서 전체"; else -> "노트 전체" }
+private fun what(m: Tie) = when { m.memoId != null -> "메모"; m.photo -> "사진"; m.linkId != null -> "링크"; m.area != null -> "고른 부분"; m.pageId != null -> "이 쪽"; m.textbook -> "문서 전체"; else -> "노트 전체" }
 private fun goalName(s: CalState, g: Goal) = when (g) { is At -> s.event(g.t.eventId)?.name ?: s.nameOf(g.t.eventId) ?: g.t.day?.let { nearDay(it, s.today) }.orEmpty(); is On -> g.p.name }
 private fun goalMore(s: CalState, g: Goal) = when (g) {
     is At -> s.event(g.t.eventId)?.let { "${nearDay(it.day, s.today)} ${if (it.allDay) "종일" else clock(it.start)}" } ?: if (g.t.day != null) "날짜에 이음" else ""
@@ -246,12 +246,12 @@ internal fun PagePick(b: Note, whole: Boolean, back: () -> Unit, /** 누르는 �
 internal fun KnotSheet(s: CalState, x: Sheet.Knot) {
     val p = LocalPalette.current; val books = LocalBooks.current
     val hub = x.hub; val m = s.memo(hub.memoId); val spots = s.spots(hub); val here = spots.firstOrNull { it.id == x.here }
-    Title(if (m != null) "이은 메모" else if (hub.photo) "이은 사진" else "이은 자료")
+    Title(if (m != null) "이은 메모" else if (hub.photo) "이은 사진" else if (hub.linkId != null) "이은 링크" else "이은 자료")
     if (m != null) MemoBox(s, m)
     else TieCard(hub, Modifier.fillMaxWidth().height(150.dp))
     if (m == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         T(tiedTitle(hub), 15.sp, Modifier.weight(1f), weight = FontWeight.Medium, lines = 1)
-        if (here != null) Act(if (hub.textbook) "문서에서 열기" else if (hub.photo) "크게 보기" else "노트에서 고치기") { s.sheet = null; books?.open?.invoke(hub) }
+        if (here != null) Act(if (hub.textbook) "문서에서 열기" else if (hub.photo) "크게 보기" else if (hub.linkId != null) "링크 열기" else "노트에서 고치기") { s.sheet = null; books?.open?.invoke(hub) }
     }
     if (spots.isEmpty()) Help("이은 곳이 없어요.")
     else Sub("${if (m != null) "이 메모를" else "이것을"} 쓰는 곳 ${spots.size}")

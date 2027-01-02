@@ -20,6 +20,8 @@ data class Tie(override val id: String, val noteId: String, val pageId: String?,
     val photo: Boolean get() = noteId.startsWith(PHOTO)
     /** 메모를 한 곳 더 이은 것이면 그 메모의 번호 */
     val memoId: String? get() = noteId.takeIf { it.startsWith(MEMO) }?.removePrefix(MEMO)
+    /** 모아 둔 링크를 이은 것이면 그 링크의 번호 */
+    val linkId: String? get() = noteId.takeIf { it.startsWith(LINK) }?.removePrefix(LINK)
     override val title: String get() = if (pageId == null) name else "$name ${page + 1}쪽" + if (area != null) " 일부" else ""
     fun same(o: Tie) = noteId == o.noteId && pageId == o.pageId && area == o.area
     val place: Place get() = Place(noteId, pageId, page, name, textbook, area)
@@ -31,6 +33,9 @@ data class Tie(override val id: String, val noteId: String, val pageId: String?,
         const val PHOTO = "photo:"
         /** 메모를 두 곳 넘게 이을 때 [noteId] 앞에 붙인다 */
         const val MEMO = "memo:"
+        /** 모아 둔 링크를 이을 때 [noteId] 앞에 붙인다 */
+        const val LINK = "link:"
+        fun of(x: Link) = Tie("", LINK + x.id, null, 0, x.name.take(80), false, 0)
         fun of(m: Memo) = Tie("", MEMO + m.id, null, 0, m.title.take(40), false, m.order)
     }
 }

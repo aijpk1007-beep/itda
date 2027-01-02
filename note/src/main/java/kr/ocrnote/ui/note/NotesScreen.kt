@@ -6,7 +6,12 @@ import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import kr.itda.ui.LinkWindow
 import kr.itda.ui.LocalPalette
+import kr.itda.ui.linkArea
+import kr.itda.ui.linkTaps
+import kr.itda.ui.rememberLinkTap
+import kr.itda.ui.withLinks
 import kr.ocrnote.Recorder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -551,9 +556,9 @@ internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: Notes
                 }
             }
             val format = remember(e.formatting, e.text.length) { Formatting.read(e.formatting, e.text.length) }
-            val time = LocalPalette.current.note
+            val time = LocalPalette.current.note; val blue = kr.itda.ui.Light.home
             val plain = formattedText(e.text, format, with(density) { dp(e.textScale).toSp().value })
-            val content = remember(plain, time, preview) { if (preview) plain else plain.withTimes(time) }
+            val content = remember(plain, time, preview) { plain.withLinks(blue).let { if (preview) it else it.withTimes(time) } }
             val writing = !preview && model.ink.text && e.link == null
             // 쪽을 넘친 줄은 다음 쪽으로 보낸다
             LaunchedEffect(measured, e.text, writing) {
@@ -572,8 +577,10 @@ internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: Notes
             val request = model.editing
             if (!active || request?.id != e.id) {
                 Text(content, style = style, modifier = box, onTextLayout = ::record)
+                if (!preview) TextLink(model, e, measured)
                 return@Box
             }
+            val link = rememberLinkTap(); LinkWindow(link)
             val requester = remember { FocusRequester() }
             val keyboard = LocalSoftwareKeyboardController.current
             val field = request.value ?: TextFieldValue(e.text, TextRange(e.text.length))
@@ -610,7 +617,7 @@ internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: Notes
                         it.withFormatting(value.text, current.edited(it.text, value.text, cursor, request.typing))
                     }
                 } else if (value.selection != field.selection) request.typing = null
-            }, box.focusRequester(requester), enabled = !model.busy, textStyle = style,
+            }, box.focusRequester(requester).linkTaps(link, { field.text }, { measured }), enabled = !model.busy, textStyle = style,
                 visualTransformation = { input ->
                     androidx.compose.ui.text.input.TransformedText(
                         if (input.text == e.text) content else input,
@@ -626,6 +633,12 @@ internal fun PaperElement(e: Element, page: Page, scale: PageScale, model: Notes
         }
     }
 }
+
+/** 쓰고 있지 않은 글에서 누른 링크의 창. 글자판은 올라오지 않는다 */
+@Composable
+private fun TextLink(model: NotesModel, e: Element, layout: androidx.compose.ui.text.TextLayoutResult?) { val tap = rememberLinkTap(); val at = model.linkAt?.takeIf { it.first == e.id }?.second
+    LaunchedEffect(at, layout) { if (at != null && layout != null && layout.layoutInput.text.length == e.text.length) { tap.show(e.text, at, layout.linkArea(at)); model.linkAt = null } }
+    LinkWindow(tap) }
 
 /** 쪽에 놓은 그림. 돌린 것은 쪽 밖으로 나갈 수 있다 */
 @Composable

@@ -235,6 +235,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     var sights: kr.itda.data.Sights? = null; var finder: kr.itda.data.Finder? = null
     /** 여행 목록을 보고 있다 */
     var going by mutableStateOf(false)
+    /** 링크 모음을 보고 있다 */
+    var linking by mutableStateOf(false)
     /** 목록에서 풍경첩을 보고 있다 */
     var album by mutableStateOf(false)
     /** 펴 둔 판의 여행. 여행판이 아니면 null */
@@ -282,6 +284,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
             shown != null -> { shown = null; onlyUnsure = false }
             id != null -> close()
             going -> going = false
+            linking -> linking = false
             else -> return false
         }
         return true
@@ -361,6 +364,8 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     // ---- 모은 것
     val waiting: List<Thing> get() = box.things.values.filter { t -> live.none { it.holds(t.id) } }.reversed()
     fun gather(l: List<Thing>, say: Boolean = true) { put(listOf(l.fold(box) { b, t -> b.with(t) })); if (say) s.notice = Notice("모은 것에 넣었어요. 이음에서 판에 놓을 수 있어요") }
+    /** 다른 곳으로 옮겨서 알리지 않고 뺀다 */
+    fun unbox(l: List<Thing>) = put(listOf(box.copy(things = box.things - l.mapTo(HashSet()) { it.id })))
     fun forget(l: List<Thing>) { val was = box; put(listOf(box.copy(things = box.things - l.mapTo(HashSet()) { it.id }))); s.notice = Notice("모은 것에서 뺐어요") { put(listOf(was)) } }
 
     // ---- 놓기
@@ -732,7 +737,7 @@ class IeumState(val s: CalState, private val save: (List<Ieum>, List<String>) ->
     }
 
     // ---- 다른 탭과 잇기
-    fun tiedTo(t: Thing): List<Thing> = s.ties(Target(t.ref)).mapNotNull { x -> when { x is Memo -> Thing.of(ThingKind.MEMO, x.id, x.title); x !is Tie -> null; x.memoId != null -> Thing.of(ThingKind.MEMO, x.memoId!!, x.name); x.photo -> Thing("photo:${x.noteId.removePrefix(Tie.PHOTO)}", ThingKind.PHOTO, "", x.noteId, ratio = photoRatio(x)); else -> Thing.page(x.place) } }
+    fun tiedTo(t: Thing): List<Thing> = s.ties(Target(t.ref)).mapNotNull { x -> when { x is Memo -> Thing.of(ThingKind.MEMO, x.id, x.title); x !is Tie -> null; x.memoId != null -> Thing.of(ThingKind.MEMO, x.memoId!!, x.name); x.linkId != null -> s.url(x.linkId)?.let { Thing.web("link:${it.id}", it.url, it.name, it.host) }; x.photo -> Thing("photo:${x.noteId.removePrefix(Tie.PHOTO)}", ThingKind.PHOTO, "", x.noteId, ratio = photoRatio(x)); else -> Thing.page(x.place) } }
     var photoRatio: (Tie) -> Float = { 1f }
     fun ofDay(d: LocalDate): List<Thing> = s.on(d).filter { !it.holiday }.map { Thing.of(ThingKind.EVENT, it.id, it.name) } + s.records.filter { d in it }.map { r -> Thing.of(ThingKind.WORK, r.id, r.name.ifBlank { r.kind.label }) } +
         s.todos.filter { it.day == d && it.from == null }.map { Thing.of(ThingKind.TODO, it.id, it.name) } + s.memosOn(d).map { Thing.of(ThingKind.MEMO, it.id, it.title) }

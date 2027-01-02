@@ -64,7 +64,7 @@ fun TodoEntry(s: CalState, d: TodoDraft, keyboard: Boolean) {
     Column(Modifier.fillMaxSize().background(p.bg)) {
         FormTop(s, null, Form.TODO, "넣기", ::save)
         FormBody(focused && keyboard, { TodoPicker(s, d, ::field) }) {
-            BasicTextField(d.text, { v -> s.writeTodo(v.replace("\n", "").take(80)) }, Modifier.fillMaxWidth().focusRequester(first).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "할 일 적기" },
+            BasicTextField(d.text, { v -> s.writeTodo(v.replace("\n", "").let { x -> x.take(if (kr.itda.core.Links.may(x)) 500 else 80) }) }, Modifier.fillMaxWidth().focusRequester(first).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "할 일 적기" },
                 textStyle = TextStyle(p.ink, 22.sp, FontWeight.Bold), cursorBrush = SolidColor(p.cal), singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { save() },
             ) { inner ->

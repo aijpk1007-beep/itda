@@ -3,7 +3,7 @@ package kr.itda.data
 /** Home의 칸. 날짜와 날씨, 한 주, `곧`은 늘 맨 위에 있어 여기에 없다 */
 enum class HomePart(val label: String, /** 작게와 크게를 고를 수 있다 */ val sized: Boolean = false) {
     MEMO("메모", true), PLAN("오늘 일정", true), TODO("할 일"), WAYS("바로 가기"), STUDY("이어 하기", true), TIES("오늘에 이은 것"), NEXT("다가오는 일정"),
-    READ("읽던 문서", true), STAR("즐겨찾기"), WANT("가고 싶은 곳", true), MAP("명소 지도", true)
+    READ("읽던 문서", true), STAR("즐겨찾기"), WANT("가고 싶은 곳", true), MAP("명소 지도", true), LINK("링크")
 }
 
 /** Home에 놓은 칸의 차례. 휴대폰은 한 줄, 넓은 화면은 왼쪽과 오른쪽 두 줄이다 */

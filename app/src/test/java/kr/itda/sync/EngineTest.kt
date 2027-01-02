@@ -94,6 +94,10 @@ class EngineTest {
         for (m in listOf(a, b)) m.sight("gwangan")!!.let { assertTrue(it.kept); assertEquals("저녁 여덟 시", it.memo); assertEquals("gwangan_2", it.hid); assertEquals("20000:3:500:620", it.days) }; assertArrayEquals("앱의 명소에 넣은 그림도 함께 간다", pic, b.file("sights/mine.jpg").readBytes())
         b.db.events().changeSights(emptyList(), listOf("own")); settle(a, b); assertNull(a.sight("own")) }
 
+    @Test fun `링크가 함께 가고 따로 고친 것은 합쳐진다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); fun Machine.link(): kr.itda.core.Link? { return runBlocking { db.events().urls().first() }.singleOrNull()?.link() }; val x = kr.itda.core.Link("l", "시외버스", "https://bus.example.com/route", "", false, 5)
+        a.db.events().putUrls(listOf(x.row())); settle(a, b); assertEquals(x, b.link()); a.db.events().putUrls(listOf(x.copy(star = true).row())); b.db.events().putUrls(listOf(x.copy(tag = "교통").row())); settle(a, b)
+        for (m in listOf(a, b)) assertEquals(x.copy(star = true, tag = "교통"), m.link()); b.db.events().removeUrls(listOf("l")); settle(a, b); assertNull(a.link()) }
+
     @Test fun `이은 부분의 그림도 함께 간다`() = runBlocking<Unit> { val a = machine("a"); val b = machine("b"); a.db.events().putTies(listOf(TieRow("t", "n1", "p1", 0, "문서", true, 0, null, 20000, "0.1,0.1,0.5,0.5")))
         val path = a.rows.files().single(); a.put(path, ByteArray(500) { 3 }); a.sync(); b.sync(); assertTrue(path, b.file(path).exists()) }
 

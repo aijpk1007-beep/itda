@@ -17,7 +17,7 @@ class ItdaApp : Application() {
     override fun onCreate() { super.onCreate(); BackupExtra.installed = CalendarBackup(this) }
 }
 
-/** 일정, 할 일, 메모, 복무, 이음, 이음 판, 이음 탭, 풍경첩, 이은 그림, 보기 설정을 노트 백업 파일에 함께 넣는다 */
+/** 일정, 할 일, 메모, 복무, 이음, 이음 판, 이음 탭, 풍경첩, 링크, 이은 그림, 보기 설정을 노트 백업 파일에 함께 넣는다 */
 class CalendarBackup(private val c: Context) : BackupExtra {
     private val db get() = Store.get(c)
 
@@ -78,7 +78,7 @@ class CalendarBackup(private val c: Context) : BackupExtra {
         if (zip.getEntry(ROWS) == null) return ""
         val n = HashMap<String, Int>()
         zip.verified(ROWS) { i -> i.bufferedReader().lineSequence().forEach { l -> val t = JSONObject(l).getString(TABLE); n[t] = (n[t] ?: 0) + 1 } }
-        return listOf("event" to "일정", "todo" to "할 일", "memo" to "메모", "work_record" to "복무", "tie" to "이음").mapNotNull { (t, k) -> n[t]?.let { "$k ${it}개" } }.joinToString(", ").ifEmpty { "일정 없음" }
+        return listOf("event" to "일정", "todo" to "할 일", "memo" to "메모", "work_record" to "복무", "tie" to "이음", "link" to "링크").mapNotNull { (t, k) -> n[t]?.let { "$k ${it}개" } }.joinToString(", ").ifEmpty { "일정 없음" }
     }
 
     companion object {
@@ -86,7 +86,7 @@ class CalendarBackup(private val c: Context) : BackupExtra {
         private const val ROWS = "itda/rows.jsonl"
         private const val PREFS = "itda/view.json"
         private const val TABLE = "_table"
-        private val TABLES = listOf("event", "memo", "tie", "board", "todo", "work_record", "ieum", "sight", "trip")
+        private val TABLES = listOf("event", "memo", "tie", "board", "todo", "work_record", "ieum", "sight", "trip", "link")
         /** 이은 사진, 이은 부분의 그림, 이음 탭에 넣은 그림, 내 명소의 그림 */
         private val DIRS = listOf("photos", "ties", "ieum", "sights")
         private val NAME = Regex("[A-Za-z0-9_-]+(\\.[a-z0-9]+)?")

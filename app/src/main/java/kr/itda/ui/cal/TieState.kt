@@ -29,6 +29,26 @@ import kr.ocrnote.ui.note.UseFor
 /** 메모와 이음, 일정이나 날짜의 이음 판, 일정용 사본 */
 @Stable
 open class TieState(prefs: ViewPrefs, now: LocalDateTime, savePrefs: (ViewPrefs) -> Unit, change: (Change) -> Unit) : CalCore(prefs, now, savePrefs, change) {
+    // ---- 모아 둔 링크
+    fun url(id: String?) = if (id == null) null else urls.firstOrNull { it.id == id }
+    /** 이미 담은 주소면 그 링크 */
+    fun kept(u: String) = kr.itda.core.Links.key(u).let { k -> urls.firstOrNull { kr.itda.core.Links.key(it.url) == k } }
+    /** 담는다. 이미 담은 주소면 있는 것을 돌려준다 */
+    fun keepUrl(name: String, u: String, tag: String = ""): kr.itda.core.Link = kept(u) ?: kr.itda.core.Link(UUID.randomUUID().toString(), name.trim().take(kr.itda.core.Links.LONG).ifEmpty { kr.itda.core.Links.host(u) }, u, tag, false, System.currentTimeMillis()).also { apply(Change(urls = listOf(it))) }
+    fun setUrl(x: kr.itda.core.Link) { if (url(x.id) != null && url(x.id) != x) apply(Change(urls = listOf(x))) }
+    /** 링크를 뺀다. 일정에 이어 둔 것도 함께 풀리고, 되돌리면 함께 돌아온다 */
+    fun dropUrl(x: kr.itda.core.Link) { sheet = null; doing("링크를 뺐어요", Change(urlsGone = listOf(x.id), tiesGone = links.filter { it.linkId == x.id }.map { it.id })) }
+    /** 이 링크를 이은 곳 */
+    fun spotsOf(x: kr.itda.core.Link) = links.filter { it.linkId == x.id && (it.eventId == null || known(it.eventId)) }
+    /** 이름표. 다른 기기에서 온 링크에만 있는 것은 뒤에 붙는다 */
+    val tags: List<String> get() = (prefs.linkTags + urls.map { it.tag }.filter { it.isNotEmpty() }.sorted()).distinct()
+    fun addTag(t: String): String? { val n = t.trim().take(10); if (n.isEmpty()) return null; if (n !in tags) set(prefs.copy(linkTags = tags + n)); return n }
+    /** 이름표의 이름을 바꾼다. 붙어 있던 링크도 함께 바뀐다 */
+    fun renameTag(old: String, new: String) { val n = new.trim().take(10); if (n.isEmpty() || n == old) return; if (n in tags) { notice = Notice("같은 이름표가 있어요"); return }
+        set(prefs.copy(linkTags = tags.map { if (it == old) n else it })); urls.filter { it.tag == old }.takeIf { it.isNotEmpty() }?.let { l -> apply(Change(urls = l.map { it.copy(tag = n) })) } }
+    fun dropTag(t: String) { val was = tags; val l = urls.filter { it.tag == t }; set(prefs.copy(linkTags = was - t)); if (l.isNotEmpty()) apply(Change(urls = l.map { it.copy(tag = "") }))
+        notice = Notice("이름표를 지웠어요. 링크는 그대로예요") { set(prefs.copy(linkTags = was)); if (l.isNotEmpty()) apply(Change(urls = l.mapNotNull { o -> url(o.id)?.copy(tag = t) })) } }
+
     // ---- 메모와 이음
     fun free(m: Memo) = m.eventId == null || !known(m.eventId)
     /** 이음이 걸린 곳이 아직 있는지 */

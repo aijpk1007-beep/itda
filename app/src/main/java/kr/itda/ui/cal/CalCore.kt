@@ -37,6 +37,8 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
     var links by mutableStateOf(emptyList<Tie>())
     var boards by mutableStateOf(emptyList<Board>())
     var todos by mutableStateOf(emptyList<Todo>())
+    /** 모아 둔 링크 */
+    var urls by mutableStateOf(emptyList<kr.itda.core.Link>())
     var records by mutableStateOf(emptyList<WorkRecord>())
     val book: WorkBook by derivedStateOf { WorkBook(this.prefs.plans, this.prefs.turn, records) }
     /** 그날의 근무. 근무를 쓰지 않으면 null */
@@ -130,8 +132,9 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
         val tids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; val oldT = links.filter { it.id in tids }
         val dids = c.todos.mapTo(HashSet()) { it.id } + c.todosGone; val oldD = todos.filter { it.id in dids }
         val rids = c.records.mapTo(HashSet()) { it.id } + c.recordsGone; val oldR = records.filter { it.id in rids }
+        val uids = c.urls.mapTo(HashSet()) { it.id } + c.urlsGone; val oldU = urls.filter { it.id in uids }
         val back = Change(old, c.put.map { it.id } - old.mapTo(HashSet()) { it.id }, oldM, c.memos.map { it.id } - oldM.mapTo(HashSet()) { it.id }, oldT, c.ties.map { it.id } - oldT.mapTo(HashSet()) { it.id },
-            todos = oldD, todosGone = c.todos.map { it.id } - oldD.mapTo(HashSet()) { it.id }, records = oldR, recordsGone = c.records.map { it.id } - oldR.mapTo(HashSet()) { it.id })
+            todos = oldD, todosGone = c.todos.map { it.id } - oldD.mapTo(HashSet()) { it.id }, records = oldR, recordsGone = c.records.map { it.id } - oldR.mapTo(HashSet()) { it.id }, urls = oldU, urlsGone = c.urls.map { it.id } - oldU.mapTo(HashSet()) { it.id })
         apply(c)
         notice = Notice(say) { apply(back) }
     }
@@ -145,6 +148,7 @@ open class CalCore(prefs: ViewPrefs, now: LocalDateTime, private val savePrefs: 
         if (c.ties.isNotEmpty() || c.tiesGone.isNotEmpty()) { val ids = c.ties.mapTo(HashSet()) { it.id } + c.tiesGone; links = links.filter { it.id !in ids } + c.ties }
         if (c.todos.isNotEmpty() || c.todosGone.isNotEmpty()) { val ids = c.todos.mapTo(HashSet()) { it.id } + c.todosGone; todos = todos.filter { it.id !in ids } + c.todos }
         if (c.records.isNotEmpty() || c.recordsGone.isNotEmpty()) { val ids = c.records.mapTo(HashSet()) { it.id } + c.recordsGone; records = records.filter { it.id !in ids } + c.records }
+        if (c.urls.isNotEmpty() || c.urlsGone.isNotEmpty()) { val ids = c.urls.mapTo(HashSet()) { it.id } + c.urlsGone; urls = urls.filter { it.id !in ids } + c.urls }
         if (c.boards.isNotEmpty()) { val ids = c.boards.mapTo(HashSet()) { it.eventId }; boards = boards.filter { it.eventId !in ids } + c.boards }
         change(c)
     }

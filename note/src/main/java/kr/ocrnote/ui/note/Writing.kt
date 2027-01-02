@@ -111,4 +111,11 @@ internal fun tickAt(text: String, boxes: List<PdfBox>, x: Float, y: Float): Stri
     return text.replaceRange(at, at + 1, if (text[at] == '☐') "☑" else "☐")
 }
 
+/** [x], [y]에 있는 링크. 빈칸은 [boxes]에 없다 */
+internal fun linkAt(text: String, boxes: List<PdfBox>, x: Float, y: Float): kr.itda.core.Links.Spot? {
+    if (!kr.itda.core.Links.may(text)) return null
+    val n = boxes.indexOfFirst { x >= it.left - 1 && x <= it.right + 1 && y >= it.top && y <= it.bottom }; if (n < 0) return null
+    return text.indices.filter { !text[it].isWhitespace() }.getOrNull(n)?.let { kr.itda.core.Links.at(text, it) }
+}
+
 internal fun Sheet.isBlank() = strokes.isEmpty() && elements.all { it.text.isEmpty() && it.imagePath == null }

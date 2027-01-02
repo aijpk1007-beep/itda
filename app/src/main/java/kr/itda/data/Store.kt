@@ -121,7 +121,12 @@ data class SightRow(@PrimaryKey val id: String, val been: Boolean = false, /** �
 data class TripRow(@PrimaryKey val id: String, val name: String, val day: Long, val lastDay: Long, val cover: String?, val made: Long, val region: String? = null) { fun trip() = kr.itda.core.Trip(id, name, day, lastDay, cover, made, region) }
 fun kr.itda.core.Trip.row() = TripRow(id, name, day, lastDay, cover, made, region)
 
-class Whole(val events: List<EventRow>, val memos: List<MemoRow>, val ties: List<TieRow>, val boards: List<BoardRow>, val todos: List<TodoRow>, val records: List<RecordRow>)
+/** 모아 둔 링크. 제목과 주소만 적는다 */
+@Entity(tableName = "link")
+data class LinkRow(@PrimaryKey val id: String, val name: String, val url: String, val tag: String, val star: Boolean, val made: Long) { fun link() = kr.itda.core.Link(id, name, url, tag, star, made) }
+fun kr.itda.core.Link.row() = LinkRow(id, name, url, tag, star, made)
+
+class Whole(val events: List<EventRow>, val memos: List<MemoRow>, val ties: List<TieRow>, val boards: List<BoardRow>, val todos: List<TodoRow>, val records: List<RecordRow>, val urls: List<LinkRow>)
 
 @Dao
 interface EventDao {
@@ -130,7 +135,7 @@ interface EventDao {
 
     /** 화면에 보이는 것을 한꺼번에 읽는다 */
     @Transaction
-    suspend fun whole() = Whole(all().first(), memos().first(), ties().first(), boards().first(), todos().first(), records().first())
+    suspend fun whole() = Whole(all().first(), memos().first(), ties().first(), boards().first(), todos().first(), records().first(), urls().first())
 
     @Query("SELECT * FROM event WHERE reminder != 'NONE' AND day >= :from")
     fun reminders(from: Long): List<EventRow>
@@ -144,7 +149,7 @@ interface EventDao {
     /** 넣기와 지우기를 한 번에 한다. 한꺼번에 많이 지워도 되도록 나눠서 지운다 */
     @Transaction
     suspend fun change(put: List<EventRow>, remove: List<String>, memos: List<MemoRow> = emptyList(), memosGone: List<String> = emptyList(), ties: List<TieRow> = emptyList(), tiesGone: List<String> = emptyList(), boards: List<BoardRow> = emptyList(),
-        todos: List<TodoRow> = emptyList(), todosGone: List<String> = emptyList(), records: List<RecordRow> = emptyList(), recordsGone: List<String> = emptyList()) {
+        todos: List<TodoRow> = emptyList(), todosGone: List<String> = emptyList(), records: List<RecordRow> = emptyList(), recordsGone: List<String> = emptyList(), urls: List<LinkRow> = emptyList(), urlsGone: List<String> = emptyList()) {
         remove.chunked(500).forEach { remove(it) }
         put(put)
         memosGone.chunked(500).forEach { removeMemos(it) }
@@ -156,7 +161,18 @@ interface EventDao {
         putTodos(todos)
         recordsGone.chunked(500).forEach { removeRecords(it) }
         putRecords(records)
+        urlsGone.chunked(500).forEach { removeUrls(it) }
+        putUrls(urls)
     }
+
+    @Query("SELECT * FROM link")
+    fun urls(): Flow<List<LinkRow>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putUrls(rows: List<LinkRow>)
+
+    @Query("DELETE FROM link WHERE id IN (:ids)")
+    suspend fun removeUrls(ids: List<String>)
 
     @Query("SELECT * FROM todo")
     fun todos(): Flow<List<TodoRow>>
@@ -260,7 +276,7 @@ interface EventDao {
 }
 
 /** 2: 일정 옆 메모와 flow, 메모. 3: 공책과 교재 이음. 4: 교재 쪽의 한 부분. 5: 이음 판. 6: 할 일과 근무 기록. 7: 다른 문서나 노트에 이은 자리. 8: 이음 탭. 9: 풍경첩. 10: 여기는 묻지 않기. 11: 다녀온 날들과 여행. 12: 대표 그림, 내 명소의 여러 그림과 밤 그림과 둘레 */
-@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class, SightRow::class, TripRow::class], version = 13, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8), AutoMigration(8, 9), AutoMigration(9, 10), AutoMigration(10, 11), AutoMigration(11, 12), AutoMigration(12, 13)])
+@Database(entities = [EventRow::class, MemoRow::class, TieRow::class, BoardRow::class, TodoRow::class, RecordRow::class, IeumRow::class, SightRow::class, TripRow::class, LinkRow::class], version = 14, autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4), AutoMigration(4, 5), AutoMigration(5, 6), AutoMigration(6, 7), AutoMigration(7, 8), AutoMigration(8, 9), AutoMigration(9, 10), AutoMigration(10, 11), AutoMigration(11, 12), AutoMigration(12, 13), AutoMigration(13, 14)])
 abstract class Store : RoomDatabase() {
     abstract fun events(): EventDao
 
@@ -342,6 +358,7 @@ data class ViewPrefs(
     val ties: TiePrefs = TiePrefs(),
     val bright: Bright = Bright.AUTO,
     val large: Boolean = false,
+    /** 링크의 이름표. 차례가 색이다 */ val linkTags: List<String> = kr.itda.core.Links.TAGS,
     /** Home에 놓은 칸. 휴대폰처럼 좁을 때와 넓을 때가 따로다. 기기끼리 맞추지 않는다 */
     val homePhone: HomeLay = HomeKind.MIX.lay(false), val homeWide: HomeLay = HomeKind.MIX.lay(true),
     /** 메인탭을 놓는 차례. 숫자는 Home 0, Calendar 1, Note 2, Viewer 3, 이음 4로 바뀌지 않는다 */
@@ -386,6 +403,7 @@ data class ViewPrefs(
                         getString("ieSite", d.site)!!, Seek.entries.firstOrNull { it.name == getString("ieSeek", null) } ?: d.seek, if (contains("ieTools")) getBoolean("ieTools", true) else null, BoardTool.read(getString("ieKit", null)))
                 },
                 Bright.entries.firstOrNull { it.name == getString("bright", null) } ?: Bright.AUTO, getBoolean("large", false),
+                getString("linkTags", null)?.split("\n")?.filter { it.isNotBlank() }?.distinct() ?: kr.itda.core.Links.TAGS,
                 home(false), home(true),
                 order(getString("tabs", null)), kr.itda.core.Almanac.read(getString("almanac", null)), Thumb.entries.firstOrNull { it.name == getString("thumb", null) } ?: Thumb.RIGHT, getString("hung", "")!!, getBoolean("joined", false), getBoolean("charted", false), getBoolean("bare", false),
             )
@@ -400,6 +418,6 @@ data class ViewPrefs(
         putBoolean("pastel", pastel); putBoolean("pictures", pictures); putString("tints", Tints.encode(tints))
         ties.let { t -> putString("tieCal", t.cal.name); putBoolean("tieCalAll", t.calAll); putString("tieNote", t.note.name); putBoolean("tieNoteAll", t.noteAll); putString("tieView", t.view.name); putBoolean("tieViewAll", t.viewAll)
             remove("iePanel"); putBoolean("ieLeft", t.left); putBoolean("ieWeb", t.web); putBoolean("ieMap", t.mapFirst); putBoolean("ieApart", t.apart); putBoolean("ieWhole", t.fit); putBoolean("ieMemoHome", t.memoHome); remove("ieBrowser"); putInt("ieRoom", t.room); putBoolean("ieBig", t.big); putString("ieSite", t.site); putString("ieSeek", t.seek.name); if (t.tools == null) remove("ieTools") else putBoolean("ieTools", t.tools); putString("ieKit", BoardTool.write(t.kit)) }
-        putString("bright", bright.name); putBoolean("large", large); putString("homePhone", homePhone.text()); putString("homeWide", homeWide.text()); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined); putBoolean("charted", charted); putBoolean("bare", bare)
+        putString("bright", bright.name); putBoolean("large", large); putString("linkTags", linkTags.joinToString("\n")); putString("homePhone", homePhone.text()); putString("homeWide", homeWide.text()); putString("tabs", order.joinToString(",")); putString("almanac", kr.itda.core.Almanac.write(almanac)); putString("thumb", thumb.name); putString("hung", hung); putBoolean("joined", joined); putBoolean("charted", charted); putBoolean("bare", bare)
     }.apply()
 }

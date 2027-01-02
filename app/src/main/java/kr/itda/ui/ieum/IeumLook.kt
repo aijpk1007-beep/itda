@@ -157,16 +157,17 @@ private fun ColumnScope.Words(i: IeumState, t: Thing) {
     val p = LocalPalette.current; val title = i.title(t); val big = Modifier.fillMaxWidth()
     if (i.lost(t)) { T(title.ifBlank { "이름 없음" }, 20.sp, big, weight = FontWeight.Bold); T("원본을 지워서 이름만 남아 있어요", 14.sp, color = p.mut); return }
     when (t.kind) {
-        ThingKind.MEMO -> HandText((if (t.own) t.text else i.s.memo(t.ref)?.let { m -> kr.itda.core.MemoText.toScreen(m.text).split('\n').joinToString("\n") { it.removePrefix("# ") } }.orEmpty()).ifBlank { "빈 메모" }, 34.sp, big.heightIn(min = 90.dp))
-        ThingKind.QUOTE -> Row(Modifier.fillMaxWidth().drawBehind { drawRect(if (t.color != 0) Color(t.color) else p.view, size = androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height)) }.padding(start = 18.dp)) { T(t.text, 19.sp, height = 1.65.em) }
+        ThingKind.MEMO -> kr.itda.ui.LinkT((if (t.own) t.text else i.s.memo(t.ref)?.let { m -> kr.itda.core.MemoText.toScreen(m.text).split('\n').joinToString("\n") { it.removePrefix("# ") } }.orEmpty()).ifBlank { "빈 메모" }, 34.sp, big.heightIn(min = 90.dp), hand = true)
+        ThingKind.QUOTE -> Row(Modifier.fillMaxWidth().drawBehind { drawRect(if (t.color != 0) Color(t.color) else p.view, size = androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height)) }.padding(start = 18.dp)) { kr.itda.ui.LinkT(t.text, 19.sp, height = 1.65.em) }
         ThingKind.EVENT -> i.s.event(t.ref)?.let { e ->
             T(e.name, 24.sp, big, weight = FontWeight.Bold); T(dateText(e.day) + (if (e.multiDay) " – ${dateText(e.lastDay)}" else "") + if (e.allDay) ", 종일" else ", ${clock(e.start)} – ${clock(e.end)}", 17.sp, color = p.cal, weight = FontWeight.Medium)
-            if (e.note.isNotBlank()) T(e.note, 17.sp, height = 1.5.em)
+            if (e.note.isNotBlank()) kr.itda.ui.LinkT(e.note, 17.sp, height = 1.5.em)
             e.steps.forEachIndexed { n, x -> Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(9.dp)) { Box(Modifier.size(22.dp), Alignment.Center) { when (x.kind) { StepKind.CHECK -> Icon(if (x.done) Glyph.BOX_DONE else Glyph.BOX, 20.dp, p.cal); StepKind.DOT -> T("•", 17.sp, color = p.cal, lines = 1); StepKind.NUMBER -> T("${Flow.number(e.steps, n)}.", 17.sp, color = p.cal, lines = 1, tight = true) } }; T(x.text, 17.sp, color = if (x.done) p.mut else p.ink, strike = x.done) } }
         }
-        ThingKind.TODO -> i.s.todo(t.ref)?.let { x -> T(x.name, 24.sp, big, if (i.done(t)) p.mut else p.ink, FontWeight.Bold, strike = i.done(t)); T(listOfNotNull(x.day?.let(::dateText) ?: "언제든", x.time?.let(::clock)).joinToString(", "), 17.sp, color = p.cal, weight = FontWeight.Medium) }
+        ThingKind.TODO -> i.s.todo(t.ref)?.let { x -> kr.itda.ui.LinkT(x.name, 24.sp, big, if (i.done(t)) p.mut else p.ink, FontWeight.Bold, strike = i.done(t)); T(listOfNotNull(x.day?.let(::dateText) ?: "언제든", x.time?.let(::clock)).joinToString(", "), 17.sp, color = p.cal, weight = FontWeight.Medium) }
         ThingKind.DATE -> { T(title, 24.sp, big, weight = FontWeight.Bold); T(i.sub(t), 17.sp, color = p.cal); runCatching { LocalDate.parse(t.ref) }.getOrNull()?.let { d -> val l = remember(d, i.s.memos, i.s.todos) { i.ofDay(d) }
             if (l.isEmpty()) T("이날에는 아직 아무것도 없어요", 16.sp, color = p.mut) else l.forEach { x -> Row(Modifier.heightIn(min = 30.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { glyph(x, i.done(x))?.let { Icon(it, 18.dp, tint(x)) }; T(i.title(x), 17.sp) } } } }
+        ThingKind.TEXT -> kr.itda.ui.LinkT(title.ifBlank { "이름 없음" }, 24.sp, big, weight = FontWeight.Bold)
         else -> { T(title.ifBlank { "이름 없음" }, 24.sp, big, weight = FontWeight.Bold); if (t.kind == ThingKind.WEB) T(t.ref.orEmpty(), 14.sp, color = p.mut) else i.sub(t).takeIf { it.isNotEmpty() }?.let { T(it, 17.sp, color = p.cal) } }
     }
 }

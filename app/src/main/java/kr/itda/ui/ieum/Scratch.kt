@@ -84,7 +84,11 @@ import kr.itda.ui.Glyph
 import kr.itda.ui.Icon
 import kr.itda.ui.IconTap
 import kr.itda.ui.Light
+import kr.itda.ui.LinkWindow
 import kr.itda.ui.LocalPalette
+import kr.itda.ui.linkTaps
+import kr.itda.ui.rememberLinkTap
+import kr.itda.ui.withLinks
 import kr.itda.ui.T
 import kr.itda.ui.cal.CalState
 import kr.itda.ui.cal.Notice
@@ -209,6 +213,7 @@ fun ScratchWindow(i: IeumState, notes: NotesModel) {
 private fun Body(i: IeumState, k: Scratch, pen: BoardPen, wide: Float, density: Float) = Column(Modifier.fillMaxSize()) {
     val p = LocalPalette.current; val focus = LocalFocusManager.current; val ask = remember { FocusRequester() }; val scroll = rememberScrollState()
     var v by remember(k.turn) { val t = MemoText.toScreen(k.text); mutableStateOf(TextFieldValue(t, TextRange(t.length))) }; var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val link = rememberLinkTap(); val density0 = androidx.compose.ui.platform.LocalDensity.current
     fun put(n: TextFieldValue) { val same = n.text == v.text; v = n; if (!same) k.write(MemoText.toStore(n.text)) }
     val lines = k.lines; LaunchedEffect(k.text) { delay(400); k.flush() }
     SideEffect { pen.wrote = k::wrote; pen.replay = k::step; pen.can = k::can; pen.show(lines) }
@@ -222,14 +227,15 @@ private fun Body(i: IeumState, k: Scratch, pen: BoardPen, wide: Float, density: 
                 BasicTextField(v, { n ->
                     if (n.text == v.text || n.composition != null && !n.text.contains('\n')) return@BasicTextField put(n)
                     val (t, c) = MemoText.typed(v.text, n.text, n.selection.end); put(if (t == n.text) n else TextFieldValue(t, TextRange(c)))
-                }, Modifier.fillMaxWidth().heightIn(min = maxOf(room, low.dp + if (k.writing) room * .7f else 24.dp)).focusRequester(ask).semantics { contentDescription = "낙서장에 적기" }.pointerInput(Unit) {
+                }, Modifier.fillMaxWidth().heightIn(min = maxOf(room, low.dp + if (k.writing) room * .7f else 24.dp)).focusRequester(ask).semantics { contentDescription = "낙서장에 적기" }.linkTaps(link, { v.text }, { layout }, Offset(with(density0) { 14.dp.toPx() }, with(density0) { 10.dp.toPx() })).pointerInput(Unit) {
                     // 네모를 누르면 체크가 바뀐다
                     awaitPointerEventScope { var hit: String? = null
                         while (true) { val e = awaitPointerEvent(PointerEventPass.Initial); val c = e.changes.first()
                             if (c.changedToDown()) { hit = layout?.takeIf { c.position.x < 40.dp.toPx() }?.let { MemoText.tapped(v.text, it.getOffsetForPosition(c.position - Offset(14.dp.toPx(), 10.dp.toPx()))) }; if (hit != null) c.consume() }
                             else if (hit != null) { if (c.changedToUp()) { put(v.copy(text = hit!!)); hit = null }; c.consume() } } }
                 }.padding(horizontal = 14.dp, vertical = 10.dp), enabled = !k.writing, textStyle = TextStyle(q.ink, 16.5.sp, lineHeight = 28.sp), cursorBrush = SolidColor(q.tabs[4]), onTextLayout = { layout = it },
-                    visualTransformation = { t -> TransformedText(AnnotatedString(t.text, marks(t.text, q.mut)), OffsetMapping.Identity) }) { inner -> Box { if (v.text.isEmpty() && lines.isEmpty()) T("아무거나 적어 보세요", 16.5.sp, color = q.mut); inner() } }
+                    visualTransformation = { t -> TransformedText(AnnotatedString(t.text, marks(t.text, q.mut)).withLinks(q.home), OffsetMapping.Identity) }) { inner -> Box { if (v.text.isEmpty() && lines.isEmpty()) T("아무거나 적어 보세요", 16.5.sp, color = q.mut); inner() } }
+                LinkWindow(link)
             }
             OcrNoteTheme(false) { val y = -scroll.value.toFloat()
                 if (k.writing) Box(pen.input(Modifier.fillMaxSize(), density, 0f, y)) { pen.Strokes(density, 0f, y); pen.Menus(density, 0f, y) } else if (lines.isNotEmpty()) pen.Strokes(density, 0f, y) }

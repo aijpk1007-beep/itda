@@ -162,7 +162,8 @@ fun HomeScreen(s: CalState, notes: NotesModel, doors: NoteDoors) = BoxWithConstr
         HomePart.NEXT -> Coming(s, pad)
         HomePart.STAR -> HomeStars(notes, texts, roomy, side, { Box(Modifier.padding(top = 14.dp)) { Heading("즐겨찾기") } }, doors.open, doors.folder)
         HomePart.WANT -> Wants(s, big, side)
-        HomePart.MAP -> LittleMap(s, big, side) } }
+        HomePart.MAP -> LittleMap(s, big, side)
+        HomePart.LINK -> kr.itda.ui.ieum.HomeLinks(s, side, roomy) } }
     val rise = 32.dp; @Composable fun scene(m: Modifier) { if (wx?.scene != null) HomeScene(wx, SCENE, m.offset(room - SCENE * 3, -rise), rise) }
     if (s.homeEdit) { HomeEdit(s, tab, land, { i -> if (tab && i == 1) card(if (land) 24.dp else 18.dp) else { if (!tab && s.home == s.today) scene(Modifier); day() } }) { x, big, i -> part(x, big, land && i == 1, 0.dp) }; return@BoxWithConstraints }
     // 휴대폰의 풍경은 맨 아래에 깐다. 하늘이 메인탭 줄까지 번지고, 쪽을 올리면 따라 올라가며 사라진다
@@ -214,6 +215,8 @@ private fun PlanRow(s: CalState, d: LocalDate, e: kr.itda.core.Event, next: Bool
             if (e.steps.isNotEmpty() && !open) T("${e.steps.count { it.done }}/${e.steps.size}", 13.sp, Modifier.padding(start = 8.dp), p.mut, lines = 1)
             if (!e.holiday) { val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, tween(160), label = "펼침"); Box(Modifier.padding(start = 8.dp).graphicsLayer { rotationZ = turn }) { Icon(Glyph.DOWN, 15.dp, p.mut) } }
         }
+        // 이은 링크는 접혀 있든 펼쳤든 일정 바로 밑에서 누른다
+        kr.itda.ui.ieum.EventLinks(s, e)
         androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.expandVertically(tween(220, easing = Ease)) + fadeIn(tween(180)), exit = androidx.compose.animation.shrinkVertically(tween(180, easing = Ease)) + fadeOut(tween(120))) {
             Column(Modifier.fillMaxWidth().padding(start = 70.dp)) { kr.itda.ui.cal.NoteLine(s, e, Modifier.fillMaxWidth(), 4); kr.itda.ui.cal.EventBody(s, e) }
         }
