@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,11 +42,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kr.itda.data.HomeKind
 import kr.itda.data.HomeLay
@@ -115,7 +117,7 @@ internal fun HomeEdit(s: CalState, wide: Boolean, land: Boolean, /** 늘 같은 
         val k = ((hand.y - grab.y - at.first.y) / step).roundToInt(); val to = now.move(x, i, k.coerceAtLeast(0)); if (to != now) { moving = to; view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) } }
     fun drop() { val x = held ?: return; loose = false; val l = latest; keep(l); scope.launch { val i = l.cols.indexOfFirst { x in it }; spot(i)?.let { (o, _) -> val to = o + Offset(0f, l.cols[i].indexOf(x) * step) + grab; if (!calm) Animatable(hand, Offset.VectorConverter).animateTo(to, tween(200, easing = Ease)) { hand = value } }; if (!loose) { held = null; moving = null } } }
     // 가장자리로 끌면 화면이 따라 움직인다
-    LaunchedEffect(loose) { while (loose) { withFrameNanos { }; val b = box[0] ?: break; val edge = 64 * d.density; val v = if (hand.y < edge) -1 else if (hand.y > b.size.height - edge) 1 else 0; if (v != 0) { roll.scrollBy(v * 7 * d.density); seek() } } }
+    LaunchedEffect(loose) { if (loose) snapshotFlow { val high = box[0]?.takeIf { it.isAttached }?.size?.height ?: 0; val edge = 64 * d.density; if (high == 0) 0 else if (hand.y < edge) -1 else if (hand.y > high - edge) 1 else 0 }.collectLatest { v -> while (v != 0) { withFrameNanos { }; if (roll.scrollBy(v * 7 * d.density) == 0f) break; seek() } } }
     Column(Modifier.fillMaxSize().background(p.bg)) {
         Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 8.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) { T("Home 꾸미기", 20.sp, Modifier.weight(1f), weight = FontWeight.Bold, lines = 1)
             if (saved.kind != HomeKind.MIX) Box(Modifier.heightIn(min = 44.dp).tap { change(HomeKind.MIX.lay(wide), "처음 모양으로 돌렸어요") }.padding(horizontal = 12.dp), Alignment.Center) { T("처음 모양", 14.sp, color = p.mut, weight = FontWeight.SemiBold, lines = 1) }
@@ -138,8 +140,8 @@ internal fun HomeEdit(s: CalState, wide: Boolean, land: Boolean, /** 늘 같은 
                 FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(7.dp), Arrangement.spacedBy(8.dp)) { l.forEach { x -> Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(14.dp)).background(p.homeB).tap { keep(saved.add(x)) }.semantics(mergeDescendants = true) { contentDescription = "${x.label} 넣기" }.padding(horizontal = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon(Glyph.ADD, 15.dp, p.home); T(x.label, 14.5.sp, Modifier.clearAndSetSemantics { }, p.home, FontWeight.SemiBold, 1) } } } }
             Column(Modifier.fillMaxSize().verticalScroll(roll).padding(bottom = 40.dp)) {
                 if (!wide) { Box { Column { top(0) } }; Column(Modifier.padding(horizontal = 16.dp)) { tiles(0); more() } }
-                else Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) { val side = if (land) 24.dp else 18.dp
-                    Column(Modifier.weight(if (land) .337f else .46f)) { top(0); Column(Modifier.padding(horizontal = 16.dp)) { tiles(0) } }; Box(Modifier.width(1.dp).fillMaxHeight().background(p.ln)); Column(Modifier.weight(if (land) .663f else .54f)) { top(1); Column(Modifier.padding(horizontal = side)) { tiles(1); more() } } } }
+                else Row(Modifier.fillMaxWidth().drawBehind { val x = size.width * if (land) .337f else .46f; drawLine(p.ln, Offset(x, 0f), Offset(x, size.height), 1.dp.toPx()) }) { val side = if (land) 24.dp else 18.dp
+                    Column(Modifier.weight(if (land) .337f else .46f)) { top(0); Column(Modifier.padding(horizontal = 16.dp)) { tiles(0) } }; Column(Modifier.weight(if (land) .663f else .54f)) { top(1); Column(Modifier.padding(horizontal = side)) { tiles(1); more() } } } }
             held?.let { x -> Tile(x, x in lay.big, Modifier.zIndex(2f).offset { IntOffset((hand.x - grab.x).roundToInt(), (hand.y - grab.y).roundToInt()) }.width(with(d) { held0.toDp() }), {}, {}, true) { face(x, x in lay.big, lay.cols.indexOfFirst { l -> x in l }.coerceAtLeast(0)) } } } } }
 
 @Composable
